@@ -3,8 +3,12 @@
 // See the LICENSE file in the project root for full license information.
 
 #if REACTIVELIST_REACTIVE
+using CrissCross.Reactive.WinUI.UI.Controls;
+
 namespace CrissCross.Reactive.WinUI.UI;
 #else
+using CrissCross.WinUI.UI.Controls;
+
 namespace CrissCross.WinUI.UI;
 #endif
 
@@ -21,10 +25,10 @@ internal static class HandlerHosts
         _ => null,
     };
 
-    /// <summary>Registers a handler until the window of its host closes.</summary>
+    /// <summary>Registers a handler for the lifetime of its window or element host.</summary>
     /// <typeparam name="T">The type of the handler.</typeparam>
     /// <param name="handlers">The registered handlers.</param>
-    /// <param name="host">The host. Without a window, the handler stays registered.</param>
+    /// <param name="host">The window or element that owns the handler.</param>
     /// <param name="handler">The handler.</param>
     internal static void Register<T>(HandlerList<T> handlers, object host, T handler)
         where T : class
@@ -38,7 +42,19 @@ internal static class HandlerHosts
             return;
         }
 
-        var frame = window?.AppWindow ?? (host is UIElement element ? WindowLocator.GetAppWindow(element) : null);
+        if (key is FrameworkElement element)
+        {
+            RoutedEventHandler? unloaded = null;
+            unloaded = UnloadedEvents.Create<FrameworkElement>(unloadedElement =>
+            {
+                unloadedElement.Unloaded -= unloaded;
+                handlers.Remove(unloadedElement);
+            });
+            element.Unloaded += unloaded;
+            return;
+        }
+
+        var frame = window?.AppWindow ?? (host is UIElement visual ? WindowLocator.GetAppWindow(visual) : null);
         if (frame is not null)
         {
             // A handler of Closed can still keep the window open.

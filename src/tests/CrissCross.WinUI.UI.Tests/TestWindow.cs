@@ -20,13 +20,16 @@ internal static class TestWindow
     /// <summary>The longest wait for an element to load.</summary>
     private static readonly TimeSpan LoadTimeout = TimeSpan.FromSeconds(10);
 
+    /// <summary>The native window shared by the serialized UI tests.</summary>
+    private static Window? _window;
+
     /// <summary>Shows an element, waits until it has loaded, and then runs a check.</summary>
     /// <param name="element">The element to show.</param>
     /// <param name="check">The check to run while the element is on screen.</param>
     /// <returns>The completion of the check.</returns>
     internal static async Task Show(FrameworkElement element, Func<Task> check)
     {
-        var window = new Window();
+        var window = _window ??= new();
         var host = new Microsoft.UI.Xaml.Controls.Grid { Width = HostSize, Height = HostSize };
         var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         host.Loaded += (_, _) => _ = loaded.TrySetResult();
@@ -45,8 +48,20 @@ internal static class TestWindow
         }
         finally
         {
-            host.Children.Clear();
-            window.Close();
+            try
+            {
+                if (host.XamlRoot is { } root)
+                {
+                    await ClosePopups(root);
+                }
+            }
+            finally
+            {
+                host.Children.Clear();
+
+                // Keep the native window alive while WinUI releases the detached input and popup surfaces.
+                window.Content = null;
+            }
         }
     }
 
@@ -106,6 +121,28 @@ internal static class TestWindow
         }
 
         return true;
+    }
+
+    /// <summary>Closes open popups while they still have a live root and waits for WinUI to remove them.</summary>
+    /// <param name="root">The test content's XAML root.</param>
+    /// <returns>The completion of popup teardown.</returns>
+    /// <exception cref="InvalidOperationException">A popup remained open after dismissal.</exception>
+    private static async Task ClosePopups(XamlRoot root)
+    {
+        if (!await WaitUntil(() =>
+        {
+            var popups = VisualTreeHelper.GetOpenPopupsForXamlRoot(root);
+            if (popups.Count == 0)
+            {
+                return true;
+            }
+
+            popups[^1].IsOpen = false;
+            return false;
+        }))
+        {
+            throw new InvalidOperationException("A popup remained open when the test content was removed.");
+        }
     }
 
     /// <summary>Waits until the current content was drawn, so that errors while drawing belong to the running test.</summary>

@@ -1273,6 +1273,8 @@ For a System.Reactive app, reference `CrissCross.WinUI.UI.Reactive` and use `Cri
 
 The [services](#services), [host builder set-up](#host-builder-setup) and [saved settings](#saved-settings) work as they do in WPF. Replace the `CrissCross.WPF.UI` namespace with `CrissCross.WinUI.UI`.
 
+An `AppBar` hosted in a plain WinUI `Window` releases its command listeners when it leaves the visual tree and registers them again when it loads. The same window can load another `AppBar` and route commands to it.
+
 ### Differences From WPF UI
 
 WinUI seals some of the types that the WPF controls derive from, and has no counterpart for others.

@@ -28,6 +28,9 @@ public sealed class AutoSuggestBoxTests
     /// <summary>The AssignedText test data.</summary>
     private const string AssignedText = "assigned";
 
+    /// <summary>The name of the template popup that shows suggestions.</summary>
+    private const string SuggestionsPopupPart = "PART_SuggestionsPopup";
+
     /// <summary>The OriginalSuggestions test data.</summary>
     private static readonly string[] OriginalSuggestions = ["Red apple", "Green pear", "Green apple"];
 
@@ -89,7 +92,7 @@ public sealed class AutoSuggestBoxTests
                 var popup = FindOpenPopup(box) ?? throw new InvalidOperationException("The suggestion popup did not open.");
                 await Assert.That(popup.IsOpen).IsTrue();
                 popup.IsOpen = false;
-                await Assert.That(await TestWindow.WaitUntil(() => !box.IsSuggestionListOpen)).IsTrue();
+                await Assert.That(await TestWindow.WaitUntil(() => !box.IsSuggestionListOpen && FindOpenPopup(box) is null)).IsTrue();
                 editorText = editor.Text;
             });
         });
@@ -198,6 +201,35 @@ public sealed class AutoSuggestBoxTests
         await Assert.That(selected).IsEqualTo("42");
     }
 
+    /// <summary>Switching the fixture content dismisses an open popup and reuses the native window.</summary>
+    /// <returns>The completion of the test.</returns>
+    [Test]
+    public async Task OpenSuggestions_CloseWhenTheFixtureReplacesItsContent()
+    {
+        var reusedWindow = false;
+        await WinUiThread.Run(async () =>
+        {
+            var first = new AutoSuggestBox { ItemsSource = FruitSuggestions };
+            var next = new AutoSuggestBox();
+            var windowId = default(Microsoft.UI.WindowId);
+            await TestWindow.Show(first, async () =>
+            {
+                first.IsSuggestionListOpen = true;
+                await Assert.That(await TestWindow.WaitUntil(() => FindOpenPopup(first) is not null)).IsTrue();
+                windowId = first.XamlRoot.ContentIslandEnvironment.AppWindowId;
+            });
+
+            await TestWindow.Show(next, async () =>
+            {
+                reusedWindow = next.XamlRoot.ContentIslandEnvironment.AppWindowId.Equals(windowId);
+                await Assert.That(first.IsLoaded).IsFalse();
+                await Assert.That(first.IsSuggestionListOpen).IsFalse();
+                await Assert.That(FindOpenPopup(next)).IsNull();
+            });
+        });
+        await Assert.That(reusedWindow).IsTrue();
+    }
+
     /// <summary>Finds the editor in the applied control template.</summary>
     /// <param name="box">The control that owns the editor.</param>
     /// <returns>The editable text box.</returns>
@@ -210,8 +242,15 @@ public sealed class AutoSuggestBoxTests
     /// <returns>The popup if it is open.</returns>
     private static Popup? FindOpenPopup(AutoSuggestBox box)
     {
-        var popups = VisualTreeHelper.GetOpenPopupsForXamlRoot(box.XamlRoot);
-        return popups.Count == 1 ? popups[0] : null;
+        foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(box.XamlRoot))
+        {
+            if (popup.Name == SuggestionsPopupPart)
+            {
+                return popup;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Finds the list inside the open popup.</summary>

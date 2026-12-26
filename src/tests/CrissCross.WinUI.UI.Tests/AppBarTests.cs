@@ -71,6 +71,31 @@ public sealed class AppBarTests
         await Assert.That(completed).IsTrue();
     }
 
+    /// <summary>A bar in a live window releases its command handlers while it is detached and restores them when reloaded.</summary>
+    /// <returns>The completion of the test.</returns>
+    [Test]
+    public async Task UnloadedBar_ReleasesCommandsUntilItLoadsAgain()
+    {
+        var reloaded = false;
+        await WinUiThread.Run(async () =>
+        {
+            var bar = new AppBar();
+            var controller = new Controller();
+            var container = new Microsoft.UI.Xaml.Controls.Grid();
+            container.Children.Add(bar);
+            await TestWindow.Show(container, async () =>
+            {
+                await Assert.That(controller.AppBarLeft()).IsSameReferenceAs(bar.AppBarLeft);
+                await Assert.That(container.Children.Remove(bar)).IsTrue();
+                await Assert.That(await TestWindow.WaitUntil(() => !bar.IsLoaded && controller.AppBarLeft() is null)).IsTrue();
+
+                container.Children.Add(bar);
+                reloaded = await TestWindow.WaitUntil(() => ReferenceEquals(controller.AppBarLeft(), bar.AppBarLeft));
+            });
+        });
+        await Assert.That(reloaded).IsTrue();
+    }
+
     /// <summary>Only a right click opens a closed bar.</summary>
     /// <param name="isVisible">Whether the bar is open.</param>
     /// <param name="isRightButton">Whether the right button is pressed.</param>
