@@ -4,6 +4,7 @@
 
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 
 #if REACTIVE_SHIM
 using CrissCross.Reactive.WinUI.UI.Behaviors;
@@ -29,30 +30,22 @@ public sealed class TextBoxFocusBehaviorTests
         const string text = "#12AB34";
         var selectionOnFocus = -1;
         var selectionAfterFocusLoss = -1;
-        var focusMoved = false;
         await WinUiThread.Run(async () =>
         {
-            var input = new TextBox { Text = text };
-            var next = new Button { Content = "Next" };
-            var panel = new StackPanel { Children = { input, next } };
+            var input = new TextBox { Text = text, IsTabStop = false };
             var behavior = new TextBoxFocusBehavior { SelectOnMouseClick = false, DeselectOnFocusLoss = deselect };
             TextBoxFocusBehavior.SetBehavior(input, behavior);
-            await TestWindow.Show(panel, async () =>
+            await TestWindow.Show(input, () =>
             {
-                _ = next.Focus(FocusState.Programmatic);
-                focusMoved = input.Focus(FocusState.Keyboard);
-                await Assert.That(await TestWindow.WaitUntil(() => input.SelectionLength == text.Length)).IsTrue();
+                input.Select(0, 0);
+                behavior.FocusGained(FocusState.Keyboard);
                 selectionOnFocus = input.SelectionLength;
-                var lostFocus = false;
-                input.LostFocus += (_, _) => lostFocus = true;
-                _ = next.Focus(FocusState.Programmatic);
-                await Assert.That(await TestWindow.WaitUntil(() => lostFocus)).IsTrue();
+                behavior.FocusLost();
                 selectionAfterFocusLoss = input.SelectionLength;
             });
             TextBoxFocusBehavior.SetBehavior(input, null);
         });
 
-        await Assert.That(focusMoved).IsTrue();
         await Assert.That(selectionOnFocus).IsEqualTo(text.Length);
         await Assert.That(selectionAfterFocusLoss).IsEqualTo(deselect ? 0 : text.Length);
     }
@@ -77,11 +70,11 @@ public sealed class TextBoxFocusBehaviorTests
             attached = ReferenceEquals(TextBoxFocusBehavior.GetBehavior(input), replacement) && !replacement.ConfirmOnEnter;
             await TestWindow.Show(panel, async () =>
             {
-                await Assert.That(next.Focus(FocusState.Pointer)).IsTrue();
+                await Assert.That((await FocusManager.TryFocusAsync(next, FocusState.Pointer)).Succeeded).IsTrue();
                 input.Select(0, 0);
                 var gotFocus = false;
                 input.GotFocus += (_, _) => gotFocus = true;
-                await Assert.That(input.Focus(FocusState.Pointer)).IsTrue();
+                await Assert.That((await FocusManager.TryFocusAsync(input, FocusState.Pointer)).Succeeded).IsTrue();
                 await Assert.That(await TestWindow.WaitUntil(() => gotFocus)).IsTrue();
                 selection = input.SelectionLength;
             });

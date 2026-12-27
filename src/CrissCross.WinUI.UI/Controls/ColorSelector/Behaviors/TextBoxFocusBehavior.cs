@@ -110,6 +110,32 @@ public sealed class TextBoxFocusBehavior : DependencyObject
     /// <returns><see langword="true"/> for keyboard focus, and for any focus when clicks select the text.</returns>
     internal static bool SelectsOnFocus(FocusState focus, bool selectOnClick) => selectOnClick || focus == FocusState.Keyboard;
 
+    /// <summary>Applies the selection rule for the way the text box received focus.</summary>
+    /// <param name="focus">How focus reached the text box.</param>
+    internal void FocusGained(FocusState focus)
+    {
+        if (_textBox is not { } textBox || !SelectsOnFocus(focus, SelectOnMouseClick))
+        {
+            return;
+        }
+
+        // The same click places the caret after the focus event, so the selection repeats when the click ends.
+        _isFocusClick = focus == FocusState.Pointer;
+        textBox.SelectAll();
+    }
+
+    /// <summary>Clears the selection and moves the caret to the start when focus leaves, if enabled.</summary>
+    internal void FocusLost()
+    {
+        _isFocusClick = false;
+        if (!DeselectOnFocusLoss)
+        {
+            return;
+        }
+
+        _textBox?.Select(0, 0);
+    }
+
     /// <summary>Detaches the old behavior and attaches the new one.</summary>
     /// <param name="d">The text box.</param>
     /// <param name="e">The old and new behaviors.</param>
@@ -152,17 +178,8 @@ public sealed class TextBoxFocusBehavior : DependencyObject
     /// <summary>Selects all text when the text box receives focus.</summary>
     /// <param name="sender">The text box.</param>
     /// <param name="e">The focus notification. The handler does not use it.</param>
-    private void OnGotFocus(object sender, RoutedEventArgs e)
-    {
-        if (_textBox is not { } textBox || !SelectsOnFocus(textBox.FocusState, SelectOnMouseClick))
-        {
-            return;
-        }
-
-        // The same click places the caret after this event, so the selection repeats when the click ends.
-        _isFocusClick = textBox.FocusState == FocusState.Pointer;
-        textBox.SelectAll();
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnGotFocus(object sender, RoutedEventArgs e) => FocusGained(((NativeTextBox)sender).FocusState);
 
     /// <summary>Selects all text after the click that gave focus, unless the user dragged over a part of it.</summary>
     /// <param name="sender">The text box.</param>
@@ -186,16 +203,8 @@ public sealed class TextBoxFocusBehavior : DependencyObject
     /// <summary>Clears the selection and moves the caret to the start when focus leaves, if enabled.</summary>
     /// <param name="sender">The text box.</param>
     /// <param name="e">The focus notification. The handler does not use it.</param>
-    private void OnLostFocus(object sender, RoutedEventArgs e)
-    {
-        _isFocusClick = false;
-        if (!DeselectOnFocusLoss)
-        {
-            return;
-        }
-
-        _textBox?.Select(0, 0);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnLostFocus(object sender, RoutedEventArgs e) => FocusLost();
 
     /// <summary>Leaves the text box when Enter is released and confirmation is enabled.</summary>
     /// <param name="sender">The text box.</param>
