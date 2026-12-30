@@ -129,7 +129,7 @@
   </ItemGroup>
 
   <ItemGroup Label="UI Libraries">
-    <PackageVersion Include="AngleSharp" Version="1.11.3" />
+    <PackageVersion Include="AngleSharp" Version="1.11.4" />
     <PackageVersion Include="ReactiveUI.Hosting.Extensions.ReactiveUI.Wpf" Version="$(ExtensionsHostingVersion)" />
     <PackageVersion Include="ReactiveUI.Hosting.Extensions.ReactiveUI.Avalonia" Version="$(ExtensionsHostingVersion)" />
     <PackageVersion Include="ReactiveUI.Hosting.Extensions.ReactiveUI.WinForms" Version="$(ExtensionsHostingVersion)" />
