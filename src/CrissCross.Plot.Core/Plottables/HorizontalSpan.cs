@@ -5,7 +5,7 @@ namespace CrissCross.Plot.Plottables;
 
 /// <summary>A horizontal span marks the full vertical range between two horizontal values.</summary>
 [System.Diagnostics.DebuggerDisplay("HorizontalSpan: {X1}")]
-public class HorizontalSpan : AxisSpan
+public partial class HorizontalSpan : IAxisSpan
 {
     /// <summary>Gets or sets the first x-coordinate of the span.</summary>
     public double X1 { get; set; }
@@ -30,13 +30,9 @@ public class HorizontalSpan : AxisSpan
         set => X2 = value;
     }
 
-    /// <summary>Gets the horizontal axis limits required by this span.</summary>
-    /// <returns>The span's horizontal limits, or no limits when autoscaling is disabled.</returns>
-    public override AxisLimits GetAxisLimits() => EnableAutoscale ? AxisLimits.HorizontalOnly(Left, Right) : AxisLimits.NoLimits;
-
     /// <summary>Renders the horizontal span.</summary>
     /// <param name="rp">The render context.</param>
-    public override void Render(RenderPack rp)
+    public virtual void Render(RenderPack rp)
     {
         PixelRangeY vert = new(rp.DataRect.Bottom, rp.DataRect.Top);
         PixelRangeX horiz = new(Axes.GetPixelX(Left), Axes.GetPixelX(Right));
@@ -53,45 +49,29 @@ public class HorizontalSpan : AxisSpan
     /// <summary>Determines whether the mouse is over this span or one of its resize edges.</summary>
     /// <param name="rect">The mouse location and hit-test region.</param>
     /// <returns>The span interaction state when hit; otherwise <see langword="null"/>.</returns>
-    public override AxisSpanUnderMouse? UnderMouse(CoordinateRect rect)
-    {
-        AxisSpanUnderMouse spanUnderMouse = new() { Span = this, MouseStart = rect.Center, OriginalRange = new(X1, X2), };
-
-        if (IsResizable && rect.ContainsX(X1))
-        {
-            spanUnderMouse.ResizeEdge1 = true;
-            return spanUnderMouse;
-        }
-
-        if (IsResizable && rect.ContainsX(X2))
-        {
-            spanUnderMouse.ResizeEdge2 = true;
-            return spanUnderMouse;
-        }
-
-        return IsDraggable && rect.XRange.Overlaps(XRange) ? spanUnderMouse : null;
-    }
+    public virtual AxisSpanUnderMouse? UnderMouse(CoordinateRect rect) => AxisSpans.HitTest(this, rect.Center, new(X1, X2), rect.ContainsX(X1), rect.ContainsX(X2), rect.XRange.Overlaps(XRange));
 
     /// <summary>Moves or resizes the span based on the mouse interaction.</summary>
     /// <param name="start">The span state captured at the start of the interaction.</param>
     /// <param name="mouseNow">The current mouse coordinates.</param>
-    public override void DragTo(AxisSpanUnderMouse start, Coordinates mouseNow)
+    public virtual void DragTo(AxisSpanUnderMouse start, Coordinates mouseNow)
     {
-        if (start.ResizeEdge1)
-        {
-            X1 = mouseNow.X;
-        }
-        else if (start.ResizeEdge2)
-        {
-            X2 = mouseNow.X;
-        }
-        else
-        {
-            var deltaX = start.MouseStart.X - mouseNow.X;
-            X1 = start.OriginalRange.Min - deltaX;
-            X2 = start.OriginalRange.Max - deltaX;
-        }
+        ArgumentExceptionHelper.ThrowIfNull(start);
+
+        var edges = Interactive.IntervalHandles.Drag(new(X1, X2), start, mouseNow.X, start.MouseStart.X);
+        X1 = edges.First;
+        X2 = edges.Second;
     }
+
+    /// <inheritdoc/>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public bool IsUnderMouse(CoordinateRect rect) => UnderMouse(rect) is not null;
+
+    /// <summary>Fills and outlines the rectangle of the span.</summary>
+    /// <param name="rp">The render pack.</param>
+    /// <param name="rect">The rectangle.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    protected void Render(RenderPack rp, PixelRect rect) => AxisSpans.Draw(rp, rect, FillStyle, LineStyle);
 
     /// <summary>Contains pixel geometry constants used to render the span.</summary>
     private static class Constants

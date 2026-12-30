@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>$(CrissCrossModernTargets)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- These tests change state that the whole process shares, so only one runs at a time. -->
+    <AssemblyAttribute Include="TUnit.Core.NotInParallelAttribute" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\examples\CrissCross.Maui.UI.Gallery\GalleryViewModel.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Maui.Tests\MauiReactiveUiTestExecutor.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Maui.UI.Tests\MauiThemeDictionaries.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Maui.UI.Tests\DataFilterPanelPropertyTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Maui.UI.Tests\MauiPropertyTestSupport.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Maui.UI.Tests\MauiTestDispatcher.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Tests\PropertyCheck.cs" Link="Helpers\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Runs ReactiveUI main thread work at once, so command events do not change controls from a pool thread. -->
+    <ProjectReference Include="..\..\CrissCross.Maui.UI\CrissCross.Maui.UI.csproj" />
+    <!-- The library namespaces are Using items, so the .Reactive tests can share these files. -->
+    <Using Include="CrissCross.Maui.UI" />
+    <Using Include="CrissCross.Maui.UI.Controls" />
+    <Using Include="CrissCross.Maui.UI.Resources.Styles" />
+    <Using Include="CrissCross.Maui.UI.Controls.Stepper" Alias="CrissCrossStepper" />
+    <Using Include="CrissCross.Maui.UI.Controls.Stepper" Alias="StepperControl" />
+    <Using Include="CrissCross.Maui.UI.Resources.Styles.Controls" Alias="ControlStyles" />
+    <Using Include="TUnit.Core" />
+    <Using Include="TUnit.Assertions" />
+    <Using Include="TUnit.Assertions.Extensions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\Drawn\*.cs" LinkBase="Drawn" />
+  </ItemGroup>
+
+
+  <ItemGroup>
+    <Compile Include="..\Shared\Executors\SharedInstallation.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Maui.UI.Tests\MauiControlTestExecutor.cs" Link="Helpers\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
+

@@ -18,7 +18,7 @@ namespace CrissCross.WinUI.UI.Controls;
 /// &lt;/ui:Badge&gt;
 /// </code>
 /// </example>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public partial class Badge : Microsoft.UI.Xaml.Controls.ContentControl, IAppearanceControl
 {
     /// <summary>Property for <see cref="Appearance"/>.</summary>
@@ -28,11 +28,11 @@ public partial class Badge : Microsoft.UI.Xaml.Controls.ContentControl, IAppeara
         typeof(Badge),
         new(ControlAppearance.Primary, static (d, _) => ((Badge)d).ApplyAppearance()));
 
-    /// <summary>The brushes of the current appearance.</summary>
-    private AppearanceBrushes? _brushes;
+    /// <summary>The values that change.</summary>
+    private BadgeState _state;
 
     /// <summary>Initializes a new instance of the <see cref="Badge"/> class.</summary>
-    public Badge() => DefaultStyleKey = typeof(Badge);
+    public Badge() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(Badge));
 
     /// <inheritdoc />
     public ControlAppearance Appearance
@@ -41,12 +41,12 @@ public partial class Badge : Microsoft.UI.Xaml.Controls.ContentControl, IAppeara
         set => SetValue(AppearanceProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
-    /// <summary>Colors the badge for its appearance.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void ApplyAppearance() =>
-        (_brushes ??= new(this, BadgeAppearance.GetKey, BackgroundProperty, ForegroundProperty, BorderBrushProperty)).Apply(Appearance);
+    /// <summary>Sets the brushes of the appearance.</summary>
+    private void ApplyAppearance()
+    {
+        var brushes = _state.Brushes
+            ?? new(this, BadgeAppearance.GetKey, BackgroundProperty, ForegroundProperty, BorderBrushProperty);
+        _state = _state with { Brushes = brushes };
+        brushes.Apply(Appearance);
+    }
 }

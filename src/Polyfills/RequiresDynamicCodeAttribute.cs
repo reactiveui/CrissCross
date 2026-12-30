@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+#if !NET
 namespace System.Diagnostics.CodeAnalysis;
 
 /// <summary>Indicates that a member needs to generate code at run time.</summary>
@@ -13,3 +14,4 @@ internal sealed class RequiresDynamicCodeAttribute(string message) : Attribute
     /// <summary>Gets the message describing the run-time code requirement.</summary>
     public string Message { get; } = message;
 }
+#endif

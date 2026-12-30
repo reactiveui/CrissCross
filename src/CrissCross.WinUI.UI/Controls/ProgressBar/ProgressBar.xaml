@@ -21,12 +21,12 @@
                 <VisualStateGroup.Transitions>
                   <VisualTransition From="Updating" To="Determinate">
                     <Storyboard>
-                      <RepositionThemeAnimation FromHorizontalOffset="{Binding TemplateSettings.IndicatorLengthDelta, RelativeSource={RelativeSource TemplatedParent}}" TargetName="DeterminateProgressBarIndicator" />
+                      <RepositionThemeAnimation FromHorizontalOffset="{Binding Path=TemplateSettings.IndicatorLengthDelta, RelativeSource={RelativeSource TemplatedParent}}" TargetName="DeterminateProgressBarIndicator" />
                     </Storyboard>
                   </VisualTransition>
                   <VisualTransition From="UpdatingError" To="Error">
                     <Storyboard>
-                      <RepositionThemeAnimation FromHorizontalOffset="{Binding TemplateSettings.IndicatorLengthDelta, RelativeSource={RelativeSource TemplatedParent}}" TargetName="DeterminateProgressBarIndicator" />
+                      <RepositionThemeAnimation FromHorizontalOffset="{Binding Path=TemplateSettings.IndicatorLengthDelta, RelativeSource={RelativeSource TemplatedParent}}" TargetName="DeterminateProgressBarIndicator" />
                     </Storyboard>
                   </VisualTransition>
                 </VisualStateGroup.Transitions>
@@ -59,14 +59,14 @@
                   <VisualState.Storyboard>
                     <Storyboard RepeatBehavior="Forever">
                       <DoubleAnimationUsingKeyFrames Storyboard.TargetName="IndeterminateProgressBarIndicator" Storyboard.TargetProperty="(UIElement.RenderTransform).(CompositeTransform.TranslateX)">
-                        <DiscreteDoubleKeyFrame KeyTime="0" Value="{Binding TemplateSettings.ContainerAnimationStartPosition, RelativeSource={RelativeSource TemplatedParent}}" />
-                        <SplineDoubleKeyFrame KeyTime="0:0:1.5" Value="{Binding TemplateSettings.ContainerAnimationEndPosition, RelativeSource={RelativeSource TemplatedParent}}" KeySpline="0.4, 0.0, 0.6, 1.0" />
-                        <DiscreteDoubleKeyFrame KeyTime="0:0:2" Value="{Binding TemplateSettings.ContainerAnimationEndPosition, RelativeSource={RelativeSource TemplatedParent}}" />
+                        <DiscreteDoubleKeyFrame KeyTime="0" Value="{Binding Path=TemplateSettings.ContainerAnimationStartPosition, RelativeSource={RelativeSource TemplatedParent}}" />
+                        <SplineDoubleKeyFrame KeyTime="0:0:1.5" Value="{Binding Path=TemplateSettings.ContainerAnimationEndPosition, RelativeSource={RelativeSource TemplatedParent}}" KeySpline="0.4, 0.0, 0.6, 1.0" />
+                        <DiscreteDoubleKeyFrame KeyTime="0:0:2" Value="{Binding Path=TemplateSettings.ContainerAnimationEndPosition, RelativeSource={RelativeSource TemplatedParent}}" />
                       </DoubleAnimationUsingKeyFrames>
                       <DoubleAnimationUsingKeyFrames Storyboard.TargetName="IndeterminateProgressBarIndicator2" Storyboard.TargetProperty="(UIElement.RenderTransform).(CompositeTransform.TranslateX)">
-                        <DiscreteDoubleKeyFrame KeyTime="0" Value="{Binding TemplateSettings.Container2AnimationStartPosition, RelativeSource={RelativeSource TemplatedParent}}" />
-                        <DiscreteDoubleKeyFrame KeyTime="0:0:0.75" Value="{Binding TemplateSettings.Container2AnimationStartPosition, RelativeSource={RelativeSource TemplatedParent}}" />
-                        <SplineDoubleKeyFrame KeyTime="0:0:2" Value="{Binding TemplateSettings.Container2AnimationEndPosition, RelativeSource={RelativeSource TemplatedParent}}" KeySpline="0.4, 0.0, 0.6, 1.0" />
+                        <DiscreteDoubleKeyFrame KeyTime="0" Value="{Binding Path=TemplateSettings.Container2AnimationStartPosition, RelativeSource={RelativeSource TemplatedParent}}" />
+                        <DiscreteDoubleKeyFrame KeyTime="0:0:0.75" Value="{Binding Path=TemplateSettings.Container2AnimationStartPosition, RelativeSource={RelativeSource TemplatedParent}}" />
+                        <SplineDoubleKeyFrame KeyTime="0:0:2" Value="{Binding Path=TemplateSettings.Container2AnimationEndPosition, RelativeSource={RelativeSource TemplatedParent}}" KeySpline="0.4, 0.0, 0.6, 1.0" />
                       </DoubleAnimationUsingKeyFrames>
                     </Storyboard>
                   </VisualState.Storyboard>
@@ -82,8 +82,8 @@
                   <VisualState.Storyboard>
                     <Storyboard>
                       <DoubleAnimationUsingKeyFrames Storyboard.TargetName="IndeterminateProgressBarIndicator2" Storyboard.TargetProperty="(UIElement.RenderTransform).(CompositeTransform.TranslateX)">
-                        <DiscreteDoubleKeyFrame KeyTime="0" Value="{Binding TemplateSettings.Container2AnimationStartPosition, RelativeSource={RelativeSource TemplatedParent}}" />
-                        <SplineDoubleKeyFrame KeyTime="0:0:0.75" Value="{Binding TemplateSettings.ContainerAnimationMidPosition, RelativeSource={RelativeSource TemplatedParent}}" KeySpline="0.0, 0.0, 0.0, 1.0" />
+                        <DiscreteDoubleKeyFrame KeyTime="0" Value="{Binding Path=TemplateSettings.Container2AnimationStartPosition, RelativeSource={RelativeSource TemplatedParent}}" />
+                        <SplineDoubleKeyFrame KeyTime="0:0:0.75" Value="{Binding Path=TemplateSettings.ContainerAnimationMidPosition, RelativeSource={RelativeSource TemplatedParent}}" KeySpline="0.0, 0.0, 0.0, 1.0" />
                       </DoubleAnimationUsingKeyFrames>
                     </Storyboard>
                   </VisualState.Storyboard>
@@ -99,8 +99,8 @@
                   <VisualState.Storyboard>
                     <Storyboard>
                       <DoubleAnimationUsingKeyFrames Storyboard.TargetName="IndeterminateProgressBarIndicator2" Storyboard.TargetProperty="(UIElement.RenderTransform).(CompositeTransform.TranslateX)">
-                        <DiscreteDoubleKeyFrame KeyTime="0" Value="{Binding TemplateSettings.Container2AnimationStartPosition, RelativeSource={RelativeSource TemplatedParent}}" />
-                        <SplineDoubleKeyFrame KeyTime="0:0:0.75" Value="{Binding TemplateSettings.ContainerAnimationMidPosition, RelativeSource={RelativeSource TemplatedParent}}" KeySpline="0.0, 0.0, 0.0, 1.0" />
+                        <DiscreteDoubleKeyFrame KeyTime="0" Value="{Binding Path=TemplateSettings.Container2AnimationStartPosition, RelativeSource={RelativeSource TemplatedParent}}" />
+                        <SplineDoubleKeyFrame KeyTime="0:0:0.75" Value="{Binding Path=TemplateSettings.ContainerAnimationMidPosition, RelativeSource={RelativeSource TemplatedParent}}" KeySpline="0.0, 0.0, 0.0, 1.0" />
                       </DoubleAnimationUsingKeyFrames>
                     </Storyboard>
                   </VisualState.Storyboard>
@@ -115,7 +115,7 @@
               BorderThickness="{TemplateBinding BorderThickness}"
               CornerRadius="{TemplateBinding CornerRadius}"
             >
-              <Border Clip="{Binding TemplateSettings.ClipRect, RelativeSource={RelativeSource TemplatedParent}}">
+              <Border Clip="{Binding Path=TemplateSettings.ClipRect, RelativeSource={RelativeSource TemplatedParent}}">
                 <Grid>
                   <Rectangle
                     x:Name="ProgressBarTrack"

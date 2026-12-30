@@ -4,8 +4,10 @@
 
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 using NativeTextBlock = Microsoft.UI.Xaml.Controls.TextBlock;
+using SystemTimeProvider = System.TimeProvider;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WinUI.UI.Controls;
@@ -16,7 +18,8 @@ namespace CrissCross.WinUI.UI.Controls;
 /// <summary>Selects a range of dates and times for reports, logs, and dashboard filters.</summary>
 [TemplatePart(Name = RangeTextPart, Type = typeof(NativeTextBlock))]
 [TemplatePart(Name = ValidationTextPart, Type = typeof(NativeTextBlock))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
+[WinRT.GeneratedBindableCustomProperty([nameof(ApplyPresetCommand)], [])]
 public partial class DateTimeRangePicker : Control
 {
     /// <summary>Property for <see cref="Start"/>.</summary>
@@ -24,14 +27,14 @@ public partial class DateTimeRangePicker : Control
         nameof(Start),
         typeof(DateTimeOffset?),
         typeof(DateTimeRangePicker),
-        new(null, OnRangeInputChanged));
+        new(null, OnRangeEndChanged));
 
     /// <summary>Property for <see cref="End"/>.</summary>
     public static readonly DependencyProperty EndProperty = DependencyProperty.Register(
         nameof(End),
         typeof(DateTimeOffset?),
         typeof(DateTimeRangePicker),
-        new(null, OnRangeInputChanged));
+        new(null, OnRangeEndChanged));
 
     /// <summary>Property for <see cref="CurrentRange"/>.</summary>
     public static readonly DependencyProperty CurrentRangeProperty = DependencyProperty.Register(
@@ -40,98 +43,46 @@ public partial class DateTimeRangePicker : Control
         typeof(DateTimeRangePicker),
         new(null, static (d, _) => ((DateTimeRangePicker)d).ShowRange()));
 
-    /// <summary>Property for <see cref="SelectedPreset"/>.</summary>
-    public static readonly DependencyProperty SelectedPresetProperty = DependencyProperty.Register(
-        nameof(SelectedPreset),
-        typeof(DateTimeRangePreset),
-        typeof(DateTimeRangePicker),
-        new(DateTimeRangePreset.Custom, OnRangeInputChanged));
-
-    /// <summary>Property for <see cref="RangeLabel"/>.</summary>
-    public static readonly DependencyProperty RangeLabelProperty = DependencyProperty.Register(
-        nameof(RangeLabel),
-        typeof(string),
-        typeof(DateTimeRangePicker),
-        new(null, OnRangeInputChanged));
-
-    /// <summary>Property for <see cref="ReferenceTime"/>.</summary>
-    public static readonly DependencyProperty ReferenceTimeProperty = DependencyProperty.Register(
-        nameof(ReferenceTime),
-        typeof(DateTimeOffset),
-        typeof(DateTimeRangePicker),
-        new(default(DateTimeOffset)));
-
-    /// <summary>Property for <see cref="RangeChangedCommand"/>.</summary>
-    public static readonly DependencyProperty RangeChangedCommandProperty = DependencyProperty.Register(
-        nameof(RangeChangedCommand),
-        typeof(ICommand),
-        typeof(DateTimeRangePicker),
-        new(null));
-
     /// <summary>The name of the range text in the template.</summary>
     private const string RangeTextPart = "PART_RangeText";
 
     /// <summary>The name of the validation text in the template.</summary>
     private const string ValidationTextPart = "PART_ValidationText";
 
-    /// <summary>The range text in the current template.</summary>
-    private NativeTextBlock? _rangeText;
-
-    /// <summary>The validation text in the current template.</summary>
-    private NativeTextBlock? _validationText;
+    /// <summary>The values that change.</summary>
+    private DateTimeRangePickerState _state;
 
     /// <summary>Initializes a new instance of the <see cref="DateTimeRangePicker"/> class.</summary>
     public DateTimeRangePicker()
     {
-        DefaultStyleKey = typeof(DateTimeRangePicker);
-        ApplyRangeCommand = new RangePickerCommand(_ => ApplyRange());
-        ApplyPresetCommand = new RangePickerCommand(ApplyPreset);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(DateTimeRangePicker));
+        ApplyRangeCommand = new AlwaysAvailableCommand(_ => ApplyRange());
+        ApplyPresetCommand = new AlwaysAvailableCommand(ApplyPreset);
         CurrentRange = CreateRange();
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <summary>Fills the inputs from a preset, publishes the range and runs the change command if enabled.</summary>
     /// <param name="preset">A preset enum value or name. Names ignore case. Unrecognized input uses the custom definition.</param>
     public void ApplyPreset(object? preset)
     {
-        var presetValue = ParsePreset(preset);
-        var definition = ResolvePresetDefinition(presetValue);
-        var range = definition.CreateRange(ResolveReferenceTime());
+        var choice = DateRangePresets.Choose(preset, ResolveReferenceTime());
 
-        SelectedPreset = presetValue;
-        RangeLabel = definition.DisplayName;
-        Start = range.Start;
-        End = range.End;
-        EmitRange(range);
-    }
-
-    /// <summary>Reads a preset from an enum value or text.</summary>
-    /// <param name="value">The command argument to read.</param>
-    /// <returns>The input enum or the parsed value. A missing or unrecognized name returns the custom preset.</returns>
-    internal static DateTimeRangePreset ParsePreset(object? value)
-    {
-        if (value is DateTimeRangePreset preset)
-        {
-            return preset;
-        }
-
-        return Enum.TryParse(
-            Convert.ToString(value, CultureInfo.InvariantCulture),
-            ignoreCase: true,
-            out DateTimeRangePreset parsed) && Enum.IsDefined(parsed)
-            ? parsed
-            : DateTimeRangePreset.Custom;
+        SelectedPreset = choice.Preset;
+        RangeLabel = choice.DisplayName;
+        Start = choice.Range.Start;
+        End = choice.Range.End;
+        EmitRange(choice.Range);
     }
 
     /// <inheritdoc />
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        _rangeText = GetTemplateChild(RangeTextPart) as NativeTextBlock;
-        _validationText = GetTemplateChild(ValidationTextPart) as NativeTextBlock;
+        _state = _state with
+        {
+            RangeText = GetTemplateChild(RangeTextPart) as NativeTextBlock,
+            ValidationText = GetTemplateChild(ValidationTextPart) as NativeTextBlock,
+        };
         ShowRange();
     }
 
@@ -147,29 +98,7 @@ public partial class DateTimeRangePicker : Control
     /// <summary>Shows the range and what is wrong with it.</summary>
     private void ShowRange()
     {
-        _rangeText?.Text = CurrentRange?.DisplayText ?? string.Empty;
-        _validationText?.Text = CurrentRange?.ValidationMessage ?? string.Empty;
-    }
-
-    /// <summary>Runs an action of the picker as a command that is always available.</summary>
-    /// <param name="execute">Receives the command argument.</param>
-    private sealed partial class RangePickerCommand(Action<object?> execute) : ICommand
-    {
-        /// <summary>Occurs after the picker action runs.</summary>
-        public event EventHandler? CanExecuteChanged;
-
-        /// <summary>Reports that the action can run for any argument.</summary>
-        /// <param name="parameter">The command argument. The check ignores it.</param>
-        /// <returns>Always <c>true</c>.</returns>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool CanExecute(object? parameter) => true;
-
-        /// <summary>Runs the picker action and raises the command availability event.</summary>
-        /// <param name="parameter">The command argument, passed through unchanged.</param>
-        public void Execute(object? parameter)
-        {
-            execute(parameter);
-            CanExecuteChanged?.Invoke(this, EventArgs.Empty);
-        }
+        _state.RangeText?.Text = CurrentRange?.DisplayText ?? string.Empty;
+        _state.ValidationText?.Text = CurrentRange?.ValidationMessage ?? string.Empty;
     }
 }

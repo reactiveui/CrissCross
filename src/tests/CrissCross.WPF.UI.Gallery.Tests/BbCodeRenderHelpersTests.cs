@@ -55,15 +55,18 @@ public sealed class BbCodeRenderHelpersTests
     [Arguments("[img=https://a.example/b.png,width=120][/img]", "width=120", ImageWidth, double.NaN)]
     public async Task ApplyImageSize_ReadsTheSize(string source, string attributes, double width, double height)
     {
-        var size = await WpfTestDispatcher.RunAsync(() =>
+        var image = new Image();
+        var node = new BbCodeParser(source).Parse().Children[0];
+        foreach (var part in attributes.Split(',', StringSplitOptions.RemoveEmptyEntries))
         {
-            var image = new Image();
-            var node = new BbCodeParser(source).Parse().Children[0];
-            BbCodeRenderHelpers.AddLegacyImageAttributes(node, attributes.Split(','));
-            BbCodeRenderHelpers.ApplyImageSize(image, node);
-            return (image.Width, image.Height);
-        });
+            var pair = part.Split('=');
+            node.Attributes[pair[0]] = pair[1];
+        }
 
-        await Assert.That(size).IsEqualTo((width, height));
+        BbCodeRenderHelpers.ApplyImageSize(image, node);
+
+        var size = new System.Windows.Size(image.Width, image.Height);
+
+        await Assert.That(size).IsEqualTo(new(width, height));
     }
 }

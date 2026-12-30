@@ -26,128 +26,89 @@ public sealed partial class CircularGauge
     private void DrawRangeIndicator()
     {
         var realworldunit = ScaleSweepAngle / (MaxValue - MinValue);
-        var optimalStartAngle = double.NaN;
-        var optimalEndAngle = double.NaN;
-        var db = 0D;
 
-        // Checking whether the OptimalRangeStartvalue is -
-        if (OptimalRangeStartValue < 0)
-        {
-            db = MinValue + Math.Abs(OptimalRangeStartValue);
-            optimalStartAngle = Math.Abs(db * realworldunit);
-        }
-        else
-        {
-            db = Math.Abs(MinValue) + OptimalRangeStartValue;
-            optimalStartAngle = db * realworldunit;
-        }
-
-        // Checking whether the OptimalRangeEndvalue is -
-        if (OptimalRangeEndValue < 0)
-        {
-            db = MinValue + Math.Abs(OptimalRangeEndValue);
-            optimalEndAngle = Math.Abs(db * realworldunit);
-        }
-        else
-        {
-            db = Math.Abs(MinValue) + OptimalRangeEndValue;
-            optimalEndAngle = db * realworldunit;
-        }
-
-        // Calculating the angle for optimal Start value
-        var optimalStartAngleFromStart = ScaleStartAngle + optimalStartAngle;
-
-        // Calculating the angle for optimal Start value
-        var optimalEndAngleFromStart = ScaleStartAngle + optimalEndAngle;
+        // The optimal range is placed by how far its ends are from the start of the scale.
+        var optimal = GaugeGeometry.GetOptimalRange(MinValue, MaxValue, OptimalRangeStartValue, OptimalRangeEndValue);
+        var optimalStartAngleFromStart = ScaleStartAngle + ((optimal.Start - MinValue) * realworldunit);
+        var optimalEndAngleFromStart = ScaleStartAngle + ((optimal.End - MinValue) * realworldunit);
 
         // Calculating the Radius of the two arc for segment
-        _arcradius1 = RangeIndicatorRadius + RangeIndicatorThickness;
-        _arcradius2 = RangeIndicatorRadius;
+        _state = _state with { Arcradius1 = RangeIndicatorRadius + RangeIndicatorThickness, Arcradius2 = RangeIndicatorRadius };
         var endAngle = ScaleStartAngle + ScaleSweepAngle;
 
         // Calculating the Points for the below Optimal Range segment from the center of the gauge
         var isReflexAngle = Math.Abs(optimalStartAngleFromStart - ScaleStartAngle) > SemiCircleDegrees;
-        _rangeIndicator1 = DrawSegment(
-            GetCircumferencePoint(ScaleStartAngle, _arcradius1),
-            GetCircumferencePoint(ScaleStartAngle, _arcradius2),
-            GetCircumferencePoint(optimalStartAngleFromStart, _arcradius2),
-            GetCircumferencePoint(optimalStartAngleFromStart, _arcradius1),
+        var rangeIndicator1 = DrawSegment(
+            GetCircumferencePoint(ScaleStartAngle, _state.Arcradius1),
+            GetCircumferencePoint(ScaleStartAngle, _state.Arcradius2),
+            GetCircumferencePoint(optimalStartAngleFromStart, _state.Arcradius2),
+            GetCircumferencePoint(optimalStartAngleFromStart, _state.Arcradius1),
             isReflexAngle,
             BelowOptimalRangeColor);
+        _state = _state with { RangeIndicator1 = rangeIndicator1 };
 
         // Calculating the Points for the Optimal Range segment from the center of the gauge
         var isReflexAngle1 = Math.Abs(optimalEndAngleFromStart - optimalStartAngleFromStart) > SemiCircleDegrees;
-        _rangeIndicator2 = DrawSegment(
-            GetCircumferencePoint(optimalStartAngleFromStart, _arcradius1),
-            GetCircumferencePoint(optimalStartAngleFromStart, _arcradius2),
-            GetCircumferencePoint(optimalEndAngleFromStart, _arcradius2),
-            GetCircumferencePoint(optimalEndAngleFromStart, _arcradius1),
+        var rangeIndicator2 = DrawSegment(
+            GetCircumferencePoint(optimalStartAngleFromStart, _state.Arcradius1),
+            GetCircumferencePoint(optimalStartAngleFromStart, _state.Arcradius2),
+            GetCircumferencePoint(optimalEndAngleFromStart, _state.Arcradius2),
+            GetCircumferencePoint(optimalEndAngleFromStart, _state.Arcradius1),
             isReflexAngle1,
             OptimalRangeColor);
+        _state = _state with { RangeIndicator2 = rangeIndicator2 };
 
         // Calculating the Points for the Above Optimal Range segment from the center of the gauge
         var isReflexAngle2 = Math.Abs(endAngle - optimalEndAngleFromStart) > SemiCircleDegrees;
-        _rangeIndicator3 = DrawSegment(
-            GetCircumferencePoint(optimalEndAngleFromStart, _arcradius1),
-            GetCircumferencePoint(optimalEndAngleFromStart, _arcradius2),
-            GetCircumferencePoint(endAngle, _arcradius2),
-            GetCircumferencePoint(endAngle, _arcradius1),
+        var rangeIndicator3 = DrawSegment(
+            GetCircumferencePoint(optimalEndAngleFromStart, _state.Arcradius1),
+            GetCircumferencePoint(optimalEndAngleFromStart, _state.Arcradius2),
+            GetCircumferencePoint(endAngle, _state.Arcradius2),
+            GetCircumferencePoint(endAngle, _state.Arcradius1),
             isReflexAngle2,
             AboveOptimalRangeColor);
+        _state = _state with { RangeIndicator3 = rangeIndicator3 };
     }
 
     /// <summary>Draws the major ticks, labels and minor ticks around the dial.</summary>
     private void DrawScale()
     {
-        if (_rootGrid is null)
+        if (_state.RootGrid is null)
         {
             return;
         }
 
-        // Calculate one major tick angle
-        var majorTickUnitAngle = ScaleSweepAngle / MajorDivisionsCount;
-
-        // Obtaining One major ticks value
-        var majorTicksUnitValue = (MaxValue - MinValue) / MajorDivisionsCount;
-        majorTicksUnitValue = Math.Round(majorTicksUnitValue, ScaleValuePrecision);
-        var minValue = MinValue;
-
-        // Drawing Major scale ticks
-        for (var angle = ScaleStartAngle; angle <= (ScaleStartAngle + ScaleSweepAngle); angle += majorTickUnitAngle)
+        var settings = new GaugeScaleSettings(
+            ScaleStartAngle,
+            ScaleSweepAngle,
+            MinValue,
+            MaxValue,
+            MajorDivisionsCount,
+            MinorDivisionsCount,
+            ScaleValuePrecision,
+            (ResourceLimits ?? ControlResourceLimits.Default).MaximumGaugeTicks);
+        foreach (var tick in GaugeScale.Ticks(settings))
         {
-            if (!TryDrawMajorTick(angle, majorTicksUnitValue, ref minValue, out var label, out var tick))
+            if (tick.IsMajor)
             {
-                break;
+                DrawMajorTick(tick);
+                continue;
             }
 
-            DrawMinorTicks(angle, majorTickUnitAngle, minValue);
-
-            _ht.Add($"tb_{_numberOfpoints}", label);
-            _ht.Add($"rec_{_numberOfpoints}", tick);
-            _numberOfpoints++;
+            DrawMinorTick(tick.Angle);
         }
     }
 
     /// <summary>Draws one major tick and its value label.</summary>
-    /// <param name="angle">The tick angle.</param>
-    /// <param name="majorTickUnitValue">The value represented by one major division.</param>
-    /// <param name="minValue">The next label value.</param>
-    /// <param name="label">The created label.</param>
-    /// <param name="tick">The created tick.</param>
-    /// <returns><see langword="true"/> when a tick was drawn; otherwise, <see langword="false"/>.</returns>
-    private bool TryDrawMajorTick(
-        double angle,
-        double majorTickUnitValue,
-        ref double minValue,
-        out TextBlock label,
-        out Rectangle tick)
+    /// <param name="major">The tick.</param>
+    private void DrawMajorTick(GaugeTick major)
     {
-        var indicatorRadians = angle * Math.PI / SemiCircleDegrees;
+        var indicatorRadians = major.Angle * Math.PI / SemiCircleDegrees;
         var tickTransform = new TransformGroup();
-        tickTransform.Children.Add(new RotateTransform { Angle = angle });
+        tickTransform.Children.Add(new RotateTransform { Angle = major.Angle });
         tickTransform.Children.Add(CreateScaleTranslation(ScaleRadius, indicatorRadians));
 
-        label = new TextBlock
+        var label = new TextBlock
         {
             Height = ScaleLabelSize.Height,
             Width = ScaleLabelSize.Width,
@@ -157,18 +118,9 @@ public sealed partial class CircularGauge
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Center,
             RenderTransform = CreateScaleTranslation(ScaleLabelRadius, indicatorRadians),
+            Text = major.Value.ToString(CultureInfo.InvariantCulture),
         };
-
-        minValue = Math.Round(minValue, ScaleValuePrecision);
-        if (minValue > Math.Round(MaxValue, ScaleValuePrecision))
-        {
-            tick = null!;
-            return false;
-        }
-
-        label.Text = minValue.ToString(CultureInfo.InvariantCulture);
-        minValue += majorTickUnitValue;
-        tick = new Rectangle
+        var tick = new Rectangle
         {
             Height = MajorTickSize.Height,
             Width = MajorTickSize.Width,
@@ -178,49 +130,35 @@ public sealed partial class CircularGauge
             VerticalAlignment = VerticalAlignment.Center,
             RenderTransform = tickTransform,
         };
-        _ = _rootGrid!.Children.Add(tick);
-        _ = _rootGrid.Children.Add(label);
-        return true;
+        _ = _state.RootGrid!.Children.Add(tick);
+        _ = _state.RootGrid.Children.Add(label);
+        _ht.Add($"tb_{_state.NumberOfpoints}", label);
+        _ht.Add($"rec_{_state.NumberOfpoints}", tick);
+        _state = _state with { NumberOfpoints = _state.NumberOfpoints + 1 };
     }
 
-    /// <summary>Draws the minor ticks for one major scale division.</summary>
-    /// <param name="angle">The current major tick angle.</param>
-    /// <param name="majorTickUnitAngle">The angle represented by one major division.</param>
-    /// <param name="nextMajorValue">The next major label value.</param>
-    private void DrawMinorTicks(double angle, double majorTickUnitAngle, double nextMajorValue)
+    /// <summary>Draws one minor tick.</summary>
+    /// <param name="angle">Where the tick is.</param>
+    private void DrawMinorTick(double angle)
     {
-        if (
-            angle >= (ScaleStartAngle + ScaleSweepAngle)
-            || Math.Round(nextMajorValue, ScaleValuePrecision) > Math.Round(MaxValue, ScaleValuePrecision))
-        {
-            return;
-        }
+        var radians = angle * Math.PI / SemiCircleDegrees;
+        var transform = new TransformGroup();
+        transform.Children.Add(new RotateTransform { Angle = angle });
+        transform.Children.Add(CreateScaleTranslation(ScaleRadius, radians));
 
-        var minorTickUnitAngle = majorTickUnitAngle / MinorDivisionsCount;
-        for (
-            var minorAngle = angle + minorTickUnitAngle;
-            minorAngle < (angle + majorTickUnitAngle);
-            minorAngle += minorTickUnitAngle)
+        var tick = new Rectangle
         {
-            var minorTickRadians = minorAngle * Math.PI / SemiCircleDegrees;
-            var minorTickTransform = new TransformGroup();
-            minorTickTransform.Children.Add(new RotateTransform { Angle = minorAngle });
-            minorTickTransform.Children.Add(CreateScaleTranslation(ScaleRadius, minorTickRadians));
-
-            var tick = new Rectangle
-            {
-                Height = MinorTickSize.Height,
-                Width = MinorTickSize.Width,
-                Fill = ScaleForeground,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-                RenderTransformOrigin = new(CenterOrigin, CenterOrigin),
-                RenderTransform = minorTickTransform,
-            };
-            _ = _rootGrid!.Children.Add(tick);
-            _ht.Add($"mr_{_numberOfpoints}_{_numberOfMinorpoints}", tick);
-            _numberOfMinorpoints++;
-        }
+            Height = MinorTickSize.Height,
+            Width = MinorTickSize.Width,
+            Fill = ScaleForeground,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            RenderTransformOrigin = new(CenterOrigin, CenterOrigin),
+            RenderTransform = transform,
+        };
+        _ = _state.RootGrid!.Children.Add(tick);
+        _ht.Add($"mr_{_state.NumberOfpoints}_{_state.NumberOfMinorpoints}", tick);
+        _state = _state with { NumberOfMinorpoints = _state.NumberOfMinorpoints + 1 };
     }
 
     /// <summary>Builds a closed range segment between two concentric arcs.</summary>
@@ -237,9 +175,9 @@ public sealed partial class CircularGauge
         var segments = new PathSegmentCollection
         {
             new LineSegment { Point = p2 },
-            new ArcSegment { Size = new(_arcradius2, _arcradius2), Point = p3, SweepDirection = SweepDirection.Clockwise, IsLargeArc = reflexangle, },
+            new ArcSegment { Size = new(_state.Arcradius2, _state.Arcradius2), Point = p3, SweepDirection = SweepDirection.Clockwise, IsLargeArc = reflexangle, },
             new LineSegment { Point = p4 },
-            new ArcSegment { Size = new(_arcradius1, _arcradius1), Point = p1, SweepDirection = SweepDirection.Counterclockwise, IsLargeArc = reflexangle, },
+            new ArcSegment { Size = new(_state.Arcradius1, _state.Arcradius1), Point = p1, SweepDirection = SweepDirection.Counterclockwise, IsLargeArc = reflexangle, },
         };
 
         // First line segment from pt p1 - pt p2
@@ -262,7 +200,7 @@ public sealed partial class CircularGauge
         range.SetValue(Panel.ZIndexProperty, RangeSegmentZIndex);
 
         // Adding the segment to the root grid
-        _rootGrid?.Children.Add(range);
+        _state.RootGrid?.Children.Add(range);
 
         return range;
     }
@@ -281,34 +219,21 @@ public sealed partial class CircularGauge
 
     /// <summary>Sets the pointer's rotation without animation when its transform is available.</summary>
     /// <param name="angleValue">The angle to set, in degrees.</param>
-    private void MovePointer(double angleValue)
-    {
-        if (
-            _pointer?.RenderTransform is not TransformGroup transformGroup
-            || transformGroup.Children[0] is not RotateTransform rotateTransform)
-        {
-            return;
-        }
-
-        rotateTransform.Angle = angleValue;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void MovePointer(double angleValue) => TurnPointer(_state.Pointer!, angleValue);
 
     /// <summary>Updates the range light based on the current reading when pointer animation ends.</summary>
     /// <param name="sender">The source of the animation completion event.</param>
     /// <param name="e">The completion event data.</param>
     private void Sb_Completed(object? sender, EventArgs e)
     {
-        if (Value > OptimalRangeEndValue)
+        var optimal = GaugeGeometry.GetOptimalRange(MinValue, MaxValue, OptimalRangeStartValue, OptimalRangeEndValue);
+        var color = GaugeGeometry.GetRange(Value, optimal) switch
         {
-            _lightIndicator?.Fill = GetRangeIndicatorGradEffect(AboveOptimalRangeColor);
-        }
-        else if (Value <= OptimalRangeEndValue && Value >= OptimalRangeStartValue)
-        {
-            _lightIndicator?.Fill = GetRangeIndicatorGradEffect(OptimalRangeColor);
-        }
-        else if (Value < OptimalRangeStartValue)
-        {
-            _lightIndicator?.Fill = GetRangeIndicatorGradEffect(BelowOptimalRangeColor);
-        }
+            GaugeRange.Above => AboveOptimalRangeColor,
+            GaugeRange.Below => BelowOptimalRangeColor,
+            _ => OptimalRangeColor,
+        };
+        PaintLight(_state.LightIndicator, color);
     }
 }

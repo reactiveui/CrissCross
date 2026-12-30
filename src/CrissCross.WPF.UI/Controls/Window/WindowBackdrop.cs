@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 #if REACTIVELIST_REACTIVE
@@ -11,22 +12,16 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Applies the chosen backdrop effect to the selected window.</summary>
-public static class WindowBackdrop
+public static partial class WindowBackdrop
 {
     /// <summary>Checks whether the selected backdrop type is supported on current platform.</summary>
     /// <param name="backdropType">Type of the backdrop.</param>
     /// <returns>
     ///   <see langword="true" /> if the selected backdrop type is supported on current platform.
     /// </returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool IsSupported(WindowBackdropType backdropType) =>
-        backdropType switch
-        {
-            WindowBackdropType.Auto or WindowBackdropType.Tabbed => Win32.Utilities.IsOSWindows11Insider1OrNewer,
-            WindowBackdropType.Mica => Win32.Utilities.IsOSWindows11OrNewer,
-            WindowBackdropType.Acrylic => Win32.Utilities.IsOSWindows7OrNewer,
-            WindowBackdropType.None => true,
-            _ => false,
-        };
+        IsSupported(backdropType, Win32.Utilities.Build);
 
     /// <summary>Applies backdrop effect to the selected <see cref="System.Windows.Window" />.</summary>
     /// <param name="window">Selected window.</param>
@@ -43,22 +38,10 @@ public static class WindowBackdrop
 
         if (window.IsLoaded)
         {
-            var windowHandle = new WindowInteropHelper(window).Handle;
-
-            return windowHandle != IntPtr.Zero && ApplyBackdrop(windowHandle, backdropType);
+            return ApplyBackdrop(new WindowInteropHelper(window).Handle, backdropType);
         }
 
-        window.Loaded += (sender, eventArgs) =>
-        {
-            var windowHandle = new WindowInteropHelper(sender as System.Windows.Window)?.Handle ?? IntPtr.Zero;
-
-            if (windowHandle == IntPtr.Zero)
-            {
-                return;
-            }
-
-            _ = ApplyBackdrop(windowHandle, backdropType);
-        };
+        window.Loaded += (sender, _) => ApplyBackdrop(new WindowInteropHelper((System.Windows.Window)sender).Handle, backdropType);
 
         return true;
     }
@@ -69,34 +52,8 @@ public static class WindowBackdrop
     /// <returns>
     ///   <see langword="true" /> if the operation was successfull, otherwise <see langword="false" />.
     /// </returns>
-    public static bool ApplyBackdrop(IntPtr windowHandle, WindowBackdropType backdropType)
-    {
-        if (windowHandle == IntPtr.Zero)
-        {
-            return false;
-        }
-
-        if (!User32.IsWindow(windowHandle))
-        {
-            return false;
-        }
-
-        if (ApplicationThemeManager.GetAppTheme() == ApplicationTheme.Dark)
-        {
-            _ = UnsafeNativeMethods.ApplyWindowDarkMode(windowHandle);
-        }
-        else
-        {
-            _ = UnsafeNativeMethods.RemoveWindowDarkMode(windowHandle);
-        }
-
-        _ = UnsafeNativeMethods.RemoveWindowCaption(windowHandle);
-
-        // 22H1
-        return Win32.Utilities.IsOSWindows11Insider1OrNewer
-            ? ApplyWindows11Backdrop(windowHandle, backdropType)
-            : backdropType != WindowBackdropType.None && ApplyLegacyMicaBackdrop(windowHandle);
-    }
+    public static bool ApplyBackdrop(IntPtr windowHandle, WindowBackdropType backdropType) =>
+        User32.IsWindow(windowHandle) && ApplyThemedBackdrop(windowHandle, backdropType, ApplicationThemeManager.GetAppTheme());
 
     /// <summary>Tries to remove backdrop effects if they have been applied to the <see cref="Window" />.</summary>
     /// <param name="window">The window from which the effect should be removed.</param>
@@ -118,17 +75,7 @@ public static class WindowBackdrop
     /// <returns>A bool.</returns>
     public static bool RemoveBackdrop(IntPtr windowHandle)
     {
-        if (windowHandle == IntPtr.Zero)
-        {
-            return false;
-        }
-
         _ = RestoreContentBackground(windowHandle);
-
-        if (windowHandle == IntPtr.Zero)
-        {
-            return false;
-        }
 
         if (!User32.IsWindow(windowHandle))
         {
@@ -136,19 +83,19 @@ public static class WindowBackdrop
         }
 
         var attributePointer = 0; // Disable
-        var backdropPvAttribute = (int)Dwmapi.DWMSBT.DWMSBT_DISABLE;
+        var backdropPvAttribute = (int)Dwmapi.SystemBackdrop.DWMSBT_NONE;
 
         _ = Dwmapi.DwmSetWindowAttribute(
             windowHandle,
-            Dwmapi.DWMWINDOWATTRIBUTE.DWMWA_MICA_EFFECT,
+            Dwmapi.WindowAttribute.DWMWA_MICA_EFFECT,
             ref attributePointer,
-            Marshal.SizeOf<int>());
+            sizeof(int));
 
         _ = Dwmapi.DwmSetWindowAttribute(
             windowHandle,
-            Dwmapi.DWMWINDOWATTRIBUTE.DWMWA_SYSTEMBACKDROP_TYPE,
+            Dwmapi.WindowAttribute.DWMWA_SYSTEMBACKDROP_TYPE,
             ref backdropPvAttribute,
-            Marshal.SizeOf<int>());
+            sizeof(int));
 
         return true;
     }
@@ -173,15 +120,8 @@ public static class WindowBackdrop
             return false;
         }
 
-        var windowSource = HwndSource.FromHwnd(windowHandle);
-
         // Remove background from client area
-        if (windowSource?.Handle == IntPtr.Zero || windowSource?.CompositionTarget is null)
-        {
-            return true;
-        }
-
-        windowSource.CompositionTarget.BackgroundColor = Colors.Transparent;
+        HwndSource.FromHwnd(windowHandle)!.CompositionTarget!.BackgroundColor = Colors.Transparent;
 
         return true;
     }
@@ -203,26 +143,79 @@ public static class WindowBackdrop
             return false;
         }
 
-        var windowSource = HwndSource.FromHwnd(windowHandle);
-
-        // Remove background from client area
-        if (windowSource?.Handle == IntPtr.Zero || windowSource?.CompositionTarget is null)
-        {
-            return true;
-        }
-
         // NOTE: https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute
         // Specifying DWMWA_COLOR_DEFAULT (value 0xFFFFFFFF) for the color will reset the window back to using the
         // system's default behavior for the caption color.
         var titlebarPvAttribute = 0xFFFFFFFEU;
 
         _ = Dwmapi.DwmSetWindowAttribute(
-            windowSource.Handle,
-            Dwmapi.DWMWINDOWATTRIBUTE.DWMWA_CAPTION_COLOR,
+            windowHandle,
+            Dwmapi.WindowAttribute.DWMWA_CAPTION_COLOR,
             ref titlebarPvAttribute,
-            Marshal.SizeOf<uint>());
+            sizeof(uint));
 
         return true;
+    }
+
+    /// <summary>Matches a window to the application theme, removes its caption and applies the backdrop.</summary>
+    /// <param name="windowHandle">The window handle.</param>
+    /// <param name="backdropType">The backdrop.</param>
+    /// <param name="theme">The theme of the application.</param>
+    /// <returns>True when Windows took the backdrop.</returns>
+    internal static bool ApplyThemedBackdrop(IntPtr windowHandle, WindowBackdropType backdropType, ApplicationTheme theme)
+    {
+        if (theme == ApplicationTheme.Dark)
+        {
+            _ = UnsafeNativeMethods.ApplyWindowDarkMode(windowHandle);
+        }
+        else
+        {
+            _ = UnsafeNativeMethods.RemoveWindowDarkMode(windowHandle);
+        }
+
+        _ = UnsafeNativeMethods.RemoveWindowCaption(windowHandle);
+        return ApplyBackdropForBuild(windowHandle, backdropType, Win32.Utilities.Build);
+    }
+
+    /// <summary>Applies a backdrop the way the Windows build supports it.</summary>
+    /// <param name="windowHandle">The window handle.</param>
+    /// <param name="backdropType">The backdrop.</param>
+    /// <param name="build">The Windows build.</param>
+    /// <returns>True when Windows took the backdrop.</returns>
+    internal static bool ApplyBackdropForBuild(IntPtr windowHandle, WindowBackdropType backdropType, int build) =>
+        Win32.Utilities.HasSystemBackdrop(build)
+            ? ApplyWindows11Backdrop(windowHandle, backdropType)
+            : backdropType != WindowBackdropType.None && ApplyLegacyMicaBackdrop(windowHandle);
+
+    /// <summary>Applies a backdrop to a native window and clears the window background only if that worked.</summary>
+    /// <param name="window">The window.</param>
+    /// <param name="windowHandle">The window handle.</param>
+    /// <param name="backdropType">The backdrop to show.</param>
+    /// <returns>True if the backdrop was applied. Otherwise the window keeps its background.</returns>
+    internal static bool TryShowBackdrop(System.Windows.Window window, IntPtr windowHandle, WindowBackdropType backdropType)
+    {
+        if (!ApplyBackdrop(windowHandle, backdropType))
+        {
+            return false;
+        }
+
+        _ = RemoveBackground(window);
+        return true;
+    }
+
+    /// <summary>Shows a backdrop now if the native window exists, and otherwise when the window loads.</summary>
+    /// <param name="window">The window.</param>
+    /// <param name="backdropType">The backdrop to show.</param>
+    internal static void ShowBackdropWhenReady(System.Windows.Window window, WindowBackdropType backdropType)
+    {
+        var windowHandle = new WindowInteropHelper(window).Handle;
+        if (windowHandle != IntPtr.Zero)
+        {
+            _ = TryShowBackdrop(window, windowHandle, backdropType);
+            return;
+        }
+
+        window.Loaded += (_, _) => _ = TryShowBackdrop(window, new WindowInteropHelper(window).Handle, backdropType);
     }
 
     /// <summary>Applies a Windows 11 backdrop effect to the selected handle.</summary>
@@ -232,24 +225,19 @@ public static class WindowBackdrop
     private static bool ApplyWindows11Backdrop(IntPtr windowHandle, WindowBackdropType backdropType) =>
         backdropType switch
         {
-            WindowBackdropType.Auto => ApplyDwmwWindowAttrubute(windowHandle, Dwmapi.DWMSBT.DWMSBT_AUTO),
-            WindowBackdropType.Mica => ApplyDwmwWindowAttrubute(windowHandle, Dwmapi.DWMSBT.DWMSBT_MAINWINDOW),
-            WindowBackdropType.Acrylic => ApplyDwmwWindowAttrubute(windowHandle, Dwmapi.DWMSBT.DWMSBT_TRANSIENTWINDOW),
-            WindowBackdropType.Tabbed => ApplyDwmwWindowAttrubute(windowHandle, Dwmapi.DWMSBT.DWMSBT_TABBEDWINDOW),
-            _ => ApplyDwmwWindowAttrubute(windowHandle, Dwmapi.DWMSBT.DWMSBT_DISABLE),
+            WindowBackdropType.Auto => ApplyDwmwWindowAttrubute(windowHandle, Dwmapi.SystemBackdrop.DWMSBT_AUTO),
+            WindowBackdropType.Mica => ApplyDwmwWindowAttrubute(windowHandle, Dwmapi.SystemBackdrop.DWMSBT_MAINWINDOW),
+            WindowBackdropType.Acrylic => ApplyDwmwWindowAttrubute(windowHandle, Dwmapi.SystemBackdrop.DWMSBT_TRANSIENTWINDOW),
+            WindowBackdropType.Tabbed => ApplyDwmwWindowAttrubute(windowHandle, Dwmapi.SystemBackdrop.DWMSBT_TABBEDWINDOW),
+            _ => ApplyDwmwWindowAttrubute(windowHandle, Dwmapi.SystemBackdrop.DWMSBT_NONE),
         };
 
     /// <summary>Asks the Desktop Window Manager to apply a system backdrop to a valid window.</summary>
     /// <param name="windowHandle">The window handle.</param>
     /// <param name="dwmSbt">The Windows constant for the requested backdrop.</param>
     /// <returns>True if the window exists and Windows accepts the attribute. Otherwise, false.</returns>
-    private static bool ApplyDwmwWindowAttrubute(IntPtr windowHandle, Dwmapi.DWMSBT dwmSbt)
+    private static bool ApplyDwmwWindowAttrubute(IntPtr windowHandle, Dwmapi.SystemBackdrop dwmSbt)
     {
-        if (windowHandle == IntPtr.Zero)
-        {
-            return false;
-        }
-
         if (!User32.IsWindow(windowHandle))
         {
             return false;
@@ -259,9 +247,9 @@ public static class WindowBackdrop
 
         var dwmApiResult = Dwmapi.DwmSetWindowAttribute(
             windowHandle,
-            Dwmapi.DWMWINDOWATTRIBUTE.DWMWA_SYSTEMBACKDROP_TYPE,
+            Dwmapi.WindowAttribute.DWMWA_SYSTEMBACKDROP_TYPE,
             ref backdropPvAttribute,
-            Marshal.SizeOf<int>());
+            sizeof(int));
 
         return dwmApiResult == HRESULT.S_OK;
     }
@@ -276,9 +264,9 @@ public static class WindowBackdrop
         // TODO: Validate HRESULT
         var dwmApiResult = Dwmapi.DwmSetWindowAttribute(
             windowHandle,
-            Dwmapi.DWMWINDOWATTRIBUTE.DWMWA_MICA_EFFECT,
+            Dwmapi.WindowAttribute.DWMWA_MICA_EFFECT,
             ref backdropPvAttribute,
-            Marshal.SizeOf<int>());
+            sizeof(int));
 
         return dwmApiResult == HRESULT.S_OK;
     }
@@ -288,11 +276,6 @@ public static class WindowBackdrop
     /// <returns>True if the handle identifies an existing window. Otherwise, false.</returns>
     private static bool RestoreContentBackground(IntPtr windowHandle)
     {
-        if (windowHandle == IntPtr.Zero)
-        {
-            return false;
-        }
-
         if (!User32.IsWindow(windowHandle))
         {
             return false;
@@ -301,9 +284,9 @@ public static class WindowBackdrop
         var windowSource = HwndSource.FromHwnd(windowHandle);
 
         // Restore client area background
-        if (windowSource?.Handle != IntPtr.Zero && windowSource?.CompositionTarget is not null)
+        if (windowSource?.CompositionTarget is { } target)
         {
-            windowSource.CompositionTarget.BackgroundColor = SystemColors.WindowColor;
+            target.BackgroundColor = SystemColors.WindowColor;
         }
 
         if (windowSource?.RootVisual is not System.Windows.Window window)
@@ -326,17 +309,13 @@ public static class WindowBackdrop
 
     /// <summary>Selects a solid background color for the current application theme.</summary>
     /// <returns>A new brush for the active light, dark, or system high-contrast theme.</returns>
-    private static SolidColorBrush GetFallbackBackgroundBrush() =>
-        ApplicationThemeManager.GetAppTheme() switch
-        {
-            ApplicationTheme.HighContrast => ApplicationThemeManager.GetSystemTheme() switch
-            {
-                SystemTheme.HC1 => new SolidColorBrush(Color.FromArgb(0xFF, 0x2D, 0x32, 0x36)),
-                SystemTheme.HC2 => new SolidColorBrush(Color.FromArgb(0xFF, 0x00, 0x00, 0x00)),
-                SystemTheme.HCBlack => new SolidColorBrush(Color.FromArgb(0xFF, 0x20, 0x20, 0x20)),
-                _ => new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xFA, 0xEF)),
-            },
-            ApplicationTheme.Dark => new SolidColorBrush(Color.FromArgb(0xFF, 0x20, 0x20, 0x20)),
-            _ => new SolidColorBrush(Color.FromArgb(0xFF, 0xFA, 0xFA, 0xFA)),
-        };
+    private static SolidColorBrush GetFallbackBackgroundBrush()
+    {
+        var argb = BitConverter.GetBytes(ThemeRules.FallbackBackground(
+            ApplicationThemeManager.GetAppTheme(),
+            ApplicationThemeManager.GetSystemTheme()));
+
+        // The bytes come lowest first: blue, green, red.
+        return new(Color.FromArgb(byte.MaxValue, argb[1 + 1], argb[1], argb[0]));
+    }
 }

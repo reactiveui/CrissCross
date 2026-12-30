@@ -8,10 +8,12 @@ using Microsoft.UI.Xaml.Markup;
 
 #if REACTIVE_SHIM
 using CrissCross.Reactive.WinUI.UI.Controls;
+using Grid = Microsoft.UI.Xaml.Controls.Grid;
 
 namespace CrissCross.Reactive.WinUI.UI.Tests;
 #else
 using CrissCross.WinUI.UI.Controls;
+using Grid = Microsoft.UI.Xaml.Controls.Grid;
 
 namespace CrissCross.WinUI.UI.Tests;
 #endif
@@ -19,18 +21,6 @@ namespace CrissCross.WinUI.UI.Tests;
 /// <summary>Checks where a <see cref="PassiveScrollViewer"/> sends wheel input.</summary>
 public sealed class PassiveScrollViewerTests
 {
-    /// <summary>The ContentWidth test value.</summary>
-    private const double ContentWidth = 1600D;
-
-    /// <summary>The NegativeOffset test value.</summary>
-    private const double NegativeOffset = -10D;
-
-    /// <summary>The ContentHeight test value.</summary>
-    private const double ContentHeight = 1800D;
-
-    /// <summary>The OffsetTolerance test value.</summary>
-    private const double OffsetTolerance = 0.01D;
-
     /// <summary>The parent gets the input when the viewer cannot scroll, or at an edge when spilling is on.</summary>
     /// <param name="isScrollingDisabled">Whether scrolling is off.</param>
     /// <param name="scrollableHeight">The largest offset.</param>
@@ -58,86 +48,71 @@ public sealed class PassiveScrollViewerTests
         int wheelDelta,
         bool isSpillEnabled,
         bool expected) =>
-        await Assert.That(PassiveScrollViewer.ShouldPassWheelToParent(
+        await Assert.That(CrissCross.ControlRules.ScrollRules.PassesWheelToParent(
             isScrollingDisabled,
             scrollableHeight,
             verticalOffset,
             wheelDelta,
             isSpillEnabled)).IsEqualTo(expected);
 
-    /// <summary>Settings and scroll metrics stay synchronized with the native viewer.</summary>
+    /// <summary>Each way to scroll moves the view, and the handlers hear about it.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task NativeViewerReportsMetricsAndAppliesSettings()
+    public async Task Scrolling_MovesTheViewAndReports()
     {
-        var scrollChangesObserved = false;
-        await WinUiThread.Run(async () =>
+        const double size = 100D;
+        const double large = 1000D;
+        var seen = string.Empty;
+        var content = new Grid { Width = large, Height = large };
+        var viewer = new PassiveScrollViewer { Width = size, Height = size, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Content = content };
+        var changes = 0;
+        viewer.ScrollChanged += (_, _) => changes++;
+        var early = $"{viewer.VerticalOffset} {viewer.HorizontalOffset} {viewer.ScrollableHeight} {viewer.ScrollableWidth} "
+            + $"{viewer.ViewportHeight} {viewer.ViewportWidth} {viewer.ExtentHeight} {viewer.ExtentWidth} {viewer.ChangeView(null, null, true)}";
+        await TestWindow.Show(viewer, async () =>
         {
-            var viewer = new PassiveScrollViewer
-            {
-                Content = new Microsoft.UI.Xaml.Controls.Border { Width = ContentWidth, Height = ContentHeight },
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Visible,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Visible,
-            };
-            var changes = 0;
-            viewer.ScrollChanged += (_, _) => changes++;
-            await TestWindow.Show(viewer, async () =>
-            {
-                var part = await Assert.That(TestWindow.Find<ScrollViewer>(viewer, "PART_ScrollViewer")).IsNotNull();
-                await Assert.That(await TestWindow.WaitUntil(() => viewer.ScrollableHeight > 0D && viewer.ScrollableWidth > 0D)).IsTrue();
-                await Assert.That(viewer.ExtentHeight).IsEqualTo(part.ExtentHeight);
-                await Assert.That(viewer.ExtentWidth).IsEqualTo(part.ExtentWidth);
-                await Assert.That(viewer.ViewportHeight).IsEqualTo(part.ViewportHeight);
-                await Assert.That(viewer.ViewportWidth).IsEqualTo(part.ViewportWidth);
-                viewer.IsScrollSpillEnabled = false;
-                viewer.VerticalScrollMode = ScrollMode.Enabled;
-                viewer.HorizontalScrollMode = ScrollMode.Enabled;
-                await Assert.That(part.IsVerticalScrollChainingEnabled).IsFalse();
-                await Assert.That(part.IsHorizontalScrollChainingEnabled).IsFalse();
-                await Assert.That(part.VerticalScrollMode).IsEqualTo(ScrollMode.Enabled);
-                await Assert.That(part.HorizontalScrollMode).IsEqualTo(ScrollMode.Enabled);
-                await VerifyScrollCommands(viewer);
-                viewer.ScrollToBottom();
-                viewer.ScrollToRightEnd();
-                await Assert.That(await TestWindow.WaitUntil(() =>
-                    Math.Abs(viewer.VerticalOffset - viewer.ScrollableHeight) < OffsetTolerance
-                    && Math.Abs(viewer.HorizontalOffset - viewer.ScrollableWidth) < OffsetTolerance)).IsTrue();
-                viewer.ScrollToTop();
-                viewer.ScrollToLeftEnd();
-                await Assert.That(await TestWindow.WaitUntil(() => Math.Abs(viewer.VerticalOffset) < OffsetTolerance && Math.Abs(viewer.HorizontalOffset) < OffsetTolerance)).IsTrue();
-                viewer.ScrollToVerticalOffset(double.NaN);
-                viewer.ScrollToHorizontalOffset(NegativeOffset);
-                await Assert.That(await TestWindow.WaitUntil(() => Math.Abs(viewer.VerticalOffset) < OffsetTolerance && Math.Abs(viewer.HorizontalOffset) < OffsetTolerance)).IsTrue();
-                scrollChangesObserved = changes > 0;
-                await Assert.That(viewer.ComputedVerticalScrollBarVisibility).IsEqualTo(part.ComputedVerticalScrollBarVisibility);
-                await Assert.That(viewer.ComputedHorizontalScrollBarVisibility).IsEqualTo(part.ComputedHorizontalScrollBarVisibility);
-            });
+            _ = await TestWindow.WaitUntil(() => viewer.ScrollableHeight > 0D);
+            var sizes = viewer.ViewportHeight > 0D && viewer.ViewportWidth > 0D && viewer.ExtentHeight >= large && viewer.ExtentWidth >= large;
+            List<bool> moves = [];
+            moves.Add(await Moves(viewer, viewer.ScrollToBottom));
+            moves.Add(await Moves(viewer, viewer.ScrollToTop));
+            moves.Add(await Moves(viewer, viewer.ScrollToRightEnd));
+            moves.Add(await Moves(viewer, viewer.ScrollToLeftEnd));
+            moves.Add(await Moves(viewer, viewer.ScrollToEnd));
+            moves.Add(await Moves(viewer, viewer.ScrollToHome));
+            moves.Add(await Moves(viewer, viewer.LineDown));
+            moves.Add(await Moves(viewer, viewer.LineUp));
+            moves.Add(await Moves(viewer, viewer.LineRight));
+            moves.Add(await Moves(viewer, viewer.LineLeft));
+            moves.Add(await Moves(viewer, viewer.PageDown));
+            moves.Add(await Moves(viewer, viewer.PageUp));
+            moves.Add(await Moves(viewer, viewer.PageRight));
+            moves.Add(await Moves(viewer, viewer.PageLeft));
+            moves.Add(await Moves(viewer, () => viewer.ScrollToVerticalOffset(-size)) || viewer.VerticalOffset == 0D);
+            viewer.IsScrollSpillEnabled = false;
+            viewer.VerticalScrollMode = ScrollMode.Disabled;
+            viewer.HorizontalScrollMode = ScrollMode.Disabled;
+            viewer.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
+            var bars = await TestWindow.WaitUntil(() => viewer.ComputedVerticalScrollBarVisibility == Visibility.Collapsed);
+            _ = viewer.ApplyTemplate();
+            viewer.Template = (ControlTemplate)XamlReader.Load("<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><Grid /></ControlTemplate>");
+            _ = viewer.ApplyTemplate();
+            viewer.VerticalScrollMode = ScrollMode.Auto;
+            seen = $"{sizes} {bars} {moves.TrueForAll(static moved => moved)} {changes > 0} {viewer.VerticalOffset}";
         });
-        await Assert.That(scrollChangesObserved).IsTrue();
+        seen = $"{early}|{seen}";
+
+        await Assert.That(seen).IsEqualTo("0 0 0 0 0 0 0 0 False|True True True True 0");
     }
 
-    /// <summary>Checks the viewer's paired scroll commands.</summary>
-    /// <param name="viewer">The viewer under test.</param>
-    /// <returns>The completion of the checks.</returns>
-    private static async Task VerifyScrollCommands(PassiveScrollViewer viewer)
+    /// <summary>Scrolls, and waits until the viewer has moved.</summary>
+    /// <param name="viewer">The viewer.</param>
+    /// <param name="scroll">The way to scroll.</param>
+    /// <returns>Whether it moved.</returns>
+    private static async Task<bool> Moves(PassiveScrollViewer viewer, Action scroll)
     {
-        viewer.ScrollToEnd();
-        await Assert.That(await TestWindow.WaitUntil(() =>
-            Math.Abs(viewer.VerticalOffset - viewer.ScrollableHeight) < OffsetTolerance
-            && Math.Abs(viewer.HorizontalOffset - viewer.ScrollableWidth) < OffsetTolerance)).IsTrue();
-        viewer.ScrollToHome();
-        await Assert.That(await TestWindow.WaitUntil(() => Math.Abs(viewer.VerticalOffset) < OffsetTolerance && Math.Abs(viewer.HorizontalOffset) < OffsetTolerance)).IsTrue();
-        viewer.LineDown();
-        viewer.LineRight();
-        await Assert.That(await TestWindow.WaitUntil(() => viewer.VerticalOffset > 0D && viewer.HorizontalOffset > 0D)).IsTrue();
-        viewer.LineUp();
-        viewer.LineLeft();
-        await Assert.That(await TestWindow.WaitUntil(() => Math.Abs(viewer.VerticalOffset) < OffsetTolerance && Math.Abs(viewer.HorizontalOffset) < OffsetTolerance)).IsTrue();
-        viewer.PageDown();
-        viewer.PageRight();
-        await Assert.That(await TestWindow.WaitUntil(() => viewer.VerticalOffset > 0D && viewer.HorizontalOffset > 0D)).IsTrue();
-        viewer.PageUp();
-        viewer.PageLeft();
-        await Assert.That(await TestWindow.WaitUntil(() => Math.Abs(viewer.VerticalOffset) < OffsetTolerance && Math.Abs(viewer.HorizontalOffset) < OffsetTolerance)).IsTrue();
+        var from = new HorizontalOffsetAndVerticalOffset(viewer.HorizontalOffset, viewer.VerticalOffset);
+        scroll();
+        return await TestWindow.WaitUntil(() => new HorizontalOffsetAndVerticalOffset(viewer.HorizontalOffset, viewer.VerticalOffset) != from);
     }
 }

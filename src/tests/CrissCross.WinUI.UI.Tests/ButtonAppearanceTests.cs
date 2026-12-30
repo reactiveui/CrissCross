@@ -45,7 +45,7 @@ public sealed class ButtonAppearanceTests
     [Arguments(ControlAppearance.Caution, "Background", "ButtonAppearanceCautionBackground")]
     public async Task GetKey_NamesTheChangedBrushes(ControlAppearance appearance, string property, string? expected)
     {
-        var key = await WinUiThread.Run(() => ButtonAppearance.GetKey(appearance, GetProperty(property)));
+        var key = ButtonAppearance.GetKey(appearance, GetProperty(property));
 
         await Assert.That(key).IsEqualTo(expected);
     }

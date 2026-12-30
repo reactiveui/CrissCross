@@ -3,7 +3,6 @@
 // See the LICENSE file in the project root for full license information.
 
 using PlotColor = CrissCross.Plot.Color;
-using PlotColors = CrissCross.Plot.Colors;
 
 #if PLOT_MAUI && REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Maui.Plot;
@@ -13,6 +12,10 @@ namespace CrissCross.Maui.Plot;
 namespace CrissCross.Reactive.Avalonia.Plot;
 #elif PLOT_AVALONIA
 namespace CrissCross.Avalonia.Plot;
+#elif PLOT_WINUI && REACTIVELIST_REACTIVE
+namespace CrissCross.Reactive.WinUI.Plot;
+#elif PLOT_WINUI
+namespace CrissCross.WinUI.Plot;
 #elif REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.Plot;
 #else
@@ -22,6 +25,9 @@ namespace CrissCross.WPF.Plot;
 /// <summary>Reads the colors of chart lines, which are given as text.</summary>
 internal static class ColorNames
 {
+    /// <summary>The color used for text that is not a color. It shows on light and dark backgrounds.</summary>
+    internal const string Fallback = "Gray";
+
     /// <summary>The length of # and six digits.</summary>
     private const int OpaqueLength = 7;
 
@@ -56,16 +62,12 @@ internal static class ColorNames
 
     /// <summary>Converts text to a color.</summary>
     /// <param name="text">A color name, or # and six or eight hexadecimal digits.</param>
-    /// <returns>The color, or white when the text is not a color.</returns>
+    /// <returns>The color, or gray when the text is not a color.</returns>
     internal static PlotColor Resolve(string? text)
     {
-        if (text is null || !IsColor(text))
-        {
-            return PlotColors.White;
-        }
-
-        return text.StartsWith('#')
-            ? PlotColor.FromHex(text)
-            : PlotColor.FromColor(System.Drawing.Color.FromName(text));
+        var color = text is not null && IsColor(text) ? text : Fallback;
+        return color.StartsWith('#')
+            ? PlotColor.FromHex(color)
+            : PlotColor.FromColor(System.Drawing.Color.FromName(color));
     }
 }

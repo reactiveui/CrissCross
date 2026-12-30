@@ -13,10 +13,7 @@ namespace CrissCross.WPF.UI.Controls;
 /// Tab controls are useful for displaying several pages (or documents) of content while
 /// giving a user the capability to rearrange, open, or close new tabs.
 /// </summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class TabView : System.Windows.Controls.TabControl
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

@@ -13,8 +13,8 @@ namespace CrissCross.WinUI.UI.Controls;
 
 /// <summary>Wraps equally sized items into rows or columns and creates elements only for those near the visible area.</summary>
 /// <remarks>Place the panel in a <see cref="ScrollViewer"/> and set its items source and item template.</remarks>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class VirtualizingWrapPanel : VirtualizingPanelBase
+[DebuggerDisplay("{GetType().Name,nq}, {ItemCount,nq} items in {RowCount,nq} rows")]
+public partial class VirtualizingWrapPanel : ItemsRepeater
 {
     /// <summary>Property for <see cref="SpacingMode"/>.</summary>
     public static readonly DependencyProperty SpacingModeProperty = DependencyProperty.Register(
@@ -30,7 +30,13 @@ public partial class VirtualizingWrapPanel : VirtualizingPanelBase
         typeof(VirtualizingWrapPanel),
         new(Orientation.Vertical, static (d, e) =>
         {
-            ((VirtualizingWrapPanel)d).OnOrientationChanged();
+            // The property system lets any object hold the value, and only a panel has a layout to redo.
+            if (d is not VirtualizingWrapPanel panel)
+            {
+                return;
+            }
+
+            panel.OnOrientationChanged();
             OnLayoutPropertyChanged(d, e);
         }));
 
@@ -48,26 +54,25 @@ public partial class VirtualizingWrapPanel : VirtualizingPanelBase
         typeof(VirtualizingWrapPanel),
         new(false, OnLayoutPropertyChanged));
 
-    /// <summary>The largest size of an item, taken from the first element.</summary>
-    private Size _maximumSize = new(double.PositiveInfinity, double.PositiveInfinity);
+    /// <summary>The values that change.</summary>
+    private VirtualizingWrapPanelState _state = new() { MaximumSize = new(double.PositiveInfinity, double.PositiveInfinity) };
 
-    /// <summary>Indicates that <see cref="ChildSize"/> comes from the current items.</summary>
-    private bool _isMeasured;
+    /// <summary>Gets or sets the size of the single child element.</summary>
+    protected Size ChildSize { get; set; }
+
+    /// <summary>Gets or sets the number of rows.</summary>
+    protected int RowCount { get; set; }
 
     /// <summary>Gets or sets the amount of displayed items per row.</summary>
     protected int ItemsPerRowCount { get; set; } = 1;
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => $"{GetType().Name}, {ItemCount} items in {RowCount} rows";
-
     /// <summary>Scrolls until the row of an item is at the start of the visible area.</summary>
     /// <param name="index">The index of the item.</param>
-    public override void BringIndexIntoView(int index)
+    public virtual void BringIndexIntoView(int index)
     {
         ArgumentOutOfRangeExceptionHelper.ThrowIfNegative(index);
         ArgumentOutOfRangeExceptionHelper.ThrowIfGreaterThanOrEqual(index, ItemCount);
-        var offset = Math.DivRem(index, ItemsPerRowCount).Quotient * GetHeight(ChildSize);
+        var offset = Math.DivRem(index, ItemsPerRowCount, out _) * GetHeight(ChildSize);
         if (Orientation == Orientation.Horizontal)
         {
             SetHorizontalOffset(offset);
@@ -79,16 +84,13 @@ public partial class VirtualizingWrapPanel : VirtualizingPanelBase
 
     /// <summary>Measures the first item again, because the items changed.</summary>
     /// <param name="args">The added and removed items.</param>
-    protected override void OnItemsChanged(NotifyCollectionChangedEventArgs args)
-    {
-        base.OnItemsChanged(args);
-        _isMeasured = false;
-    }
+    protected virtual void OnItemsChanged(NotifyCollectionChangedEventArgs args) =>
+        _state = _state with { IsMeasured = false };
 
     /// <summary>Updates the item size, the items per row and the number of rows.</summary>
     /// <param name="context">Supplies the items.</param>
     /// <param name="availableSize">The space for the panel.</param>
-    protected override void UpdateItemMetrics(VirtualizingLayoutContext context, Size availableSize)
+    protected virtual void UpdateItemMetrics(VirtualizingLayoutContext context, Size availableSize)
     {
         ArgumentExceptionHelper.ThrowIfNull(context);
         if (!ItemSize.IsEmpty)
@@ -99,7 +101,7 @@ public partial class VirtualizingWrapPanel : VirtualizingPanelBase
         {
             ChildSize = default;
         }
-        else if (!_isMeasured || ItemRange.Contains(0))
+        else if (!_state.IsMeasured || ItemRange.Contains(0))
         {
             ChildSize = MeasureFirstItem(context);
         }
@@ -108,8 +110,10 @@ public partial class VirtualizingWrapPanel : VirtualizingPanelBase
         RowCount = WrapMetrics.GetRowCount(ItemCount, ItemsPerRowCount);
     }
 
-    /// <inheritdoc />
-    protected override void RealizeItems(VirtualizingLayoutContext context, Size availableSize)
+    /// <summary>Creates and measures the elements of the current item range. Other elements are recycled.</summary>
+    /// <param name="context">Supplies the items.</param>
+    /// <param name="availableSize">The space for the panel.</param>
+    protected virtual void RealizeItems(VirtualizingLayoutContext context, Size availableSize)
     {
         ArgumentExceptionHelper.ThrowIfNull(context);
         var size = CalculateChildArrangeSize(availableSize);
@@ -121,8 +125,10 @@ public partial class VirtualizingWrapPanel : VirtualizingPanelBase
         }
     }
 
-    /// <inheritdoc />
-    protected override Size CalculateExtent(Size availableSize)
+    /// <summary>Calculates the extent that would be needed to show all items.</summary>
+    /// <param name="availableSize">Size of the available.</param>
+    /// <returns>A Size.</returns>
+    protected virtual Size CalculateExtent(Size availableSize)
     {
         var rowWidth = GetWidth(availableSize);
         var extentWidth =
@@ -139,18 +145,23 @@ public partial class VirtualizingWrapPanel : VirtualizingPanelBase
     protected void CalculateSpacing(Size finalSize, out double innerSpacing, out double outerSpacing)
     {
         var childWidth = GetWidth(CalculateChildArrangeSize(finalSize));
-        (innerSpacing, outerSpacing) = WrapMetrics.GetSpacing(SpacingMode, GetWidth(finalSize), childWidth, ItemsPerRowCount);
+        var spacing = WrapRows.Spacing(SpacingMode, GetWidth(finalSize), childWidth, ItemsPerRowCount);
+        innerSpacing = spacing.Inner;
+        outerSpacing = spacing.Outer;
     }
 
-    /// <inheritdoc />
-    protected override Size ArrangeItems(VirtualizingLayoutContext context, Size finalSize)
+    /// <summary>Places the realized items.</summary>
+    /// <param name="context">Supplies the items.</param>
+    /// <param name="finalSize">The space of the panel.</param>
+    /// <returns>The used size.</returns>
+    protected virtual Size ArrangeItems(VirtualizingLayoutContext context, Size finalSize)
     {
         ArgumentExceptionHelper.ThrowIfNull(context);
         var childSize = CalculateChildArrangeSize(finalSize);
         CalculateSpacing(finalSize, out var innerSpacing, out var outerSpacing);
         for (var i = ItemRange.StartIndex; i <= Math.Min(ItemRange.EndIndex, context.ItemCount - 1); i++)
         {
-            var (row, column) = Math.DivRem(i, ItemsPerRowCount);
+            var row = Math.DivRem(i, ItemsPerRowCount, out var column);
             var x = outerSpacing + (column * (GetWidth(childSize) + innerSpacing));
             var y = row * GetHeight(childSize);
             context.GetOrCreateElementAt(i).Arrange(CreateRect(x, y, childSize.Width, childSize.Height));
@@ -169,20 +180,23 @@ public partial class VirtualizingWrapPanel : VirtualizingPanelBase
             return ChildSize;
         }
 
-        var width = WrapMetrics.GetStretchedWidth(GetWidth(finalSize), GetWidth(ChildSize), ItemsPerRowCount, GetWidth(_maximumSize));
+        var width = WrapMetrics.GetStretchedWidth(GetWidth(finalSize), GetWidth(ChildSize), ItemsPerRowCount, GetWidth(_state.MaximumSize));
         return CreateSize(width, GetHeight(ChildSize));
     }
 
-    /// <inheritdoc />
-    protected override ItemRange UpdateItemRange(Rect realizationRect)
+    /// <summary>Calculates the item range that is visible in the viewport or cached.</summary>
+    /// <param name="realizationRect">The visible area together with the cache.</param>
+    /// <returns>The first and last item.</returns>
+    protected virtual ItemRange UpdateItemRange(Rect realizationRect)
     {
         var start = Orientation == Orientation.Vertical ? realizationRect.Y : realizationRect.X;
         var length = Orientation == Orientation.Vertical ? realizationRect.Height : realizationRect.Width;
         return WrapMetrics.GetItemRange(start, start + length, GetHeight(ChildSize), ItemsPerRowCount, ItemCount);
     }
 
-    /// <inheritdoc />
-    protected override double GetCachePages() =>
+    /// <summary>Gets the cache in the unit of the items repeater, which counts the pages of both sides together.</summary>
+    /// <returns>The number of pages.</returns>
+    protected virtual double GetCachePages() =>
         WrapMetrics.GetCachePages(CacheLength, CacheLengthUnit, GetHeight(Viewport), GetHeight(ChildSize), ItemsPerRowCount);
 
     /// <summary>Measures the first item without limits.</summary>
@@ -194,10 +208,11 @@ public partial class VirtualizingWrapPanel : VirtualizingPanelBase
         child.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
         if (child is FrameworkElement element)
         {
-            _maximumSize = new(element.MaxWidth, element.MaxHeight);
+            Size maximumSize = new(element.MaxWidth, element.MaxHeight);
+            _state = _state with { MaximumSize = maximumSize };
         }
 
-        _isMeasured = true;
+        _state = _state with { IsMeasured = true };
         return child.DesiredSize;
     }
 }

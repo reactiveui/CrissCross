@@ -19,7 +19,7 @@ namespace CrissCross.WinUI.UI.Tests;
 public sealed class WrapLayoutTests
 {
     /// <summary>The three children of most tests: the length and the thickness of each.</summary>
-    private static readonly (double Length, double Thickness)[] Children = [(40D, 10D), (40D, 20D), (30D, 5D)];
+    private static readonly LengthAndThickness[] Children = [new LengthAndThickness(40D, 10D), new LengthAndThickness(40D, 20D), new LengthAndThickness(30D, 5D)];
 
     /// <summary>The lines need the longest length and the sum of the thicknesses.</summary>
     /// <param name="extent">The available length.</param>

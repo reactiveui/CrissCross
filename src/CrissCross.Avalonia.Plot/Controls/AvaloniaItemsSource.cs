@@ -16,10 +16,10 @@ namespace CrissCross.Reactive.Avalonia.Plot;
 namespace CrissCross.Avalonia.Plot;
 #endif
 
-/// <summary>Exposes an observable list through Avalonia's non-generic IList contract without copying it.</summary>
+/// <summary>Exposes an observable list as a read-only Avalonia items source without copying it.</summary>
 /// <typeparam name="T">The item type.</typeparam>
 /// <param name="items">The source items.</param>
-internal sealed class AvaloniaItemsSource<T>(QuaternaryList<T> items) : IList, INotifyCollectionChanged
+internal sealed class AvaloniaItemsSource<T>(ReactiveList<T> items) : IList, INotifyCollectionChanged
     where T : notnull
 {
     /// <summary>The diagnostic for attempts to modify the read-only facade.</summary>

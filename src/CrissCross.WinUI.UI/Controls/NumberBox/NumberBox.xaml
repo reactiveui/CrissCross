@@ -13,7 +13,7 @@
   <x:Double x:Key="NumberBoxButtonIconSize">14</x:Double>
 
   <ControlTemplate x:Key="DefaultUiNumberBoxControlTemplate" TargetType="controls:NumberBox">
-    <Grid>
+    <Grid x:DataType="controls:NumberBox">
       <VisualStateManager.VisualStateGroups>
         <VisualStateGroup x:Name="CommonStates">
           <VisualState x:Name="Normal" />
@@ -316,7 +316,28 @@
     </Grid>
   </ControlTemplate>
 
-  <Style x:Key="DefaultUiNumberBoxStyle" BasedOn="{StaticResource DefaultUiTextBoxStyle}" TargetType="controls:NumberBox">
+  <Style x:Key="DefaultUiNumberBoxStyle" TargetType="controls:NumberBox">
+    <Setter Property="Foreground" Value="{ThemeResource TextControlForeground}" />
+    <Setter Property="Background" Value="{ThemeResource TextControlBackground}" />
+    <Setter Property="BorderBrush" Value="{ThemeResource TextControlElevationBorderBrush}" />
+    <Setter Property="SelectionHighlightColor" Value="{ThemeResource SystemAccentColorBrush}" />
+    <Setter Property="ContextFlyout" Value="{StaticResource DefaultControlContextFlyout}" />
+    <Setter Property="SelectionFlyout" Value="{StaticResource DefaultControlSelectionFlyout}" />
+    <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Auto" />
+    <Setter Property="ScrollViewer.VerticalScrollMode" Value="Auto" />
+    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Hidden" />
+    <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Hidden" />
+    <Setter Property="ScrollViewer.IsDeferredScrollingEnabled" Value="False" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Top" />
+    <Setter Property="MinHeight" Value="{ThemeResource TextControlThemeMinHeight}" />
+    <Setter Property="MinWidth" Value="{ThemeResource TextControlThemeMinWidth}" />
+    <Setter Property="Padding" Value="{ThemeResource TextControlThemePadding}" />
+    <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+    <Setter Property="UseSystemFocusVisuals" Value="False" />
+    <Setter Property="ClearButtonEnabled" Value="True" />
+    <Setter Property="IconPlacement" Value="Left" />
     <Setter Property="BorderThickness" Value="{StaticResource NumberBoxBorderThemeThickness}" />
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="SpinButtonPlacementMode" Value="Inline" />

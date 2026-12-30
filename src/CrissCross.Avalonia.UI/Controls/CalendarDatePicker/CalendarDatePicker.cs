@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -23,11 +24,11 @@ public class CalendarDatePicker : global::Avalonia.Controls.Button
         bool
     >(nameof(IsCalendarOpen), false);
 
-    /// <summary>Identifies the <see cref="IsTodayHighlighted"/> styled property. The default value is <see langword="true"/>.</summary>
+    /// <summary>Identifies the <see cref="IsTodayHighlighted"/> styled property. The default value is <see langword="false"/>.</summary>
     public static readonly StyledProperty<bool> IsTodayHighlightedProperty = AvaloniaProperty.Register<
         CalendarDatePicker,
         bool
-    >(nameof(IsTodayHighlighted), true);
+    >(nameof(IsTodayHighlighted), CrissCross.ControlRules.ControlDefaults.IsTodayHighlighted);
 
     /// <summary>Identifies the <see cref="Date"/> styled property. The default value is <see langword="null"/>.</summary>
     public static readonly StyledProperty<DateTimeOffset?> DateProperty = AvaloniaProperty.Register<
@@ -35,16 +36,22 @@ public class CalendarDatePicker : global::Avalonia.Controls.Button
         DateTimeOffset?
     >(nameof(Date));
 
-    /// <summary>Identifies the <see cref="FirstDayOfWeek"/> styled property. The default value is Sunday.</summary>
+    /// <summary>Identifies the <see cref="SelectedDay"/> styled property. The default value is <see langword="null"/>.</summary>
+    public static readonly StyledProperty<DateOnly?> SelectedDayProperty = AvaloniaProperty.Register<
+        CalendarDatePicker,
+        DateOnly?
+    >(nameof(SelectedDay));
+
+    /// <summary>Identifies the <see cref="FirstDayOfWeek"/> styled property. The default value is that of the current culture.</summary>
     public static readonly StyledProperty<DayOfWeek> FirstDayOfWeekProperty = AvaloniaProperty.Register<
         CalendarDatePicker,
         DayOfWeek
-    >(nameof(FirstDayOfWeek), DayOfWeek.Sunday);
+    >(nameof(FirstDayOfWeek), CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek);
 
-    /// <summary>The popup that holds the calendar, or <see langword="null"/> before it is created.</summary>
-    private Popup? _popup;
+    /// <summary>The popup, once it has been made.</summary>
+    private CalendarDatePickerState _state;
 
-    /// <summary>Gets or sets a value indicating whether the calendar highlights today's date. The default is <see langword="true"/>.</summary>
+    /// <summary>Gets or sets a value indicating whether the calendar highlights today's date. The default is <see langword="false"/>.</summary>
     public bool IsTodayHighlighted
     {
         get => GetValue(IsTodayHighlightedProperty);
@@ -72,6 +79,13 @@ public class CalendarDatePicker : global::Avalonia.Controls.Button
         set => SetValue(DateProperty, value);
     }
 
+    /// <summary>Gets or sets the chosen day, by the clock time of <see cref="Date"/>, or <see langword="null"/> when none is chosen. A new day keeps the time of day.</summary>
+    public DateOnly? SelectedDay
+    {
+        get => GetValue(SelectedDayProperty);
+        set => SetValue(SelectedDayProperty, value);
+    }
+
     /// <summary>Opens or closes the calendar.</summary>
     protected override void OnClick()
     {
@@ -84,7 +98,19 @@ public class CalendarDatePicker : global::Avalonia.Controls.Button
     {
         ArgumentExceptionHelper.ThrowIfNull(change);
         base.OnPropertyChanged(change);
-        if (change.Property != IsCalendarOpenProperty || !IsCalendarOpen || _popup is not null)
+        if (change.Property == DateProperty)
+        {
+            SetCurrentValue(SelectedDayProperty, CrissCross.ControlRules.PickerDayAndTime.DayOf(Date));
+            return;
+        }
+
+        if (change.Property == SelectedDayProperty)
+        {
+            SelectDay();
+            return;
+        }
+
+        if (change.Property != IsCalendarOpenProperty || !IsCalendarOpen || _state.Popup is not null)
         {
             return;
         }
@@ -101,10 +127,22 @@ public class CalendarDatePicker : global::Avalonia.Controls.Button
         if (sender is global::Avalonia.Controls.Calendar { SelectedDate: { } selected } && DateOnly.FromDateTime(selected) != (Date is { } date ? DateOnly.FromDateTime(date.DateTime) : null))
         {
             var selectedDate = DateTime.SpecifyKind(selected, DateTimeKind.Unspecified);
-            SetCurrentValue(DateProperty, new DateTimeOffset(selectedDate, TimeZoneInfo.Local.GetUtcOffset(selectedDate)));
+            SetCurrentValue(DateProperty, CrissCross.ControlRules.LocalDateTimes.WithOffset(selectedDate, TimeZoneInfo.Local));
         }
 
         SetCurrentValue(IsCalendarOpenProperty, false);
+    }
+
+    /// <summary>Moves <see cref="Date"/> to the chosen day, unless that is the day it is on.</summary>
+    private void SelectDay()
+    {
+        // The date reports its own day back here, which must not choose it again.
+        if (Nullable.Equals(SelectedDay, CrissCross.ControlRules.PickerDayAndTime.DayOf(Date)))
+        {
+            return;
+        }
+
+        SetCurrentValue(DateProperty, CrissCross.ControlRules.PickerDayAndTime.WithDay(Date, SelectedDay, TimeZoneInfo.Local));
     }
 
     /// <summary>Creates the calendar and the popup that holds it, and keeps both in step with this control.</summary>
@@ -116,9 +154,10 @@ public class CalendarDatePicker : global::Avalonia.Controls.Button
         _ = this.GetObservable(DateProperty).Subscribe(date => calendar.SelectedDate = date?.DateTime);
         calendar.SelectedDatesChanged += OnSelectedDatesChanged;
 
-        _popup = new() { PlacementTarget = this, Placement = PlacementMode.Bottom, Child = calendar, IsLightDismissEnabled = true, VerticalOffset = 1D, };
-        LogicalChildren.Add(_popup);
-        KeepInStep(_popup, Popup.IsOpenProperty, IsCalendarOpenProperty);
+        Popup popup = new() { PlacementTarget = this, Placement = PlacementMode.Bottom, Child = calendar, IsLightDismissEnabled = true, VerticalOffset = 1D, };
+        _state = new(popup);
+        LogicalChildren.Add(popup);
+        KeepInStep(popup, Popup.IsOpenProperty, IsCalendarOpenProperty);
     }
 
     /// <summary>Binds a property of a part to a property of this control, in both directions.</summary>

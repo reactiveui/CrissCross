@@ -11,13 +11,9 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Draws a thin line between groups of controls.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public partial class Separator : Control
 {
     /// <summary>Initializes a new instance of the <see cref="Separator"/> class.</summary>
-    public Separator() => DefaultStyleKey = typeof(Separator);
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    public Separator() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(Separator));
 }

@@ -53,8 +53,9 @@ public sealed class DataFilterPanelState
         IsApplying = isApplying;
         var activeExpressions = new List<FilterExpression>(Expressions.Count);
         var activeTokens = new List<FilterToken>(Expressions.Count);
-        foreach (var expression in Expressions)
+        for (var index = 0; index < Expressions.Count; index++)
         {
+            var expression = Expressions[index];
             if (!expression.IsActive)
             {
                 continue;
@@ -110,18 +111,8 @@ public sealed class DataFilterPanelState
     /// <summary>Finds a descriptor by stable key.</summary>
     /// <param name="key">The descriptor key.</param>
     /// <returns>The descriptor when present; otherwise, <c>null</c>.</returns>
-    public FilterDescriptor? GetDescriptor(string key)
-    {
-        foreach (var descriptor in Descriptors)
-        {
-            if (descriptor.Key == key)
-            {
-                return descriptor;
-            }
-        }
-
-        return null;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public FilterDescriptor? GetDescriptor(string key) => KeyedItems.Find(Descriptors, key);
 
     /// <summary>Projects the active panel expressions into a search query state.</summary>
     /// <returns>The projected search query state.</returns>

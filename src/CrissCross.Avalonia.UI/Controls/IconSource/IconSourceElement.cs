@@ -4,6 +4,9 @@
 
 using System.Runtime.CompilerServices;
 using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Media;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -13,13 +16,27 @@ namespace CrissCross.Avalonia.UI.Controls;
 
 /// <summary>Represents an icon that uses an IconSource as its content.</summary>
 [System.Diagnostics.DebuggerDisplay("IconSourceElement: {IconSource}")]
-public class IconSourceElement : IconElement
+public class IconSourceElement : Control, IIconElement
 {
+    /// <summary>Property for <see cref="Foreground"/>, which is shared with text elements.</summary>
+    public static readonly StyledProperty<IBrush?> ForegroundProperty =
+        TextElement.ForegroundProperty.AddOwner<IconSourceElement>();
+
     /// <summary>Property for <see cref="IconSource"/>.</summary>
     public static readonly StyledProperty<IconSource?> IconSourceProperty = AvaloniaProperty.Register<
         IconSourceElement,
         IconSource?
     >(nameof(IconSource));
+
+    /// <summary>Initializes static members of the <see cref="IconSourceElement"/> class. It stops icons from taking keyboard focus.</summary>
+    static IconSourceElement() => FocusableProperty.OverrideDefaultValue<IconSourceElement>(false);
+
+    /// <summary>Gets or sets the brush used to draw the icon.</summary>
+    public IBrush? Foreground
+    {
+        get => GetValue(ForegroundProperty);
+        set => SetValue(ForegroundProperty, value);
+    }
 
     /// <summary>Gets or sets the IconSource.</summary>
     public IconSource? IconSource
@@ -29,7 +46,7 @@ public class IconSourceElement : IconElement
     }
 
     /// <summary>Creates the icon element.</summary>
-    /// <returns>An IconElement.</returns>
+    /// <returns>The icon, or null when there is no source.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public IconElement? CreateIconElement() => IconSource?.CreateIconElement();
+    public IIconElement? CreateIconElement() => IconSource?.CreateIconElement();
 }

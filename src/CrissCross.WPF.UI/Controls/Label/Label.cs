@@ -10,10 +10,7 @@ namespace CrissCross.WPF.UI.Controls;
 
 /// <summary>Extended <see cref="System.Windows.Controls.Label"/>.</summary>
 /// <seealso cref="System.Windows.Controls.Label" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class Label : System.Windows.Controls.Label
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

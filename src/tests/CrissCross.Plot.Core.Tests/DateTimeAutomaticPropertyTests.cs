@@ -10,7 +10,7 @@ using CsCheck;
 namespace CrissCross.Plot.Core.Tests;
 
 /// <summary>Checks the ticks that a date axis chooses for itself, and the ends of the calendar.</summary>
-public sealed class DateTimeAutomaticPropertyTests
+public sealed partial class DateTimeAutomaticPropertyTests
 {
     /// <summary>The length of the axis in pixels. It is long enough to always have room for a tick.</summary>
     private const int AxisLength = 1_000;
@@ -40,31 +40,34 @@ public sealed class DateTimeAutomaticPropertyTests
     private static readonly Gen<double> Lengths = Gen.Double[-4.9, 5.5].Select(static power => Math.Pow(PowerBase, power));
 
     /// <summary>Makes the start and length of an axis, in days. Dates before 1900 only have whole days in view.</summary>
-    private static readonly Gen<(double Start, double Length)> Ranges = Gen.OneOf(
-        Gen.Select(Gen.Double[1, 80_000], Lengths),
-        Gen.Select(Gen.Double[2_950_000, 2_960_000], Lengths),
-        Gen.Select(Gen.Double[-660_000, -1], Gen.Double[1_000, 100_000]));
+    private static readonly Gen<Drawn<double, double>> Ranges = Gen.OneOf(
+        Gen.Select(Gen.Double[1, 80_000], Lengths, Drawn.Of),
+        Gen.Select(Gen.Double[2_950_000, 2_960_000], Lengths, Drawn.Of),
+        Gen.Select(Gen.Double[-660_000, -1], Gen.Double[1_000, 100_000], Drawn.Of));
 
     /// <summary>Checks ticks are in view, in order, on whole units, and far enough apart for their labels.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
+    [Cultures(OtherCalendars = true)]
     public async Task Ticks_FitTheAxis() =>
-        await Assert.That(static () => Gen.Select(Ranges, Gen.Bool).Sample(static (range, isInverted) =>
+        await Assert.That(static () => Gen.Select(Ranges, Gen.Bool, Drawn.Of).Sample(static input =>
         {
-            var end = range.Start + range.Length;
-            var view = isInverted ? new CoordinateRange(end, range.Start) : new CoordinateRange(range.Start, end);
+            var (range, isInverted) = input;
+            var end = range.First + range.Second;
+            var view = isInverted ? new CoordinateRange(end, range.First) : new CoordinateRange(range.First, end);
             var generator = new DateTimeAutomatic();
             using var paint = Paint.NewDisposablePaint();
             var style = new LabelStyle();
             generator.Regenerate(view, Edge.Bottom, new(AxisLength), paint, style);
             var ticks = generator.Ticks;
-            var isOnCalendar = range.Start >= FirstDate && end <= LastDate;
+            var isOnCalendar = range.First >= FirstDate && end <= LastDate;
             return (ticks.Length > 0 || !isOnCalendar) && HasReadableTicks(ticks, view, generator.TimeUnit!, paint, style);
         })).ThrowsNothing();
 
     /// <summary>Checks labels can be replaced, and axes that cannot show dates have no ticks.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
+    [Cultures(OtherCalendars = true)]
     public async Task Ticks_UseTheFormatter()
     {
         var generator = new DateTimeAutomatic { LabelFormatter = static date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) };
@@ -85,12 +88,15 @@ public sealed class DateTimeAutomaticPropertyTests
     /// <summary>Checks a fixed interval stops at the last date, with one tick for each date.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
+    [Cultures(OtherCalendars = true)]
     public async Task FixedInterval_StopsAtTheLastDate() =>
         await Assert.That(static () => Gen.Select(
             Gen.OneOf<ITimeUnit>(new Year(), new Month(), new Day(), new Hour()),
             Gen.Double[NearLastDate, PastLastDate],
-            Gen.Double[0, 100]).Sample(static (unit, start, length) =>
+            Gen.Double[0, 100],
+            Drawn.Of).Sample(static input =>
         {
+            var (unit, start, length) = input;
             var generator = new DateTimeFixedInterval(unit, 1, unit);
             using var paint = Paint.NewDisposablePaint();
             generator.Regenerate(new(start, start + length), Edge.Bottom, new(AxisLength), paint, new());
@@ -110,7 +116,7 @@ public sealed class DateTimeAutomaticPropertyTests
         {
             var tick = ticks[i];
             var date = DateTime.FromOADate(tick.Position);
-            if (!view.Contains(tick.Position) || unit.Snap(date) != date || tick.Label != date.ToString(unit.GetDateTimeFormatString(), CultureInfo.CurrentCulture))
+            if (!view.Contains(tick.Position) || unit.Snap(date) != date || tick.Label != DateLabels.Format(new(date, TimeSpan.Zero), unit.GetDateTimeFormatString()))
             {
                 return false;
             }

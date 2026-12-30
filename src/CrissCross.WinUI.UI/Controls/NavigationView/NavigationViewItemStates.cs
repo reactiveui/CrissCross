@@ -65,17 +65,25 @@ internal static class NavigationViewItemStates
     /// <param name="isPointerOver">True if the pointer is over the item.</param>
     /// <param name="isPressed">True if the item is pressed.</param>
     /// <returns>The state name.</returns>
-    internal static string GetCommonState(bool isEnabled, bool isActive, bool isPointerOver, bool isPressed) =>
-        (isEnabled, isPressed, isPointerOver, isActive) switch
+    internal static string GetCommonState(bool isEnabled, bool isActive, bool isPointerOver, bool isPressed)
+    {
+        if (!isEnabled)
         {
-            (false, _, _, _) => Disabled,
-            (_, true, _, true) => ActivePressed,
-            (_, true, _, _) => Pressed,
-            (_, _, true, true) => ActivePointerOver,
-            (_, _, true, _) => PointerOver,
-            (_, _, _, true) => Active,
-            _ => Normal,
-        };
+            return Disabled;
+        }
+
+        if (isPressed)
+        {
+            return isActive ? ActivePressed : Pressed;
+        }
+
+        if (isPointerOver)
+        {
+            return isActive ? ActivePointerOver : PointerOver;
+        }
+
+        return isActive ? Active : Normal;
+    }
 
     /// <summary>Gets the state for the information badge.</summary>
     /// <param name="hasInfoBadge">True if the item has a badge.</param>
@@ -94,6 +102,6 @@ internal static class NavigationViewItemStates
     /// <summary>Gets the tag of an item that has none.</summary>
     /// <param name="content">The item content.</param>
     /// <returns>A text content without changes, other content as trimmed lower-case text, or an empty string.</returns>
-    internal static string GetDefaultTag(object? content) =>
-        content as string ?? content?.ToString()?.ToLowerInvariant().Trim() ?? string.Empty;
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal static string GetDefaultTag(object? content) => CrissCross.ControlRules.PageTags.FromContent(content);
 }

@@ -3,13 +3,16 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using CrissCross.Plot;
+using CrissCross.Tests;
 using CsCheck;
 using SkiaSharp;
+using static CrissCross.Plot.Core.Tests.ValueCases;
 
 namespace CrissCross.Plot.Core.Tests;
 
 /// <summary>Checks where labels put their text, points and pictures.</summary>
-public sealed class LabelStylePropertyTests
+public sealed partial class LabelStylePropertyTests
 {
     /// <summary>The width and height of the picture.</summary>
     private const int Size = 300;
@@ -32,6 +35,44 @@ public sealed class LabelStylePropertyTests
     /// <summary>Makes any alignment.</summary>
     private static readonly Gen<Alignment> Alignments = Gen.Enum<Alignment>();
 
+    /// <summary>Checks every setting keeps its value and leaves the others alone.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Settings_KeepTheirValues() =>
+        await Assert.That(SettingCheck.Holds(
+                static () => new LabelStyle(),
+                SettingCheck.Of<LabelStyle, Color>(
+                    nameof(LabelStyle.PointColor),
+                    Gen.Select(Gen.Byte, Gen.Byte, Gen.Byte, static (r, g, b) => new Color(r, g, b)),
+                    static (owner, value) => owner.PointColor = value,
+                    static owner => owner.PointColor),
+                SettingCheck.Of<LabelStyle, float>(
+                    nameof(LabelStyle.BorderRadiusX),
+                    ValidValues.Number.Select(static value => (float)value),
+                    static (owner, value) => owner.BorderRadiusX = value,
+                    static owner => owner.BorderRadiusX),
+                SettingCheck.Of<LabelStyle, float>(
+                    nameof(LabelStyle.BorderRadiusY),
+                    ValidValues.Number.Select(static value => (float)value),
+                    static (owner, value) => owner.BorderRadiusY = value,
+                    static owner => owner.BorderRadiusY),
+                SettingCheck.Of<LabelStyle, PixelOffset>(
+                    nameof(LabelStyle.ShadowOffset),
+                    Gen.Select(ValidValues.Number.Select(static value => (float)value), ValidValues.Number.Select(static value => (float)value), static (x, y) => new PixelOffset(x, y)),
+                    static (owner, value) => owner.ShadowOffset = value,
+                    static owner => owner.ShadowOffset),
+                SettingCheck.Of<LabelStyle, bool>(
+                    nameof(LabelStyle.AntiAliasBackground),
+                    Gen.Bool,
+                    static (owner, value) => owner.AntiAliasBackground = value,
+                    static owner => owner.AntiAliasBackground),
+                SettingCheck.Of<LabelStyle, bool>(nameof(LabelStyle.AntiAliasText), Gen.Bool, static (owner, value) => owner.AntiAliasText = value, static owner => owner.AntiAliasText),
+                SettingCheck.Of<LabelStyle, double>(
+                    nameof(LabelStyle.UnderlineOffset),
+                    ValidValues.Number,
+                    static (owner, value) => owner.UnderlineOffset = value,
+                    static owner => owner.UnderlineOffset)) > 0).IsTrue();
+
     /// <summary>Checks text stays in the area that is reported, and the area is on the right side of the label's position.</summary>
     /// <param name="font">A font. One with letters that reach far below its lines still sits in its area. A missing font gives the default one.</param>
     /// <returns>A task representing the asynchronous test.</returns>
@@ -41,8 +82,9 @@ public sealed class LabelStylePropertyTests
     [Arguments("Latin Modern Math")]
     [Arguments("Helvetica")]
     public async Task Text_StaysInItsArea(string font) =>
-        await Assert.That(() => Gen.Select(Alignments, Gen.Int[1, 4].Array[1, 4], Gen.Int[8, 30].Nullable(), Gen.Int[0, 9]).Sample((alignment, lines, spacing, padding) =>
+        await Assert.That(() => Gen.Select(Alignments, Gen.Int[1, 4].Array[1, 4], Gen.Int[8, 30].Nullable(), Gen.Int[0, 9], Drawn.Of).Sample(input =>
         {
+            var (alignment, lines, spacing, padding) = input;
             var style = new LabelStyle
             {
                 FontName = font.Length == 0 ? LabelStyle.Default.FontName : font,
@@ -66,8 +108,9 @@ public sealed class LabelStylePropertyTests
     [Arguments(true)]
     [Arguments(false)]
     public async Task Point_MarksThePosition(bool isFilled) =>
-        await Assert.That(() => Gen.Select(Alignments, Gen.Int[-40, 40], Gen.Int[0, 359]).Sample((alignment, offset, rotation) =>
+        await Assert.That(() => Gen.Select(Alignments, Gen.Int[-40, 40], Gen.Int[0, 359], Drawn.Of).Sample(input =>
         {
+            var (alignment, offset, rotation) = input;
             var style = new LabelStyle
             {
                 Alignment = alignment,
@@ -191,7 +234,8 @@ public sealed class LabelStylePropertyTests
         foreach (var alignment in Enum.GetValues<Alignment>())
         {
             var location = style.GetRenderLocation(area, alignment, Edge, Edge, paint);
-            var (across, down) = (alignment.HorizontalFraction(), 1 - alignment.VerticalFraction());
+            var across = alignment.HorizontalFraction();
+            var down = 1 - alignment.VerticalFraction();
             var expected = new Pixel(GetEdge(across, text.Width), GetEdge(down, text.Height));
             await Assert.That(location.DistanceFrom(expected)).IsLessThan(1);
         }
@@ -201,6 +245,66 @@ public sealed class LabelStylePropertyTests
         await Assert.That(() => style.GetRenderLocation(area, Alignment.UpperLeft, 0, 0, paint)).Throws<NotSupportedException>();
 
         static float GetEdge(float fraction, float length) => (fraction * (Size - length)) + (fraction switch { 0 => Edge, 1 => -Edge, _ => 0 });
+    }
+
+    /// <summary>Checks the text found is the first with the largest measured extent.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task FindLargestText_MatchesMeasuringEach()
+    {
+        var strings = Gen.String[Gen.Char["iW \n"], 0, 4].Array[0, 6];
+
+        await Assert.That(PropertyCheck.Holds(Gen.Select(strings, Gen.Bool, Drawn.Of), static input =>
+        {
+            var (texts, byHeight) = input;
+            LabelStyle style = new();
+            using var paint = Paint.NewDisposablePaint();
+            var expected = string.Empty;
+            var largest = 0F;
+            foreach (var text in texts)
+            {
+                var size = style.Measure(text, paint).Size;
+                var extent = byHeight ? size.Height : size.Width;
+                if (extent <= largest)
+                {
+                    continue;
+                }
+
+                expected = text;
+                largest = extent;
+            }
+
+            var actual = LabelStyle.FindLargestText(style, texts, paint, byHeight);
+            return actual.Text == expected && actual.Extent.CompareTo(largest) == 0;
+        })).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks a label finds a font, places itself and draws where it says.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Labels_DrawWhereTheyArePlaced()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(Gen.Int[1, ValueCases.Most], Gen.Bool, Drawn.Of), static input =>
+        {
+            var (offset, bottom) = input;
+            using var paint = Paint.NewDisposablePaint();
+            using var image = SampleImages.NoiseGrayscale(offset, offset, 0);
+            LabelStyle style = new() { Text = Words, Image = image, Alignment = Alignment.UpperLeft };
+            style.SetBestFont();
+            PixelRect area = new(0, ValueCases.Side, ValueCases.Side, 0);
+            var at = style.GetRenderLocation(area, Alignment.UpperLeft, offset, offset, paint);
+            using SKBitmap bitmap = new(ValueCases.Side, ValueCases.Side);
+            bitmap.Erase(SKColors.Transparent);
+            using (SKCanvas canvas = new(bitmap))
+            {
+                style.Render(canvas, at, paint, Words, bottom);
+                style.Image = null;
+                style.Render(canvas, at, paint, Words, bottom);
+            }
+
+            return ValueCases.Near(at.X, offset) && ValueCases.Near(at.Y, offset) && !string.IsNullOrEmpty(style.FontName) && style.LastRenderPixelRect.HasArea;
+        });
+        await Assert.That(checks).IsGreaterThan(0);
     }
 
     /// <summary>Finds the area that a label draws on.</summary>
@@ -215,17 +319,23 @@ public sealed class LabelStylePropertyTests
     /// <returns>The area, or <see langword="null"/> when the picture is empty.</returns>
     private static PixelRect? FindInk(byte[] pixels)
     {
-        var (left, right, top, bottom) = (Size, -1, Size, -1);
+        var left = Size;
+        var right = -1;
+        var top = Size;
+        var bottom = -1;
         for (var index = 0; index < Size * Size; index++)
         {
-            var (row, column) = Math.DivRem(index, Size);
+            var row = index / Size;
+            var column = index % Size;
             if (!IsInk(pixels, column, row))
             {
                 continue;
             }
 
-            (left, right) = (Math.Min(left, column), Math.Max(right, column + 1));
-            (top, bottom) = (Math.Min(top, row), Math.Max(bottom, row + 1));
+            left = Math.Min(left, column);
+            right = Math.Max(right, column + 1);
+            top = Math.Min(top, row);
+            bottom = Math.Max(bottom, row + 1);
         }
 
         return right < 0 ? null : new PixelRect(left, right, bottom, top);

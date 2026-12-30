@@ -46,7 +46,7 @@ public sealed class TrackerTests
 
         new Tracker(CreateStore(count, day)).Track(settings);
 
-        await Assert.That((settings.Width, settings.Count, settings.Day)).IsEqualTo((SavedWidth, SavedCount, DayOfWeek.Friday));
+        await Assert.That(new WidthCountAndDay(settings.Width, settings.Count, settings.Day)).IsEqualTo(new(SavedWidth, SavedCount, DayOfWeek.Friday));
     }
 
     /// <summary>Without saved values, only settings with a default change.</summary>
@@ -58,7 +58,7 @@ public sealed class TrackerTests
 
         new Tracker(new TestStore()).Track(settings);
 
-        await Assert.That((settings.Width, settings.Count)).IsEqualTo((TestSettings.DefaultWidth, SavedCount));
+        await Assert.That(new WidthAndCount(settings.Width, settings.Count)).IsEqualTo(new(TestSettings.DefaultWidth, SavedCount));
     }
 
     /// <summary>A value that does not fit leaves its setting alone and does not stop the others.</summary>
@@ -74,7 +74,7 @@ public sealed class TrackerTests
 
         new Tracker(CreateStore(count, DayOfWeek.Friday)).Track(settings);
 
-        await Assert.That((settings.Width, settings.Count, settings.Day)).IsEqualTo((SavedWidth, 1, DayOfWeek.Friday));
+        await Assert.That(new WidthCountAndDay(settings.Width, settings.Count, settings.Day)).IsEqualTo(new(SavedWidth, 1, DayOfWeek.Friday));
     }
 
     /// <summary>The settings are saved at each change until the object closes. Other members are not saved.</summary>
@@ -130,7 +130,7 @@ public sealed class TrackerTests
 
         new Tracker(store).Track(settings);
         settings.Change();
-        await Assert.That(string.Join(" ", store.ListIds().Order())).IsEqualTo(storeId);
+        await Assert.That(string.Join(" ", store.ListIds().Order(StringComparer.Ordinal))).IsEqualTo(storeId);
         await Assert.That(store.SaveCount).IsEqualTo(1);
 
         settings.Close();
@@ -157,8 +157,24 @@ public sealed class TrackerTests
         tracker.StopTracking(new TestSettings("unknown"));
         tracker.PersistAll();
 
-        await Assert.That(string.Join(" ", store.ListIds().Order())).IsEqualTo("first second");
+        await Assert.That(string.Join(" ", store.ListIds().Order(StringComparer.Ordinal))).IsEqualTo("first second");
         await Assert.That(stopped.Count).IsEqualTo(0);
+    }
+
+    /// <summary>Tracking an object again does not add a second entry for it.</summary>
+    /// <returns>The completion of the test.</returns>
+    [Test]
+    public async Task Track_Twice_KeepsOneEntry()
+    {
+        var store = new TestStore();
+        var tracker = new Tracker(store);
+        var settings = new TestSettings(Id);
+
+        tracker.Track(settings);
+        tracker.Track(settings);
+        tracker.PersistAll();
+
+        await Assert.That(store.SaveCount).IsEqualTo(1);
     }
 
     /// <summary>The defaults replace the current values, whatever is saved.</summary>
@@ -170,10 +186,10 @@ public sealed class TrackerTests
         var tracker = new Tracker(CreateStore(SavedCount, DayOfWeek.Friday));
 
         tracker.ApplyDefaults(settings);
-        await Assert.That((settings.Width, settings.Count)).IsEqualTo((TestSettings.DefaultWidth, 1));
+        await Assert.That(new WidthAndCount(settings.Width, settings.Count)).IsEqualTo(new(TestSettings.DefaultWidth, 1));
 
         tracker.Apply(settings);
-        await Assert.That((settings.Width, settings.Count)).IsEqualTo((SavedWidth, SavedCount));
+        await Assert.That(new WidthAndCount(settings.Width, settings.Count)).IsEqualTo(new(SavedWidth, SavedCount));
     }
 
     /// <summary>Saved values are forgotten for one object or for all.</summary>
@@ -189,10 +205,10 @@ public sealed class TrackerTests
         tracker.Persist(new TestSettings("third"));
 
         tracker.Forget(settings);
-        await Assert.That(string.Join(" ", store.ListIds().Order())).IsEqualTo("second third");
+        await Assert.That(string.Join(" ", store.ListIds().Order(StringComparer.Ordinal))).IsEqualTo("second third");
 
         tracker.Forget(OtherId);
-        await Assert.That(string.Join(" ", store.ListIds().Order())).IsEqualTo("third");
+        await Assert.That(string.Join(" ", store.ListIds().Order(StringComparer.Ordinal))).IsEqualTo("third");
 
         tracker.ForgetAll();
         await Assert.That(store.ListIds()).IsEmpty();
@@ -205,7 +221,10 @@ public sealed class TrackerTests
     {
         var tracker = new Tracker(new TestStore());
         var configuration = tracker.Configure(typeof(TestSettings));
-        _ = configuration.Properties<TestSettings>(static settings => new { settings.Untracked });
+        _ = configuration.Property<TestSettings, int>(
+            nameof(TestSettings.Untracked),
+            static settings => settings.Untracked,
+            static (settings, value) => settings.Untracked = value);
 
         var derived = tracker.Configure(typeof(TestAwareSettings));
 
@@ -214,6 +233,39 @@ public sealed class TrackerTests
         await Assert.That(derived.TargetType).IsEqualTo(typeof(TestAwareSettings));
         await Assert.That(derived.TrackedProperties.Keys).Contains(nameof(TestSettings.Untracked));
         await Assert.That(derived.TrackedProperties).IsNotSameReferenceAs(configuration.TrackedProperties);
+    }
+
+    /// <summary>A derived type with no marked member of its own is restored and saved as its base type is.</summary>
+    /// <returns>The completion of the test.</returns>
+    [Test]
+    public async Task Track_DerivedTypeWithoutMarkedMembers_UsesTheBaseSettings()
+    {
+        var store = CreateStore(SavedCount, DayOfWeek.Friday);
+        var settings = new UnmarkedSettings(Id);
+
+        new Tracker(store).Track(settings);
+        var restored = settings.Count;
+        settings.Count = 0;
+        settings.Change();
+
+        await Assert.That(restored).IsEqualTo(SavedCount);
+        await Assert.That(store.Read(Id, Count)).IsEqualTo(0);
+    }
+
+    /// <summary>A derived type of an already configured type keeps one trigger for each marked event.</summary>
+    /// <returns>The completion of the test.</returns>
+    [Test]
+    public async Task Configure_DerivedTypeOfAConfiguredType_DoesNotRepeatItsTriggers()
+    {
+        var tracker = new Tracker(new TestStore());
+        var basis = tracker.Configure(typeof(TestSettings));
+
+        var unmarked = tracker.Configure(typeof(UnmarkedSettings));
+        var marked = tracker.Configure(typeof(TestAwareSettings));
+
+        await Assert.That(unmarked.PersistTriggers.Count).IsEqualTo(basis.PersistTriggers.Count);
+        await Assert.That(marked.PersistTriggers.Count).IsEqualTo(basis.PersistTriggers.Count);
+        await Assert.That(marked.TrackedProperties.Keys).Contains(nameof(TestAwareSettings.Extra));
     }
 
     /// <summary>A missing object or type is refused.</summary>
@@ -237,4 +289,8 @@ public sealed class TrackerTests
         store.SetData(Id, new Dictionary<string, object?> { [Width] = SavedWidth, [Count] = count, [Day] = day });
         return store;
     }
+
+    /// <summary>Settings derived by a user, with nothing marked on them.</summary>
+    /// <param name="id">The identifier.</param>
+    private sealed class UnmarkedSettings(string id) : TestSettings(id);
 }

@@ -7,13 +7,17 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using CrissCross.Plot;
 using CrissCross.Plot.IO;
 using AvaPixelFormat = Avalonia.Platform.PixelFormat;
@@ -100,21 +104,18 @@ public class AvaPlotMenu : IPlotMenu
 
     /// <summary>Copies the plot image to the system clipboard.</summary>
     /// <param name="plot">The plot to copy.</param>
-    public void CopyToClipboard(PlotModel plot) => _ = CopyToClipboardAsync(plot);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void CopyToClipboard(PlotModel plot) => RaiseFault(WriteToClipboardAsync(plot));
 
     /// <summary>Autoscales the plot and refreshes the control.</summary>
     /// <param name="plot">The plot to autoscale.</param>
-    public void Autoscale(PlotModel plot)
-    {
-        plot.Axes.AutoScale();
-        _control.Refresh();
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Autoscale(PlotModel plot) => PlotMenuOperations.Autoscale(_control, plot);
 
     /// <inheritdoc/>
     public void ShowContextMenu(Pixel pixel)
     {
-        var plot = _control.GetPlotAtPixel(pixel);
-        if (plot is null || ContextMenuItems.Count == 0)
+        if (PlotMenuOperations.PlotForMenu(_control, ContextMenuItems.Count, pixel) is not { } plot)
         {
             return;
         }
@@ -125,62 +126,69 @@ public class AvaPlotMenu : IPlotMenu
     }
 
     /// <inheritdoc/>
-    public void Reset()
-    {
-        Clear();
-        ContextMenuItems.AddRange(GetDefaultContextMenuItems());
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Reset() => PlotMenuOperations.Reset(ContextMenuItems, GetDefaultContextMenuItems());
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Clear() => ContextMenuItems.Clear();
 
     /// <inheritdoc/>
-    public void Add(string label, Action<PlotModel> action)
-    {
-        ArgumentExceptionHelper.ThrowIfNull(action);
-        ContextMenuItems.Add(new() { Label = label, OnInvoke = action });
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Add(string label, Action<PlotModel> action) => PlotMenuOperations.Add(ContextMenuItems, label, action);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void AddSeparator() => ContextMenuItems.Add(new() { IsSeparator = true });
+    public void AddSeparator() => PlotMenuOperations.AddSeparator(ContextMenuItems);
 
-    /// <summary>Runs the save dialog and writes the selected image.</summary>
-    /// <param name="plot">The plot to save.</param>
-    /// <returns>A task that completes after the dialog and save operation finish.</returns>
-    private async Task OpenSaveImageDialogAsync(PlotModel plot)
+    /// <summary>Writes to the clipboard, and reports whether that worked.</summary>
+    /// <param name="write">Writes to the clipboard.</param>
+    /// <returns>False if the clipboard refused, for example while another program holds it.</returns>
+    internal static async Task<bool> TryWriteClipboardAsync(Func<Task> write)
     {
-        var topLevel = TopLevel.GetTopLevel(_control);
-        if (topLevel is null)
+        try
         {
-            return;
+            await write();
+            return true;
         }
+        catch (Exception exception) when (exception is ExternalException or TimeoutException)
+        {
+            return false;
+        }
+    }
 
-        FilePickerSaveOptions options = new() { SuggestedFileName = DefaultSaveImageFilename, FileTypeChoices = FilePickerFileTypes };
-        var destinationFile = await topLevel.StorageProvider.SaveFilePickerAsync(options);
+    /// <summary>Raises the fault of a task that nothing awaits on the UI thread, where the application handles errors.</summary>
+    /// <param name="task">The task.</param>
+    internal static void RaiseFault(Task task) =>
+        _ = task.ContinueWith(
+            static faulted => Dispatcher.UIThread.Post(
+                static fault => ExceptionDispatchInfo.Throw((Exception)fault!),
+                faulted.Exception!.InnerException,
+                DispatcherPriority.Normal),
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
 
-        var path = destinationFile?.TryGetLocalPath();
+    /// <summary>Writes the plot image at the size it was last drawn. A path that cannot be written is logged and ignored.</summary>
+    /// <param name="plot">The plot to save.</param>
+    /// <param name="path">The chosen file, or <see langword="null"/> when none was chosen.</param>
+    internal static void SaveImage(PlotModel plot, string? path)
+    {
         if (string.IsNullOrWhiteSpace(path))
         {
             return;
         }
 
-        var renderSize = plot.RenderManager.LastRender.FigureRect.Size;
-        try
+        if (PlotMenuOperations.SaveImage(plot, path) is { } error)
         {
-            _ = plot.Save(path, (int)renderSize.Width, (int)renderSize.Height, ImageFormats.FromFilename(path));
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
-        {
-            Debug.WriteLine(exception);
+            Debug.WriteLine(error);
         }
     }
 
     /// <summary>Creates a bitmap and writes it to the clipboard.</summary>
     /// <param name="plot">The plot to copy.</param>
     /// <returns>A task that completes after the clipboard operation finishes.</returns>
-    private async Task CopyToClipboardAsync(PlotModel plot)
+    private async Task WriteToClipboardAsync(PlotModel plot)
     {
         var topLevel = TopLevel.GetTopLevel(_control);
         if (topLevel?.Clipboard is not { } clipboard)
@@ -188,8 +196,12 @@ public class AvaPlotMenu : IPlotMenu
             return;
         }
 
-        var renderSize = plot.RenderManager.LastRender.FigureRect.Size;
-        using var image = plot.GetImage((int)renderSize.Width, (int)renderSize.Height);
+        if (!DrawnPlotSize.TryGet(plot, out var width, out var height))
+        {
+            return;
+        }
+
+        using var image = plot.GetImage(width, height);
         var bytes = image.GetImageBytes(ImageFormat.Bmp);
 
         var pixels = Marshal.AllocHGlobal(bytes.Length - BitmapHeader.FileHeaderSize);
@@ -203,14 +215,39 @@ public class AvaPlotMenu : IPlotMenu
                 AvaPixelFormat.Bgra8888,
                 AlphaFormat.Premul,
                 pixels,
-                new((int)renderSize.Width, (int)renderSize.Height),
+                new(width, height),
                 global::Avalonia.Vector.Zero,
                 image.Width * BytesPerPixel);
-            await clipboard.SetValueAsync(DataFormat.Bitmap, bitmap);
+            _ = await TryWriteClipboardAsync(() => clipboard.SetValueAsync(DataFormat.Bitmap, bitmap));
         }
         finally
         {
             Marshal.FreeHGlobal(pixels);
         }
+    }
+
+    /// <summary>Runs the save dialog and writes the selected image.</summary>
+    /// <param name="plot">The plot to save.</param>
+    /// <returns>A task that completes after the dialog and save operation finish.</returns>
+    private async Task OpenSaveImageDialogAsync(PlotModel plot)
+    {
+        var topLevel = TopLevel.GetTopLevel(_control);
+        if (topLevel is null)
+        {
+            return;
+        }
+
+        SaveImage(plot, await PickSavePathAsync(topLevel));
+    }
+
+    /// <summary>Asks the user where to save the image.</summary>
+    /// <param name="topLevel">The window that owns the dialog.</param>
+    /// <returns>The chosen path, or <see langword="null"/> when none was chosen.</returns>
+    [ExcludeFromCodeCoverage]
+    private async Task<string?> PickSavePathAsync(TopLevel topLevel)
+    {
+        FilePickerSaveOptions options = new() { SuggestedFileName = DefaultSaveImageFilename, FileTypeChoices = FilePickerFileTypes };
+        var destinationFile = await topLevel.StorageProvider.SaveFilePickerAsync(options);
+        return destinationFile?.TryGetLocalPath();
     }
 }

@@ -11,7 +11,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="controls:BusyOverlay">
-          <Grid>
+          <Grid x:DataType="controls:BusyOverlay">
             <VisualStateManager.VisualStateGroups>
               <VisualStateGroup x:Name="BusyStates">
                 <VisualState x:Name="Idle" />

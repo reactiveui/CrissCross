@@ -25,8 +25,8 @@ public partial class ThemesDictionary : ResourceDictionary
     /// <summary>The WinUI key of the theme used while Windows is in high contrast mode.</summary>
     private const string HighContrastKey = "HighContrast";
 
-    /// <summary>The theme this dictionary was asked for.</summary>
-    private ApplicationTheme _theme;
+    /// <summary>The values that change.</summary>
+    private ThemesDictionaryState _state;
 
     /// <summary>Initializes a new instance of the <see cref="ThemesDictionary"/> class for the Windows theme.</summary>
     public ThemesDictionary() => Load(ApplicationThemeManager.GetApplicationTheme(SystemThemeManager.GetCachedSystemTheme()));
@@ -34,10 +34,10 @@ public partial class ThemesDictionary : ResourceDictionary
     /// <summary>Gets or sets the application theme.</summary>
     public ApplicationTheme Theme
     {
-        get => _theme;
+        get => _state.Theme;
         set
         {
-            if (value == ApplicationTheme.Unknown || value == _theme)
+            if (value == ApplicationTheme.Unknown || value == _state.Theme)
             {
                 return;
             }
@@ -71,9 +71,9 @@ public partial class ThemesDictionary : ResourceDictionary
     /// <param name="theme">The theme to load.</param>
     private void Load(ApplicationTheme theme)
     {
-        var usesHighContrast = _theme == ApplicationTheme.HighContrast;
-        var isFirstLoad = _theme == ApplicationTheme.Unknown;
-        _theme = theme;
+        var usesHighContrast = _state.Theme == ApplicationTheme.HighContrast;
+        var isFirstLoad = _state.Theme == ApplicationTheme.Unknown;
+        _state = _state with { Theme = theme };
         var isHighContrast = theme == ApplicationTheme.HighContrast;
         if (!isFirstLoad && !isHighContrast && !usesHighContrast)
         {

@@ -23,4 +23,8 @@
     <Using Include="TUnit.Assertions" />
     <Using Include="TUnit.Assertions.Extensions" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\Drawn\*.cs" LinkBase="Drawn" />
+    <Compile Include="..\Shared\Generators\*.cs" LinkBase="Generators" />
+  </ItemGroup>
 </Project>

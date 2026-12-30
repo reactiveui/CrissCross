@@ -9,7 +9,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="controls:ThemeSwitcher">
-          <StackPanel>
+          <StackPanel x:DataType="controls:ThemeSwitcher">
             <StackPanel Orientation="Horizontal">
               <Button
                 MinWidth="72"
@@ -40,7 +40,7 @@
                 Content="High contrast"
               />
             </StackPanel>
-            <TextBlock Margin="0,6,0,0" Opacity="0.72" Text="{Binding CurrentState.DisplayText, RelativeSource={RelativeSource TemplatedParent}}" />
+            <TextBlock Margin="0,6,0,0" Opacity="0.72" Text="{Binding CurrentState, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ModelMemberConverter}, ConverterParameter=DisplayText}" />
           </StackPanel>
         </ControlTemplate>
       </Setter.Value>

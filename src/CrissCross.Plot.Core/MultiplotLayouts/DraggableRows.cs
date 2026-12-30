@@ -16,8 +16,8 @@ public class DraggableRows() : IMultiplotLayout
     /// <summary>Stores the height of each plot, except where the expanding plot overrides it.</summary>
     private readonly List<float> _plotHeights = [];
 
-    /// <summary>Where the figure starts, in pixels from the top of the canvas.</summary>
-    private float _figureTop;
+    /// <summary>What changes as this is used.</summary>
+    private DraggableRowsState _state;
 
     /// <summary>Gets or sets the plot resized automatically to occupy the remaining space.</summary>
     public int ExpandingPlotIndex { get; set; }
@@ -41,16 +41,15 @@ public class DraggableRows() : IMultiplotLayout
 
     /// <summary>Resizes the plots to place a divider at the specified vertical pixel.</summary>
     /// <param name="index">The index of the divider to move.</param>
-    /// <param name="yPixel">The requested vertical pixel position.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1305", Justification = "The parameter name is retained for existing named-argument callers.")]
-    public void SetDivider(int index, float yPixel)
+    /// <param name="pixelY">The requested vertical pixel position.</param>
+    public void SetDivider(int index, float pixelY)
     {
         ArgumentOutOfRangeExceptionHelper.ThrowIfNegative(index);
         lock (_gate)
         {
             ArgumentOutOfRangeExceptionHelper.ThrowIfGreaterThanOrEqual(index, _plotHeights.Count - 1);
 
-            var top = _figureTop;
+            var top = _state.FigureTop;
             for (int i = 0; i < index; i++)
             {
                 top += _plotHeights[i];
@@ -59,17 +58,16 @@ public class DraggableRows() : IMultiplotLayout
             // Two rows that are too short for the minimum height share their space equally.
             var combinedHeight = _plotHeights[index] + _plotHeights[index + 1];
             var minimumHeight = Math.Min(MinimumHeight, combinedHeight * EqualShare);
-            var heightAbove = NumericConversion.Clamp(yPixel - top, minimumHeight, combinedHeight - minimumHeight);
+            var heightAbove = NumericConversion.Clamp(pixelY - top, minimumHeight, combinedHeight - minimumHeight);
             _plotHeights[index] = heightAbove;
             _plotHeights[index + 1] = combinedHeight - heightAbove;
         }
     }
 
     /// <summary>Returns the index of a divider near the specified vertical pixel.</summary>
-    /// <param name="yPixel">The vertical pixel to compare with the dividers.</param>
+    /// <param name="pixelY">The vertical pixel to compare with the dividers.</param>
     /// <returns>The nearby divider index, or <see langword="null"/> when none is close.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1305", Justification = "The parameter name is retained for existing named-argument callers.")]
-    public int? GetDivider(float yPixel)
+    public int? GetDivider(float pixelY)
     {
         float[] dividerPositions;
         lock (_gate)
@@ -84,7 +82,7 @@ public class DraggableRows() : IMultiplotLayout
 
         for (int i = 0; i < dividerPositions.Length; i++)
         {
-            var distance = Math.Abs(dividerPositions[i] - yPixel);
+            var distance = Math.Abs(dividerPositions[i] - pixelY);
             if (distance < SnapDistance)
             {
                 return i;
@@ -108,7 +106,7 @@ public class DraggableRows() : IMultiplotLayout
         float[] dividers;
         lock (_gate)
         {
-            _figureTop = figureRect.Top;
+            _state = _state with { FigureTop = figureRect.Top };
             if (_plotHeights.Count != subplots.Count)
             {
                 ResetLayout(figureRect, subplots.Count);
@@ -136,7 +134,7 @@ public class DraggableRows() : IMultiplotLayout
     private float[] GetDividerPositions()
     {
         var positions = new float[_plotHeights.Count - 1];
-        var position = _figureTop;
+        var position = _state.FigureTop;
         for (int i = 0; i < positions.Length; i++)
         {
             position += _plotHeights[i];

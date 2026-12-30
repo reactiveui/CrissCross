@@ -43,24 +43,14 @@ public static class AlignmentExtensions
         /// <summary>Gets the horizontal fraction represented by the alignment.</summary>
         /// <returns>Zero for the left edge, one half for the center, or one for the right edge.</returns>
         /// <exception cref="ArgumentOutOfRangeException">The alignment is not a supported value.</exception>
-        public float HorizontalFraction() => alignment switch
-        {
-            Alignment.UpperLeft or Alignment.MiddleLeft or Alignment.LowerLeft => 0,
-            Alignment.UpperCenter or Alignment.MiddleCenter or Alignment.LowerCenter => CenterFraction,
-            Alignment.UpperRight or Alignment.MiddleRight or Alignment.LowerRight => 1,
-            _ => throw new ArgumentOutOfRangeException(nameof(alignment), alignment, UnsupportedAlignmentMessage),
-        };
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+        public float HorizontalFraction() => alignment.EdgeFraction(alignment.IsLeftEdge(), alignment.IsRightEdge());
 
         /// <summary>Gets the vertical fraction represented by the alignment.</summary>
         /// <returns>One for the upper edge, one half for the middle, or zero for the lower edge.</returns>
         /// <exception cref="ArgumentOutOfRangeException">The alignment is not a supported value.</exception>
-        public float VerticalFraction() => alignment switch
-        {
-            Alignment.UpperLeft or Alignment.UpperCenter or Alignment.UpperRight => 1,
-            Alignment.MiddleLeft or Alignment.MiddleCenter or Alignment.MiddleRight => CenterFraction,
-            Alignment.LowerLeft or Alignment.LowerCenter or Alignment.LowerRight => 0,
-            _ => throw new ArgumentOutOfRangeException(nameof(alignment), alignment, UnsupportedAlignmentMessage),
-        };
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+        public float VerticalFraction() => alignment.EdgeFraction(alignment.IsLowerEdge(), alignment.IsUpperEdge());
 
         /// <summary>Converts the horizontal part of the alignment to a SkiaSharp text alignment.</summary>
         /// <returns>Left, center or right text alignment. The vertical part is ignored.</returns>
@@ -72,5 +62,28 @@ public static class AlignmentExtensions
             Alignment.UpperRight or Alignment.MiddleRight or Alignment.LowerRight => SKTextAlign.Right,
             _ => throw new ArgumentOutOfRangeException(nameof(alignment), alignment, UnsupportedAlignmentMessage),
         };
+
+        /// <summary>Gets how far along one direction the alignment sits.</summary>
+        /// <param name="isStart">Whether it is on the edge the direction starts at.</param>
+        /// <param name="isEnd">Whether it is on the edge the direction ends at.</param>
+        /// <returns>Zero at the start, one at the end, and one half between them.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">The alignment is not a supported value.</exception>
+        internal float EdgeFraction(bool isStart, bool isEnd)
+        {
+            if (isStart)
+            {
+                return 0;
+            }
+
+            if (isEnd)
+            {
+                return 1;
+            }
+
+            // A value on neither edge is in the middle only when it is one of the nine.
+            return alignment is <= Alignment.LowerRight and >= Alignment.UpperLeft
+                ? CenterFraction
+                : throw new ArgumentOutOfRangeException(nameof(alignment), alignment, UnsupportedAlignmentMessage);
+        }
     }
 }

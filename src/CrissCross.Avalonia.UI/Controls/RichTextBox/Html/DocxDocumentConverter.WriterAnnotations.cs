@@ -5,8 +5,6 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Xml.Linq;
-using AngleSharp.Dom;
-using AngleSharp.Html.Dom;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -33,7 +31,7 @@ internal static partial class DocxDocumentConverter
         private const string AnnotationTypeAttribute = "type";
 
         /// <summary>The editable note templates indexed by HTML identifier.</summary>
-        private readonly Dictionary<string, (string Kind, string Id, IElement Element)> _notes = [with(StringComparer.Ordinal)];
+        private readonly Dictionary<string, DocxNoteDefinition> _notes = [with(StringComparer.Ordinal)];
 
         /// <summary>The comment identifiers assigned to HTML ranges.</summary>
         private readonly Dictionary<string, string> _commentIdentifiers = [with(StringComparer.Ordinal)];
@@ -52,7 +50,7 @@ internal static partial class DocxDocumentConverter
         /// <param name="target">The Word parent.</param>
         /// <returns>Whether a page field was written.</returns>
         /// <exception cref="NotSupportedException">Thrown when <c>field is not ("PAGE" or "NUMPAGES")</c>.</exception>
-        private static bool WriteAnnotationPageField(IElement element, XElement target)
+        private static bool WriteAnnotationPageField(HtmlNode element, XElement target)
         {
             if (element.GetAttribute("data-page-field") is not { } field)
             {
@@ -88,7 +86,7 @@ internal static partial class DocxDocumentConverter
         /// <param name="element">The note definition.</param>
         /// <returns>The numeric identifier.</returns>
         /// <exception cref="InvalidDataException">The data is not valid.</exception>
-        private string AssignNoteIdentifier(string kind, IElement element)
+        private string AssignNoteIdentifier(string kind, HtmlNode element)
         {
             var numeric = element.GetAttribute("data-docx-note-id");
             if (numeric is not null)
@@ -115,7 +113,7 @@ internal static partial class DocxDocumentConverter
         /// <param name="element">The HTML inline.</param>
         /// <param name="target">The Word parent.</param>
         /// <returns>Whether an annotation was written.</returns>
-        private bool WriteAnnotationInline(IElement element, XElement target)
+        private bool WriteAnnotationInline(HtmlNode element, XElement target)
         {
             if (element.LocalName == "a" && element.GetAttribute("href") is { } href && href.StartsWith('#')
                 && _notes.TryGetValue(href[1..], out var note))
@@ -147,7 +145,7 @@ internal static partial class DocxDocumentConverter
         /// <param name="kind">The footnote or endnote kind.</param>
         private void WriteNotes(string kind)
         {
-            var definitions = new List<(string Kind, string Id, IElement Element)>();
+            var definitions = new List<DocxNoteDefinition>();
             foreach (var note in _notes.Values)
             {
                 if (note.Kind != kind)
@@ -170,7 +168,7 @@ internal static partial class DocxDocumentConverter
             foreach (var definition in definitions)
             {
                 var note = new XElement(Word + kind, new XAttribute(Word + AnnotationIdentifier, definition.Id));
-                writer.WriteBlocks(definition.Element is IHtmlTemplateElement template ? template.Content : definition.Element, note);
+                writer.WriteBlocks(definition.Element is { TemplateContent: not null } template ? template.TemplateContent! : definition.Element, note);
                 if (!note.HasElements)
                 {
                     note.Add(new XElement(Word + AnnotationParagraph));
@@ -207,7 +205,7 @@ internal static partial class DocxDocumentConverter
         /// <param name="element">The HTML comment mark.</param>
         /// <param name="target">The Word parent.</param>
         /// <returns>The assigned comment identifier.</returns>
-        private string? BeginComment(IElement element, XElement target)
+        private string? BeginComment(HtmlNode element, XElement target)
         {
             if (element.GetAttribute("data-comment-id") is not { } identifier)
             {
@@ -252,7 +250,6 @@ internal static partial class DocxDocumentConverter
         }
 
         /// <summary>Loads or creates the original comments story.</summary>
-        /// <exception cref="InvalidDataException">Thrown when <c>ReadXml(bytes).Root</c> is <see langword="null"/>.</exception>
         private void EnsureComments()
         {
             if (_comments is not null)
@@ -262,7 +259,7 @@ internal static partial class DocxDocumentConverter
 
             _commentsPath = EnsureAnnotationRelationship("comments", "comments.xml");
             _comments = _parts.TryGetValue(_commentsPath, out var bytes)
-                ? ReadXml(bytes).Root ?? throw new InvalidDataException("Empty comments story.")
+                ? ReadXml(bytes, _parts).Root!
                 : new XElement(Word + "comments");
         }
 

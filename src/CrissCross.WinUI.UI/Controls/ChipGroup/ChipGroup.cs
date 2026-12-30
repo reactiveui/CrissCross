@@ -13,7 +13,7 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Displays a group of chips, which are labels users can select or remove.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public partial class ChipGroup : ItemsControl
 {
     /// <summary>Property for <see cref="SelectionMode"/>.</summary>
@@ -38,7 +38,7 @@ public partial class ChipGroup : ItemsControl
         new(null, static (d, _) => ((ChipGroup)d).OnCommandsChanged()));
 
     /// <summary>Initializes a new instance of the <see cref="ChipGroup"/> class.</summary>
-    public ChipGroup() => DefaultStyleKey = typeof(ChipGroup);
+    public ChipGroup() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(ChipGroup));
 
     /// <summary>Occurs when chips must read the commands or the selection mode again.</summary>
     internal event EventHandler? CommandsChanged;
@@ -54,7 +54,7 @@ public partial class ChipGroup : ItemsControl
         }
 
         chipGroup.SetValue(SelectionModeProperty, state.SelectionMode);
-        chipGroup.SetValue(ItemsSourceProperty, state.Chips);
+        chipGroup.SetValue(ItemsSourceProperty, ItemList.Create(state.Chips));
     }
 
     /// <summary>Tells the chips to read the commands and the selection mode again.</summary>

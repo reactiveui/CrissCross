@@ -20,15 +20,15 @@ internal static class ThemeResources
     /// <summary>The key of the theme dictionary for every theme but light.</summary>
     private const string DefaultTheme = "Default";
 
-    /// <summary>The control dictionary, for an application that did not merge it.</summary>
-    private static ResourceDictionary? _controls;
+    /// <summary>The values that change.</summary>
+    private static ThemeResourcesState _state;
 
-    /// <summary>Finds a style that does not depend on the theme.</summary>
-    /// <param name="key">The style key.</param>
-    /// <returns>The style, or <see langword="null"/> when no style has the key.</returns>
+    /// <summary>Finds a style of the application or of this library.</summary>
+    /// <param name="key">The key of the style.</param>
+    /// <returns>The style, or null when neither has it.</returns>
     internal static Style? FindStyle(string key) =>
         (Find(UiApplication.Current.Resources, DefaultTheme, key)
-            ?? Find(_controls ??= new() { Source = new(LibraryResources.ControlsUri) }, DefaultTheme, key)) as Style;
+            ?? Find(GetControls(), DefaultTheme, key)) as Style;
 
     /// <summary>Finds a resource for the theme of an element.</summary>
     /// <param name="element">The element that will show the resource.</param>
@@ -38,7 +38,7 @@ internal static class ThemeResources
     {
         var theme = element.ActualTheme == ElementTheme.Light ? "Light" : DefaultTheme;
         return Find(UiApplication.Current.Resources, theme, key)
-            ?? Find(_controls ??= new() { Source = new(LibraryResources.ControlsUri) }, theme, key);
+            ?? Find(GetControls(), theme, key);
     }
 
     /// <summary>Finds a resource in a dictionary and in those merged in it.</summary>
@@ -65,5 +65,19 @@ internal static class ThemeResources
         }
 
         return resources.TryGetValue(key, out var own) ? own : null;
+    }
+
+    /// <summary>Gets the resources of the controls of this library, which are loaded on first use.</summary>
+    /// <returns>The resources.</returns>
+    private static ResourceDictionary GetControls()
+    {
+        if (_state.Controls is { } existing)
+        {
+            return existing;
+        }
+
+        var controls = new ResourceDictionary { Source = new(LibraryResources.ControlsUri) };
+        _state = _state with { Controls = controls };
+        return controls;
     }
 }

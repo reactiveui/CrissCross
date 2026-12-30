@@ -71,7 +71,7 @@ public class MinMaxCache
 
         var firstCachedPeriod = (start / CachePeriod) + 1;
         var startOfCachedRange = firstCachedPeriod * CachePeriod;
-        if (end - start < CachePeriod || startOfCachedRange >= end)
+        if (startOfCachedRange >= end)
         {
             AddDataRange(start, end, ref min, ref max);
             return new(min, max);
@@ -84,8 +84,10 @@ public class MinMaxCache
         for (int i = firstCachedPeriod; i < lastCachedPeriod; i++)
         {
             var cachedRange = _cache[i];
-            AddSample(cachedRange.Min, ref min, ref max);
-            AddSample(cachedRange.Max, ref min, ref max);
+
+            // A period with only missing values holds +infinity and -infinity, so each end joins only its own.
+            min = cachedRange.Min < min ? cachedRange.Min : min;
+            max = max < cachedRange.Max ? cachedRange.Max : max;
         }
 
         AddDataRange(endOfCachedRange, end, ref min, ref max);

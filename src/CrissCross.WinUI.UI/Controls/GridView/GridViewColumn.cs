@@ -27,7 +27,7 @@ namespace CrissCross.WinUI.UI.Controls;
 /// &lt;/ui:ListView&gt;
 /// </code>
 /// </example>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{Header?.ToString() ?? GetType().Name,nq}")]
 public class GridViewColumn : DependencyObject
 {
     /// <summary>Identifies the <see cref="Header"/> dependency property.</summary>
@@ -89,8 +89,8 @@ public class GridViewColumn : DependencyObject
     /// <summary>The smallest width change that needs a new layout.</summary>
     private const double WidthTolerance = 0.01D;
 
-    /// <summary>The width that the widest measured cell needs.</summary>
-    private double _contentWidth;
+    /// <summary>The values that change.</summary>
+    private GridViewColumnState _state;
 
     /// <summary>Occurs when the width of the header and cells changes.</summary>
     internal event EventHandler? ActualWidthChanged;
@@ -173,41 +173,29 @@ public class GridViewColumn : DependencyObject
     }
 
     /// <summary>Gets the width that the header and the cells use.</summary>
-    public double ActualWidth { get; private set; }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => Header?.ToString() ?? GetType().Name;
-
-    /// <summary>Limits a finite width to the range between <see cref="MinWidth"/> and <see cref="MaxWidth"/>.</summary>
-    /// <remarks>Automatic or infinite widths remain unchanged.</remarks>
-    internal void UpdateDesiredWidth()
+    public double ActualWidth
     {
-        if (!double.IsFinite(Width))
-        {
-            return;
-        }
-
-        Width = GridViewLayout.ResolveWidth(Width, _contentWidth, MinWidth, MaxWidth);
+        get => _state.ActualWidth;
+        private set => _state = _state with { ActualWidth = value };
     }
 
     /// <summary>Makes an automatic column wide enough for a measured cell.</summary>
     /// <param name="width">The width that the cell needs.</param>
     internal void IncludeContentWidth(double width)
     {
-        if (width <= _contentWidth)
+        if (width <= _state.ContentWidth)
         {
             return;
         }
 
-        _contentWidth = width;
+        _state = _state with { ContentWidth = width };
         UpdateActualWidth();
     }
 
     /// <summary>Fits the column to the cells that are measured next.</summary>
     internal void FitToContent()
     {
-        _contentWidth = 0D;
+        _state = _state with { ContentWidth = 0D };
         Width = double.NaN;
         UpdateActualWidth();
     }
@@ -251,6 +239,18 @@ public class GridViewColumn : DependencyObject
         column.OnMaxWidthChanged(e);
     }
 
+    /// <summary>Limits a finite width to the range between <see cref="MinWidth"/> and <see cref="MaxWidth"/>.</summary>
+    /// <remarks>Automatic or infinite widths remain unchanged.</remarks>
+    private void UpdateDesiredWidth()
+    {
+        if (!double.IsFinite(Width))
+        {
+            return;
+        }
+
+        Width = GridViewLayout.ResolveWidth(Width, _state.ContentWidth, MinWidth, MaxWidth);
+    }
+
     /// <summary>Raises <see cref="ContentChanged"/>.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void OnContentChanged() => ContentChanged?.Invoke(this, EventArgs.Empty);
@@ -265,7 +265,7 @@ public class GridViewColumn : DependencyObject
     /// <summary>Recomputes the used width and reports a change.</summary>
     private void UpdateActualWidth()
     {
-        var width = GridViewLayout.ResolveWidth(Width, _contentWidth, MinWidth, MaxWidth);
+        var width = GridViewLayout.ResolveWidth(Width, _state.ContentWidth, MinWidth, MaxWidth);
         if (Math.Abs(width - ActualWidth) < WidthTolerance)
         {
             return;

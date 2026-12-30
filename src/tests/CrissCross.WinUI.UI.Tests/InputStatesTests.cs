@@ -30,4 +30,14 @@ public sealed class InputStatesTests
     [Arguments(false, true, true, "Disabled")]
     public async Task GetState_FitsTheInput(bool isEnabled, bool isFocused, bool isPointerOver, string expected) =>
         await Assert.That(InputStates.GetState(isEnabled, isFocused, isPointerOver)).IsEqualTo(expected);
+
+    /// <summary>An enabled control takes the template's name for it, and a disabled one is disabled.</summary>
+    /// <param name="isEnabled">Whether the control is enabled.</param>
+    /// <param name="expected">The expected state.</param>
+    /// <returns>The completion of the test.</returns>
+    [Test]
+    [Arguments(true, "Enabled")]
+    [Arguments(false, "Disabled")]
+    public async Task GetEnabledState_FitsTheControl(bool isEnabled, string expected) =>
+        await Assert.That(InputStates.GetEnabledState(isEnabled, "Enabled")).IsEqualTo(expected);
 }

@@ -3,10 +3,6 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Globalization;
-using AngleSharp;
-using AngleSharp.Dom;
-using AngleSharp.Html.Dom;
-using AngleSharp.Html.Parser;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -17,6 +13,12 @@ namespace CrissCross.Avalonia.UI.Controls;
 /// <summary>Resolves page region variants and dynamic page fields.</summary>
 internal sealed class RichPageRegion
 {
+    /// <summary>The attribute that names the page region a template holds.</summary>
+    private const string RegionAttribute = "data-page-region";
+
+    /// <summary>The attribute that names the section a template belongs to.</summary>
+    private const string SectionAttribute = "data-section-id";
+
     /// <summary>The variant content.</summary>
     private readonly Dictionary<string, string> _variants = [with(StringComparer.Ordinal)];
 
@@ -25,20 +27,21 @@ internal sealed class RichPageRegion
     /// <param name="id">The section identifier.</param>
     /// <param name="kind">The header or footer region kind.</param>
     /// <returns>The resolved variants.</returns>
-    internal static RichPageRegion Read(IDocument document, string id, string kind)
+    internal static RichPageRegion Read(HtmlNode document, string id, string kind)
     {
         var region = new RichPageRegion();
-        foreach (var element in document.QuerySelectorAll("template[data-page-region]"))
+        var templates = document.FindAll(new HtmlMatch("template", RegionAttribute));
+        foreach (var element in templates)
         {
-            if (element.GetAttribute("data-page-region") == kind && string.IsNullOrEmpty(element.GetAttribute("data-section-id")))
+            if (element.GetAttribute(RegionAttribute) == kind && string.IsNullOrEmpty(element.GetAttribute(SectionAttribute)))
             {
                 region.Add(element);
             }
         }
 
-        foreach (var element in document.QuerySelectorAll("template[data-page-region]"))
+        foreach (var element in templates)
         {
-            if (element.GetAttribute("data-page-region") == kind && element.GetAttribute("data-section-id") == id)
+            if (element.GetAttribute(RegionAttribute) == kind && element.GetAttribute(SectionAttribute) == id)
             {
                 region.Add(element);
             }
@@ -54,8 +57,8 @@ internal sealed class RichPageRegion
     /// <returns>The resolved HTML.</returns>
     internal static string RenderFields(string html, int page, int total)
     {
-        var document = new HtmlParser().ParseDocument(html);
-        foreach (var field in document.QuerySelectorAll("[data-page-field]"))
+        var document = HtmlDocumentParser.Parse(html);
+        foreach (var field in document.FindAll(new HtmlMatch(null, "data-page-field")))
         {
             var number = field.GetAttribute("data-page-field") switch
             {
@@ -69,7 +72,8 @@ internal sealed class RichPageRegion
             }
         }
 
-        return document.Body?.InnerHtml ?? string.Empty;
+        // A parsed document always has a body or a frameset.
+        return document.Body!.InnerHtml;
     }
 
     /// <summary>Selects the first-page or parity variant, falling back to default.</summary>
@@ -88,6 +92,6 @@ internal sealed class RichPageRegion
 
     /// <summary>Adds one variant, treating unmarked templates as default.</summary>
     /// <param name="element">The region template.</param>
-    private void Add(IElement element) => _variants[element.GetAttribute("data-page-variant") ?? "default"] =
-        element is IHtmlTemplateElement template ? template.Content.ToHtml() : element.InnerHtml;
+    private void Add(HtmlNode element) => _variants[element.GetAttribute("data-page-variant") ?? "default"] =
+        element is { TemplateContent: not null } template ? template.TemplateContent!.ToHtml() : element.InnerHtml;
 }

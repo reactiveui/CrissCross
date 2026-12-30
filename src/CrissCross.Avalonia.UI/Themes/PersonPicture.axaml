@@ -16,7 +16,6 @@
                              Height="{TemplateBinding Height}" />
                     <!-- Initials -->
                     <TextBlock Name="InitialsText"
-                               Text="{TemplateBinding Initials}"
                                FontSize="18"
                                FontWeight="SemiBold"
                                Foreground="White"
@@ -33,7 +32,6 @@
                             VerticalAlignment="Bottom"
                             IsVisible="False">
                         <TextBlock Name="BadgeText"
-                                   Text="{TemplateBinding BadgeText}"
                                    FontSize="10"
                                    Foreground="White"
                                    HorizontalAlignment="Center"

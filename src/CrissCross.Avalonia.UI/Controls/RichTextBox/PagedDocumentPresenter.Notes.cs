@@ -18,7 +18,7 @@ public sealed partial class PagedDocumentPresenter
     /// <param name="pageCount">The completed sheet count.</param>
     /// <param name="lines">The measured section.</param>
     /// <returns>Whether a final sheet is needed.</returns>
-    private static bool NeedsFinalNotePage(double bodyHeight, int pageCount, List<DocumentPageLayout.MeasuredLine> lines) =>
+    internal static bool NeedsFinalNotePage(double bodyHeight, int pageCount, List<DocumentPageLayout.MeasuredLine> lines) =>
         bodyHeight > 0 || pageCount == 0 || (lines.Count > 0 && lines[^1].BreakAfter);
 
     /// <summary>Finds the note height referenced by a line.</summary>
@@ -60,7 +60,7 @@ public sealed partial class PagedDocumentPresenter
     /// <param name="width">The printable width.</param>
     /// <param name="section">The section range.</param>
     /// <returns>The body and note slices.</returns>
-    private List<NotePage> CreateNotePages(List<DocumentPageLayout.MeasuredLine> lines, double height, double width, RichDocumentStructure.Section section)
+    private List<NotePage> CreateNotePages(List<DocumentPageLayout.MeasuredLine> lines, double height, double width, in RichDocumentStructure.Section section)
     {
         var notes = MeasureFootnotes(width, section);
         var pages = new List<NotePage>();
@@ -118,15 +118,14 @@ public sealed partial class PagedDocumentPresenter
     /// <param name="width">The printable width.</param>
     /// <param name="section">The section range.</param>
     /// <returns>The measured notes.</returns>
-    private List<MeasuredNote> MeasureFootnotes(double width, RichDocumentStructure.Section section)
+    private List<MeasuredNote> MeasureFootnotes(double width, in RichDocumentStructure.Section section)
     {
         var notes = new List<MeasuredNote>();
-        foreach (var note in RichDocumentFootnotes.Read(Document?.Text ?? string.Empty, section))
+        foreach (var note in RichDocumentFootnotes.Read(Document?.Text ?? string.Empty, section, _limits))
         {
-            var document = new FlowDocument();
+            var document = new FlowDocument { ResourceLimits = _limits };
             document.SetText(note.Html);
-            var presenter = CreatePresenter();
-            presenter.Document = document;
+            var presenter = CreatePresenter(document, width, null);
             notes.Add(new(note.Offset, note.Html, presenter.MeasureDocument(width).Height));
         }
 
@@ -137,11 +136,11 @@ public sealed partial class PagedDocumentPresenter
     /// <param name="Slice">The body slice.</param>
     /// <param name="Html">The footnote region.</param>
     /// <param name="Height">The footnote region height.</param>
-    private sealed record NotePage(DocumentPageLayout.PageSlice Slice, string Html, double Height);
+    private readonly record struct NotePage(DocumentPageLayout.PageSlice Slice, string Html, double Height);
 
     /// <summary>A measured note body.</summary>
     /// <param name="Offset">The reference position.</param>
     /// <param name="Html">The note HTML.</param>
     /// <param name="Height">The rendered height.</param>
-    private sealed record MeasuredNote(int Offset, string Html, double Height);
+    private readonly record struct MeasuredNote(int Offset, string Html, double Height);
 }

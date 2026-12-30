@@ -11,8 +11,15 @@ namespace CrissCross.WinUI.UI.Controls;
 /// <summary>Used to initialize the library controls with static values.</summary>
 public static class ControlsServices
 {
+    /// <summary>The values that change.</summary>
+    private static ControlsServicesState _state;
+
     /// <summary>Gets the ControlsServiceProvider value.</summary>
-    internal static IServiceProvider? ControlsServiceProvider { get; private set; }
+    internal static IServiceProvider? ControlsServiceProvider
+    {
+        get => _state.ControlsServiceProvider;
+        private set => _state = _state with { ControlsServiceProvider = value };
+    }
 
     /// <summary>Accepts a ServiceProvider for configuring dependency injection.</summary>
     /// <param name="serviceProvider">The service provider.</param>

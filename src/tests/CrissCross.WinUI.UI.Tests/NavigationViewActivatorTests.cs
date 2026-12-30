@@ -2,8 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using NativePage = Microsoft.UI.Xaml.Controls.Page;
-using NativePanel = Microsoft.UI.Xaml.Controls.Panel;
+using System.Runtime.CompilerServices;
+using Microsoft.UI.Xaml.Controls;
 
 #if REACTIVE_SHIM
 using CrissCross.Reactive.WinUI.UI.Controls;
@@ -15,94 +15,77 @@ using CrissCross.WinUI.UI.Controls;
 namespace CrissCross.WinUI.UI.Tests;
 #endif
 
-/// <summary>Checks page construction and context assignment during navigation.</summary>
-public sealed class NavigationViewActivatorTests
+/// <summary>Checks how <see cref="NavigationViewActivator"/> makes pages.</summary>
+public sealed partial class NavigationViewActivatorTests
 {
-    /// <summary>The context assigned to pages without a matching constructor.</summary>
-    private const string PageContext = "Navigation context";
-
-    /// <summary>Default page constructors work with optional services and contexts.</summary>
-    /// <param name="useServices">Whether the shared provider is configured.</param>
-    /// <param name="useContext">Whether to supply a data context.</param>
+    /// <summary>A registered page comes from its registration and takes the data context.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    [Arguments(false, false)]
-    [Arguments(false, true)]
-    [Arguments(true, false)]
-    [Arguments(true, true)]
-    public async Task CreateInstance_DefaultPage_AssignsTheSuppliedContext(bool useServices, bool useContext)
+    public async Task ARegisteredPage_TakesTheDataContext()
     {
-        var result = await WinUiThread.Run(() =>
+        var check = static () =>
         {
-            var provider = new TestPageProvider(null);
-            var page = NavigationViewActivator.CreateInstance(typeof(NativePage), useContext ? PageContext : null, useServices ? provider : null);
-            return (IsPage: page is NativePage, Context: page?.DataContext, provider.RequestedType);
-        });
+            PageRegistrations.Register(static data => new Registered { Tag = data });
+            try
+            {
+                var page = NavigationViewActivator.CreateInstance(typeof(Registered), "data", null)!;
+                var bare = NavigationViewActivator.CreateInstance(typeof(Registered), null, null)!;
+                return $"{page.Tag} {page.DataContext} {bare.DataContext is null}";
+            }
+            finally
+            {
+                _ = PageRegistrations.Unregister(typeof(Registered));
+            }
+        };
+        var seen = check();
 
-        await Assert.That(result.IsPage).IsTrue();
-        await Assert.That(result.Context).IsEqualTo(useContext ? PageContext : null);
-        await Assert.That(result.RequestedType).IsNull();
+        await Assert.That(seen).IsEqualTo("data data True");
     }
 
-    /// <summary>A matching context constructor receives the navigation target directly.</summary>
+    /// <summary>A page without a registration comes from the services.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task CreateInstance_MatchingContextConstructor_SetsTheNavigationTarget()
+    public async Task AnUnregisteredPage_ComesFromTheServices()
     {
-        var result = await WinUiThread.Run(static () =>
-        {
-            using var item = NavigationViewActivator.CreateInstance(typeof(NavigationViewItem), typeof(NativePage), null) as NavigationViewItem;
-            return (Target: item?.TargetPageType, Context: item?.DataContext);
-        });
+        var seen = NavigationViewActivator.CreateInstance(typeof(Served), "data", new Services())!.DataContext;
 
-        await Assert.That(result.Target).IsEqualTo(typeof(NativePage));
-        await Assert.That(result.Context).IsNull();
+        await Assert.That(seen).IsEqualTo("data");
     }
 
-    /// <summary>A native abstract panel has no public constructor for page activation.</summary>
-    /// <param name="useServices">Whether the shared provider is configured.</param>
+    /// <summary>A page that is in neither place is refused.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task CreateInstance_WithoutAPublicConstructor_Throws(bool useServices) =>
-        await Assert.That(() => NavigationViewActivator.CreateInstance(typeof(NativePanel), null, useServices ? new TestPageProvider(null) : null))
+    public async Task AnUnknownPage_IsRefused() =>
+        await Assert.That(static () => NavigationViewActivator.CreateInstance(typeof(string), null, null))
             .Throws<InvalidOperationException>();
 
-    /// <summary>A control with a required constructor argument can be created by resolving that argument as a service.</summary>
+    /// <summary>A registration that does not make an element gives no page.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task CreateInstance_ResolvesRequiredConstructorParameters()
+    public async Task ARegistrationThatIsNotAnElement_GivesNoPage()
     {
-        var result = await WinUiThread.Run(static () =>
+        PageRegistrations.Register(static _ => new Services());
+        try
         {
-            using var owner = new NumericPushButton();
-            var provider = new TestPageProvider(owner);
-            using var keypad = NavigationViewActivator.CreateInstance(typeof(NumberPad), PageContext, provider) as NumberPad;
-            return (IsKeypad: keypad is not null, Context: keypad?.DataContext, provider.RequestedType);
-        });
-
-        await Assert.That(result.IsKeypad).IsTrue();
-        await Assert.That(result.Context).IsEqualTo(PageContext);
-        await Assert.That(result.RequestedType).IsEqualTo(typeof(INumberPadButton));
+            await Assert.That(NavigationViewActivator.CreateInstance(typeof(Services), "data", null)).IsNull();
+        }
+        finally
+        {
+            _ = PageRegistrations.Unregister(typeof(Services));
+        }
     }
 
-    /// <summary>A control whose constructor arguments cannot be resolved fails before it is constructed.</summary>
-    /// <returns>The completion of the test.</returns>
-    [Test]
-    public async Task CreateInstance_WithAnUnresolvedConstructorParameter_Throws() =>
-        await Assert.That(static () => NavigationViewActivator.CreateInstance(typeof(NumberPad), null, new TestPageProvider(null)))
-            .Throws<InvalidOperationException>();
+    /// <summary>A registered page.</summary>
+    private sealed class Registered : UserControl;
 
-    /// <summary>Types outside the visual tree are refused before construction.</summary>
-    /// <returns>The completion of the test.</returns>
-    [Test]
-    public async Task CreateInstance_NonElementType_Throws() =>
-        await Assert.That(static () => NavigationViewActivator.CreateInstance(typeof(string))).Throws<InvalidCastException>();
+    /// <summary>A page that the services hold.</summary>
+    private sealed class Served : UserControl;
 
-    /// <summary>A null page type is refused before construction.</summary>
-    /// <returns>The completion of the test.</returns>
-    [Test]
-    public async Task CreateInstance_NullType_Throws() =>
-        await Assert.That(static () => NavigationViewActivator.CreateInstance(null!)).Throws<InvalidCastException>();
+    /// <summary>Services that give the served page.</summary>
+    private sealed class Services : IServiceProvider
+    {
+        /// <inheritdoc/>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public object? GetService(Type serviceType) => serviceType == typeof(Served) ? new Served() : null;
+    }
 }

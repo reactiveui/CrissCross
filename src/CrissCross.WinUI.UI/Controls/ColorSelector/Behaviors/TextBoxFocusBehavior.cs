@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
@@ -15,7 +17,7 @@ namespace CrissCross.WinUI.UI.Behaviors;
 
 /// <summary>Adds text selection and focus shortcuts to a text box.</summary>
 /// <remarks>Set the attached <c>TextBoxFocusBehavior.Behavior</c> property of a text box to an instance. Use one instance for each text box.</remarks>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public sealed class TextBoxFocusBehavior : DependencyObject
 {
     /// <summary>Identifies the attached property that adds a behavior to a text box.</summary>
@@ -49,11 +51,8 @@ public sealed class TextBoxFocusBehavior : DependencyObject
     /// <summary>Handles the end of a click, which the text box itself marks as handled.</summary>
     private readonly PointerEventHandler _pointerReleased;
 
-    /// <summary>The text box that uses the behavior.</summary>
-    private NativeTextBox? _textBox;
-
-    /// <summary>Whether the current click gave focus to the text box, so that its end selects the text.</summary>
-    private bool _isFocusClick;
+    /// <summary>The values that change.</summary>
+    private TextBoxFocusBehaviorState _state;
 
     /// <summary>Initializes a new instance of the <see cref="TextBoxFocusBehavior"/> class.</summary>
     public TextBoxFocusBehavior() => _pointerReleased = OnPointerReleased;
@@ -79,10 +78,6 @@ public sealed class TextBoxFocusBehavior : DependencyObject
         get => (bool)GetValue(DeselectOnFocusLossProperty);
         set => SetValue(DeselectOnFocusLossProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <summary>Gets the behavior of a text box.</summary>
     /// <param name="textBox">The text box to read.</param>
@@ -110,30 +105,93 @@ public sealed class TextBoxFocusBehavior : DependencyObject
     /// <returns><see langword="true"/> for keyboard focus, and for any focus when clicks select the text.</returns>
     internal static bool SelectsOnFocus(FocusState focus, bool selectOnClick) => selectOnClick || focus == FocusState.Keyboard;
 
-    /// <summary>Applies the selection rule for the way the text box received focus.</summary>
-    /// <param name="focus">How focus reached the text box.</param>
-    internal void FocusGained(FocusState focus)
+    /// <summary>Decides whether the end of a click selects all text again.</summary>
+    /// <param name="isFocusClick">Whether the click gave the text box focus.</param>
+    /// <param name="selectionLength">The length of the selection, or <see langword="null"/> when no text box is followed.</param>
+    /// <returns><see langword="true"/> unless the user dragged over a part of the text.</returns>
+    internal static bool ShouldReselect(bool isFocusClick, int? selectionLength) => isFocusClick && selectionLength == 0;
+
+    /// <summary>Decides whether a released key ends editing.</summary>
+    /// <param name="key">The released key.</param>
+    /// <param name="confirmOnEnter">Whether Enter ends editing.</param>
+    /// <returns><see langword="true"/> for Enter when it ends editing.</returns>
+    internal static bool IsConfirmKey(VirtualKey key, bool confirmOnEnter) => confirmOnEnter && key == VirtualKey.Enter;
+
+    /// <summary>Moves focus to the nearest parent that accepts it, or else to the next control.</summary>
+    /// <param name="textBox">The text box to leave.</param>
+    internal static void RemoveFocus(NativeTextBox textBox)
     {
-        if (_textBox is not { } textBox || !SelectsOnFocus(focus, SelectOnMouseClick))
+        if (textBox.XamlRoot?.Content is not { } root)
         {
             return;
         }
 
-        // The same click places the caret after the focus event, so the selection repeats when the click ends.
-        _isFocusClick = focus == FocusState.Pointer;
+        // The window keeps hidden parents above its content that also accept focus, so the search ends at the content.
+        for (var parent = VisualTreeHelper.GetParent(textBox);
+            parent is not null;
+            parent = ReferenceEquals(parent, root) ? null : VisualTreeHelper.GetParent(parent))
+        {
+            if (parent is Control { IsTabStop: true } control && control.Focus(FocusState.Programmatic))
+            {
+                return;
+            }
+        }
+
+        _ = FocusManager.TryMoveFocus(FocusNavigationDirection.Next, new FindNextElementOptions { SearchRoot = root });
+    }
+
+    /// <summary>Selects the text again when the click that gave focus ends with nothing selected.</summary>
+    /// <param name="behavior">The behavior of the text box.</param>
+    internal static void EndClick(TextBoxFocusBehavior behavior)
+    {
+        var textBox = behavior._state.TextBox;
+        if (ShouldReselect(behavior._state.IsFocusClick, textBox?.SelectionLength))
+        {
+            textBox!.SelectAll();
+        }
+
+        behavior._state = behavior._state with { IsFocusClick = false };
+    }
+
+    /// <summary>Selects all the text when the way focus arrived asks for it.</summary>
+    /// <param name="behavior">The behavior of the text box.</param>
+    /// <param name="focus">How the text box got focus.</param>
+    internal static void FocusGained(TextBoxFocusBehavior behavior, FocusState focus)
+    {
+        if (behavior._state.TextBox is not { } textBox || !SelectsOnFocus(focus, behavior.SelectOnMouseClick))
+        {
+            return;
+        }
+
+        // The same click places the caret after this event, so the selection repeats when the click ends.
+        behavior._state = behavior._state with { IsFocusClick = focus == FocusState.Pointer };
         textBox.SelectAll();
     }
 
     /// <summary>Clears the selection and moves the caret to the start when focus leaves, if enabled.</summary>
-    internal void FocusLost()
+    /// <param name="behavior">The behavior of the text box.</param>
+    internal static void FocusLost(TextBoxFocusBehavior behavior)
     {
-        _isFocusClick = false;
-        if (!DeselectOnFocusLoss)
+        behavior._state = behavior._state with { IsFocusClick = false };
+        if (!behavior.DeselectOnFocusLoss)
         {
             return;
         }
 
-        _textBox?.Select(0, 0);
+        behavior._state.TextBox?.Select(0, 0);
+    }
+
+    /// <summary>Leaves the text box for a confirming key.</summary>
+    /// <param name="behavior">The behavior of the text box.</param>
+    /// <param name="key">The released key.</param>
+    internal static void HandleKey(TextBoxFocusBehavior behavior, VirtualKey key)
+    {
+        if (!IsConfirmKey(key, behavior.ConfirmOnEnter) || behavior._state.TextBox is not { } textBox)
+        {
+            return;
+        }
+
+        RemoveFocus(textBox);
     }
 
     /// <summary>Detaches the old behavior and attaches the new one.</summary>
@@ -153,7 +211,7 @@ public sealed class TextBoxFocusBehavior : DependencyObject
     private void Attach(NativeTextBox textBox)
     {
         Detach();
-        _textBox = textBox;
+        _state = _state with { TextBox = textBox };
         textBox.GotFocus += OnGotFocus;
         textBox.LostFocus += OnLostFocus;
         textBox.KeyUp += OnKeyUp;
@@ -163,7 +221,7 @@ public sealed class TextBoxFocusBehavior : DependencyObject
     /// <summary>Stops following the text box.</summary>
     private void Detach()
     {
-        if (_textBox is not { } textBox)
+        if (_state.TextBox is not { } textBox)
         {
             return;
         }
@@ -172,69 +230,33 @@ public sealed class TextBoxFocusBehavior : DependencyObject
         textBox.LostFocus -= OnLostFocus;
         textBox.KeyUp -= OnKeyUp;
         textBox.RemoveHandler(UIElement.PointerReleasedEvent, _pointerReleased);
-        _textBox = null;
+        _state = _state with { TextBox = null };
     }
 
     /// <summary>Selects all text when the text box receives focus.</summary>
     /// <param name="sender">The text box.</param>
     /// <param name="e">The focus notification. The handler does not use it.</param>
+    [ExcludeFromCodeCoverage]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void OnGotFocus(object sender, RoutedEventArgs e) => FocusGained(((NativeTextBox)sender).FocusState);
+    private void OnGotFocus(object sender, RoutedEventArgs e) => FocusGained(this, _state.TextBox?.FocusState ?? FocusState.Unfocused);
 
     /// <summary>Selects all text after the click that gave focus, unless the user dragged over a part of it.</summary>
     /// <param name="sender">The text box.</param>
     /// <param name="e">The pointer data. The handler does not use it.</param>
-    private void OnPointerReleased(object sender, PointerRoutedEventArgs e)
-    {
-        if (!_isFocusClick)
-        {
-            return;
-        }
-
-        _isFocusClick = false;
-        if (_textBox is not { SelectionLength: 0 } textBox)
-        {
-            return;
-        }
-
-        textBox.SelectAll();
-    }
+    [ExcludeFromCodeCoverage]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnPointerReleased(object sender, PointerRoutedEventArgs e) => EndClick(this);
 
     /// <summary>Clears the selection and moves the caret to the start when focus leaves, if enabled.</summary>
     /// <param name="sender">The text box.</param>
     /// <param name="e">The focus notification. The handler does not use it.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void OnLostFocus(object sender, RoutedEventArgs e) => FocusLost();
+    private void OnLostFocus(object sender, RoutedEventArgs e) => FocusLost(this);
 
     /// <summary>Leaves the text box when Enter is released and confirmation is enabled.</summary>
     /// <param name="sender">The text box.</param>
     /// <param name="e">The key release data used to check for Enter.</param>
-    private void OnKeyUp(object sender, KeyRoutedEventArgs e)
-    {
-        if (e.Key != VirtualKey.Enter || !ConfirmOnEnter)
-        {
-            return;
-        }
-
-        RemoveFocus();
-    }
-
-    /// <summary>Moves focus to the nearest parent that accepts it, or else to the next control.</summary>
-    private void RemoveFocus()
-    {
-        if (_textBox is not { XamlRoot.Content: { } root } textBox)
-        {
-            return;
-        }
-
-        for (var parent = VisualTreeHelper.GetParent(textBox); parent is not null; parent = VisualTreeHelper.GetParent(parent))
-        {
-            if (parent is Control { IsTabStop: true } control && control.Focus(FocusState.Programmatic))
-            {
-                return;
-            }
-        }
-
-        _ = FocusManager.TryMoveFocus(FocusNavigationDirection.Next, new FindNextElementOptions { SearchRoot = root });
-    }
+    [ExcludeFromCodeCoverage]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnKeyUp(object sender, KeyRoutedEventArgs e) => HandleKey(this, e.Key);
 }

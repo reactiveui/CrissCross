@@ -7,14 +7,6 @@ namespace CrissCross.Plot.TickGenerators.TimeUnits;
 
 /// <summary>Represents a minute time unit.</summary>
 [System.Diagnostics.DebuggerDisplay("Minute: {Divisors}")]
-[System.Diagnostics.CodeAnalysis.SuppressMessage(
-    "StyleSharp",
-    "SST2016",
-    Justification = "This implementation must retain DateTime signatures defined by the public ITimeUnit API.")]
-[System.Diagnostics.CodeAnalysis.SuppressMessage(
-    "StyleSharp",
-    "SST2309",
-    Justification = "The default increment is part of the public ITimeUnit API contract.")]
 public class Minute : ITimeUnit
 {
     /// <inheritdoc/>
@@ -24,12 +16,12 @@ public class Minute : ITimeUnit
     public TimeSpan MinSize => TimeSpan.FromMinutes(1);
 
     /// <inheritdoc/>
-    public DateTime Snap(DateTime dateTime) => new(dateTime.Year, dateTime.Month, dateTime.Day, dateTime.Hour, dateTime.Minute, 0, DateTimeKind.Unspecified);
+    public DateTimeOffset Snap(DateTimeOffset dateTime) => new(dateTime.Year, dateTime.Month, dateTime.Day, dateTime.Hour, dateTime.Minute, 0, dateTime.Offset);
 
     /// <inheritdoc/>
     public string GetDateTimeFormatString() => $"{CultureInfo.CurrentCulture.DateTimeFormat.ShortDatePattern}\n{CultureInfo.CurrentCulture.DateTimeFormat.ShortTimePattern}";
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public DateTime Next(DateTime dateTime, int increment = 1) => dateTime.AddMinutes(increment);
+    public DateTimeOffset Next(DateTimeOffset dateTime, int increment) => dateTime.AddMinutes(increment);
 }

@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <Import Project="..\ReactiveShim.props" />
-  <Import Project="..\CrissCross.UI.Shared\CrissCross.UI.Shared.props" />
 
   <PropertyGroup>
     <TargetFrameworks>$(CrissCrossWinTargetFrameworks)</TargetFrameworks>
@@ -30,6 +29,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Using Include="CrissCross.Reactive" />
     <Using Include="ReactiveUI.Reactive" />
     <PackageReference Include="ReactiveUI.Hosting.Extensions.Wpf" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
@@ -67,19 +67,132 @@
   <ItemGroup>
     <Resource Include="..\CrissCross.WPF.UI\Images\*.png" Link="Images\%(Filename)%(Extension)" />
     <Resource Include="..\CrissCross.WPF.UI\Resources\Fonts\*.ttf" Link="Resources\Fonts\%(Filename)%(Extension)" />
-    <EmbeddedResource Include="..\CrissCross.WPF.UI\Controls\AppBarButton\Assets\AppBar\*.xaml"
-                      LogicalName="CrissCross.Reactive.WPF.UI.Controls.AppBarButton.Assets.AppBar.%(Filename)%(Extension)">
-      <WithCulture>false</WithCulture>
-    </EmbeddedResource>
-    <EmbeddedResource Include="..\CrissCross.WPF.UI\Controls\AppBarButton\Assets\svg\*.svg"
-                      LogicalName="CrissCross.Reactive.WPF.UI.Controls.AppBarButton.Assets.svg.%(Filename)%(Extension)">
-      <WithCulture>false</WithCulture>
-    </EmbeddedResource>
+    <Resource Include="..\CrissCross.WPF.UI\Controls\AppBarButton\Assets\AppBar\*.xaml" Link="Controls\AppBarButton\Assets\AppBar\%(Filename)%(Extension)" />
+    <Resource Include="..\CrissCross.WPF.UI\Controls\AppBarButton\Assets\svg\*.svg" Link="Controls\AppBarButton\Assets\svg\%(Filename)%(Extension)" />
+    <Resource Include="..\CrissCross.WPF.UI\Controls\Gauges\RedCross.png" Link="Controls\Gauges\RedCross.png" />
     <EmbeddedResource Include="..\CrissCross.WPF.UI\Controls\**\*.png"
+                      Exclude="..\CrissCross.WPF.UI\Controls\Gauges\RedCross.png"
                       Link="Controls\%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\CrissCross.WPF.UI\Controls\**\*.bmp"
                       Link="Controls\%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\CrissCross.WPF.UI\Controls\**\*.resx"
+                      Link="Controls\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CrissCross.WPF.UI.Gallery.Tests" />
+    <InternalsVisibleTo Include="CrissCross.WPF.UI.Gallery.Serial.Tests" />
+    <InternalsVisibleTo Include="CrissCross.WPF.UI.Tests" />
+    <InternalsVisibleTo Include="CrissCross.WPF.UI.Reactive.Tests" />
+    <InternalsVisibleTo Include="CrissCross.WPF.UI.Reactive.Serial.Tests" />
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsDefinitionAttribute">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.ui</_Parameter1>
+      <_Parameter2>CrissCross.Reactive.WPF.UI</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsDefinitionAttribute">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.ui</_Parameter1>
+      <_Parameter2>CrissCross.Reactive.WPF.UI.Controls</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsDefinitionAttribute">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.ui</_Parameter1>
+      <_Parameter2>CrissCross.Reactive.WPF.UI.Controls.Gauges.Converters</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsDefinitionAttribute">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.ui</_Parameter1>
+      <_Parameter2>CrissCross.Reactive.WPF.UI.Markup</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsDefinitionAttribute">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.ui</_Parameter1>
+      <_Parameter2>CrissCross.Reactive.WPF.UI.Converters</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsDefinitionAttribute">
+      <_Parameter1>https://github.com/ChrisPulman/BBCode.WPF</_Parameter1>
+      <_Parameter2>CrissCross.Reactive.WPF.UI.Controls</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsDefinitionAttribute" AssemblyName="WindowsBase">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.ui</_Parameter1>
+      <_Parameter2>System.Windows</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsDefinitionAttribute" AssemblyName="PresentationCore">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.ui</_Parameter1>
+      <_Parameter2>System.Windows</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsDefinitionAttribute" AssemblyName="PresentationFramework">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.ui</_Parameter1>
+      <_Parameter2>System.Windows</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsDefinitionAttribute" AssemblyName="PresentationFramework">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.ui</_Parameter1>
+      <_Parameter2>System.Windows.Data</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsDefinitionAttribute" AssemblyName="PresentationFramework">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.ui</_Parameter1>
+      <_Parameter2>System.Windows.Documents</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsDefinitionAttribute" AssemblyName="PresentationCore">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.ui</_Parameter1>
+      <_Parameter2>System.Windows.Input</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsDefinitionAttribute" AssemblyName="System.ObjectModel">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.ui</_Parameter1>
+      <_Parameter2>System.Windows.Input</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsDefinitionAttribute" AssemblyName="PresentationCore">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.ui</_Parameter1>
+      <_Parameter2>System.Windows.Media</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsDefinitionAttribute" AssemblyName="PresentationCore">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.ui</_Parameter1>
+      <_Parameter2>System.Windows.Media.Animation</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsDefinitionAttribute" AssemblyName="PresentationCore">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.ui</_Parameter1>
+      <_Parameter2>System.Windows.Media.Imaging</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsDefinitionAttribute" AssemblyName="PresentationCore">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.ui</_Parameter1>
+      <_Parameter2>System.Windows.Media.Media3D</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsDefinitionAttribute" AssemblyName="PresentationFramework">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.ui</_Parameter1>
+      <_Parameter2>System.Windows.Navigation</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsDefinitionAttribute" AssemblyName="PresentationFramework">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.ui</_Parameter1>
+      <_Parameter2>System.Windows.Shapes</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsDefinitionAttribute" AssemblyName="PresentationFramework">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.ui</_Parameter1>
+      <_Parameter2>System.Windows.Shell</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsPrefixAttribute">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.ui</_Parameter1>
+      <_Parameter2>ccui</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsPrefixAttribute">
+      <_Parameter1>https://github.com/ChrisPulman/BBCode.WPF</_Parameter1>
+      <_Parameter2>bbcode</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.ThemeInfoAttribute">
+      <_Parameter1>System.Windows.ResourceDictionaryLocation.None</_Parameter1>
+      <_Parameter1_IsLiteral>true</_Parameter1_IsLiteral>
+      <_Parameter2>System.Windows.ResourceDictionaryLocation.SourceAssembly</_Parameter2>
+      <_Parameter2_IsLiteral>true</_Parameter2_IsLiteral>
+    </AssemblyAttribute>
   </ItemGroup>
 
   <Import Project="..\ReactiveMarkup.targets" />
+  <ItemGroup>
+    <Compile Include="..\Shared\SettingsStore\NumbersJsonConverter.cs" Link="SettingsStore\Storage\NumbersJsonConverter.cs" />
+    <Compile Include="..\Shared\SettingsStore\DurationJsonConverter.cs" Link="SettingsStore\Storage\DurationJsonConverter.cs" />
+    <Compile Include="..\Shared\SettingsStore\SettingsFile.cs" Link="SettingsStore\Storage\SettingsFile.cs" />
+    <Compile Include="..\Shared\SettingsStore\IPAddressJsonConverter.cs" Link="SettingsStore\Storage\IPAddressJsonConverter.cs" />
+    <Compile Include="..\Shared\Collections\*.cs" Link="Shared\Collections\%(Filename).cs" />
+    <Compile Include="..\Shared\Rules\*.cs" Link="Shared\Rules\%(Filename).cs" />
+    <Compile Include="..\Shared\Gauges\*.cs" LinkBase="Controls\Gauges\Shared" />
+    <Compile Include="..\Shared\Gif\*.cs" Link="Controls\GifImage\Decoding\%(Filename).cs" />
+    <Compile Include="..\Shared\Color\*.cs" Link="Shared\Color\%(Filename).cs" />
+    <Compile Include="..\Shared\Common\*.cs" Link="Shared\Common\%(Filename).cs" />
+    <Compile Include="..\Shared\Ui\**\*.cs" Link="Shared\Ui\%(RecursiveDir)%(Filename).cs" />
+  </ItemGroup>
 </Project>

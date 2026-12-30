@@ -3,117 +3,89 @@
 // See the LICENSE file in the project root for full license information.
 
 using Microsoft.UI.Xaml.Controls;
-using NativeGrid = Microsoft.UI.Xaml.Controls.Grid;
-using NativePage = Microsoft.UI.Xaml.Controls.Page;
+using Page = Microsoft.UI.Xaml.Controls.Page;
 
 #if REACTIVE_SHIM
-using CrissCross.Reactive.WinUI.UI.Animations;
 using CrissCross.Reactive.WinUI.UI.Controls;
+using Grid = Microsoft.UI.Xaml.Controls.Grid;
 
 namespace CrissCross.Reactive.WinUI.UI.Tests;
 #else
-using CrissCross.WinUI.UI.Animations;
 using CrissCross.WinUI.UI.Controls;
+using Grid = Microsoft.UI.Xaml.Controls.Grid;
 
 namespace CrissCross.WinUI.UI.Tests;
 #endif
 
-/// <summary>Checks the view's navigation notifications and the native presenter's scroll policy.</summary>
+/// <summary>Checks the notices and the scrolling of <see cref="NavigationViewContentPresenter"/>.</summary>
 public sealed class NavigationViewContentPresenterTests
 {
-    /// <summary>Canceling a page change keeps the current content and sends no arrival or departure to either page.</summary>
+    /// <summary>A data context hears of each page change once.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task ShowPage_CancelKeepsTheCurrentContent()
+    public async Task ShowPage_TellsTheDataContextOnce()
     {
-        var result = await WinUiThread.Run(static () =>
-        {
-            var presenter = new NavigationViewContentPresenter { TransitionDuration = 0, Transition = Transition.None };
-            var current = new Observer();
-            var candidate = new Observer();
-            var first = new NativePage { DataContext = current };
-            var second = new NativePage { DataContext = candidate };
-            var initial = presenter.ShowPage(first);
-            presenter.PageNavigating += static (_, args) => args.Cancel = true;
-            var accepted = presenter.ShowPage(second);
-            return (Initial: initial, Accepted: accepted, FirstRetained: ReferenceEquals(presenter.Content, first), current.Arrivals, current.Departures, CandidateArrivals: candidate.Arrivals);
-        });
+        var context = new Listener();
+        var presenter = new NavigationViewContentPresenter();
 
-        await Assert.That(result.Initial).IsTrue();
-        await Assert.That(result.Accepted).IsFalse();
-        await Assert.That(result.FirstRetained).IsTrue();
-        await Assert.That(result.Arrivals).IsEqualTo(1);
-        await Assert.That(result.Departures).IsEqualTo(0);
-        await Assert.That(result.CandidateArrivals).IsEqualTo(0);
+        _ = presenter.ShowPage(new Grid { DataContext = context });
+        var arrived = context.Arrivals;
+        _ = presenter.ShowPage(new Grid());
+
+        await Assert.That(arrived).IsEqualTo(1);
+        await Assert.That(context.Departures).IsEqualTo(1);
     }
 
-    /// <summary>Page changes notify the current and incoming data contexts once, while template transfers remain silent.</summary>
+    /// <summary>Moving a page to another template tells nobody.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task ShowPage_NotifiesDataContextsAndTransfersContentSilently()
+    public async Task ReleaseAndRestore_AreSilent()
     {
-        var result = await WinUiThread.Run(static () =>
-        {
-            var presenter = new NavigationViewContentPresenter { TransitionDuration = 0 };
-            var firstContext = new Observer();
-            var nextContext = new Observer();
-            var first = new NativePage { DataContext = firstContext };
-            var next = new NativeGrid { DataContext = nextContext };
-            object? lastEventPage = null;
-            presenter.PageNavigated += (_, args) => lastEventPage = args.Page;
-            var firstShown = presenter.ShowPage(first);
-            var nextShown = presenter.ShowPage(next);
-            var released = presenter.Release();
-            presenter.Restore(next);
-            var cleared = presenter.ShowPage(null);
-            return (
-                FirstShown: firstShown,
-                NextShown: nextShown,
-                Cleared: cleared,
-                RestoredPageReleased: ReferenceEquals(released, next),
-                CorrectEventPage: ReferenceEquals(lastEventPage, next),
-                firstContext.Departures,
-                nextContext.Arrivals,
-                NextDepartures: nextContext.Departures);
-        });
+        var context = new Listener();
+        var page = new Grid { DataContext = context };
+        var presenter = new NavigationViewContentPresenter();
+        _ = presenter.ShowPage(page);
+        var notices = 0;
+        presenter.PageNavigating += (_, _) => notices++;
+        presenter.PageNavigated += (_, _) => notices++;
+        var next = new NavigationViewContentPresenter();
 
-        await Assert.That(result.FirstShown && result.NextShown && result.Cleared).IsTrue();
-        await Assert.That(result.RestoredPageReleased && result.CorrectEventPage).IsTrue();
-        await Assert.That(result.Departures).IsEqualTo(1);
-        await Assert.That(result.Arrivals).IsEqualTo(1);
-        await Assert.That(result.NextDepartures).IsEqualTo(0);
+        next.Restore(presenter.Release()!);
+
+        await Assert.That(next.Content).IsSameReferenceAs(page);
+        await Assert.That(notices).IsEqualTo(0);
+        await Assert.That(context.Arrivals).IsEqualTo(1);
+        await Assert.That(context.Departures).IsEqualTo(0);
     }
 
-    /// <summary>A page scrolls by default, a generic element does not, and an explicit scroll mode overrides both.</summary>
-    /// <param name="isPage">Whether to show a native page.</param>
-    /// <param name="mode">An explicit scroll mode, if any.</param>
-    /// <param name="expected">Whether the presenter should scroll.</param>
+    /// <summary>A page scrolls, another element does not, and a scroll mode that was set wins.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    [Arguments(true, null, true)]
-    [Arguments(false, null, false)]
-    [Arguments(true, ScrollMode.Disabled, false)]
-    [Arguments(false, ScrollMode.Enabled, true)]
-    public async Task ShowPage_UsesThePageScrollMode(bool isPage, ScrollMode? mode, bool expected)
+    public async Task ShowPage_ReadsTheScrollMode()
     {
-        var scrolls = await WinUiThread.Run(() =>
-        {
-            var presenter = new NavigationViewContentPresenter { TransitionDuration = 0 };
-            Microsoft.UI.Xaml.FrameworkElement content = isPage ? new NativePage() : new NativeGrid();
-            if (mode is { } explicitMode)
-            {
-                ScrollViewer.SetVerticalScrollMode(content, explicitMode);
-            }
+        var presenter = new NavigationViewContentPresenter();
+        var scrolling = new Grid();
+        ScrollViewer.SetVerticalScrollMode(scrolling, ScrollMode.Auto);
+        var still = new Page();
+        ScrollViewer.SetVerticalScrollMode(still, ScrollMode.Disabled);
 
-            _ = presenter.ShowPage(content);
-            return presenter.IsDynamicScrollViewerEnabled;
-        });
+        _ = presenter.ShowPage(new Page());
+        var page = presenter.IsDynamicScrollViewerEnabled;
+        _ = presenter.ShowPage(new Grid());
+        var element = presenter.IsDynamicScrollViewerEnabled;
+        _ = presenter.ShowPage(scrolling);
+        var asked = presenter.IsDynamicScrollViewerEnabled;
+        _ = presenter.ShowPage(still);
+        var refused = presenter.IsDynamicScrollViewerEnabled;
 
-        await Assert.That(scrolls).IsEqualTo(expected);
+        await Assert.That(page).IsTrue();
+        await Assert.That(element).IsFalse();
+        await Assert.That(asked).IsTrue();
+        await Assert.That(refused).IsFalse();
     }
 
-    /// <summary>Records navigation notifications delivered to a view's data context.</summary>
-    private sealed class Observer : INavigationAware
+    /// <summary>Counts the navigation notices.</summary>
+    private sealed class Listener : INavigationAware
     {
         /// <summary>Gets the number of arrivals.</summary>
         internal int Arrivals { get; private set; }
@@ -121,10 +93,10 @@ public sealed class NavigationViewContentPresenterTests
         /// <summary>Gets the number of departures.</summary>
         internal int Departures { get; private set; }
 
-        /// <inheritdoc />
+        /// <inheritdoc/>
         public void OnNavigatedTo() => Arrivals++;
 
-        /// <inheritdoc />
+        /// <inheritdoc/>
         public void OnNavigatedFrom() => Departures++;
     }
 }

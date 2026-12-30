@@ -30,6 +30,13 @@ internal sealed class TrackedTypeReader(CSharpCompilation compilation, INamespac
     /// <summary>The attribute on an event that ends tracking.</summary>
     private const string StopMarker = "StopTrackingOnAttribute";
 
+    /// <summary>The attribute that declares a property's default.</summary>
+    private const string DefaultValueName = "System.ComponentModel.DefaultValueAttribute";
+
+    /// <summary>A type's full name, keeping the nullable annotations of its type arguments.</summary>
+    private static readonly SymbolDisplayFormat _annotatedFormat =
+        SymbolDisplayFormat.FullyQualifiedFormat.AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
+
     /// <summary>The library namespace that holds the registry.</summary>
     private readonly string _library = markers.ToDisplayString().StartsWith("CrissCross.Reactive.", StringComparison.Ordinal) ? "global::CrissCross.Reactive" : "global::CrissCross";
 
@@ -42,11 +49,29 @@ internal sealed class TrackedTypeReader(CSharpCompilation compilation, INamespac
     /// <summary>The entries for events that end tracking.</summary>
     private readonly StringBuilder _stopEvents = new();
 
-    /// <summary>The expression that reads the identifier.</summary>
-    private string? _readId;
+    /// <summary>What has been found so far.</summary>
+    private TrackedReadState _state;
 
     /// <summary>Gets the attribute names.</summary>
     public static string[] Markers { get; } = [IdMarker, PropertyMarker, PersistMarker, StopMarker];
+
+    /// <summary>Turns a dotted type name into an identifier that no other type name turns into.</summary>
+    /// <param name="name">The dotted name.</param>
+    /// <returns>The identifier.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static string ToIdentifier(string name) => name.Replace("_", "_u").Replace(".", "_d");
+
+    /// <summary>Checks that generated code can write a type's name without unsafe code, <c>dynamic</c> or an obsolete type.</summary>
+    /// <param name="type">The type.</param>
+    /// <returns>Whether every part of the name can be written.</returns>
+    internal static bool IsNameable(ITypeSymbol type) =>
+        type.TypeKind is not (TypeKind.Dynamic or TypeKind.Pointer or TypeKind.FunctionPointer)
+        && type switch
+        {
+            IArrayTypeSymbol array => IsNameable(array.ElementType),
+            INamedTypeSymbol named => AreNameablePartsOf(named),
+            _ => true,
+        };
 
     /// <summary>Decides whether a marked member stands for its type, so that each type is written once.</summary>
     /// <param name="type">The type.</param>
@@ -82,23 +107,39 @@ internal sealed class TrackedTypeReader(CSharpCompilation compilation, INamespac
         }
 
         var owner = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        for (var current = type; current is not null; current = current.BaseType)
+        if (!TryAddMembers(type, owner, token))
         {
-            token.ThrowIfCancellationRequested();
-            foreach (var member in current.GetMembers())
-            {
-                if (member is IPropertySymbol or IEventSymbol
-                    && member.DeclaredAccessibility == Accessibility.Public
-                    && !TryAdd(member, owner, seen.Add(member.Name)))
-                {
-                    return null;
-                }
-            }
+            return null;
         }
 
         var name = type.ToDisplayString().Replace("@", string.Empty);
-        return new($"{name}.Tracking.g.cs", Write(owner, name.Replace('.', '_')));
+
+        // A type marked for both package families gets one file for each.
+        var isReactive = _library.EndsWith(".Reactive", StringComparison.Ordinal);
+        var identifier = isReactive ? $"{ToIdentifier(name)}_Reactive" : ToIdentifier(name);
+        var hintName = isReactive ? $"{name}.Reactive.Tracking.g.cs" : $"{name}.Tracking.g.cs";
+        return new(hintName, Write(owner, identifier));
+    }
+
+    /// <summary>Checks the parts of a named type's name: itself, the types around it and its type arguments.</summary>
+    /// <param name="type">The type.</param>
+    /// <returns>Whether every part can be written.</returns>
+    private static bool AreNameablePartsOf(INamedTypeSymbol type)
+    {
+        if (IsObsolete(type) || (type.ContainingType is { } outer && !IsNameable(outer)))
+        {
+            return false;
+        }
+
+        foreach (var argument in type.TypeArguments)
+        {
+            if (!IsNameable(argument))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Checks whether using a symbol would raise an obsolete warning.</summary>
@@ -108,7 +149,7 @@ internal sealed class TrackedTypeReader(CSharpCompilation compilation, INamespac
     {
         foreach (var attribute in symbol.GetAttributes())
         {
-            if (attribute.AttributeClass?.ToDisplayString() == "System.ObsoleteAttribute")
+            if (attribute.AttributeClass!.ToDisplayString() == "System.ObsoleteAttribute")
             {
                 return true;
             }
@@ -143,11 +184,21 @@ internal sealed class TrackedTypeReader(CSharpCompilation compilation, INamespac
         return $"({type})({SymbolDisplay.FormatPrimitive(value, quoteStrings: true, useHexadecimalNumbers: false)})";
     }
 
-    /// <summary>Checks whether a boxed value can be cast to a type.</summary>
-    /// <param name="type">The type.</param>
-    /// <returns>False for pointers, <c>dynamic</c> and ref structs.</returns>
-    private static bool CanUnbox(ITypeSymbol type) =>
-        !type.IsRefLikeType && type.TypeKind is not (TypeKind.Dynamic or TypeKind.Pointer or TypeKind.FunctionPointer);
+    /// <summary>Checks whether an attribute class derives from <c>DefaultValueAttribute</c>.</summary>
+    /// <param name="type">The attribute class.</param>
+    /// <returns>Whether it does.</returns>
+    private static bool DerivesFromDefaultValue(INamedTypeSymbol type)
+    {
+        for (var current = type.BaseType; current is not null; current = current.BaseType)
+        {
+            if (current.ToDisplayString() == DefaultValueName)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>Checks that generated code can refer to a type by name.</summary>
     /// <param name="type">The type.</param>
@@ -163,6 +214,33 @@ internal sealed class TrackedTypeReader(CSharpCompilation compilation, INamespac
         }
 
         return type.TypeKind == TypeKind.Class && IsVisible(type);
+    }
+
+    /// <summary>Adds the entries for the public properties and events of a type and its base types.</summary>
+    /// <param name="type">The type.</param>
+    /// <param name="owner">The full name of the type.</param>
+    /// <param name="token">Cancels the read.</param>
+    /// <returns>False if a member needs reflection.</returns>
+    private bool TryAddMembers(INamedTypeSymbol type, string owner, CancellationToken token)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (var current = type; current is not null; current = current.BaseType)
+        {
+            token.ThrowIfCancellationRequested();
+            foreach (var member in current.GetMembers())
+            {
+                // Any member the generated code can see hides a base member of the same name, whatever its kind.
+                var isNew = IsVisible(member) && seen.Add(member.Name);
+                if (member is IPropertySymbol or IEventSymbol
+                    && member.DeclaredAccessibility == Accessibility.Public
+                    && !TryAdd(member, owner, isNew))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Adds the entries for a member, if it carries any attributes.</summary>
@@ -213,8 +291,8 @@ internal sealed class TrackedTypeReader(CSharpCompilation compilation, INamespac
         if (marker == IdMarker)
         {
             // Two identifiers are an error, which the tracker reports when it reads the type by reflection.
-            var isOnlyId = _readId is null;
-            _readId = $"static target => ((object?){access})?.ToString()";
+            var isOnlyId = _state.ReadId is null;
+            _state = _state with { ReadId = $"static target => ((object?){access})?.ToString()" };
             return isOnlyId;
         }
 
@@ -225,7 +303,7 @@ internal sealed class TrackedTypeReader(CSharpCompilation compilation, INamespac
     /// <param name="property">The property.</param>
     /// <returns>Whether it has a usable setter and type.</returns>
     private bool CanWrite(IPropertySymbol property) =>
-        property.SetMethod is { IsInitOnly: false } setter && IsVisible(setter) && CanUnbox(property.Type) && IsVisible(property.Type);
+        property.SetMethod is { IsInitOnly: false } setter && IsVisible(setter) && !property.Type.IsRefLikeType && IsNameable(property.Type) && IsVisible(property.Type);
 
     /// <summary>Writes the entry for a saved property.</summary>
     /// <param name="property">The property.</param>
@@ -238,9 +316,11 @@ internal sealed class TrackedTypeReader(CSharpCompilation compilation, INamespac
             return false;
         }
 
-        var type = property.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        // typeof cannot name a nullable reference type, so only its type arguments keep their annotations there.
+        var type = property.Type.ToDisplayString(_annotatedFormat);
+        var typeOf = property.Type.WithNullableAnnotation(NullableAnnotation.None).ToDisplayString(_annotatedFormat);
         _ = _properties
-            .Append("                    new(\"").Append(property.Name).Append("\", typeof(").Append(type).Append("), static target => ").Append(access)
+            .Append("                    new(\"").Append(property.Name).Append("\", typeof(").Append(typeOf).Append("), static target => ").Append(access)
             .Append(", static (target, value) => ").Append(access).Append(" = (").Append(type).Append(")value!, ").Append(defaultValue).Append("),\n");
         return true;
     }
@@ -252,7 +332,7 @@ internal sealed class TrackedTypeReader(CSharpCompilation compilation, INamespac
     /// <returns>False if the event needs reflection.</returns>
     private bool TryAddEvent(IEventSymbol member, string owner, string marker)
     {
-        if (member.Type is not INamedTypeSymbol { DelegateInvokeMethod: { ReturnsVoid: true } invoke } || !IsVisible(member.Type))
+        if (member.Type is not INamedTypeSymbol { DelegateInvokeMethod: { ReturnsVoid: true } invoke } || !IsVisible(member.Type) || !IsNameable(member.Type))
         {
             return false;
         }
@@ -260,7 +340,7 @@ internal sealed class TrackedTypeReader(CSharpCompilation compilation, INamespac
         var parameters = new string[invoke.Parameters.Length];
         for (var index = 0; index < parameters.Length; index++)
         {
-            if (invoke.Parameters[index].RefKind != RefKind.None)
+            if (invoke.Parameters[index].RefKind != RefKind.None || !IsNameable(invoke.Parameters[index].Type))
             {
                 return false;
             }
@@ -268,12 +348,15 @@ internal sealed class TrackedTypeReader(CSharpCompilation compilation, INamespac
             parameters[index] = $"argument{index}";
         }
 
-        var type = member.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-        var access = $"(({owner})target).@{member.Name}";
+        var type = member.Type.WithNullableAnnotation(NullableAnnotation.None).ToDisplayString(_annotatedFormat);
         _ = (marker == PersistMarker ? _persistEvents : _stopEvents)
-            .Append("                    new(\"").Append(member.Name).Append("\", static action => new ").Append(type).Append("((").Append(string.Join(", ", parameters)).Append(") => action())")
-            .Append(", static (target, handler) => ").Append(access).Append(" += (").Append(type).Append(")handler")
-            .Append(", static (target, handler) => ").Append(access).Append(" -= (").Append(type).Append(")handler),\n");
+            .Append("                    new(\"").Append(member.Name).Append("\", static (target, action) =>\n")
+            .Append("                    {\n")
+            .Append("                        var source = (").Append(owner).Append(")target;\n")
+            .Append("                        var handler = new ").Append(type).Append("((").Append(string.Join(", ", parameters)).Append(") => action());\n")
+            .Append("                        source.@").Append(member.Name).Append(" += handler;\n")
+            .Append("                        return global::ReactiveUI.Primitives.Disposables.Scope.Create(() => source.@").Append(member.Name).Append(" -= handler);\n")
+            .Append("                    }),\n");
         return true;
     }
 
@@ -286,12 +369,18 @@ internal sealed class TrackedTypeReader(CSharpCompilation compilation, INamespac
         text = "false, null";
         foreach (var attribute in property.GetAttributes())
         {
-            if (attribute.AttributeClass?.ToDisplayString() != "System.ComponentModel.DefaultValueAttribute")
+            // Reflection reads a derived attribute's value, which only running its constructor can tell.
+            if (DerivesFromDefaultValue(attribute.AttributeClass!))
+            {
+                return false;
+            }
+
+            if (attribute.AttributeClass!.ToDisplayString() != DefaultValueName)
             {
                 continue;
             }
 
-            if (attribute.ConstructorArguments.Length != 1 || !IsWritable(attribute.ConstructorArguments[0]) || !IsVisible(attribute.ConstructorArguments[0].Type!))
+            if (attribute.ConstructorArguments.Length != 1 || !IsWritableDefault(attribute.ConstructorArguments[0]))
             {
                 return false;
             }
@@ -301,6 +390,12 @@ internal sealed class TrackedTypeReader(CSharpCompilation compilation, INamespac
 
         return true;
     }
+
+    /// <summary>Checks whether generated code can write a default value and name its type.</summary>
+    /// <param name="constant">The value.</param>
+    /// <returns>Whether it can.</returns>
+    private bool IsWritableDefault(TypedConstant constant) =>
+        IsWritable(constant) && IsNameable(constant.Type!) && IsVisible(constant.Type!);
 
     /// <summary>Checks whether an attribute is one of the tracker's.</summary>
     /// <param name="attribute">The attribute.</param>
@@ -334,6 +429,8 @@ internal sealed class TrackedTypeReader(CSharpCompilation compilation, INamespac
                 internal static class {0}_Tracking
                 {{
                     /// <summary>Runs when the assembly loads.</summary>
+                    {7}
+                    {8}
                     [global::System.Runtime.CompilerServices.ModuleInitializer]
                     internal static void Register() =>
                         {1}.TrackedTypeRegistry.Register(typeof({2}), new(
@@ -354,8 +451,10 @@ internal sealed class TrackedTypeReader(CSharpCompilation compilation, INamespac
             identifier,
             _library,
             owner,
-            _readId ?? "null",
+            _state.ReadId ?? "null",
             _properties,
             _persistEvents,
-            _stopEvents);
+            _stopEvents,
+            GeneratedMemberAttributes.GeneratedCode(typeof(TrackedTypeGenerator)),
+            GeneratedMemberAttributes.ExcludeFromCodeCoverage);
 }

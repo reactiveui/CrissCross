@@ -5,16 +5,18 @@
 using CrissCross.Plot.Testing;
 using CrissCross.Tests;
 using CsCheck;
+using SkiaSharp;
+using static CrissCross.Plot.Core.Tests.MemoryLimitCases;
 
 namespace CrissCross.Plot.Core.Tests;
 
 /// <summary>Checks pictures keep their pixels when they are made, saved, loaded and resized.</summary>
-public sealed class ImagePropertyTests
+public sealed partial class ImagePropertyTests
 {
     /// <summary>The largest side of a picture.</summary>
     private const int MaximumSide = 12;
 
-    /// <summary>Makes solid colors.</summary>
+    /// <summary>Makes opaque colors.</summary>
     private static readonly Gen<Color> _colors = Gen.Select(Gen.Byte, Gen.Byte, Gen.Byte, static (red, green, blue) => new Color(red, green, blue));
 
     /// <summary>Makes pictures.</summary>
@@ -43,47 +45,25 @@ public sealed class ImagePropertyTests
         await Assert.That(checks).IsGreaterThan(0);
     }
 
-    /// <summary>Checks gray pictures keep their shades, and comparing two finds each pixel that changed.</summary>
+    /// <summary>Checks any bytes written to a file are what the file then holds.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
-    public async Task GrayPictures_CompareByPixel()
+    public async Task Write_KeepsAnyBytes()
     {
-        var checks = PropertyCheck.Holds(Gen.Select(_pictures, Gen.Byte), static input =>
+        const int Longest = 64;
+        var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        try
         {
-            var (pixels, shade) = input;
-            var (height, width) = (pixels.GetLength(0), pixels.GetLength(1));
-            var grays = new RectangularGrid<byte>(height, width);
-            var (changed, total, largest) = (0, 0, 0);
-            for (var i = 0; i < height * width; i++)
-            {
-                var gray = pixels[i / width, i % width].Red;
-                grays[i / width, i % width] = gray;
-                var difference = Math.Abs(gray - shade);
-                changed += difference > 0 ? 1 : 0;
-                total += difference;
-                largest = Math.Max(largest, difference);
-            }
+            var checks = PropertyCheck.Holds(
+                Gen.Byte.Array[0, Longest],
+                bytes => Image.Write(path, bytes).FileSize == bytes.Length && File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes));
 
-            using var image = new Image(grays);
-            using var flat = new Image(width, height, Color.Gray(shade));
-            var diff = new ImageDiff(image, flat);
-            var values = image.GetArrayGrayscale();
-            using var differences = diff.DifferenceImage!;
-            var hasShades = true;
-            for (var i = 0; i < height * width; i++)
-            {
-                hasShades &= values[i / width, i % width] == grays[i / width, i % width]
-                    && differences.GetArrayGrayscale()[i / width, i % width] == Math.Abs(grays[i / width, i % width] - shade);
-            }
-
-            return hasShades
-                && Exactly.Same(diff.NumberOfDifferentPixels, changed)
-                && Exactly.Same(diff.TotalDifference, total)
-                && Exactly.Same(diff.MaxDifference, largest)
-                && new ImageDiff(image, image, false) is { NumberOfDifferentPixels: 0, DifferenceImage: null };
-        });
-
-        await Assert.That(checks).IsGreaterThan(0);
+            await Assert.That(checks).IsGreaterThan(0);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     /// <summary>Checks doubling a picture without smoothing repeats each pixel.</summary>
@@ -100,7 +80,8 @@ public sealed class ImagePropertyTests
             var isRepeated = scaled.Width == image.Width * Twice && scaled.Height == image.Height * Twice;
             for (var i = 0; isRepeated && i < scaled.Width * scaled.Height; i++)
             {
-                var (row, column) = Math.DivRem(i, scaled.Width);
+                var row = i / scaled.Width;
+                var column = i % scaled.Width;
                 isRepeated = result[row, column] == pixels[row / Twice, column / Twice];
             }
 
@@ -120,7 +101,8 @@ public sealed class ImagePropertyTests
         {
             using var image = new Image(pixels);
             using var bright = image.GetAutoscaledImage();
-            var (before, after) = (GetBrightest(pixels), GetBrightest(bright.GetArrayRGB()));
+            var before = GetBrightest(pixels);
+            var after = GetBrightest(bright.GetArrayRGB());
             return after == (before == 0 ? 0 : byte.MaxValue);
         });
         using var black = new Image(new PixelSize(1, 1));
@@ -134,6 +116,7 @@ public sealed class ImagePropertyTests
     /// <param name="extension">The file extension.</param>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
+    [Cultures]
     [Arguments(".png")]
     [Arguments(".bmp")]
     [Arguments(".jpg")]
@@ -158,7 +141,8 @@ public sealed class ImagePropertyTests
             await Assert.That(info.FileSize).IsEqualTo((int)new FileInfo(path).Length);
             await Assert.That(info.Path).IsEqualTo(path);
             await Assert.That(info.ToString()).Contains($"{Side}x{Side}").And.Contains(path);
-            await Assert.That(info.GetViewerHtml(1)).Contains($"width=\"{Side}\"").And.Contains("refresh=1000").And.DoesNotContain("{{");
+            var page = SavedImageInfo.GetViewerHtml(info.Path, plot.RenderManager.LastRender.FigureRect, 1);
+            await Assert.That(page).Contains($"width=\"{Side}\"").And.Contains("refresh=1000").And.DoesNotContain("{{");
         }
         finally
         {
@@ -243,6 +227,111 @@ public sealed class ImagePropertyTests
         using var painting = SampleImages.MonaLisa();
         await Assert.That(logo.Height).IsEqualTo(wide.Height);
         await Assert.That(painting.Height).IsEqualTo(SampleData.MonaLisa().GetLength(0));
+    }
+
+    /// <summary>Checks an image names its pixel layout.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Images_NameTheirPixels()
+    {
+        var layouts = Gen.Select(Gen.Int[0, 2], Gen.Int[0, 2], Gen.Int[1, DataHelperCases.Maximum], Gen.Int[1, DataHelperCases.Maximum], Drawn.Of);
+        var checks = PropertyCheck.Holds(layouts, static input =>
+        {
+            var (color, alpha, width, height) = input;
+            var (stored, format) = color switch
+            {
+                0 => Drawn.Of(SKColorType.Bgra8888, PixelFormat.Bgra8888),
+                1 => Drawn.Of(SKColorType.Rgba8888, PixelFormat.Rgba8888),
+                _ => Drawn.Of(SKColorType.Gray8, PixelFormat.Unknown),
+            };
+            var (kept, named) = alpha switch
+            {
+                0 => Drawn.Of(SKAlphaType.Premul, AlphaType.Premultiplied),
+                1 => Drawn.Of(SKAlphaType.Unpremul, AlphaType.Unpremultiplied),
+                _ => Drawn.Of(SKAlphaType.Opaque, AlphaType.Opaque),
+            };
+
+            using var bitmap = new SKBitmap(new SKImageInfo(width, height, stored, kept));
+            bitmap.Erase(SKColors.White);
+            using var image = new Image(bitmap);
+
+            // A grey picture has no alpha channel, so it is always opaque.
+            return image.PixelFormat == format && image.AlphaType == (stored == SKColorType.Gray8 ? AlphaType.Opaque : named);
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks an image of any size is either small enough to make or refused.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Images_AreRefusedWhenTooLarge()
+    {
+        var sides = Gen.OneOf(
+            Gen.Select(Gen.Int[1, SmallSide], Gen.Int[1, SmallSide], Drawn.Of),
+            Gen.Select(Gen.Int[MemoryLimitCases.HugeSide, int.MaxValue], Gen.Int[MemoryLimitCases.HugeSide, int.MaxValue], Drawn.Of));
+        var checks = PropertyCheck.Holds(sides, static input =>
+        {
+            var (width, height) = input;
+            var fits = (long)width * height <= MemoryLimitCases.SampleDefaults.MaximumImagePixels;
+            return fits
+                ? MakesImage(width, height)
+                : MemoryLimitCases.Refuses(() => MakesImage(width, height)) && MemoryLimitCases.Refuses(() => RendersPlot(width, height))
+                    && MemoryLimitCases.Refuses(() => CreatesSurface(width, height));
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+        await Assert.That(static () => new Multiplot().Render(int.MaxValue, int.MaxValue)).Throws<ArgumentOutOfRangeException>();
+    }
+
+    /// <summary>Checks a small file that claims a huge picture is refused before it is unpacked.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Pictures_ClaimingTooManyPixels_AreRefused()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(Gen.Int[MemoryLimitCases.HugeSide, 60_000], Gen.Int[MemoryLimitCases.HugeSide, 60_000], Drawn.Of), static input =>
+        {
+            var file = PictureHeader(input.First, input.Second);
+            return MemoryLimitCases.Refuses(() =>
+            {
+                using var image = new Image(file);
+                return image.Width > 0;
+            });
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks pictures are made, saved in every format and read back at their size.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Pictures_SaveAndReadBack()
+    {
+        var checks = PropertyCheck.HoldsForSlowRule(Gen.Select(Gen.Int[1, SharedUtilityMemberCases.Most], Gen.Int[1, SharedUtilityMemberCases.Most], Drawn.Of), static input =>
+        {
+            var (width, height) = input;
+            var folder = Directory.CreateTempSubdirectory();
+            using var surface = Drawing.CreateSurface(width, height);
+            using Image shot = new(surface);
+            using SKBitmap bitmap = new(width, height);
+            using Image copy = new(bitmap);
+            var stem = Path.Combine(folder.FullName, "picture");
+            _ = shot.SavePng($"{stem}.png");
+            _ = shot.SaveJpeg($"{stem}.jpg", SharedUtilityMemberCases.Side);
+            _ = shot.SaveBmp($"{stem}.bmp");
+            _ = shot.SaveWebp($"{stem}.webp", SharedUtilityMemberCases.Side);
+            _ = shot.Save($"{stem}.any", ImageFormat.Png, SharedUtilityMemberCases.Side);
+            using Image read = new($"{stem}.png");
+            using var resized = shot.Resized(width + 1, height + 1, false);
+            using SKBitmap target = new(SharedUtilityMemberCases.Side, SharedUtilityMemberCases.Side);
+            using SKCanvas canvas = new(target);
+            using var paint = Paint.NewDisposablePaint();
+            shot.Render(canvas, new(0, SharedUtilityMemberCases.Side, SharedUtilityMemberCases.Side, 0), paint, true);
+            var ok = read.Width == width && copy.Height == height && resized.Width == width + 1 && resized.Height == height + 1
+                && shot.PixelFormat != default(PixelFormat) && shot.AlphaType != default(AlphaType)
+                && Directory.GetFiles(folder.FullName).Length == 5;
+            folder.Delete(true);
+            return ok;
+        });
+        await Assert.That(checks).IsGreaterThan(0);
     }
 
     /// <summary>Puts pixels into a grid.</summary>

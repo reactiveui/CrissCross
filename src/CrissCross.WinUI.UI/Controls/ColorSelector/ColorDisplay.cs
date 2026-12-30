@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using ButtonBase = Microsoft.UI.Xaml.Controls.Primitives.ButtonBase;
 using CornerRadius = Microsoft.UI.Xaml.CornerRadius;
@@ -20,9 +21,66 @@ namespace CrissCross.WinUI.UI;
 [TemplatePart(Name = HintColorPart, Type = typeof(Microsoft.UI.Xaml.Controls.Grid))]
 [TemplateVisualState(Name = HintVisibleState, GroupName = "HintStates")]
 [TemplateVisualState(Name = HintHiddenState, GroupName = "HintStates")]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class ColorDisplay : DualPickerControlBase
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
+[Microsoft.UI.Xaml.Data.Bindable]
+public partial class ColorDisplay : Control, IDualColorPickerHost
 {
+    /// <summary>Property for <see cref="ColorState"/>.</summary>
+    public static readonly DependencyProperty ColorStateProperty = DependencyProperty.Register(
+        nameof(ColorState),
+        typeof(ColorState),
+        typeof(ColorDisplay),
+        ColorPickers.ColorStateMetadata());
+
+    /// <summary>Property for <see cref="SelectedColor"/>.</summary>
+    public static readonly DependencyProperty SelectedColorProperty = DependencyProperty.Register(
+        nameof(SelectedColor),
+        typeof(Color),
+        typeof(ColorDisplay),
+        ColorPickers.SelectedColorMetadata());
+
+    /// <summary>Property for <see cref="Color"/>.</summary>
+    public static readonly DependencyProperty ColorProperty = DependencyProperty.Register(
+        nameof(Color),
+        typeof(NotifyableColor),
+        typeof(ColorDisplay),
+        new(null));
+
+    /// <summary>Property for <see cref="SecondColorState"/>.</summary>
+    public static readonly DependencyProperty SecondColorStateProperty = DependencyProperty.Register(
+        nameof(SecondColorState),
+        typeof(ColorState),
+        typeof(ColorDisplay),
+        ColorPickers.SecondColorStateMetadata());
+
+    /// <summary>Property for <see cref="SecondaryColor"/>.</summary>
+    public static readonly DependencyProperty SecondaryColorProperty = DependencyProperty.Register(
+        nameof(SecondaryColor),
+        typeof(Color),
+        typeof(ColorDisplay),
+        ColorPickers.SecondaryColorMetadata());
+
+    /// <summary>Property for <see cref="HintColorState"/>.</summary>
+    public static readonly DependencyProperty HintColorStateProperty = DependencyProperty.Register(
+        nameof(HintColorState),
+        typeof(ColorState),
+        typeof(ColorDisplay),
+        ColorPickers.HintColorStateMetadata());
+
+    /// <summary>Property for <see cref="HintColor"/>.</summary>
+    public static readonly DependencyProperty HintColorProperty = DependencyProperty.Register(
+        nameof(HintColor),
+        typeof(Color),
+        typeof(ColorDisplay),
+        ColorPickers.HintColorMetadata());
+
+    /// <summary>Property for <see cref="UseHintColor"/>.</summary>
+    public static readonly DependencyProperty UseHintColorProperty = DependencyProperty.Register(
+        nameof(UseHintColor),
+        typeof(bool),
+        typeof(ColorDisplay),
+        ColorPickers.UseHintColorMetadata());
+
     /// <summary>The name of the button that exchanges the colors.</summary>
     private const string SwapButtonPart = "PART_SwapButton";
 
@@ -38,28 +96,38 @@ public partial class ColorDisplay : DualPickerControlBase
     /// <summary>The part of the corner radius that the hint swatch uses.</summary>
     private const double Half = 0.5D;
 
-    /// <summary>The swap button in the current template.</summary>
-    private ButtonBase? _swapButton;
+    /// <summary>The values that change.</summary>
+    private PickerControlBaseState _picker = ColorPickers.NewState();
 
-    /// <summary>The hint swatch in the current template.</summary>
-    private Microsoft.UI.Xaml.Controls.Grid? _hint;
+    /// <summary>The values that change.</summary>
+    private ColorDisplayState _state;
 
     /// <summary>Initializes a new instance of the <see cref="ColorDisplay"/> class.</summary>
     public ColorDisplay()
     {
-        DefaultStyleKey = typeof(ColorDisplay);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(ColorDisplay));
         _ = RegisterPropertyChangedCallback(CornerRadiusProperty, static (d, _) => ((ColorDisplay)d).UpdateHintCorners());
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <summary>Halves each corner of a radius.</summary>
     /// <param name="radius">The radius of the large swatches.</param>
     /// <returns>The radius of the hint swatch.</returns>
     internal static CornerRadius GetHintCorners(CornerRadius radius) =>
         new(radius.TopLeft * Half, radius.TopRight * Half, radius.BottomRight * Half, radius.BottomLeft * Half);
+
+    /// <summary>Copies the hint color to the main color when the hint swatch is pressed with the left button.</summary>
+    /// <param name="isLeftButton">Whether the left button is down. A right or middle button does nothing.</param>
+    /// <returns><see langword="true"/> when the press was used.</returns>
+    internal bool PressHint(bool isLeftButton)
+    {
+        if (!isLeftButton)
+        {
+            return false;
+        }
+
+        SetMainColorFromHintColor();
+        return true;
+    }
 
     /// <summary>Exchanges the main and secondary color states when the swap button is clicked.</summary>
     /// <param name="sender">The swap button.</param>
@@ -77,58 +145,71 @@ public partial class ColorDisplay : DualPickerControlBase
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        if (_swapButton is not null)
+
+        // Reading the model creates it, which connects the bindings of the template.
+        _ = Color;
+        if (_state.SwapButton is not null)
         {
-            _swapButton.Click -= SwapButton_Click;
+            _state.SwapButton.Click -= SwapButton_Click;
         }
 
-        if (_hint is not null)
+        if (_state.Hint is not null)
         {
-            _hint.PointerPressed -= OnHintPressed;
+            _state.Hint.PointerPressed -= OnHintPressed;
         }
 
-        _swapButton = GetTemplateChild(SwapButtonPart) as ButtonBase;
-        _hint = GetTemplateChild(HintColorPart) as Microsoft.UI.Xaml.Controls.Grid;
-        if (_swapButton is not null)
+        _state = _state with
         {
-            _swapButton.Click += SwapButton_Click;
+            SwapButton = GetTemplateChild(SwapButtonPart) as ButtonBase,
+            Hint = GetTemplateChild(HintColorPart) as Microsoft.UI.Xaml.Controls.Grid,
+        };
+        if (_state.SwapButton is not null)
+        {
+            _state.SwapButton.Click += SwapButton_Click;
         }
 
-        if (_hint is not null)
+        if (_state.Hint is not null)
         {
-            _hint.PointerPressed += OnHintPressed;
+            _state.Hint.PointerPressed += OnHintPressed;
         }
 
         UpdateHintCorners();
         OnUseHintColorChanged();
     }
 
-    /// <inheritdoc />
-    protected override void OnUseHintColorChanged() =>
+    /// <summary>Follows a change of the hint color setting.</summary>
+    protected virtual void OnUseHintColorChanged() =>
         _ = VisualStateManager.GoToState(this, UseHintColor ? HintVisibleState : HintHiddenState, false);
+
+    /// <inheritdoc/>
+    void IColorPickerHost.OnComponentsChanged()
+    {
+        // Nothing but the channel model follows the channels.
+    }
+
+    /// <inheritdoc/>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    void IColorPickerHost.RaiseColorChanged(Windows.UI.Color color) => ColorChanged?.Invoke(this, new(color));
+
+    /// <inheritdoc/>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    void IDualColorPickerHost.OnUseHintColorChanged() => OnUseHintColorChanged();
 
     /// <summary>Rounds the hint swatch to match the large swatches.</summary>
     private void UpdateHintCorners()
     {
-        if (_hint is null)
+        if (_state.Hint is null)
         {
             return;
         }
 
-        _hint.CornerRadius = GetHintCorners(CornerRadius);
+        _state.Hint.CornerRadius = GetHintCorners(CornerRadius);
     }
 
-    /// <summary>Copies the hint color to the main color. A right or middle button does nothing.</summary>
+    /// <summary>Passes a press of the hint swatch on.</summary>
     /// <param name="sender">The hint swatch.</param>
     /// <param name="e">The pointer data that tells which button is down.</param>
-    private void OnHintPressed(object sender, PointerRoutedEventArgs e)
-    {
-        if (!e.GetCurrentPoint(_hint).Properties.IsLeftButtonPressed)
-        {
-            return;
-        }
-
-        SetMainColorFromHintColor();
-        e.Handled = true;
-    }
+    [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+    private void OnHintPressed(object sender, PointerRoutedEventArgs e) =>
+        e.Handled |= PressHint(e.GetCurrentPoint(_state.Hint).Properties.IsLeftButtonPressed);
 }

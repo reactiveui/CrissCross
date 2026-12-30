@@ -58,8 +58,7 @@ public readonly struct PixelLine : IEquatable<PixelLine>
     public float YSpan => Y2 - Y1;
 
     /// <summary>Gets the line slope, or NaN for a vertical line.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1473", Justification = "Exact equality detects a vertical line and preserves established geometry behavior.")]
-    public float Slope => X1 == X2 ? float.NaN : YSpan / XSpan;
+    public float Slope => ExactComparison.AreEqual(X1, X2) ? float.NaN : YSpan / XSpan;
 
     /// <summary>Gets the line slope in radians.</summary>
     public float SlopeRadians => (float)Math.Atan(Slope);
@@ -129,26 +128,35 @@ public readonly struct PixelLine : IEquatable<PixelLine>
     public PixelLine WithDelta(float dx, float dy) => new(X1 + dx, Y1 + dy, X2 + dx, Y2 + dy);
 
     /// <summary>Returns the X position on the line at the given Y. A horizontal line has no single position, so the result is not a real number.</summary>
+    /// <returns>The corresponding X coordinate.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public float X() =>
+        X(0);
+
+    /// <summary>Returns the X position on the line at the given Y. A horizontal line has no single position, so the result is not a real number.</summary>
     /// <param name="y">The Y coordinate at which to evaluate the line.</param>
     /// <returns>The corresponding X coordinate.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The optional default is part of the existing public API.")]
-    public float X(float y = 0) => X1 + ((y - Y1) * XSpan / YSpan);
+    public float X(float y) => X1 + ((y - Y1) * XSpan / YSpan);
+
+    /// <summary>Returns the Y position on the line at the given X.</summary>
+    /// <returns>The corresponding Y coordinate.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public float Y() =>
+        Y(0);
 
     /// <summary>Returns the Y position on the line at the given X.</summary>
     /// <param name="x">The X coordinate at which to evaluate the line.</param>
     /// <returns>The corresponding Y coordinate.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The optional default is part of the existing public API.")]
-    public float Y(float x = 0) => (Slope * x) + YIntercept;
+    public float Y(float x) => (Slope * x) + YIntercept;
 
     /// <summary>Determines whether this line equals another line.</summary>
     /// <param name="other">The line to compare.</param>
     /// <returns><see langword="true"/> when all endpoints match.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1473", Justification = "Exact equality is required to remain consistent with the line hash code.")]
     public bool Equals(PixelLine other) =>
-        X1.Equals(other.X1)
-        && Y1.Equals(other.Y1)
-        && X2.Equals(other.X2)
-        && Y2.Equals(other.Y2);
+        ExactComparison.AreSameValue(X1, other.X1)
+        && ExactComparison.AreSameValue(Y1, other.Y1)
+        && ExactComparison.AreSameValue(X2, other.X2)
+        && ExactComparison.AreSameValue(Y2, other.Y2);
 
     /// <summary>Determines whether this line equals the specified object.</summary>
     /// <param name="obj">The object to compare.</param>

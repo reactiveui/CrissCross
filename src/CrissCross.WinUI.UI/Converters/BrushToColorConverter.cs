@@ -20,15 +20,9 @@ public sealed partial class BrushToColorConverter : IValueConverter
     /// <param name="parameter">The unused converter argument.</param>
     /// <param name="language">The binding language. The converter does not use it.</param>
     /// <returns>The brush's color, the original color, or red for any other input.</returns>
-    public object Convert(object value, Type targetType, object parameter, string language)
-    {
-        if (value is SolidColorBrush brush)
-        {
-            return brush.Color;
-        }
-
-        return value is Color ? value : Colors.Red;
-    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public object Convert(object value, Type targetType, object parameter, string language) =>
+        ConverterValues.ColorOf(value);
 
     /// <summary>Leaves the source brush unchanged when the target changes.</summary>
     /// <param name="value">The target color. It is ignored.</param>

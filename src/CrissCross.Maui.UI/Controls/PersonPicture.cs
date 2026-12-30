@@ -17,6 +17,7 @@ public class PersonPicture : ContentView
         nameof(DisplayName),
         typeof(string),
         typeof(PersonPicture),
+        string.Empty,
         propertyChanged: static (view, _, _) => ((PersonPicture)view).Refresh());
 
     /// <summary>Bindable property for <see cref="Initials"/>.</summary>
@@ -24,6 +25,7 @@ public class PersonPicture : ContentView
         nameof(Initials),
         typeof(string),
         typeof(PersonPicture),
+        string.Empty,
         propertyChanged: static (view, _, _) => ((PersonPicture)view).Refresh());
 
     /// <summary>Bindable property for <see cref="Source"/>.</summary>
@@ -68,27 +70,13 @@ public class PersonPicture : ContentView
         set => SetValue(SourceProperty, value);
     }
 
-    /// <summary>Creates at most two initials without culture-sensitive casing transformations.</summary>
-    /// <param name="name">The display name.</param>
-    /// <returns>The fallback initials.</returns>
-    private static string CreateInitials(string? name)
-    {
-        var words = name?.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
-        return words.Length switch
-        {
-            0 => string.Empty,
-            1 => words[0][..1].ToUpperInvariant(),
-            _ => string.Concat(words[0][..1], words[^1][..1]).ToUpperInvariant(),
-        };
-    }
-
     /// <summary>Updates the fallback presentation from the immutable bindable-property snapshot.</summary>
     private void Refresh()
     {
         _image.Source = Source;
         _image.IsVisible = Source is not null;
-        _initials.Text = string.IsNullOrWhiteSpace(Initials) ? CreateInitials(DisplayName) : Initials;
+        _initials.Text = CrissCross.ControlRules.PersonText.Initials(Initials, (DisplayName ?? string.Empty).InitialsFromDisplayName());
         _initials.IsVisible = Source is null;
-        SemanticProperties.SetDescription(this, DisplayName ?? _initials.Text);
+        SemanticProperties.SetDescription(this, string.IsNullOrEmpty(DisplayName) ? _initials.Text : DisplayName);
     }
 }

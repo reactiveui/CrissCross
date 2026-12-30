@@ -42,9 +42,6 @@ public sealed partial class CircularGauge
     /// <summary>The delay between reading change checks, in milliseconds.</summary>
     private const int DetectionPollIntervalMilliseconds = 500;
 
-    /// <summary>The number of reading change checks per second.</summary>
-    private const int DetectionPollsPerTimeoutUnit = 2;
-
     /// <summary>The uniform opacity used for all three range paths.</summary>
     private const double RangeSegmentOpacity = 0.65;
 
@@ -63,53 +60,25 @@ public sealed partial class CircularGauge
     /// <summary>Serializes pointer and reading updates made by property callbacks.</summary>
     private readonly object _lockObject = new();
 
-    /// <summary>The outer radius of the range segments.</summary>
-    private double _arcradius1;
-
-    /// <summary>The inner radius of the range segments.</summary>
-    private double _arcradius2;
-
-    /// <summary>Controls whether the reading change loop continues.</summary>
-    private bool _detectValuesChanging;
-
-    /// <summary>The template light whose color shows the reading's range.</summary>
-    private Ellipse? _lightIndicator;
-
-    /// <summary>The minor tick index within the current major division.</summary>
-    private int _numberOfMinorpoints;
-
-    /// <summary>The index used to identify generated major ticks and labels.</summary>
-    private int _numberOfpoints;
-
-    /// <summary>The prior pointer angle offset from the scale start.</summary>
-    private double _oldcurrRealworldunit;
-
-    /// <summary>The template path that rotates to show the reading.</summary>
-    private Path? _pointer;
-
-    /// <summary>The template cap drawn over the pointer pivot.</summary>
-    private Ellipse? _pointerCap;
-
-    /// <summary>The path from the minimum to the start of the optimal range.</summary>
-    private Path? _rangeIndicator1;
-
-    /// <summary>The path that spans the optimal range.</summary>
-    private Path? _rangeIndicator2;
-
-    /// <summary>The path from the end of the optimal range to the maximum.</summary>
-    private Path? _rangeIndicator3;
-
-    /// <summary>The template grid that receives generated scale and range elements.</summary>
-    private Grid? _rootGrid;
-
-    /// <summary>Records whether a reading changed since the preceding detection check.</summary>
-    private bool _valueChanged;
-
     /// <summary>Initializes static members of the <see cref="CircularGauge"/> class.</summary>
     static CircularGauge() =>
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(CircularGauge),
             new FrameworkPropertyMetadata(typeof(CircularGauge)));
+
+    /// <summary>Initializes a new instance of the <see cref="CircularGauge"/> class.</summary>
+    public CircularGauge()
+    {
+        Loaded += static (sender, _) =>
+        {
+            var gauge = (CircularGauge)sender;
+            if (gauge.DetectValueOrError)
+            {
+                gauge.StartDetection();
+            }
+        };
+        Unloaded += static (sender, _) => ((CircularGauge)sender).StopDetection();
+    }
 
     /// <summary>Gets or sets the border brush around the numerical reading.</summary>
     [Description("Gets or sets the display border colour.")]
@@ -139,42 +108,6 @@ public sealed partial class CircularGauge
             SetValue(MinValueProperty, value);
             RefreshDialRange();
         }
-    }
-
-    /// <summary>Gets or sets the inclusive upper bound for the optimal range.</summary>
-    [Description("Gets/Sets the Optimal range end value")]
-    [Category("CrissCross Important")]
-    public double OptimalRangeEndValue
-    {
-        get => (double)GetValue(OptimalRangeEndValueProperty);
-        set => SetValue(OptimalRangeEndValueProperty, value);
-    }
-
-    /// <summary>Gets or sets the inclusive lower bound for the optimal range.</summary>
-    [Description("Gets/Sets the Optimal Range Start Value")]
-    [Category("CrissCross Important")]
-    public double OptimalRangeStartValue
-    {
-        get => (double)GetValue(OptimalRangeStartValueProperty);
-        set => SetValue(OptimalRangeStartValueProperty, value);
-    }
-
-    /// <summary>Gets or sets the radius of the cap over the pointer pivot.</summary>
-    [Description("Gets/Sets the Pointer cap radius")]
-    [Category("CrissCross Pointer")]
-    public double PointerCapRadius
-    {
-        get => (double)GetValue(PointerCapRadiusProperty);
-        set => SetValue(PointerCapRadiusProperty, value);
-    }
-
-    /// <summary>Gets or sets the position offset of the light that shows the current range.</summary>
-    [Description("Gets/Sets the Range Indicator Light offset")]
-    [Category("CrissCross")]
-    public double RangeIndicatorLightOffset
-    {
-        get => (double)GetValue(RangeIndicatorLightOffsetProperty);
-        set => SetValue(RangeIndicatorLightOffsetProperty, value);
     }
 
     /// <summary>Gets or sets the brush used for both scale ticks and their labels.</summary>

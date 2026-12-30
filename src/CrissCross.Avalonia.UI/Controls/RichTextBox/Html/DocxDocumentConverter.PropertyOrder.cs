@@ -50,12 +50,12 @@ internal static partial class DocxDocumentConverter
     /// <param name="sequence">The schema sequence.</param>
     private static void OrderWordPropertyChildren(XElement element, string[] sequence)
     {
-        var properties = new List<(XElement Element, int Rank, int Index)>();
+        var properties = new List<DocxOrderedProperty>();
         var index = 0;
         foreach (var child in element.Elements())
         {
             var rank = child.Name.Namespace == Word ? Array.IndexOf(sequence, child.Name.LocalName) : -1;
-            properties.Add((child, rank < 0 ? int.MaxValue : rank, index));
+            properties.Add(new(child, rank < 0 ? int.MaxValue : rank, index));
             index++;
         }
 

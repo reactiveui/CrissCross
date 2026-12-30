@@ -15,6 +15,9 @@ namespace CrissCross.Avalonia.UI.Controls;
 /// <summary>Contains the undo history, clipboard command and formatting helper members of <see cref="RichTextBox"/>.</summary>
 public partial class RichTextBox
 {
+    /// <summary>Gets the limits of an operation that starts now.</summary>
+    private ControlResourceLimits Limits => ResourceLimits ?? ControlResourceLimits.Default;
+
     /// <summary>Creates the selected HTML fragment.</summary>
     /// <returns>The selected HTML fragment.</returns>
     private string CreateSelectedHtml()
@@ -26,17 +29,17 @@ public partial class RichTextBox
 
         var start = Math.Min(SelectionStart, SelectionEnd);
         var end = Math.Max(SelectionStart, SelectionEnd);
-        return HtmlSelectionFragment.Create(Document.Text, start, end - start);
+        return HtmlSelectionFragment.Create(Document.Text, start, end - start, Limits);
     }
 
     /// <summary>Saves the current document, selection and caret.</summary>
     /// <returns>The saved state.</returns>
-    private RichTextHistoryEntry CaptureHistory() =>
+    private RichTextHistory.State CaptureHistory() =>
         new(Document.Text, SelectionStart, SelectionEnd, CaretIndex);
 
-    /// <summary>Adds an undo step and clears the redo history when the document has changed. Command states are refreshed.</summary>
+    /// <summary>Adds an undo step, clears the redo history and raises the text changed event when the document has changed. Command states are refreshed.</summary>
     /// <param name="before">The state saved before the change.</param>
-    private void CommitHistory(RichTextHistoryEntry before)
+    private void CommitHistory(RichTextHistory.State before)
     {
         if (string.Equals(before.Html, Document.Text, StringComparison.Ordinal))
         {
@@ -44,17 +47,32 @@ public partial class RichTextBox
             return;
         }
 
-        _undoStack.Push(before);
-        _redoStack.Clear();
+        _history.Record(before, Limits);
         NotifyCommandStateChanged();
+
+        // A handler may change the text again, so the change must be complete before the event.
+        RaiseEvent(new TextChangedEventArgs(TextChangedEvent));
+    }
+
+    /// <summary>Raises the text changed event when the document is no longer what it was, for changes that keep no undo step.</summary>
+    /// <param name="previous">The document source before the change.</param>
+    private void RaiseTextChangedIfDifferent(string? previous)
+    {
+        if (string.Equals(previous, Document.Text, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        RaiseEvent(new TextChangedEventArgs(TextChangedEvent));
     }
 
     /// <summary>Restores a saved state and raises the selection changed and text changed events.</summary>
     /// <param name="entry">The state to restore.</param>
-    private void RestoreHistory(RichTextHistoryEntry entry)
+    private void RestoreHistory(RichTextHistory.State entry)
     {
-        Volatile.Write(ref _isUpdating, 1);
+        // The document refuses content over a limit, which may have been lowered, before anything else changes.
         Document.SetText(entry.Html);
+        Volatile.Write(ref _isUpdating, 1);
         Text = entry.Html;
         if (_editingTextBox is not null)
         {
@@ -71,42 +89,27 @@ public partial class RichTextBox
         NotifyCommandStateChanged();
     }
 
-    /// <summary>Undoes the last change, if there is one.</summary>
+    /// <summary>Undoes the last change. The command checks that there is one.</summary>
     private void UndoCore()
     {
-        if (!CanUndo)
-        {
-            return;
-        }
-
         var current = CaptureHistory();
-        var previous = _undoStack.Pop();
-        _redoStack.Push(current);
+        var previous = _history.PeekUndo();
+        _history.CompleteUndo(current, Limits);
         RestoreHistory(previous);
     }
 
-    /// <summary>Redoes the last undone change, if there is one.</summary>
+    /// <summary>Redoes the last undone change. The command checks that there is one.</summary>
     private void RedoCore()
     {
-        if (!CanRedo)
-        {
-            return;
-        }
-
         var current = CaptureHistory();
-        var next = _redoStack.Pop();
-        _undoStack.Push(current);
+        var next = _history.PeekRedo();
+        _history.CompleteRedo(current, Limits);
         RestoreHistory(next);
     }
 
-    /// <summary>Copies the selection when copying is allowed. A platform clipboard write is started but not awaited.</summary>
+    /// <summary>Copies the selection. The command checks that there is one. A platform clipboard write is started but not awaited.</summary>
     private void CopyCore()
     {
-        if (!CanCopy)
-        {
-            return;
-        }
-
         if (ClipboardAdapter is not null || !RichTextSystemClipboard.IsAvailable(GetSystemClipboard()))
         {
             CopyToAdapter(GetClipboardAdapter());
@@ -137,48 +140,60 @@ public partial class RichTextBox
             return;
         }
 
-        var selectedHtml = SelectedHtml;
-        clipboard.SetHtml(
-            string.IsNullOrEmpty(selectedHtml)
-                ? HtmlClipboardUtilities.EncodePlainText(selectedText)
-                : selectedHtml);
+        var selectedHtml = TryGetSelectedHtml();
+        clipboard.SetHtml(selectedHtml is null ? null : ClipboardHtml(selectedHtml, selectedText));
         if (clipboard is not IRichTextRtfClipboardAdapter rtfAdapter)
         {
             return;
         }
 
-        rtfAdapter.RtfText = RtfDocumentConverter.TryToRtf(selectedHtml);
+        rtfAdapter.RtfText = selectedHtml is null ? null : RtfDocumentConverter.TryToClipboardRtf(selectedHtml, Limits);
+    }
+
+    /// <summary>Gets the markup of the selection for a clipboard.</summary>
+    /// <returns>The markup, or <see langword="null"/> when it is over a limit, so that only the words are copied.</returns>
+    private string? TryGetSelectedHtml()
+    {
+        try
+        {
+            return SelectedHtml;
+        }
+        catch (Exception exception) when (IsRefusal(exception))
+        {
+            return null;
+        }
     }
 
     /// <summary>Copies the current selection into the platform clipboard.</summary>
     /// <returns>A task that completes when the clipboard write has finished.</returns>
     private async Task WriteSelectionToSystemClipboardAsync()
     {
+        var limits = Limits;
         var selectedText = SelectedText;
-        var selectedHtml = IsRichClipboardEnabled ? SelectedHtml : null;
-        if (IsRichClipboardEnabled && string.IsNullOrEmpty(selectedHtml))
+        string? selectedHtml = null;
+
+        if (IsRichClipboardEnabled)
         {
-            selectedHtml = HtmlClipboardUtilities.EncodePlainText(selectedText);
+            try
+            {
+                selectedHtml = await RichTextClipboardImages.EmbedLocalImagesAsync(
+                    HtmlDocumentNormalizer.Normalize(ClipboardHtml(SelectedHtml, selectedText), normalizeWhitespace: false, limits),
+                    limits,
+                    CancellationToken.None).ConfigureAwait(true);
+            }
+            catch (Exception exception) when (IsRefusal(exception))
+            {
+                // The plain text is still copied.
+                selectedHtml = null;
+            }
         }
 
-        if (selectedHtml is not null)
-        {
-            selectedHtml = await RichTextClipboardImages.EmbedLocalImagesAsync(
-                HtmlDocumentNormalizer.Normalize(selectedHtml),
-                CancellationToken.None).ConfigureAwait(true);
-        }
-
-        await RichTextSystemClipboard.WriteAsync(GetSystemClipboard(), selectedText, selectedHtml).ConfigureAwait(true);
+        await RichTextSystemClipboard.WriteAsync(GetSystemClipboard(), selectedText, selectedHtml, limits).ConfigureAwait(true);
     }
 
-    /// <summary>Copies the selection and then removes it, when cutting is allowed.</summary>
+    /// <summary>Copies the selection and then removes it. The command checks that cutting is allowed.</summary>
     private void CutCore()
     {
-        if (!CanCut)
-        {
-            return;
-        }
-
         CopyCore();
         ReplaceSelectionWithHtml(string.Empty);
     }
@@ -186,11 +201,6 @@ public partial class RichTextBox
     /// <summary>Pastes from a clipboard adapter or the platform clipboard when the control can be edited. A platform paste is not awaited.</summary>
     private void PasteCore()
     {
-        if (IsReadOnlyInternal)
-        {
-            return;
-        }
-
         if (ClipboardAdapter is null && RichTextSystemClipboard.IsAvailable(GetSystemClipboard()))
         {
             _ = PasteFromSystemClipboardAsync();
@@ -202,7 +212,11 @@ public partial class RichTextBox
 
     /// <summary>Pastes data from a deterministic clipboard adapter.</summary>
     /// <param name="clipboard">The source clipboard adapter.</param>
-    private void PasteFromAdapter(IRichTextClipboardAdapter clipboard)
+    private void PasteFromAdapter(IRichTextClipboardAdapter clipboard) => _ = TryEdit(() => PasteContent(clipboard));
+
+    /// <summary>Puts the best content of a clipboard in place of the selection.</summary>
+    /// <param name="clipboard">The source clipboard adapter.</param>
+    private void PasteContent(IRichTextClipboardAdapter clipboard)
     {
         if (IsReadOnlyInternal || !HasPasteContent(clipboard))
         {
@@ -217,9 +231,9 @@ public partial class RichTextBox
         if (
             IsRichClipboardEnabled
             && clipboard is IRichTextRtfClipboardAdapter { RtfText: { Length: > 0 } rtf }
-            && RtfDocumentConverter.TryToHtml(rtf) is { } html)
+            && RtfDocumentConverter.TryToHtml(rtf, Limits) is { } html)
         {
-            ReplaceSelectionWithHtml(html);
+            PasteHtml(html);
             return;
         }
 
@@ -244,9 +258,19 @@ public partial class RichTextBox
         var html = content.HtmlText;
         if (!string.IsNullOrEmpty(html))
         {
-            html = await RichTextClipboardImages.EmbedLocalImagesAsync(
-                HtmlDocumentNormalizer.Normalize(HtmlClipboardUtilities.ExtractFragment(html), normalizeWhitespace: true),
-                CancellationToken.None).ConfigureAwait(true);
+            try
+            {
+                var limits = Limits;
+                html = await RichTextClipboardImages.EmbedLocalImagesAsync(
+                    HtmlDocumentNormalizer.Normalize(HtmlClipboardUtilities.ExtractFragment(html, limits), normalizeWhitespace: true, limits),
+                    limits,
+                    CancellationToken.None).ConfigureAwait(true);
+            }
+            catch (Exception exception) when (IsRefusal(exception))
+            {
+                // The HTML is over a limit, so the other formats of the clipboard are pasted instead.
+                html = null;
+            }
         }
 
         var clipboard = new RichTextMemoryClipboardAdapter { PlainText = content.PlainText, HtmlText = html, ImageSource = content.ImageSource, RtfText = content.RtfText, };
@@ -267,10 +291,20 @@ public partial class RichTextBox
             return false;
         }
 
-        var fragment =
-            HtmlClipboardUtilities.ExtractFragment(clipboard.HtmlText) ?? clipboard.HtmlText;
-        ReplaceSelectionWithHtml(HtmlDocumentNormalizer.Normalize(fragment ?? string.Empty, normalizeWhitespace: true));
+        var limits = Limits;
+        var fragment = HtmlClipboardUtilities.ExtractFragment(clipboard.HtmlText, limits);
+        PasteHtml(HtmlDocumentNormalizer.Normalize(fragment, normalizeWhitespace: true, limits));
         return true;
+    }
+
+    /// <summary>Puts pasted or dropped markup over the selection.</summary>
+    /// <param name="html">The markup.</param>
+    private void PasteHtml(string html)
+    {
+        var start = Math.Min(SelectionStart, SelectionEnd);
+        var length = Math.Abs(SelectionEnd - SelectionStart);
+        var projection = HtmlTextProjection.Create(Document.Text, Limits);
+        ReplaceSelectionWithHtml(HtmlSelectionFragment.MergeIntoParagraph(projection, start, length, html));
     }
 
     /// <summary>Tries to paste image clipboard content.</summary>
@@ -297,16 +331,15 @@ public partial class RichTextBox
             return false;
         }
 
-        ReplaceSelectionWithHtml(RichTextHelpers.CreateImageHtml(imageSource!.Trim()));
-        return true;
+        return TryEdit(() => ReplaceSelectionWithHtml(RichTextHelpers.CreateImageHtml(imageSource!.Trim())));
     }
 
     /// <summary>Determines whether image insertion is available for the current mode.</summary>
-    /// <param name="requireDragDrop">Whether drag and drop state is required.</param>
+    /// <param name="requireDragDrop">Whether drag and drop state is required. Pasting checks its own setting before it gets here.</param>
     /// <returns><see langword="true"/> when image insertion is enabled.</returns>
     private bool CanInsertImage(bool requireDragDrop) =>
         !IsReadOnlyInternal
-        && (requireDragDrop ? IsDragDropEnabled && IsImageDropEnabled : IsImagePasteEnabled);
+        && (!requireDragDrop || (IsDragDropEnabled && IsImageDropEnabled));
 
     /// <summary>Tells the editor commands to check again whether they can run.</summary>
     private void NotifyCommandStateChanged()
@@ -338,6 +371,24 @@ public partial class RichTextBox
         }
     }
 
+    /// <summary>Gives the limits of the editor to its document and presenters.</summary>
+    private void ApplyResourceLimits()
+    {
+        var limits = ResourceLimits;
+        Document.ResourceLimits = limits;
+        if (_formattedPresenter is not null)
+        {
+            _formattedPresenter.ResourceLimits = limits;
+        }
+
+        if (_pagedPresenter is null)
+        {
+            return;
+        }
+
+        _pagedPresenter.ResourceLimits = limits;
+    }
+
     /// <summary>Determines whether the document has any formatting or images.</summary>
     /// <returns><see langword="true"/> when at least one segment is formatted or is an image.</returns>
     private bool HasAnyFormatting()
@@ -355,14 +406,9 @@ public partial class RichTextBox
 
     /// <summary>Toggles a format on the selection, or on text typed next when there is no selection.</summary>
     /// <param name="formatType">The format to toggle.</param>
-    /// <remarks>Nothing happens when formatting is disabled or the control cannot be edited.</remarks>
+    /// <remarks>The commands check that formatting is allowed.</remarks>
     private void ApplyFormattingToSelection(TextFormatType formatType)
     {
-        if (!IsFormattingEnabled || IsReadOnlyInternal)
-        {
-            return;
-        }
-
         if (!HasSelection)
         {
             ToggleTypingFormat(formatType);
@@ -401,13 +447,8 @@ public partial class RichTextBox
             return;
         }
 
+        // Each run of selected text takes its own span, so that no span holds a paragraph or other block.
         var safeStyle = style.Replace("\"", "'", StringComparison.Ordinal);
-        var selectionText = SelectedHtml;
-        if (string.IsNullOrWhiteSpace(selectionText))
-        {
-            return;
-        }
-
-        ReplaceSelectionWithHtml($"<span style=\"{safeStyle}\">{selectionText}</span>");
+        WrapStructureSelection($"<span style=\"{safeStyle}\">", "</span>");
     }
 }

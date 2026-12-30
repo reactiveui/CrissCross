@@ -82,7 +82,7 @@ public sealed class RectangularGridTests
     [Test]
     public async Task PlotOperationsKeepRowAndColumnOrder()
     {
-        var source = Generate.Consecutive2D(SampleRows, SampleColumns, offset: 1);
+        var source = Generate.Consecutive2D(SampleRows, SampleColumns, 1, 1);
         var transpose = Descriptive.ArrayTranspose(source);
         var reduced = DataOperations.ResizeHalf(source);
 

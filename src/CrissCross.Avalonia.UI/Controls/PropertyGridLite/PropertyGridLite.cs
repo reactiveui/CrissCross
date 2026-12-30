@@ -2,9 +2,12 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls.Primitives;
+using CrissCross.ControlRules;
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
 #else
@@ -88,48 +91,26 @@ public class PropertyGridLite : TemplatedControl
 
     /// <summary>Creates a filtered state snapshot using the current search text.</summary>
     /// <returns>A new state filtered by <see cref="SearchText"/>. It has no descriptors if <see cref="InspectorState"/> is <see langword="null"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public PropertyGridState CreateVisibleState() =>
-        InspectorState is null
-            ? new PropertyGridState(null, SearchText)
-            : new PropertyGridState(InspectorState.Descriptors, SearchText, InspectorState.IsCommitting);
+        QuerySnapshots.CreateVisibleState(InspectorState, SearchText);
 
     /// <summary>Executes <see cref="CommitChangesCommand"/> with the filtered state, if the command is set and can execute.</summary>
-    public void CommitChanges()
-    {
-        var state = CreateVisibleState();
-        if (CommitChangesCommand?.CanExecute(state) != true)
-        {
-            return;
-        }
-
-        CommitChangesCommand.Execute(state);
-    }
+    public void CommitChanges() => _ = CommandExecution.TryExecute(CommitChangesCommand, CreateVisibleState());
 
     /// <summary>Executes <see cref="ResetChangesCommand"/> with <see cref="InspectorState"/>, if the command is set and can execute.</summary>
-    public void ResetChanges()
-    {
-        var state = InspectorState;
-        if (ResetChangesCommand?.CanExecute(state) != true)
-        {
-            return;
-        }
-
-        ResetChangesCommand.Execute(state);
-    }
+    public void ResetChanges() => _ = CommandExecution.TryExecute(ResetChangesCommand, InspectorState);
 
     /// <inheritdoc/>
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         ArgumentExceptionHelper.ThrowIfNull(change);
-
         base.OnPropertyChanged(change);
-
         if (change.Property != InspectorStateProperty)
         {
             return;
         }
 
-        _commitCommand.RaiseCanExecuteChanged();
-        _resetCommand.RaiseCanExecuteChanged();
+        StateCommand.RaiseAll(_commitCommand, _resetCommand);
     }
 }

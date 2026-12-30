@@ -12,6 +12,10 @@ namespace CrissCross.Maui.Plot;
 namespace CrissCross.Reactive.Avalonia.Plot;
 #elif PLOT_AVALONIA
 namespace CrissCross.Avalonia.Plot;
+#elif PLOT_WINUI && REACTIVELIST_REACTIVE
+namespace CrissCross.Reactive.WinUI.Plot;
+#elif PLOT_WINUI
+namespace CrissCross.WinUI.Plot;
 #elif REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.Plot;
 #else
@@ -19,7 +23,7 @@ namespace CrissCross.WPF.Plot;
 #endif
 
 /// <summary>Describes a plot series that receives its data from an observable stream, and provides methods that create such sources.</summary>
-/// <param name="Key">The key that identifies the series. The adapter methods that take tuple streams set an empty name and axis 0 here.</param>
+/// <param name="Key">The key that identifies the series. The adapter methods that take point or value streams set an empty name and axis 0 here.</param>
 /// <param name="PlotType">The chart type that draws the source.</param>
 /// <param name="Updates">The stream of data updates, in the common <see cref="ReactivePlotUpdate"/> form.</param>
 [System.Diagnostics.DebuggerDisplay("ReactivePlotSource: {XAxisKind}")]
@@ -62,89 +66,38 @@ public sealed partial record ReactivePlotSource(
     }
 
     /// <summary>Creates a signal source from a stream of values with tick times. Each item adds points to the series.</summary>
-    /// <param name="updates">The stream of tuples. Value holds the Y values, DateTime holds the X values as ticks, and Axis is the Y-axis index.</param>
+    /// <param name="updates">The stream of points. The X values are times as ticks.</param>
     /// <returns>A signal source whose X-axis kind is <see cref="PlotXAxisKind.Ticks"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="updates"/> is null.</exception>
     /// <remarks>An item with a blank name uses the chart type name as its series name. Null values become an empty list.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static IReactivePlotSource FromSignalTicks(
-        IObservable<(string? Name, IList<double>? Value, IList<double> DateTime, int Axis)> updates)
-    {
-        ArgumentExceptionHelper.ThrowIfNull(updates);
-
-        var sequence = 0L;
-        var projected = updates.Select(update =>
-        {
-            var currentSequence = sequence;
-            sequence++;
-            return CreateUpdate(
-                new(update.Name, update.Axis, PlotType.Signal, ReactivePlotUpdateKind.Append),
-                update.DateTime,
-                update.Value,
-                PlotXAxisKind.Ticks,
-                currentSequence,
-                null);
-        });
-
-        return new ReactivePlotSource(new PlotSeriesKey(string.Empty, 0), PlotType.Signal, projected) { XAxisKind = PlotXAxisKind.Ticks };
-    }
+        IObservable<PlotSeriesPoints> updates) =>
+        ProjectPoints(updates, new(PlotType.Signal, ReactivePlotUpdateKind.Append, PlotXAxisKind.Ticks));
 
     /// <summary>Creates a signal source from a stream of points with numeric X values. Each item adds points to the series.</summary>
-    /// <param name="updates">The stream of tuples. Value holds the Y values, X holds the numeric X values, and Axis is the Y-axis index.</param>
+    /// <param name="updates">The stream of points.</param>
     /// <returns>A signal source whose X-axis kind is <see cref="PlotXAxisKind.Numeric"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="updates"/> is null.</exception>
     /// <remarks>An item with a blank name uses the chart type name as its series name. Null values become an empty list.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static IReactivePlotSource FromSignalPoints(
-        IObservable<(string? Name, IList<double>? Value, IList<double> X, int Axis)> updates)
-    {
-        ArgumentExceptionHelper.ThrowIfNull(updates);
-
-        var sequence = 0L;
-        var projected = updates.Select(update =>
-        {
-            var currentSequence = sequence;
-            sequence++;
-            return CreateUpdate(
-                new(update.Name, update.Axis, PlotType.Signal, ReactivePlotUpdateKind.Append),
-                update.X,
-                update.Value,
-                PlotXAxisKind.Numeric,
-                currentSequence,
-                null);
-        });
-
-        return new ReactivePlotSource(new PlotSeriesKey(string.Empty, 0), PlotType.Signal, projected) { XAxisKind = PlotXAxisKind.Numeric };
-    }
+        IObservable<PlotSeriesPoints> updates) =>
+        ProjectPoints(updates, new(PlotType.Signal, ReactivePlotUpdateKind.Append, PlotXAxisKind.Numeric));
 
     /// <summary>Creates a scatter source from a stream of points. Each item replaces all points in the series.</summary>
-    /// <param name="updates">The stream of tuples that hold the series name, the X values, the Y values and the Y-axis index.</param>
+    /// <param name="updates">The stream of points.</param>
     /// <returns>A scatter source whose X-axis kind is <see cref="PlotXAxisKind.Numeric"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="updates"/> is null.</exception>
     /// <remarks>An item with a blank name uses the chart type name as its series name. Null X values become an empty list.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static IReactivePlotSource FromScatterPoints(
-        IObservable<(string? Name, IList<double>? X, IList<double> Y, int Axis)> updates)
-    {
-        ArgumentExceptionHelper.ThrowIfNull(updates);
-
-        var sequence = 0L;
-        var projected = updates.Select(update =>
-        {
-            var currentSequence = sequence;
-            sequence++;
-            return CreateUpdate(
-                new(update.Name, update.Axis, PlotType.Scatter, ReactivePlotUpdateKind.Replace),
-                update.X,
-                update.Y,
-                PlotXAxisKind.Numeric,
-                currentSequence,
-                null);
-        });
-
-        return new ReactivePlotSource(new PlotSeriesKey(string.Empty, 0), PlotType.Scatter, projected) { XAxisKind = PlotXAxisKind.Numeric };
-    }
+        IObservable<PlotSeriesPoints> updates) =>
+        ProjectPoints(updates, new(PlotType.Scatter, ReactivePlotUpdateKind.Replace, PlotXAxisKind.Numeric));
 
     /// <summary>Creates a data logger source from a stream of values. Each item adds points to the series.</summary>
     /// <param name="updates">
-    /// The stream of tuples that hold the series name, the Y values, the Y-axis index and the most points to keep. A point limit of 0 or less means no limit.
+    /// The stream of values, each with the most points to keep. A point limit of 0 or less means no limit.
     /// </param>
     /// <returns>A data logger source whose X-axis kind is <see cref="PlotXAxisKind.Numeric"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="updates"/> is null.</exception>
@@ -153,93 +106,103 @@ public sealed partial record ReactivePlotSource(
     /// An item with a blank name uses the chart type name as its series name.
     /// </remarks>
     public static IReactivePlotSource FromDataLoggerPoints(
-        IObservable<(string? Name, IList<double>? Value, int Axis, int NMaxPoints)> updates)
+        IObservable<CappedSeriesValues> updates)
     {
         ArgumentExceptionHelper.ThrowIfNull(updates);
 
-        var sequence = 0L;
-        var projected = updates.Select(update =>
+        var projected = Observable.Defer(() =>
         {
-            var x = CreateOrdinalX(update.Value?.Count ?? 0);
-            var maxPoints = update.NMaxPoints > 0 ? update.NMaxPoints : (int?)null;
-            var currentSequence = sequence;
-            sequence++;
-            return CreateUpdate(
-                new(update.Name, update.Axis, PlotType.DataLogger, ReactivePlotUpdateKind.Append),
-                x,
-                update.Value,
-                PlotXAxisKind.Numeric,
-                currentSequence,
-                maxPoints);
+            var sequence = 0L;
+            return updates.Select(update =>
+            {
+                var x = CreateOrdinalX(update.Values?.Count ?? 0);
+                var maxPoints = update.MaximumPoints > 0 ? update.MaximumPoints : (int?)null;
+                var currentSequence = sequence;
+                sequence++;
+                return CreateUpdate(
+                    new(update.Name, update.Axis, PlotType.DataLogger, ReactivePlotUpdateKind.Append),
+                    x,
+                    update.Values,
+                    PlotXAxisKind.Numeric,
+                    currentSequence,
+                    maxPoints);
+            });
         });
 
         return new ReactivePlotSource(new PlotSeriesKey(string.Empty, 0), PlotType.DataLogger, projected) { XAxisKind = PlotXAxisKind.Numeric };
     }
 
     /// <summary>Creates a streamer source from a stream of points. Each item adds points to the series.</summary>
-    /// <param name="updates">The stream of tuples that hold the series name, the Y values, the X values and the Y-axis index.</param>
+    /// <param name="updates">The stream of points.</param>
     /// <returns>A streamer source whose X-axis kind is <see cref="PlotXAxisKind.Numeric"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="updates"/> is null.</exception>
     /// <remarks>An item with a blank name uses the chart type name as its series name. Null Y values become an empty list.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static IReactivePlotSource FromStreamerPoints(
-        IObservable<(string? Name, IList<double>? Y, IList<double> X, int Axis)> updates)
-    {
-        ArgumentExceptionHelper.ThrowIfNull(updates);
-
-        var sequence = 0L;
-        var projected = updates.Select(update =>
-        {
-            var currentSequence = sequence;
-            sequence++;
-            return CreateUpdate(
-                new(update.Name, update.Axis, PlotType.Streamer, ReactivePlotUpdateKind.Append),
-                update.X,
-                update.Y,
-                PlotXAxisKind.Numeric,
-                currentSequence,
-                null);
-        });
-
-        return new ReactivePlotSource(new PlotSeriesKey(string.Empty, 0), PlotType.Streamer, projected) { XAxisKind = PlotXAxisKind.Numeric };
-    }
+        IObservable<PlotSeriesPoints> updates) =>
+        ProjectPoints(updates, new(PlotType.Streamer, ReactivePlotUpdateKind.Append, PlotXAxisKind.Numeric));
 
     /// <summary>Creates a SignalXY source from a stream of data snapshots. Each item replaces all points in the series.</summary>
-    /// <param name="updates">The stream of tuples that hold the series name, the Y values, the X values and the Y-axis index.</param>
+    /// <param name="updates">The stream of points.</param>
     /// <returns>A SignalXY source whose X-axis kind is <see cref="PlotXAxisKind.Numeric"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="updates"/> is null.</exception>
     /// <remarks>
     /// SignalXY is the chart type that draws a signal from paired X and Y values.
     /// An item with a blank name uses the chart type name as its series name. Null Y values become an empty list.
     /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static IReactivePlotSource FromSignalXyPoints(
-        IObservable<(string? Name, IList<double>? Y, IList<double> X, int Axis)> updates)
-    {
-        ArgumentExceptionHelper.ThrowIfNull(updates);
-
-        var sequence = 0L;
-        var projected = updates.Select(update =>
-        {
-            var currentSequence = sequence;
-            sequence++;
-            return CreateUpdate(
-                new(update.Name, update.Axis, PlotType.SignalXY, ReactivePlotUpdateKind.Replace),
-                update.X,
-                update.Y,
-                PlotXAxisKind.Numeric,
-                currentSequence,
-                null);
-        });
-
-        return new ReactivePlotSource(new PlotSeriesKey(string.Empty, 0), PlotType.SignalXY, projected) { XAxisKind = PlotXAxisKind.Numeric };
-    }
+        IObservable<PlotSeriesPoints> updates) =>
+        ProjectPoints(updates, new(PlotType.SignalXY, ReactivePlotUpdateKind.Replace, PlotXAxisKind.Numeric));
 
     /// <summary>Creates a SignalXY source that sends one fixed data snapshot, which replaces all points in the series.</summary>
-    /// <param name="data">The series name, the Y values, the X values and the Y-axis index.</param>
+    /// <param name="data">The points of the series.</param>
     /// <returns>A SignalXY source whose X-axis kind is <see cref="PlotXAxisKind.Numeric"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static IReactivePlotSource FromSignalXySnapshot(
-        (string? Name, IList<double>? Y, IList<double> X, int Axis) data) =>
+        PlotSeriesPoints data) =>
         FromSignalXyPoints(Observable.Return(data));
+
+    /// <summary>Creates a source that turns each item of a stream into one update, numbering the updates from 0 for each subscription.</summary>
+    /// <typeparam name="T">The item type.</typeparam>
+    /// <param name="updates">The stream of items.</param>
+    /// <param name="shape">What every update of the source is.</param>
+    /// <param name="read">Reads the name, axis and values of an item.</param>
+    /// <returns>A source whose series are named by the items.</returns>
+    internal static IReactivePlotSource ProjectUpdates<T>(IObservable<T> updates, SourceShape shape, Func<T, SourceItem> read)
+    {
+        var projected = Observable.Defer(() =>
+        {
+            var sequence = 0L;
+            return updates.Select(update =>
+            {
+                var item = read(update);
+                var currentSequence = sequence;
+                sequence++;
+                return CreateUpdate(
+                    new(item.Name, item.Axis, shape.PlotType, shape.Kind),
+                    item.X,
+                    item.Y,
+                    shape.AxisKind,
+                    currentSequence,
+                    null);
+            });
+        });
+
+        return new ReactivePlotSource(new PlotSeriesKey(string.Empty, 0), shape.PlotType, projected) { XAxisKind = shape.AxisKind };
+    }
+
+    /// <summary>Creates a source whose every item gives the points of one series.</summary>
+    /// <param name="updates">The stream of points.</param>
+    /// <param name="shape">What every update of the source is.</param>
+    /// <returns>A source whose series are named by the items.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="updates"/> is null.</exception>
+    private static IReactivePlotSource ProjectPoints(IObservable<PlotSeriesPoints> updates, SourceShape shape)
+    {
+        ArgumentExceptionHelper.ThrowIfNull(updates);
+
+        return ProjectUpdates(updates, shape, static update => new(update.Name, update.Axis, update.X, update.Y));
+    }
 
     /// <summary>Builds an update that owns copies of the supplied values.</summary>
     /// <param name="identity">The series name, Y-axis index, chart type and update kind. A blank name is replaced with the chart type name.</param>
@@ -296,10 +259,23 @@ public sealed partial record ReactivePlotSource(
     private static double[] CopyToArray(IEnumerable<double>? values) =>
         values is null ? [] : new List<double>(values).ToArray();
 
+    /// <summary>What every update of a source is.</summary>
+    /// <param name="PlotType">The chart type that draws the source.</param>
+    /// <param name="Kind">Whether an update adds points or replaces them.</param>
+    /// <param name="AxisKind">How to read the X values.</param>
+    internal readonly record struct SourceShape(PlotType PlotType, ReactivePlotUpdateKind Kind, PlotXAxisKind AxisKind);
+
+    /// <summary>The name, axis and values read from one item of a stream.</summary>
+    /// <param name="Name">The optional series name.</param>
+    /// <param name="Axis">The Y-axis index.</param>
+    /// <param name="X">The X values.</param>
+    /// <param name="Y">The Y values.</param>
+    internal readonly record struct SourceItem(string? Name, int Axis, IList<double>? X, IList<double>? Y);
+
     /// <summary>Groups the stable identity of a legacy update.</summary>
     /// <param name="Name">The optional series name.</param>
     /// <param name="Axis">The Y-axis index.</param>
     /// <param name="PlotType">The target plot type.</param>
     /// <param name="Kind">The update kind.</param>
-    private sealed record UpdateIdentity(string? Name, int Axis, PlotType PlotType, ReactivePlotUpdateKind Kind);
+    private readonly record struct UpdateIdentity(string? Name, int Axis, PlotType PlotType, ReactivePlotUpdateKind Kind);
 }

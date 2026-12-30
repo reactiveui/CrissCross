@@ -12,6 +12,10 @@ namespace CrissCross.Maui.Plot;
 namespace CrissCross.Reactive.Avalonia.Plot;
 #elif PLOT_AVALONIA
 namespace CrissCross.Avalonia.Plot;
+#elif PLOT_WINUI && REACTIVELIST_REACTIVE
+namespace CrissCross.Reactive.WinUI.Plot;
+#elif PLOT_WINUI
+namespace CrissCross.WinUI.Plot;
 #elif REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.Plot;
 #else
@@ -61,24 +65,9 @@ public static class TechnicalIndicators
     public static PlotSeriesData SimpleMovingAverage(PlotSeriesData source, int period, PlotSeriesKey? key)
     {
         Validate(source, period);
-        var output = CreateMissingValues(source.Y.Count);
-        var sum = 0D;
-        var invalid = 0;
-        for (var i = 0; i < source.Y.Count; i++)
-        {
-            AddRollingValue(source.Y[i], ref sum, ref invalid);
-            if (i >= period)
-            {
-                RemoveRollingValue(source.Y[i - period], ref sum, ref invalid);
-            }
+        var (means, _) = RollingStatistics(source.Y, period);
 
-            if (i >= period - 1 && invalid == 0)
-            {
-                output[i] = sum / period;
-            }
-        }
-
-        return source.Derive(key ?? Suffix(source.Key, $"SMA({period})"), output);
+        return source.Derive(key ?? Suffix(source.Key, $"SMA({period})"), means);
     }
 
     /// <summary>Calculates an exponential moving average with an automatically derived key.</summary>
@@ -141,33 +130,8 @@ public static class TechnicalIndicators
     public static PlotSeriesData RelativeStrengthIndex(PlotSeriesData source, int period, PlotSeriesKey? key)
     {
         Validate(source, period);
-        var output = CreateMissingValues(source.Y.Count);
-        if (source.Y.Count <= period)
-        {
-            return source.Derive(key ?? Suffix(source.Key, $"RSI({period})"), output);
-        }
 
-        var gains = 0D;
-        var losses = 0D;
-        for (var i = 1; i <= period; i++)
-        {
-            var change = source.Y[i] - source.Y[i - 1];
-            gains += Math.Max(0, change);
-            losses += Math.Max(0, -change);
-        }
-
-        var averageGain = gains / period;
-        var averageLoss = losses / period;
-        output[period] = CalculateRsi(averageGain, averageLoss);
-        for (var i = period + 1; i < source.Y.Count; i++)
-        {
-            var change = source.Y[i] - source.Y[i - 1];
-            averageGain = ((averageGain * (period - 1)) + Math.Max(0, change)) / period;
-            averageLoss = ((averageLoss * (period - 1)) + Math.Max(0, -change)) / period;
-            output[i] = CalculateRsi(averageGain, averageLoss);
-        }
-
-        return source.Derive(key ?? Suffix(source.Key, $"RSI({period})"), output);
+        return source.Derive(key ?? Suffix(source.Key, $"RSI({period})"), WilderStrength(source.Y, period));
     }
 
     /// <summary>Calculates MACD using its conventional periods.</summary>
@@ -253,37 +217,18 @@ public static class TechnicalIndicators
                 "The standard-deviation multiplier must be finite and positive.");
         }
 
-        var middle = SimpleMovingAverage(source, period, Suffix(source.Key, "Bollinger Middle"));
+        var (means, deviations) = RollingStatistics(source.Y, period);
         var upper = CreateMissingValues(source.Y.Count);
         var lower = CreateMissingValues(source.Y.Count);
-        var sum = 0D;
-        var sumSquares = 0D;
         for (var i = 0; i < source.Y.Count; i++)
         {
-            var value = source.Y[i];
-            sum += value;
-            sumSquares += value * value;
-            if (i >= period)
-            {
-                var removed = source.Y[i - period];
-                sum -= removed;
-                sumSquares -= removed * removed;
-            }
-
-            if (i < period - 1)
-            {
-                continue;
-            }
-
-            var mean = sum / period;
-            var variance = Math.Max(0, (sumSquares / period) - (mean * mean));
-            var offset = Math.Sqrt(variance) * standardDeviations;
-            upper[i] = mean + offset;
-            lower[i] = mean - offset;
+            var offset = deviations[i] * standardDeviations;
+            upper[i] = means[i] + offset;
+            lower[i] = means[i] - offset;
         }
 
         return new(
-            middle,
+            source.Derive(Suffix(source.Key, "Bollinger Middle"), means),
             source.Derive(Suffix(source.Key, "Bollinger Upper"), upper),
             source.Derive(Suffix(source.Key, "Bollinger Lower"), lower));
     }
@@ -333,6 +278,122 @@ public static class TechnicalIndicators
             source.Derive(Suffix(source.Key, "Ichimoku Lagging"), lagging));
     }
 
+    /// <summary>Calculates the mean and population standard deviation of every full window of finite values.</summary>
+    /// <param name="values">The input values.</param>
+    /// <param name="period">The window length.</param>
+    /// <returns>The means and deviations, each NaN where the window is short or has a gap.</returns>
+    internal static RollingStatisticsValues RollingStatistics(IReadOnlyList<double> values, int period)
+    {
+        var means = CreateMissingValues(values.Count);
+        var deviations = CreateMissingValues(values.Count);
+        var anchor = 0D;
+        var sum = 0D;
+        var squares = 0D;
+        var run = 0;
+        var age = 0;
+        for (var i = 0; i < values.Count; i++)
+        {
+            var value = values[i];
+            if (!IsFinite(value))
+            {
+                run = 0;
+                continue;
+            }
+
+            if (run == 0)
+            {
+                anchor = value;
+                sum = 0;
+                squares = 0;
+                age = 0;
+            }
+
+            run++;
+            age++;
+
+            // Sums are held relative to a recent value and rebuilt once per window, so that
+            // large offsets and values that have left the window do not swamp the variance.
+            if (run > period && age >= period)
+            {
+                anchor = value;
+                age = 0;
+                var (windowSum, windowSquares) = SumAround(values, i - period + 1, period, anchor);
+                sum = windowSum;
+                squares = windowSquares;
+            }
+            else
+            {
+                var added = value - anchor;
+                sum += added;
+                squares += added * added;
+                var removed = run > period ? values[i - period] - anchor : 0;
+                sum -= removed;
+                squares -= removed * removed;
+            }
+
+            if (run < period)
+            {
+                continue;
+            }
+
+            var mean = sum / period;
+            means[i] = anchor + mean;
+            deviations[i] = Math.Sqrt(Math.Max(0, (squares / period) - (mean * mean)));
+        }
+
+        return new(means, deviations);
+    }
+
+    /// <summary>Calculates the Relative Strength Index with Wilder smoothing, starting again after each gap.</summary>
+    /// <param name="values">The input values.</param>
+    /// <param name="period">The RSI period.</param>
+    /// <returns>The index, NaN until a run of finite values has one more value than the period.</returns>
+    internal static double[] WilderStrength(IReadOnlyList<double> values, int period)
+    {
+        var output = CreateMissingValues(values.Count);
+        var previous = double.NaN;
+        var averageGain = 0D;
+        var averageLoss = 0D;
+        var changes = 0;
+        for (var i = 0; i < values.Count; i++)
+        {
+            var value = values[i];
+            if (!IsFinite(value) || !IsFinite(previous))
+            {
+                previous = value;
+                averageGain = 0;
+                averageLoss = 0;
+                changes = 0;
+                continue;
+            }
+
+            var change = value - previous;
+            previous = value;
+            var gain = Math.Max(0, change);
+            var loss = Math.Max(0, -change);
+            if (changes < period)
+            {
+                averageGain += gain / period;
+                averageLoss += loss / period;
+                changes++;
+            }
+            else
+            {
+                averageGain = ((averageGain * (period - 1)) + gain) / period;
+                averageLoss = ((averageLoss * (period - 1)) + loss) / period;
+            }
+
+            if (changes < period)
+            {
+                continue;
+            }
+
+            output[i] = CalculateRsi(averageGain, averageLoss);
+        }
+
+        return output;
+    }
+
     /// <summary>Validates a study input.</summary>
     /// <param name="source">The input series.</param>
     /// <param name="period">The requested period.</param>
@@ -347,6 +408,26 @@ public static class TechnicalIndicators
         }
 
         throw new ArgumentOutOfRangeException(nameof(period), period, "Indicator periods must be positive.");
+    }
+
+    /// <summary>Sums the distances of a window's values from an anchor, and their squares.</summary>
+    /// <param name="values">The input values.</param>
+    /// <param name="start">The first index of the window.</param>
+    /// <param name="length">The window length.</param>
+    /// <param name="anchor">The value to measure from.</param>
+    /// <returns>The sum and the sum of squares.</returns>
+    private static DeviationSums SumAround(IReadOnlyList<double> values, int start, int length, double anchor)
+    {
+        var sum = 0D;
+        var squares = 0D;
+        for (var i = start; i < start + length; i++)
+        {
+            var distance = values[i] - anchor;
+            sum += distance;
+            squares += distance * distance;
+        }
+
+        return new(sum, squares);
     }
 
     /// <summary>Creates a result key from a source key and suffix.</summary>
@@ -367,36 +448,6 @@ public static class TechnicalIndicators
         }
 
         return values;
-    }
-
-    /// <summary>Adds a value to rolling finite-value state.</summary>
-    /// <param name="value">The value to add.</param>
-    /// <param name="sum">The rolling sum.</param>
-    /// <param name="invalid">The rolling invalid-value count.</param>
-    private static void AddRollingValue(double value, ref double sum, ref int invalid)
-    {
-        if (IsFinite(value))
-        {
-            sum += value;
-            return;
-        }
-
-        invalid++;
-    }
-
-    /// <summary>Removes a value from rolling finite-value state.</summary>
-    /// <param name="value">The value to remove.</param>
-    /// <param name="sum">The rolling sum.</param>
-    /// <param name="invalid">The rolling invalid-value count.</param>
-    private static void RemoveRollingValue(double value, ref double sum, ref int invalid)
-    {
-        if (IsFinite(value))
-        {
-            sum -= value;
-            return;
-        }
-
-        invalid--;
     }
 
     /// <summary>Converts average gains and losses to an RSI value.</summary>
@@ -424,13 +475,18 @@ public static class TechnicalIndicators
         {
             var minimum = double.PositiveInfinity;
             var maximum = double.NegativeInfinity;
+            var complete = true;
             for (var j = i - period + 1; j <= i; j++)
             {
+                complete &= IsFinite(values[j]);
                 minimum = Math.Min(minimum, values[j]);
                 maximum = Math.Max(maximum, values[j]);
             }
 
-            output[i] = (minimum + maximum) / PairDivisor;
+            if (complete)
+            {
+                output[i] = (minimum + maximum) / PairDivisor;
+            }
         }
 
         return output;

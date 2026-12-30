@@ -10,10 +10,7 @@ namespace CrissCross.WPF.UI.Controls;
 
 /// <summary>Extended <see cref="System.Windows.Controls.CheckBox"/>.</summary>
 /// <seealso cref="System.Windows.Controls.CheckBox" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class CheckBox : System.Windows.Controls.CheckBox
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

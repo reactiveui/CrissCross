@@ -11,7 +11,7 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Lets the user choose one option from a row of segments.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class SegmentedControl : ItemsControl
 {
     /// <summary>Property for <see cref="SelectionState"/>.</summary>
@@ -56,10 +56,6 @@ public class SegmentedControl : ItemsControl
         set => SetValue(SelectionChangedCommandProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Copies the shared state's selection and items into the control.</summary>
     /// <param name="dependencyObject">The control whose shared state changed.</param>
     /// <param name="args">The property change data. A null state leaves the existing items and selection unchanged.</param>
@@ -67,13 +63,12 @@ public class SegmentedControl : ItemsControl
         DependencyObject dependencyObject,
         DependencyPropertyChangedEventArgs args)
     {
-        if (
-            dependencyObject is not SegmentedControl segmentedControl
-            || args.NewValue is not SegmentedSelectionState state)
+        if (args.NewValue is not SegmentedSelectionState state)
         {
             return;
         }
 
+        var segmentedControl = (SegmentedControl)dependencyObject;
         segmentedControl.SetCurrentValue(SelectedKeyProperty, state.SelectedKey);
         segmentedControl.SetCurrentValue(ItemsSourceProperty, state.Items);
     }

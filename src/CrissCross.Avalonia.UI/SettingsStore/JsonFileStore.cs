@@ -2,10 +2,13 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Reflection;
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
+using CrissCross.ControlRules;
+using CrissCross.SettingsStorage;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Storage;
@@ -14,27 +17,21 @@ namespace CrissCross.Avalonia.UI.Storage;
 #endif
 
 /// <summary>An implementation of IStore that saves data to a JSON file. Each ID has its own file, named <c>{id}.json</c>, in <see cref="FolderPath"/>.</summary>
+/// <remarks>
+/// Simple values and common Avalonia types are always supported. Describe your own types with a constructor that takes an
+/// <see cref="IJsonTypeInfoResolver"/>, such as your own source generated <see cref="JsonSerializerContext"/>, or with <see cref="AllowType{T}"/>.
+/// </remarks>
 [System.Diagnostics.DebuggerDisplay("JsonFileStore: {FolderPath}")]
-[System.Diagnostics.CodeAnalysis.RequiresDynamicCode(
-    "Arbitrary runtime value types require dynamic JSON serialization metadata.")]
-[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode(
-    "Arbitrary runtime value types and assembly metadata may be removed by trimming.")]
 public class JsonFileStore : IStore
 {
-    /// <summary>Name of the serialized type metadata property.</summary>
-    private const string TypePropertyName = nameof(Type);
+    /// <summary>The types that a file may name.</summary>
+    private readonly StoredTypes _types = new();
 
-    /// <summary>Options used to convert stored values to and from JSON. An automatic width or height is NaN, so NaN must be allowed.</summary>
-    private static readonly JsonSerializerOptions SerializerOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNameCaseInsensitive = false,
-        DefaultIgnoreCondition = JsonIgnoreCondition.Never,
-        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
-    };
+    /// <summary>Options used to convert stored values to and from JSON.</summary>
+    private readonly JsonSerializerOptions _options;
 
-    /// <summary>Options used to write indented JSON to disk.</summary>
-    private static readonly JsonWriterOptions WriterOptions = new() { Indented = true };
+    /// <summary>The type information given for the application's own types.</summary>
+    private readonly ConcurrentDictionary<Type, JsonTypeInfo> _typeInfos = new();
 
     /// <summary>Initializes a new instance of the <see cref="JsonFileStore"/> class. It stores files in the per-user application data folder.</summary>
     public JsonFileStore()
@@ -49,27 +46,85 @@ public class JsonFileStore : IStore
     /// The company and title of the entry assembly, when set, become subfolders.
     /// </param>
     public JsonFileStore(bool perUser)
-        : this(
-            ConstructPath(
-                Environment.GetFolderPath(perUser
-                    ? Environment.SpecialFolder.ApplicationData
-                    : Environment.SpecialFolder.CommonApplicationData),
-                Assembly.GetEntryAssembly())) { }
+        : this(GetDefaultFolder(perUser)) { }
 
     /// <summary>Initializes a new instance of the <see cref="JsonFileStore"/> class.</summary>
     /// <param name="storeFolderPath">The folder inside which the json files for tracked objects will be stored.</param>
-    public JsonFileStore(string storeFolderPath) => FolderPath = storeFolderPath;
+    public JsonFileStore(string storeFolderPath)
+    {
+        FolderPath = storeFolderPath;
+        _options = CreateOptions(StoredValueContext.Default);
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="JsonFileStore"/> class that also reads and writes your own types.</summary>
+    /// <param name="perUser">
+    /// Specifies which folder stores the data. <c>true</c> uses the per-user application data folder; <c>false</c> uses the shared, per-machine one.
+    /// The company and title of the application, when set, become subfolders.
+    /// </param>
+    /// <param name="typeInfoResolver">Describes your own types, such as your <see cref="JsonSerializerContext"/>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="typeInfoResolver"/> is <see langword="null"/>.</exception>
+    public JsonFileStore(bool perUser, IJsonTypeInfoResolver typeInfoResolver)
+        : this(GetDefaultFolder(perUser), typeInfoResolver) { }
+
+    /// <summary>Initializes a new instance of the <see cref="JsonFileStore"/> class that also reads and writes your own types.</summary>
+    /// <param name="storeFolderPath">The folder inside which the json files for tracked objects will be stored.</param>
+    /// <param name="typeInfoResolver">Describes your own types, such as your <see cref="JsonSerializerContext"/>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="typeInfoResolver"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// The simple values and Avalonia sizes this store always allows need no description from you. Saving a type that neither
+    /// the resolver nor <see cref="AllowType{T}"/> describes throws <see cref="NotSupportedException"/>.
+    /// </remarks>
+    public JsonFileStore(string storeFolderPath, IJsonTypeInfoResolver typeInfoResolver)
+    {
+        ArgumentExceptionHelper.ThrowIfNull(typeInfoResolver);
+        FolderPath = storeFolderPath;
+        _options = CreateOptions(JsonTypeInfoResolver.Combine(typeInfoResolver, StoredValueContext.Default));
+    }
 
     /// <summary>Gets or sets the folder in which the store files will be located.</summary>
     public string FolderPath { get; set; }
 
+    /// <summary>Gets or sets the limits of this store, or <see langword="null"/> to use <see cref="ControlResourceLimits.Default"/>.</summary>
+    public ControlResourceLimits? ResourceLimits { get; set; }
+
+    /// <summary>Gets the most bytes of one settings file.</summary>
+    private long MaximumFileBytes => (ResourceLimits ?? ControlResourceLimits.Default).MaximumSettingsFileBytes;
+
+    /// <summary>Allows a saved value to name a type, and reads and writes its values with the given type information.</summary>
+    /// <typeparam name="T">The type.</typeparam>
+    /// <param name="typeInfo">The type information, usually a property of your <see cref="JsonSerializerContext"/>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="typeInfo"/> is <see langword="null"/>.</exception>
+    public void AllowType<T>(JsonTypeInfo<T> typeInfo)
+    {
+        ArgumentExceptionHelper.ThrowIfNull(typeInfo);
+
+        // The metadata goes in first: a read on another thread that finds the type must also find how to read it.
+        _typeInfos[Nullable.GetUnderlyingType(typeInfo.Type) ?? typeInfo.Type] = typeInfo;
+        _types.Add(typeInfo.Type);
+    }
+
+    /// <summary>Allows saved values to be read back as a type.</summary>
+    /// <param name="type">The type. A nullable type also allows its value type.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="type"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// Simple values, common Avalonia sizes and the types this store has saved are already allowed. A file that names any other
+    /// type gives plain JSON values for that entry instead, so allow a type before reading a file that an earlier run saved.
+    /// </remarks>
+    public void AllowType(Type type)
+    {
+        ArgumentExceptionHelper.ThrowIfNull(type);
+        _types.Add(type);
+    }
+
     /// <inheritdoc/>
     /// <exception cref="NotSupportedException">The JSON serializer does not support a saved value type.</exception>
+    /// <exception cref="ArgumentException"><paramref name="id"/> leads outside <see cref="FolderPath"/>.</exception>
     /// <remarks>
     /// Names are matched without regard to letter case. A missing file gives an empty dictionary.
     /// File access errors and invalid JSON are ignored, and the result holds only the entries read before the error.
     /// A value that cannot be converted from JSON is returned as <see langword="null"/>.
-    /// When the saved type cannot be found, numbers become <see cref="long"/> or <see cref="double"/>, objects become dictionaries and arrays become lists.
+    /// When the saved type is not known (see <see cref="AllowType"/>), numbers become <see cref="long"/> or <see cref="double"/>,
+    /// objects become dictionaries and arrays become lists.
     /// </remarks>
     public IDictionary<string, object?> GetData(string id)
     {
@@ -84,21 +139,14 @@ public class JsonFileStore : IStore
         try
         {
             using var fs = File.OpenRead(filePath);
-            using var doc = JsonDocument.Parse(fs);
-            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+            if (fs.Length > MaximumFileBytes)
             {
                 return result;
             }
 
-            foreach (var element in doc.RootElement.EnumerateArray())
-            {
-                if (TryReadEntry(element, out var name, out var value))
-                {
-                    result[name] = value;
-                }
-            }
+            SettingsFile.ReadEntries(fs, result, ReadValue);
         }
-        catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
+        catch (Exception exception) when (IsUnreadable(exception))
         {
             // A file that cannot be read counts as having no saved data.
         }
@@ -109,6 +157,8 @@ public class JsonFileStore : IStore
     /// <inheritdoc/>
     /// <exception cref="ArgumentNullException"><paramref name="id"/> or <paramref name="values"/> is <see langword="null"/>.</exception>
     /// <exception cref="NotSupportedException">The JSON serializer does not support the type of a value.</exception>
+    /// <exception cref="ArgumentException"><paramref name="id"/> leads outside <see cref="FolderPath"/>.</exception>
+    /// <exception cref="IOException">The file would be larger than <see cref="ControlResourceLimits.MaximumSettingsFileBytes"/>.</exception>
     /// <remarks>This method creates the folder if needed and replaces any existing file. It saves each value with its type name. File errors are not caught.</remarks>
     public void SetData(string id, IDictionary<string, object?> values)
     {
@@ -118,67 +168,17 @@ public class JsonFileStore : IStore
         var filePath = GetFilePath(id);
         _ = Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(filePath))!);
 
-        using var ms = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(ms, WriterOptions))
-        {
-            writer.WriteStartArray();
-            foreach (var kvp in values)
-            {
-                writer.WriteStartObject();
-                if (kvp.Value is not null)
-                {
-                    writer.WriteString(TypePropertyName, kvp.Value.GetType().AssemblyQualifiedName);
-                }
-                else
-                {
-                    writer.WriteString(TypePropertyName, string.Empty);
-                }
-
-                writer.WriteString("Name", kvp.Key);
-                writer.WritePropertyName("Value");
-                if (kvp.Value is null)
-                {
-                    writer.WriteNullValue();
-                }
-                else
-                {
-                    JsonSerializer.Serialize(writer, kvp.Value, kvp.Value.GetType(), SerializerOptions);
-                }
-
-                writer.WriteEndObject();
-            }
-
-            writer.WriteEndArray();
-        }
-
-        File.WriteAllBytes(filePath, ms.ToArray());
+        File.WriteAllBytes(filePath, SettingsFile.WriteEntries(id, values, MaximumFileBytes, _types.Add, WriteValue));
     }
 
     /// <inheritdoc/>
-    public IEnumerable<string> ListIds()
-    {
-        if (!Directory.Exists(FolderPath))
-        {
-            yield break;
-        }
-
-        foreach (var filePath in Directory.EnumerateFiles(FolderPath, "*.json"))
-        {
-            yield return Path.GetFileNameWithoutExtension(filePath);
-        }
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public IEnumerable<string> ListIds() => SettingsFile.ListIds(FolderPath);
 
     /// <inheritdoc/>
-    public void ClearData(string id)
-    {
-        var filePath = GetFilePath(id);
-        if (!File.Exists(filePath))
-        {
-            return;
-        }
-
-        File.Delete(filePath);
-    }
+    /// <exception cref="ArgumentException"><paramref name="id"/> leads outside <see cref="FolderPath"/>.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void ClearData(string id) => SettingsFile.Delete(GetFilePath(id));
 
     /// <inheritdoc/>
     public void ClearAll()
@@ -189,126 +189,65 @@ public class JsonFileStore : IStore
         }
     }
 
-    /// <summary>Builds the store folder path from a system folder and an application's company and title.</summary>
-    /// <param name="baseFolder">The system folder to start from.</param>
-    /// <param name="application">The application's assembly, if there is one.</param>
-    /// <returns>The store folder path. A missing company or title is left out.</returns>
-    internal static string ConstructPath(string baseFolder, Assembly? application) =>
-        application is null
-            ? baseFolder
-            : Path.Combine(
-                baseFolder,
-                application.GetCustomAttribute<AssemblyCompanyAttribute>()?.Company ?? string.Empty,
-                application.GetCustomAttribute<AssemblyTitleAttribute>()?.Title ?? string.Empty);
+    /// <summary>Determines whether an error means only that a saved file cannot be read.</summary>
+    /// <param name="exception">The error.</param>
+    /// <returns><see langword="true"/> for a file, permission or format error.</returns>
+    internal static bool IsUnreadable(Exception exception) => exception is IOException or JsonException or UnauthorizedAccessException;
 
-    /// <summary>Converts a JSON element to a plain .NET value when its saved type is not known.</summary>
-    /// <param name="element">The JSON element.</param>
-    /// <returns>A string, number, Boolean, list or dictionary, or <see langword="null"/> for JSON null and other kinds.</returns>
-    private static object? DeserializeUnknown(JsonElement element) =>
-        element.ValueKind switch
+    /// <summary>Gets the full path of the settings file of an identifier, which must be inside the store folder.</summary>
+    /// <param name="folderPath">The store folder, or an empty string for the current folder.</param>
+    /// <param name="id">The identifier. It may name a subfolder of the store folder.</param>
+    /// <returns>The full path of the file.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="id"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The identifier leads outside the store folder.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static string ResolveFilePath(string folderPath, string id) => SettingsFile.ResolveFilePath(folderPath, id);
+
+    /// <summary>Creates the options that stored values are converted with. An automatic width or height is NaN, so NaN must be allowed.</summary>
+    /// <param name="resolver">Describes the types.</param>
+    /// <returns>The options.</returns>
+    private static JsonSerializerOptions CreateOptions(IJsonTypeInfoResolver resolver)
+    {
+        JsonSerializerOptions options = new()
         {
-            JsonValueKind.String => element.GetString(),
-            JsonValueKind.Number => DeserializeNumber(element),
-            JsonValueKind.True => true,
-            JsonValueKind.False => false,
-            JsonValueKind.Array => DeserializeArray(element),
-            JsonValueKind.Object => DeserializeObject(element),
-            _ => null,
+            WriteIndented = true,
+            PropertyNameCaseInsensitive = false,
+            DefaultIgnoreCondition = JsonIgnoreCondition.Never,
+            NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
+            Converters = { new IPAddressJsonConverter() },
+            TypeInfoResolver = resolver,
         };
-
-    /// <summary>Tries to read one stored entry from a JSON element.</summary>
-    /// <param name="element">The source JSON element.</param>
-    /// <param name="name">The entry name.</param>
-    /// <param name="value">The entry value.</param>
-    /// <returns><see langword="true"/> when an entry name was found.</returns>
-    private static bool TryReadEntry(JsonElement element, out string name, out object? value)
-    {
-        name = string.Empty;
-        value = null;
-
-        if (element.ValueKind != JsonValueKind.Object || !TryReadName(element, out name))
-        {
-            return false;
-        }
-
-        var valueType = ReadValueType(element);
-        if (!element.TryGetProperty("Value", out var valueProp))
-        {
-            return true;
-        }
-
-        value = DeserializeValue(valueProp, valueType);
-        return true;
+        AvaloniaValueConverters.AddTo(options.Converters);
+        return options;
     }
 
-    /// <summary>Tries to read an entry name.</summary>
-    /// <param name="element">The source JSON element.</param>
-    /// <param name="name">The entry name.</param>
-    /// <returns><see langword="true"/> when a non-empty name was found.</returns>
-    private static bool TryReadName(JsonElement element, out string name)
-    {
-        name = string.Empty;
-        if (!element.TryGetProperty("Name", out var nameProp) || nameProp.ValueKind != JsonValueKind.String)
-        {
-            return false;
-        }
+    /// <summary>Gets the default store folder.</summary>
+    /// <param name="perUser">Whether the folder is the user's own.</param>
+    /// <returns>The folder path.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static string GetDefaultFolder(bool perUser) =>
+        ApplicationFolder.ForCurrentApplication(
+            Environment.GetFolderPath(perUser
+                ? Environment.SpecialFolder.ApplicationData
+                : Environment.SpecialFolder.CommonApplicationData));
 
-        name = ReadText(nameProp) ?? string.Empty;
-        return name.Length != 0;
-    }
+    /// <summary>Gets how a type is read and written.</summary>
+    /// <param name="type">The type.</param>
+    /// <returns>The type information given for it, or that of the options.</returns>
+    /// <exception cref="NotSupportedException">Nothing describes the type.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private JsonTypeInfo GetTypeInfo(Type type) => _typeInfos.TryGetValue(type, out var typeInfo) ? typeInfo : _options.GetTypeInfo(type);
 
-    /// <summary>Reads a JSON string.</summary>
-    /// <param name="element">The string element.</param>
-    /// <returns>The text, or <see langword="null"/> when it is damaged and is not valid Unicode.</returns>
-    private static string? ReadText(JsonElement element)
+    /// <summary>Reads one stored value.</summary>
+    /// <param name="value">The JSON value.</param>
+    /// <param name="typeName">The type name saved with it.</param>
+    /// <returns>The value, or <see langword="null"/> when it cannot be converted.</returns>
+    private object? ReadValue(JsonElement value, string? typeName)
     {
         try
         {
-            return element.GetString();
-        }
-        catch (InvalidOperationException)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>Reads the stored value type when it can be resolved.</summary>
-    /// <param name="element">The source JSON element.</param>
-    /// <returns>The resolved type, or <see langword="null"/>.</returns>
-    private static Type? ReadValueType(JsonElement element)
-    {
-        if (!element.TryGetProperty(TypePropertyName, out var typeProp) || typeProp.ValueKind != JsonValueKind.String)
-        {
-            return null;
-        }
-
-        var typeName = ReadText(typeProp);
-        if (string.IsNullOrWhiteSpace(typeName))
-        {
-            return null;
-        }
-
-        try
-        {
-            return Type.GetType(typeName, throwOnError: false, ignoreCase: false);
-        }
-        catch (Exception exception) when (exception is TypeLoadException or IOException or ArgumentException or BadImageFormatException)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>Deserializes one stored value.</summary>
-    /// <param name="valueProp">The JSON value element.</param>
-    /// <param name="valueType">The resolved value type.</param>
-    /// <returns>The deserialized value.</returns>
-    private static object? DeserializeValue(JsonElement valueProp, Type? valueType)
-    {
-        try
-        {
-            return valueType is null
-                ? DeserializeUnknown(valueProp)
-                : JsonSerializer.Deserialize(valueProp.GetRawText(), valueType, SerializerOptions);
+            var type = typeName is null ? null : _types.Find(typeName);
+            return type is null ? SettingsFile.DeserializeUnknown(value) : JsonSerializer.Deserialize(value.GetRawText(), GetTypeInfo(type));
         }
         catch (Exception exception) when (exception is JsonException or NotSupportedException or InvalidOperationException)
         {
@@ -316,43 +255,17 @@ public class JsonFileStore : IStore
         }
     }
 
-    /// <summary>Deserializes a JSON array without intermediate LINQ enumerables.</summary>
-    /// <param name="element">The JSON array.</param>
-    /// <returns>The corresponding list.</returns>
-    private static List<object?> DeserializeArray(JsonElement element)
-    {
-        var values = new List<object?>();
-        foreach (var item in element.EnumerateArray())
-        {
-            values.Add(DeserializeUnknown(item));
-        }
-
-        return values;
-    }
-
-    /// <summary>Deserializes a JSON object without intermediate LINQ enumerables.</summary>
-    /// <param name="element">The JSON object.</param>
-    /// <returns>The corresponding dictionary.</returns>
-    private static Dictionary<string, object?> DeserializeObject(JsonElement element)
-    {
-        var values = new Dictionary<string, object?>();
-        foreach (var property in element.EnumerateObject())
-        {
-            values[property.Name] = DeserializeUnknown(property.Value);
-        }
-
-        return values;
-    }
-
-    /// <summary>Converts a JSON number to a .NET number.</summary>
-    /// <param name="element">The JSON number.</param>
-    /// <returns>A <see cref="long"/> if the number fits, otherwise a <see cref="double"/>, or <see langword="null"/> if neither can hold it.</returns>
-    private static object DeserializeNumber(JsonElement element) =>
-        element.TryGetInt64(out var longValue) ? (object)longValue : element.GetDouble();
+    /// <summary>Writes one stored value.</summary>
+    /// <param name="writer">The writer.</param>
+    /// <param name="value">The value.</param>
+    /// <param name="type">The type it is saved as.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void WriteValue(Utf8JsonWriter writer, object value, Type type) =>JsonSerializer.Serialize(writer, value, GetTypeInfo(type));
 
     /// <summary>Builds the path of the file that stores an ID.</summary>
     /// <param name="id">The store ID, used as the file name without extension.</param>
     /// <returns>The full file path inside <see cref="FolderPath"/>.</returns>
+    /// <exception cref="ArgumentException">The identifier leads outside <see cref="FolderPath"/>.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private string GetFilePath(string id) => Path.Combine(FolderPath, $"{id}.json");
+    private string GetFilePath(string id) => ResolveFilePath(FolderPath, id);
 }

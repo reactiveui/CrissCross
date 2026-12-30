@@ -21,15 +21,9 @@ public sealed partial class FallbackBrushConverter : IValueConverter
     /// <param name="parameter">The unused converter argument.</param>
     /// <param name="language">The binding language. The converter does not use it.</param>
     /// <returns>The original solid brush, a brush for the supplied color, or a red brush for any other input.</returns>
-    public object Convert(object value, Type targetType, object parameter, string language)
-    {
-        if (value is SolidColorBrush brush)
-        {
-            return brush;
-        }
-
-        return new SolidColorBrush(value is Color color ? color : Colors.Red);
-    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public object Convert(object value, Type targetType, object parameter, string language) =>
+        ConverterValues.BrushOf(value);
 
     /// <summary>Leaves the source unchanged when the brush changes.</summary>
     /// <param name="value">The target brush. It is ignored.</param>

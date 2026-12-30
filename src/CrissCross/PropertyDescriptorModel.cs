@@ -15,7 +15,7 @@ namespace CrissCross;
 
 /// <summary>Defines one property inspector field without requiring reflection to discover it.</summary>
 [System.Diagnostics.DebuggerDisplay("PropertyDescriptorModel: {Key}")]
-public sealed class PropertyDescriptorModel
+public sealed class PropertyDescriptorModel : IKeyedItem
 {
     /// <summary>Initializes a new instance of the <see cref="PropertyDescriptorModel"/> class.</summary>
     /// <param name="key">The nonblank identifier of the property.</param>
@@ -175,8 +175,9 @@ public sealed class PropertyDescriptorModel
     /// <returns><c>true</c> when a validation message meets the condition; otherwise, <c>false</c>.</returns>
     private bool HasValidationMessage(Func<ValidationMessage, bool> predicate)
     {
-        foreach (var message in ValidationMessages)
+        for (var index = 0; index < ValidationMessages.Count; index++)
         {
+            var message = ValidationMessages[index];
             if (predicate(message))
             {
                 return true;

@@ -36,7 +36,7 @@ public class NamedColorsBenchmark
     /// <returns>The names and colors.</returns>
     [Benchmark]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public List<(string Name, Color Value)> Named() => Colors.GetNamedColors();
+    public List<NamedColor> Named() => Colors.GetNamedColors();
 
     /// <summary>A table derived outside the library.</summary>
     private sealed class DerivedWebColors : WebColors;

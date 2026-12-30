@@ -21,25 +21,22 @@ internal sealed class WindowFrame
     private readonly Microsoft.UI.Xaml.Window _window;
 
     /// <summary>The root of its content.</summary>
-    private readonly WindowChrome _chrome;
+    private readonly Microsoft.UI.Xaml.Controls.ContentControl _chrome;
 
-    /// <summary>The smallest width in effective pixels.</summary>
-    private double _minWidth;
-
-    /// <summary>The smallest height in effective pixels.</summary>
-    private double _minHeight;
-
-    /// <summary>The display scale used for the smallest size.</summary>
-    private double _scale;
+    /// <summary>The values that change.</summary>
+    private WindowFrameState _state;
 
     /// <summary>Initializes a new instance of the <see cref="WindowFrame"/> class.</summary>
     /// <param name="window">The window.</param>
     /// <param name="chrome">The root of its content.</param>
-    internal WindowFrame(Microsoft.UI.Xaml.Window window, WindowChrome chrome)
+    internal WindowFrame(Microsoft.UI.Xaml.Window window, Microsoft.UI.Xaml.Controls.ContentControl chrome)
     {
         _window = window;
         _chrome = chrome;
     }
+
+    /// <summary>Gets the root whose display scale is followed.</summary>
+    internal XamlRoot? WatchedRoot => _state.Root;
 
     /// <summary>Gets or sets the name that message requests use to find the window. It is unique by default.</summary>
     internal string Name
@@ -72,10 +69,10 @@ internal sealed class WindowFrame
     /// <summary>Gets or sets the smallest width in effective pixels.</summary>
     internal double MinWidth
     {
-        get => _minWidth;
+        get => _state.MinWidth;
         set
         {
-            _minWidth = value;
+            _state = _state with { MinWidth = value };
             ApplyMinimum();
         }
     }
@@ -83,10 +80,10 @@ internal sealed class WindowFrame
     /// <summary>Gets or sets the smallest height in effective pixels.</summary>
     internal double MinHeight
     {
-        get => _minHeight;
+        get => _state.MinHeight;
         set
         {
-            _minHeight = value;
+            _state = _state with { MinHeight = value };
             ApplyMinimum();
         }
     }
@@ -98,6 +95,9 @@ internal sealed class WindowFrame
         _window.Content = _chrome;
         UiApplication.Current.RegisterWindow(_window);
         _chrome.Loaded += OnLoaded;
+
+        // Destroying rather than Closed: a handler of Closed can still keep the window open.
+        _window.AppWindow.Destroying += OnDestroying;
     }
 
     /// <summary>Sets the size and the smallest size of the window.</summary>
@@ -107,8 +107,7 @@ internal sealed class WindowFrame
     /// <param name="minHeight">The smallest height in effective pixels.</param>
     internal void SetSize(double width, double height, double minWidth, double minHeight)
     {
-        _minWidth = minWidth;
-        _minHeight = minHeight;
+        _state = _state with { MinWidth = minWidth, MinHeight = minHeight };
         ApplyMinimum();
         Resize(width, height);
     }
@@ -118,6 +117,33 @@ internal sealed class WindowFrame
     {
         _window.ExtendsContentIntoTitleBar = true;
         _window.AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Collapsed;
+    }
+
+    /// <summary>Follows the display scale of a root, and stops following the earlier one.</summary>
+    /// <param name="root">The root, or null to follow none.</param>
+    internal void Watch(XamlRoot? root)
+    {
+        if (_state.IsClosed || ReferenceEquals(_state.Root, root))
+        {
+            return;
+        }
+
+        _state.Root?.Changed -= OnRootChanged;
+        root?.Changed += OnRootChanged;
+        _state = _state with { Root = root };
+    }
+
+    /// <summary>Applies the smallest size again if the display scale has changed.</summary>
+    /// <param name="scale">The display scale of the root.</param>
+    internal void ApplyScale(double scale)
+    {
+        // A closed window has no AppWindow left to apply the size to.
+        if (_state.IsClosed || Math.Abs(scale - _state.Scale) < ScaleTolerance)
+        {
+            return;
+        }
+
+        ApplyMinimum();
     }
 
     /// <summary>Resizes the window.</summary>
@@ -137,40 +163,35 @@ internal sealed class WindowFrame
     /// <summary>Applies the smallest size for the current display scale.</summary>
     private void ApplyMinimum()
     {
-        _scale = GetScale();
+        var scale = GetScale();
+        _state = _state with { Scale = scale };
         if (_window.AppWindow.Presenter is not OverlappedPresenter presenter)
         {
             return;
         }
 
-        presenter.PreferredMinimumWidth = WindowPlacement.ToPixels(_minWidth, _scale);
-        presenter.PreferredMinimumHeight = WindowPlacement.ToPixels(_minHeight, _scale);
+        presenter.PreferredMinimumWidth = WindowPlacement.ToPixels(_state.MinWidth, _state.Scale);
+        presenter.PreferredMinimumHeight = WindowPlacement.ToPixels(_state.MinHeight, _state.Scale);
     }
 
     /// <summary>Starts following the display scale.</summary>
     /// <param name="sender">The root of the content.</param>
     /// <param name="e">The event data.</param>
-    private void OnLoaded(object sender, RoutedEventArgs e)
-    {
-        if (((FrameworkElement)sender).XamlRoot is not { } root)
-        {
-            return;
-        }
-
-        root.Changed -= OnRootChanged;
-        root.Changed += OnRootChanged;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnLoaded(object sender, RoutedEventArgs e) => Watch(((FrameworkElement)sender).XamlRoot);
 
     /// <summary>Applies the smallest size again when the display scale changes.</summary>
     /// <param name="sender">The root of the visual tree.</param>
     /// <param name="args">The event data.</param>
-    private void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args)
-    {
-        if (Math.Abs(sender.RasterizationScale - _scale) < ScaleTolerance)
-        {
-            return;
-        }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => ApplyScale(sender.RasterizationScale);
 
-        ApplyMinimum();
+    /// <summary>Stops following the root of a window that is being destroyed.</summary>
+    /// <param name="sender">The window.</param>
+    /// <param name="args">The event data.</param>
+    private void OnDestroying(AppWindow sender, object args)
+    {
+        Watch(null);
+        _state = _state with { IsClosed = true };
     }
 }

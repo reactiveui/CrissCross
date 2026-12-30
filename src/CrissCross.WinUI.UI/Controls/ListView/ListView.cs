@@ -15,8 +15,8 @@ namespace CrissCross.WinUI.UI.Controls;
 [TemplatePart(Name = PartScrollViewer, Type = typeof(ScrollViewer))]
 [TemplateVisualState(GroupName = "EnabledStates", Name = "Enabled")]
 [TemplateVisualState(GroupName = "EnabledStates", Name = "Disabled")]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class ListView : Microsoft.UI.Xaml.Controls.ListView, IDisposable
+[DebuggerDisplay("{GetType().Name,nq}, {ViewState,nq}")]
+public partial class ListView : Microsoft.UI.Xaml.Controls.ListView, IColumnViewList, IDisposable
 {
     /// <summary>Dependency property backing <see cref="ViewState"/>.</summary>
     public static readonly DependencyProperty ViewStateProperty = DependencyProperty.Register(
@@ -45,14 +45,8 @@ public partial class ListView : Microsoft.UI.Xaml.Controls.ListView, IDisposable
     /// <summary>The name of the header row in the template.</summary>
     private const string PartHeaderRow = "PART_HeaderRow";
 
-    /// <summary>The scroll viewer of the current template.</summary>
-    private ScrollViewer? _scrollViewer;
-
-    /// <summary>The header row of the current template.</summary>
-    private GridViewHeaderRowPresenter? _headerRow;
-
-    /// <summary>The token of the callback that follows horizontal scrolling.</summary>
-    private long _offsetToken;
+    /// <summary>The values that change.</summary>
+    private ListViewState _state;
 
     /// <summary>Prevents cleanup from running more than once.</summary>
     private int _disposed;
@@ -60,7 +54,7 @@ public partial class ListView : Microsoft.UI.Xaml.Controls.ListView, IDisposable
     /// <summary>Initializes a new instance of the <see cref="ListView"/> class.</summary>
     public ListView()
     {
-        DefaultStyleKey = typeof(ListView);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(ListView));
         IsEnabledChanged += OnIsEnabledChanged;
     }
 
@@ -89,30 +83,11 @@ public partial class ListView : Microsoft.UI.Xaml.Controls.ListView, IDisposable
         set => SetValue(GridViewTemplateProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => $"{GetType().Name}, {ViewState}";
-
     /// <summary>Stops following the template parts.</summary>
     public void Dispose()
     {
         Dispose(true);
         GC.SuppressFinalize(this);
-    }
-
-    /// <summary>Applies the column template while the items are rows of cells, or else the template of the style.</summary>
-    /// <param name="control">The list or the list item.</param>
-    /// <param name="state">How the items are shown.</param>
-    /// <param name="gridViewTemplate">The template for rows of cells.</param>
-    internal static void ApplyViewTemplate(Control control, ListViewViewState state, ControlTemplate? gridViewTemplate)
-    {
-        if (state == ListViewViewState.GridView && gridViewTemplate is not null)
-        {
-            control.Template = gridViewTemplate;
-            return;
-        }
-
-        control.ClearValue(Control.TemplateProperty);
     }
 
     /// <summary>Lets a derived list respond when the visual state changes.</summary>
@@ -131,23 +106,20 @@ public partial class ListView : Microsoft.UI.Xaml.Controls.ListView, IDisposable
         }
 
         IsEnabledChanged -= OnIsEnabledChanged;
-        DetachParts();
+        _state = ListViewOperations.Detach(_state, OnHeaderClick);
     }
 
     /// <summary>Connects the header row and the scroll viewer of the new template.</summary>
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        DetachParts();
-        _scrollViewer = GetTemplateChild(PartScrollViewer) as ScrollViewer;
-        _headerRow = GetTemplateChild(PartHeaderRow) as GridViewHeaderRowPresenter;
-        _headerRow?.HeaderClick += OnHeaderClick;
-        if (_scrollViewer is not null)
-        {
-            _offsetToken = _scrollViewer.RegisterPropertyChangedCallback(ScrollViewer.HorizontalOffsetProperty, OnHorizontalOffsetChanged);
-        }
-
-        UpdateHeaderRow();
+        _state = ListViewOperations.Detach(_state, OnHeaderClick);
+        _state = ListViewOperations.Attach(
+            GetTemplateChild(PartScrollViewer) as ScrollViewer,
+            GetTemplateChild(PartHeaderRow) as GridViewHeaderRowPresenter,
+            OnHeaderClick,
+            OnHorizontalOffsetChanged);
+        ListViewOperations.UpdateHeaderRow(_state, View);
         UpdateEnabledState();
     }
 
@@ -161,7 +133,7 @@ public partial class ListView : Microsoft.UI.Xaml.Controls.ListView, IDisposable
     protected override void PrepareContainerForItemOverride(DependencyObject element, object item)
     {
         base.PrepareContainerForItemOverride(element, item);
-        UpdateContainer(element);
+        ListViewOperations.UpdateContainer(element, View, ViewState);
     }
 
     /// <summary>Applies a new visual state to the list and its items.</summary>
@@ -171,7 +143,7 @@ public partial class ListView : Microsoft.UI.Xaml.Controls.ListView, IDisposable
     {
         var list = (ListView)d;
         list.ApplyViewTemplate();
-        list.UpdateContainers();
+        ListViewOperations.UpdateContainers(list.ItemsPanelRoot, list.View, list.ViewState);
         list.OnViewStateChanged(e);
     }
 
@@ -181,65 +153,18 @@ public partial class ListView : Microsoft.UI.Xaml.Controls.ListView, IDisposable
     private static void OnViewPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         var list = (ListView)d;
-        list.ViewState = e.NewValue is null ? ListViewViewState.Default : ListViewViewState.GridView;
-        list.UpdateHeaderRow();
-        list.UpdateContainers();
+        list.ViewState = ListViewOperations.GetViewState(e.NewValue);
+        ListViewOperations.UpdateHeaderRow(list._state, list.View);
+        ListViewOperations.UpdateContainers(list.ItemsPanelRoot, list.View, list.ViewState);
     }
 
     /// <summary>Applies the template that fits the view state.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void ApplyViewTemplate() => ApplyViewTemplate(this, ViewState, GridViewTemplate);
-
-    /// <summary>Disconnects the parts of the previous template.</summary>
-    private void DetachParts()
-    {
-        _headerRow?.HeaderClick -= OnHeaderClick;
-        _headerRow = null;
-        _scrollViewer?.UnregisterPropertyChangedCallback(ScrollViewer.HorizontalOffsetProperty, _offsetToken);
-        _scrollViewer = null;
-    }
-
-    /// <summary>Passes the columns and the view state to all existing containers.</summary>
-    private void UpdateContainers()
-    {
-        if (ItemsPanelRoot is not { } panel)
-        {
-            return;
-        }
-
-        foreach (var container in panel.Children)
-        {
-            UpdateContainer(container);
-        }
-    }
-
-    /// <summary>Passes the columns and the view state to a container.</summary>
-    /// <param name="container">The container to update.</param>
-    private void UpdateContainer(DependencyObject container)
-    {
-        if (container is not ListViewItem item)
-        {
-            return;
-        }
-
-        item.View = View;
-        item.ViewState = ViewState;
-    }
-
-    /// <summary>Passes the view and the scroll position to the header row.</summary>
-    private void UpdateHeaderRow()
-    {
-        if (_headerRow is not { } headerRow)
-        {
-            return;
-        }
-
-        headerRow.View = View;
-        headerRow.HorizontalOffset = _scrollViewer?.HorizontalOffset ?? 0D;
-    }
+    private void ApplyViewTemplate() => ListViewOperations.ApplyViewTemplate(this, ViewState, GridViewTemplate);
 
     /// <summary>Shows whether the list is enabled.</summary>
-    private void UpdateEnabledState() => _ = VisualStateManager.GoToState(this, IsEnabled ? "Enabled" : "Disabled", false);
+    private void UpdateEnabledState() =>
+        _ = VisualStateManager.GoToState(this, InputStates.GetEnabledState(IsEnabled, "Enabled"), false);
 
     /// <summary>Shows a change of the enabled state.</summary>
     /// <param name="sender">The list.</param>
@@ -252,7 +177,7 @@ public partial class ListView : Microsoft.UI.Xaml.Controls.ListView, IDisposable
     /// <param name="property">The property that changed.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void OnHorizontalOffsetChanged(DependencyObject sender, DependencyProperty property) =>
-        _headerRow?.HorizontalOffset = ((ScrollViewer)sender).HorizontalOffset;
+        _state.HeaderRow?.HorizontalOffset = ((ScrollViewer)sender).HorizontalOffset;
 
     /// <summary>Reports a click on a column header.</summary>
     /// <param name="sender">The header.</param>

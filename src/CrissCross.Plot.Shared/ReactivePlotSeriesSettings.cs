@@ -19,6 +19,10 @@ namespace CrissCross.Maui.Plot;
 namespace CrissCross.Reactive.Avalonia.Plot;
 #elif PLOT_AVALONIA
 namespace CrissCross.Avalonia.Plot;
+#elif PLOT_WINUI && REACTIVELIST_REACTIVE
+namespace CrissCross.Reactive.WinUI.Plot;
+#elif PLOT_WINUI
+namespace CrissCross.WinUI.Plot;
 #elif REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.Plot;
 #else
@@ -27,8 +31,11 @@ namespace CrissCross.WPF.Plot;
 
 /// <summary>Stores editable presentation and retention settings for one attached reactive series.</summary>
 [System.Diagnostics.DebuggerDisplay("ReactivePlotSeriesSettings: {Color}")]
-public sealed class ReactivePlotSeriesSettings : RxObject
+public sealed class ReactivePlotSeriesSettings : ReactiveObject, IRxObject, ISeriesAppearance
 {
+    /// <summary>The disposables and display name behind the <see cref="IRxObject"/> members.</summary>
+    private RxObjectState _state = RxObjectOperations.CreateState();
+
     /// <summary>Initializes a new instance of the <see cref="ReactivePlotSeriesSettings"/> class.</summary>
     /// <param name="key">The stable series identity.</param>
     /// <param name="plotType">The rendered chart type.</param>
@@ -63,30 +70,14 @@ public sealed class ReactivePlotSeriesSettings : RxObject
     public double LineWidth
     {
         get => field;
-        set
-        {
-            if (double.IsNaN(value) || double.IsInfinity(value) || value < 0 || value > float.MaxValue)
-            {
-                throw new ArgumentOutOfRangeException(nameof(value), "Enter a finite non-negative size.");
-            }
-
-            _ = this.RaiseAndSetIfChanged(ref field, value);
-        }
+        set => this.RaiseAndSetIfChanged(ref field, RequireSize(value));
     } = 2;
 
     /// <summary>Gets or sets the marker size.</summary>
     public double MarkerSize
     {
         get => field;
-        set
-        {
-            if (double.IsNaN(value) || double.IsInfinity(value) || value < 0 || value > float.MaxValue)
-            {
-                throw new ArgumentOutOfRangeException(nameof(value), "Enter a finite non-negative size.");
-            }
-
-            _ = this.RaiseAndSetIfChanged(ref field, value);
-        }
+        set => this.RaiseAndSetIfChanged(ref field, RequireSize(value));
     } = 5;
 
     /// <summary>Gets or sets the line and marker mode.</summary>
@@ -203,6 +194,38 @@ public sealed class ReactivePlotSeriesSettings : RxObject
         }
     } = 1;
 
+    /// <inheritdoc/>
+    public string? Name => RxObjectOperations.GetName(this);
+
+    /// <inheritdoc/>
+    public string? DisplayName
+    {
+        get => _state.DisplayName;
+        set => RxObjectOperations.SetDisplayName(this, ref _state, value);
+    }
+
+    /// <summary>Gets a value indicating whether this instance has been disposed.</summary>
+    public bool IsDisposed => RxObjectOperations.IsDisposed(in _state);
+
+    /// <inheritdoc/>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void Dispose() => RxObjectOperations.Dispose(in _state, true);
+
+    /// <inheritdoc/>
+    public void WhenNavigatedFrom(IViewModelNavigationEventArgs e)
+    {
+    }
+
+    /// <inheritdoc/>
+    public void WhenNavigatedTo(IViewModelNavigationEventArgs e, CompositeDisposable disposables)
+    {
+    }
+
+    /// <inheritdoc/>
+    public void WhenNavigating(IViewModelNavigatingEventArgs e)
+    {
+    }
+
     /// <summary>Creates the effective immutable presentation style.</summary>
     /// <returns>The current series style.</returns>
     internal ReactivePlotSeriesStyle CreateStyle() => new()
@@ -216,7 +239,9 @@ public sealed class ReactivePlotSeriesSettings : RxObject
         ShowInLegend = ShowInLegend,
     };
 
-    /// <summary>Initializes settings from a source's first update.</summary>
+    /// <summary>Initializes settings from a source's first update. A source cannot be asked to correct itself, so
+    /// color text that is not a color becomes gray, and a size or baseline that cannot be drawn keeps the current value,
+    /// as the settings panels do.</summary>
     /// <param name="update">The source update.</param>
     internal void Initialize(ReactivePlotUpdate update)
     {
@@ -226,13 +251,24 @@ public sealed class ReactivePlotSeriesSettings : RxObject
             return;
         }
 
-        Color = style.Color ?? Color;
-        LineWidth = style.LineWidth;
-        MarkerSize = style.MarkerSize;
+        if (style.Color is { } color)
+        {
+            Color = ColorNames.IsColor(color) ? color : ColorNames.Fallback;
+        }
+
+        LineWidth = ChartInputValidation.IsSize(style.LineWidth) ? style.LineWidth : LineWidth;
+        MarkerSize = ChartInputValidation.IsSize(style.MarkerSize) ? style.MarkerSize : MarkerSize;
         LineMode = style.LineMode;
         BaselineMode = style.BaselineMode;
-        Baseline = style.Baseline;
+        Baseline = double.IsNaN(style.Baseline) || double.IsInfinity(style.Baseline) ? Baseline : style.Baseline;
         ShowInLegend = style.ShowInLegend;
         IsVisible = style.LineMode != PlotLineMode.Hidden;
     }
+
+    /// <summary>Refuses a line width or marker size that cannot be drawn.</summary>
+    /// <param name="value">The size.</param>
+    /// <returns>The unchanged value.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The size is negative or not finite.</exception>
+    private static double RequireSize(double value) =>
+        ChartInputValidation.IsSize(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), "Enter a finite non-negative size.");
 }

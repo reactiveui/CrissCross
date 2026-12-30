@@ -17,8 +17,14 @@ public sealed class TextPointerPropertyTests
     /// <summary>The text of the document.</summary>
     private const string Content = "Hello world";
 
+    /// <summary>How far outside the document an offset may fall.</summary>
+    private const int Beyond = 3;
+
     /// <summary>The offsets given to pointers, some of them outside the document.</summary>
-    private static readonly Gen<int> Offsets = Gen.Frequency((1, Gen.OneOf(int.MinValue, int.MaxValue, 0, Content.Length)), (9, Gen.Int[-3, Content.Length + 3]));
+    private static readonly Gen<int> Offsets = Gen.Int[0, 9].SelectMany(static pick =>
+        pick < 1
+            ? Gen.OneOf(int.MinValue, int.MaxValue, 0, Content.Length)
+            : Gen.Int[-Beyond, Content.Length + Beyond]);
 
     /// <summary>Checks two pointers compare the way their offsets do.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
@@ -26,7 +32,7 @@ public sealed class TextPointerPropertyTests
     public async Task Pointers_CompareLikeTheirOffsets()
     {
         var document = CreateDocument();
-        Gen.Select(Offsets, Offsets).Sample((first, second) =>
+        Gen.Select(Offsets, Offsets, Drawn.Of).Sample((first, second) =>
         {
             var left = new TextPointer(document, first);
             var right = new TextPointer(document, second);
@@ -51,7 +57,7 @@ public sealed class TextPointerPropertyTests
     public async Task MovedPointer_StaysInsideTheDocument()
     {
         var document = CreateDocument();
-        Gen.Select(Offsets, Offsets).Sample((start, distance) =>
+        Gen.Select(Offsets, Offsets, Drawn.Of).Sample((start, distance) =>
         {
             var moved = new TextPointer(document, start).GetPositionAtOffset(distance);
             return moved.Offset == Math.Clamp((long)Limit(start) + distance, 0, Content.Length);

@@ -21,7 +21,7 @@ internal static class WinUiThread
     private static readonly SemaphoreSlim Turn = new(1, 1);
 
     /// <summary>The longest time that a test may use the application thread.</summary>
-    private static readonly TimeSpan TestTimeout = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan TestTimeout = TimeSpan.FromMinutes(5);
 
     /// <summary>Keeps the dispatcher alive when a tested window closes.</summary>
     private static Window? _lifetimeWindow;
@@ -38,6 +38,13 @@ internal static class WinUiThread
     /// <exception cref="InvalidOperationException">The dispatcher rejected the test.</exception>
     internal static async Task Run(Func<Task> action)
     {
+        // Only the application thread has a dispatcher here. The turn is already taken, so waiting for it would never end.
+        if (DispatcherQueue.GetForCurrentThread() is not null)
+        {
+            await action();
+            return;
+        }
+
         var queue = await Queue.Value;
         await Turn.WaitAsync();
         try

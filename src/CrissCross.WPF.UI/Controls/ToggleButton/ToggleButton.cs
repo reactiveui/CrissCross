@@ -10,7 +10,7 @@ namespace CrissCross.WPF.UI.Controls;
 
 /// <summary>Extended <see cref="System.Windows.Controls.Primitives.ToggleButton"/>.</summary>
 /// <seealso cref="System.Windows.Controls.Primitives.ToggleButton" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class ToggleButton : System.Windows.Controls.Primitives.ToggleButton
 {
     /// <summary>The TreeView item chevron size property.</summary>
@@ -29,8 +29,4 @@ public class ToggleButton : System.Windows.Controls.Primitives.ToggleButton
         get => (double)GetValue(ChevronSizeProperty);
         set => SetValue(ChevronSizeProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

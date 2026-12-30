@@ -15,6 +15,18 @@ namespace CrissCross.WinUI.UI.Tests;
 /// <summary>Checks how <see cref="BbCodeImage"/> reads image tags.</summary>
 public sealed class BbCodeImageTests
 {
+    /// <summary>Gets the ways to write the address of a file.</summary>
+    /// <returns>A file address, a path with each separator and a network path.</returns>
+    public static IEnumerable<string> FileAddresses()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "a.png");
+        var separator = Path.DirectorySeparatorChar;
+        yield return new Uri(path).AbsoluteUri;
+        yield return path;
+        yield return path.Replace(separator, '/');
+        yield return $"{separator}{separator}server{separator}a.png";
+    }
+
     /// <summary>The address, the caption and the size come from the tag in any of its forms.</summary>
     /// <param name="source">The image tag.</param>
     /// <param name="address">The expected address.</param>
@@ -73,13 +85,17 @@ public sealed class BbCodeImageTests
     [Arguments("pack://application:,,,/My.Lib;component/Assets/a.png", "ms-appx:///My.Lib/Assets/a.png")]
     [Arguments("/My.Lib;component/a.png", "ms-appx:///My.Lib/a.png")]
     [Arguments("", null)]
-    [Arguments("file:///c:/a.png", null)]
-    [Arguments("c:/a.png", null)]
-    [Arguments("c:\\a.png", null)]
-    [Arguments("\\\\server\\a.png", null)]
     [Arguments("//server/a.png", null)]
     [Arguments("ftp://a.b/c.png", null)]
     [Arguments("data:image/png;base64,AA", null)]
     public async Task GetAddress_StaysInTheAllowedPlaces(string text, string? expected) =>
         await Assert.That(BbCodeImage.GetAddress(text)?.AbsoluteUri).IsEqualTo(expected);
+
+    /// <summary>A file of the computer or of the network is not a picture, however its address is written.</summary>
+    /// <param name="text">The address.</param>
+    /// <returns>The completion of the test.</returns>
+    [Test]
+    [MethodDataSource(nameof(FileAddresses))]
+    public async Task GetAddress_RefusesFiles(string text) =>
+        await Assert.That(BbCodeImage.GetAddress(text)).IsNull();
 }

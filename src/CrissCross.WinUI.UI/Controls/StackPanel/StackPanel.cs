@@ -10,10 +10,7 @@ namespace CrissCross.WinUI.UI.Controls;
 
 /// <summary>Arranges its children in one row or one column.</summary>
 /// <seealso cref="Microsoft.UI.Xaml.Controls.StackPanel" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public partial class StackPanel : Microsoft.UI.Xaml.Controls.StackPanel
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

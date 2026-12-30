@@ -12,19 +12,24 @@ namespace CrissCross.Reactive.WinForms;
 namespace CrissCross.WinForms;
 #endif
 
-/// <summary>Hosts WinForms navigation content.</summary>
+/// <summary>Hosts WinForms navigation content in a form with a typed view model.</summary>
 /// <typeparam name="TViewModel">The type of the view model.</typeparam>
-/// <seealso cref="Form" />
-/// <seealso cref="IViewFor&lt;TViewModel&gt;" />
+/// <remarks>
+/// It behaves as <see cref="NavigationForm"/> does, and takes its view model from the service locator, or creates
+/// one, when it loads.
+/// </remarks>
 [System.Diagnostics.DebuggerDisplay("NavigationForm: {ViewModel}")]
-public partial class NavigationForm<TViewModel> : NavigationForm, IViewFor<TViewModel>
-where TViewModel : class, IRxObject, new()
+public partial class NavigationForm<TViewModel> : Form, INavigationHostForm, IViewFor<TViewModel>
+    where TViewModel : class, IRxObject, new()
 {
+    /// <summary>The logical host name and whether it is registered.</summary>
+    private FormHostState _state;
+
     /// <summary>Initializes a new instance of the <see cref="NavigationForm{TViewModel}"/> class.</summary>
     public NavigationForm()
     {
-        InitializeComponent();
-        Load += OnLoad;
+        ApplyDefaults();
+        Load += EnsureViewModel;
     }
 
     /// <inheritdoc/>
@@ -41,9 +46,20 @@ where TViewModel : class, IRxObject, new()
         set => ViewModel = (TViewModel?)value;
     }
 
+    /// <inheritdoc/>
+    string? ISetNavigation.Name => HostName;
+
     /// <summary>Initializes the view model when the form loads.</summary>
     /// <param name="sender">The event sender.</param>
     /// <param name="eventArgs">The event arguments.</param>
-    private void OnLoad(object? sender, EventArgs eventArgs) =>
+    private void EnsureViewModel(object? sender, EventArgs eventArgs) =>
         ViewModel ??= AppLocator.Current.GetService<TViewModel>() ?? new();
+
+    /// <summary>Gives a new form its size, title and scaling.</summary>
+    private void ApplyDefaults()
+    {
+        AutoScaleMode = AutoScaleMode.Font;
+        ClientSize = NavigationFormHosting.DefaultClientSize;
+        Text = NavigationFormHosting.DefaultTitle;
+    }
 }

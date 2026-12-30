@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using System.Runtime.Versioning;
 using Avalonia.Controls;
 
@@ -18,15 +19,25 @@ namespace CrissCross.Avalonia.UI.Controls.Automation.Windows;
 /// <summary>Adapts public Avalonia patterns to native UI Automation.</summary>
 internal static partial class WindowsPatternAdapters
 {
+    /// <summary>Waits on a process, then releases it.</summary>
+    /// <param name="process">The process, which is disposed.</param>
+    /// <param name="milliseconds">The longest to wait.</param>
+    /// <param name="wait">The wait.</param>
+    /// <returns><see langword="true"/> when the process became idle.</returns>
+    internal static bool WaitThenRelease(Process process, int milliseconds, Func<Process, int, bool> wait)
+    {
+        using (process)
+        {
+            return wait(process, milliseconds);
+        }
+    }
+
     /// <summary>Adapts a top-level Avalonia window through public window APIs.</summary>
     /// <param name="node">The associated node.</param>
     /// <param name="window">The associated window.</param>
     [SupportedOSPlatform("windows")]
-    [RequiresDynamicCode("Native UI Automation uses runtime COM callable wrappers.")]
-    [RequiresUnreferencedCode("Native COM callable wrappers require provider metadata.")]
-    [ComVisible(true)]
-    [ClassInterface(ClassInterfaceType.None)]
-    private sealed class WindowAdapter(WindowsAutomationNode node, global::Avalonia.Controls.Window window) : IWindowsWindowProvider
+    [GeneratedComClass]
+    private sealed partial class WindowAdapter(WindowsAutomationNode node, global::Avalonia.Controls.Window window) : IWindowsWindowProvider
     {
         /// <summary>The native minimized visual state.</summary>
         private const int MinimizedState = 2;
@@ -91,8 +102,7 @@ internal static partial class WindowsPatternAdapters
         public bool WaitForInputIdle(int milliseconds)
         {
             ArgumentOutOfRangeExceptionHelper.ThrowIfNegative(milliseconds);
-            using var process = Process.GetCurrentProcess();
-            return process.WaitForInputIdle(milliseconds);
+            return WaitThenRelease(Process.GetCurrentProcess(), milliseconds, static (process, limit) => process.WaitForInputIdle(limit));
         }
     }
 }

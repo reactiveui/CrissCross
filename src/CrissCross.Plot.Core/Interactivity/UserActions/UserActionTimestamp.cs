@@ -7,9 +7,5 @@ namespace CrissCross.Plot.Interactivity.UserActions;
 internal static class UserActionTimestamp
 {
     /// <summary>Gets the current UTC time for a newly created user action.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2010",
-        Justification = "User-action record constructors preserve their existing API by capturing creation time without requiring a TimeProvider parameter.")]
-    internal static DateTime UtcNow => DateTime.UtcNow;
+    internal static DateTimeOffset UtcNow => TimeProvider.System.GetUtcNow();
 }

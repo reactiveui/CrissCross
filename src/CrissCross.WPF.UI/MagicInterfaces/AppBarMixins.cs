@@ -15,31 +15,31 @@ namespace CrissCross.WPF.UI;
 public static class AppBarMixins
 {
     /// <summary>The handler that sets whether the application bar stays open.</summary>
-    private static readonly SingleAssign<Action<bool>> _setAppBarIsStickyFunc = new();
+    private static readonly ListenerList<Action<bool>> _setAppBarIsStickyFunc = new();
 
     /// <summary>The handler that reports whether the application bar stays open.</summary>
-    private static readonly SingleAssign<Func<bool>> _getAppBarIsStickyFunc = new();
+    private static readonly ListenerList<Func<bool>> _getAppBarIsStickyFunc = new();
 
     /// <summary>The handler that opens the application bar.</summary>
-    private static readonly SingleAssign<Action<bool>> _showAppBarFunc = new();
+    private static readonly ListenerList<Action<bool>> _showAppBarFunc = new();
 
     /// <summary>The handler that closes the application bar.</summary>
-    private static readonly SingleAssign<Action> _hideAppBarFunc = new();
+    private static readonly ListenerList<Action> _hideAppBarFunc = new();
 
     /// <summary>The provider for controls on the left side of the application bar.</summary>
-    private static readonly SingleAssign<Func<ObservableCollection<FrameworkElement>>> _getAppBarLeftFunc = new();
+    private static readonly ListenerList<Func<ObservableCollection<FrameworkElement>>> _getAppBarLeftFunc = new();
 
     /// <summary>The provider for controls on the right side of the application bar.</summary>
-    private static readonly SingleAssign<Func<ObservableCollection<FrameworkElement>>> _getAppBarRightFunc = new();
+    private static readonly ListenerList<Func<ObservableCollection<FrameworkElement>>> _getAppBarRightFunc = new();
 
     /// <summary>The provider for controls on the left side of the navigation bar.</summary>
-    private static readonly SingleAssign<Func<ObservableCollection<FrameworkElement>>> _getNavBarLeftFunc = new();
+    private static readonly ListenerList<Func<ObservableCollection<FrameworkElement>>> _getNavBarLeftFunc = new();
 
     /// <summary>The provider for controls in the navigation bar.</summary>
-    private static readonly SingleAssign<Func<ObservableCollection<FrameworkElement>>> _getNavBarFunc = new();
+    private static readonly ListenerList<Func<ObservableCollection<FrameworkElement>>> _getNavBarFunc = new();
 
     /// <summary>The provider for controls in the main menu.</summary>
-    private static readonly SingleAssign<Func<ObservableCollection<FrameworkElement>>> _getMainMenuFunc = new();
+    private static readonly ListenerList<Func<ObservableCollection<FrameworkElement>>> _getMainMenuFunc = new();
 
     /// <summary>Exposes host controls and actions to views that can control the application bar.</summary>
     /// <param name="dummy">The view that requests an application bar operation.</param>
@@ -51,7 +51,7 @@ public static class AppBarMixins
         {
             ArgumentExceptionHelper.ThrowIfNull(dummy);
 
-            return _getAppBarLeftFunc.Value?.Invoke();
+            return _getAppBarLeftFunc.Ask();
         }
 
         /// <summary>Gets the main menu controls.</summary>
@@ -60,7 +60,7 @@ public static class AppBarMixins
         {
             ArgumentExceptionHelper.ThrowIfNull(dummy);
 
-            return _getMainMenuFunc.Value?.Invoke();
+            return _getMainMenuFunc.Ask();
         }
 
         /// <summary>Gets the controls on the left side of the navigation bar.</summary>
@@ -69,7 +69,7 @@ public static class AppBarMixins
         {
             ArgumentExceptionHelper.ThrowIfNull(dummy);
 
-            return _getNavBarLeftFunc.Value?.Invoke();
+            return _getNavBarLeftFunc.Ask();
         }
 
         /// <summary>Gets the controls on the right side of the application bar.</summary>
@@ -78,7 +78,7 @@ public static class AppBarMixins
         {
             ArgumentExceptionHelper.ThrowIfNull(dummy);
 
-            return _getAppBarRightFunc.Value?.Invoke();
+            return _getAppBarRightFunc.Ask();
         }
 
         /// <summary>Gets the navigation bar controls.</summary>
@@ -87,7 +87,7 @@ public static class AppBarMixins
         {
             ArgumentExceptionHelper.ThrowIfNull(dummy);
 
-            return _getNavBarFunc.Value?.Invoke();
+            return _getNavBarFunc.Ask();
         }
 
         /// <summary>Opens the application bar without keeping it open.</summary>
@@ -100,7 +100,7 @@ public static class AppBarMixins
         {
             ArgumentExceptionHelper.ThrowIfNull(dummy);
 
-            _showAppBarFunc.Value?.Invoke(isSticky);
+            _showAppBarFunc.Tell(isSticky);
         }
 
         /// <summary>Hides the application bar.</summary>
@@ -108,7 +108,7 @@ public static class AppBarMixins
         {
             ArgumentExceptionHelper.ThrowIfNull(dummy);
 
-            _hideAppBarFunc.Value?.Invoke();
+            _hideAppBarFunc.Tell();
         }
 
         /// <summary>Sets whether the application bar stays open.</summary>
@@ -117,7 +117,7 @@ public static class AppBarMixins
         {
             ArgumentExceptionHelper.ThrowIfNull(dummy);
 
-            _setAppBarIsStickyFunc.Value?.Invoke(value);
+            _setAppBarIsStickyFunc.Tell(value);
         }
 
         /// <summary>Gets whether the application bar stays open.</summary>
@@ -126,7 +126,7 @@ public static class AppBarMixins
         {
             ArgumentExceptionHelper.ThrowIfNull(dummy);
 
-            return _getAppBarIsStickyFunc.Value?.Invoke();
+            return _getAppBarIsStickyFunc.AskFlag();
         }
     }
 
@@ -141,8 +141,8 @@ public static class AppBarMixins
         {
             ArgumentExceptionHelper.ThrowIfNull(dummy);
 
-            _setAppBarIsStickyFunc.Assign(setValue);
-            _getAppBarIsStickyFunc.Assign(getValue);
+            Add(_setAppBarIsStickyFunc, dummy, setValue);
+            Add(_getAppBarIsStickyFunc, dummy, getValue);
         }
 
         /// <summary>Registers the provider for navigation bar controls.</summary>
@@ -151,7 +151,7 @@ public static class AppBarMixins
         {
             ArgumentExceptionHelper.ThrowIfNull(dummy);
 
-            _getNavBarFunc.Assign(getValue);
+            Add(_getNavBarFunc, dummy, getValue);
         }
 
         /// <summary>Registers the provider for main menu controls.</summary>
@@ -160,7 +160,7 @@ public static class AppBarMixins
         {
             ArgumentExceptionHelper.ThrowIfNull(dummy);
 
-            _getMainMenuFunc.Assign(getValue);
+            Add(_getMainMenuFunc, dummy, getValue);
         }
 
         /// <summary>Registers the provider for controls on the left side of the navigation bar.</summary>
@@ -169,7 +169,7 @@ public static class AppBarMixins
         {
             ArgumentExceptionHelper.ThrowIfNull(dummy);
 
-            _getNavBarLeftFunc.Assign(getValue);
+            Add(_getNavBarLeftFunc, dummy, getValue);
         }
 
         /// <summary>Registers the provider for controls on the left side of the application bar.</summary>
@@ -178,7 +178,7 @@ public static class AppBarMixins
         {
             ArgumentExceptionHelper.ThrowIfNull(dummy);
 
-            _getAppBarLeftFunc.Assign(getValue);
+            Add(_getAppBarLeftFunc, dummy, getValue);
         }
 
         /// <summary>Registers the provider for controls on the right side of the application bar.</summary>
@@ -187,7 +187,7 @@ public static class AppBarMixins
         {
             ArgumentExceptionHelper.ThrowIfNull(dummy);
 
-            _getAppBarRightFunc.Assign(getValue);
+            Add(_getAppBarRightFunc, dummy, getValue);
         }
 
         /// <summary>Registers the handler that opens the application bar.</summary>
@@ -196,7 +196,7 @@ public static class AppBarMixins
         {
             ArgumentExceptionHelper.ThrowIfNull(dummy);
 
-            _showAppBarFunc.Assign(e);
+            Add(_showAppBarFunc, dummy, e);
         }
 
         /// <summary>Registers the handler that closes the application bar.</summary>
@@ -205,7 +205,59 @@ public static class AppBarMixins
         {
             ArgumentExceptionHelper.ThrowIfNull(dummy);
 
-            _hideAppBarFunc.Assign(e);
+            Add(_hideAppBarFunc, dummy, e);
+        }
+
+        /// <summary>Removes the handlers and control collections that the host registered.</summary>
+        /// <remarks>Call it for a host that no window shows. Handlers of a window are also removed when it closes.</remarks>
+        public void StopAppBarListeners()
+        {
+            ArgumentExceptionHelper.ThrowIfNull(dummy);
+            _setAppBarIsStickyFunc.Remove(dummy);
+            _getAppBarIsStickyFunc.Remove(dummy);
+            _showAppBarFunc.Remove(dummy);
+            _hideAppBarFunc.Remove(dummy);
+            _getAppBarLeftFunc.Remove(dummy);
+            _getAppBarRightFunc.Remove(dummy);
+            _getNavBarLeftFunc.Remove(dummy);
+            _getNavBarFunc.Remove(dummy);
+            _getMainMenuFunc.Remove(dummy);
+        }
+    }
+
+    /// <summary>Registers a handler and drops it when its owner goes away.</summary>
+    /// <typeparam name="T">The type of handler.</typeparam>
+    /// <param name="listeners">The handlers, oldest first.</param>
+    /// <param name="owner">What registers the handler.</param>
+    /// <param name="handler">The handler.</param>
+    /// <remarks>A window owns its handlers until it closes; another element until it is unloaded.</remarks>
+    private static void Add<T>(ListenerList<T> listeners, object owner, T handler)
+        where T : class
+    {
+        if (!listeners.Add(owner, handler))
+        {
+            return;
+        }
+
+        if (owner is System.Windows.Window window)
+        {
+            EventHandler? closed = null;
+            closed = (_, _) =>
+            {
+                window.Closed -= closed;
+                listeners.Remove(owner);
+            };
+            window.Closed += closed;
+        }
+        else if (owner is FrameworkElement element)
+        {
+            RoutedEventHandler? unloaded = null;
+            unloaded = (_, _) =>
+            {
+                element.Unloaded -= unloaded;
+                listeners.Remove(owner);
+            };
+            element.Unloaded += unloaded;
         }
     }
 }

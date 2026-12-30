@@ -1,0 +1,15 @@
+// Copyright (c) ReactiveUI and Contributors. All rights reserved.
+// ReactiveUI and Contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using BenchmarkDotNet.Running;
+
+namespace CrissCross.Avalonia.Plot.Benchmarks;
+
+/// <summary>Entry point for running the chart benchmarks.</summary>
+public static class Program
+{
+    /// <summary>Main entry point for BenchmarkDotNet.</summary>
+    /// <param name="args">Command-line arguments.</param>
+    public static void Main(string[] args) => _ = BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
+}

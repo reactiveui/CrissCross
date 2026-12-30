@@ -34,7 +34,8 @@ public sealed class GridStyleTests
         using var plot = CreatePlot(out var grid);
         IAxis axis = isVertical ? plot.Axes.Left : plot.Axes.Bottom;
         var style = isVertical ? grid.YAxisStyle : grid.XAxisStyle;
-        (style.FillColor1, style.FillColor2) = (Colors.Red, Colors.Blue);
+        style.FillColor1 = Colors.Red;
+        style.FillColor2 = Colors.Blue;
         var positions = new double[TickCount];
         for (var i = 0; i < TickCount; i++)
         {
@@ -42,7 +43,8 @@ public sealed class GridStyleTests
         }
 
         axis.TickGenerator = new NumericManual(positions, new string[TickCount]);
-        var (start, end) = ((first - Middle) * spacing, (first + TickCount - Middle) * spacing);
+        var start = (first - Middle) * spacing;
+        var end = (first + TickCount - Middle) * spacing;
         axis.Min = isReversed ? end : start;
         axis.Max = isReversed ? start : end;
         using var picture = Draw(plot);
@@ -50,7 +52,9 @@ public sealed class GridStyleTests
         for (var i = 0; i < TickCount - 1; i++)
         {
             var position = (first + i + Middle) * spacing;
-            var pixel = isVertical ? new(Size * (float)Middle, axis.GetPixel(position, plot.LastRender.DataRect)) : new Pixel(axis.GetPixel(position, plot.LastRender.DataRect), Size * (float)Middle);
+            var pixel = isVertical ? new(Size * (float)Middle, axis.GetPixel(position, plot.LastRender.DataRect)) : new Pixel(
+                axis.GetPixel(position, plot.LastRender.DataRect),
+                Size * (float)Middle);
             var expected = (first + i) % Period == 0 ? SKColors.Red : SKColors.Blue;
             await Assert.That(picture.GetPixel((int)pixel.X, (int)pixel.Y)).IsEqualTo(expected);
         }
@@ -62,14 +66,19 @@ public sealed class GridStyleTests
     public async Task Lines_AreLimitedAndHidden()
     {
         using var plot = CreatePlot(out var grid);
-        (grid.LineColor, grid.LineWidth, grid.LinePattern) = (Colors.Red, 1, LinePattern.Solid);
-        (grid.MinorLineColor, grid.MinorLineWidth) = (Colors.Red, 1);
+        grid.LineColor = Colors.Red;
+        grid.LineWidth = 1;
+        grid.LinePattern = LinePattern.Solid;
+        grid.MinorLineColor = Colors.Red;
+        grid.MinorLineWidth = 1;
         await Assert.That(HasRed(plot)).IsTrue();
 
-        (grid.XAxisStyle.IsVisible, grid.YAxisStyle.MaximumNumberOfGridLines) = (false, 0);
+        grid.XAxisStyle.IsVisible = false;
+        grid.YAxisStyle.MaximumNumberOfGridLines = 0;
         await Assert.That(HasRed(plot)).IsFalse();
 
-        (grid.XAxisStyle.IsVisible, grid.IsVisible) = (true, false);
+        grid.XAxisStyle.IsVisible = true;
+        grid.IsVisible = false;
         await Assert.That(HasRed(plot)).IsFalse();
     }
 
@@ -80,8 +89,11 @@ public sealed class GridStyleTests
     {
         const float Width = 3;
         using var plot = CreatePlot(out var grid);
-        (grid.LineColor, grid.LineWidth, grid.LinePattern) = (Colors.Red, Width, LinePattern.Dotted);
-        (grid.MinorLineColor, grid.MinorLineWidth) = (Colors.Blue, 1);
+        grid.LineColor = Colors.Red;
+        grid.LineWidth = Width;
+        grid.LinePattern = LinePattern.Dotted;
+        grid.MinorLineColor = Colors.Blue;
+        grid.MinorLineWidth = 1;
         foreach (var style in new[] { grid.XAxisStyle, grid.YAxisStyle })
         {
             await Assert.That(style.MajorLineStyle.Color).IsEqualTo(grid.LineColor);
@@ -99,7 +111,8 @@ public sealed class GridStyleTests
     {
         var plot = new Plot();
         grid = plot.Grid;
-        (grid.LineWidth, grid.MinorLineWidth) = (0, 0);
+        grid.LineWidth = 0;
+        grid.MinorLineWidth = 0;
         plot.Axes.SetLimits(0, 1, 0, 1);
         return plot;
     }

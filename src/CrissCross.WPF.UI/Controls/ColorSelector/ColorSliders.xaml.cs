@@ -11,8 +11,8 @@ namespace CrissCross.WPF.UI;
 /// <summary>Represents ColorSliders.</summary>
 /// <seealso cref="PickerControlBase" />
 /// <seealso cref="System.Windows.Markup.IComponentConnector" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class ColorSliders : PickerControlBase
+[DebuggerDisplay("{ToString(),nq}")]
+public partial class ColorSliders : System.Windows.Controls.UserControl, IColorPicker
 {
     /// <summary>The small change property.</summary>
     public static readonly DependencyProperty SmallChangeProperty = DependencyProperty.Register(
@@ -50,8 +50,4 @@ public partial class ColorSliders : PickerControlBase
         get => (bool)GetValue(ShowAlphaProperty);
         set => SetValue(ShowAlphaProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

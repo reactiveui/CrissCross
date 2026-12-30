@@ -21,6 +21,12 @@ public class MauiPlot : SKCanvasView, IPlotControl, IDisposable
     /// <summary>The number of taps required to autoscale the plot.</summary>
     private const int DoubleTapCount = 2;
 
+    /// <summary>Keeps at most one redraw queued on the UI thread for callers on other threads.</summary>
+    private readonly PendingRedraw _redraw;
+
+    /// <summary>The kind of device that the control takes input from.</summary>
+    private readonly DeviceIdiom _idiom;
+
     /// <summary>The lazily initialized input processor.</summary>
     private Interactivity.UserInputProcessor? _userInputProcessor;
 
@@ -35,13 +41,22 @@ public class MauiPlot : SKCanvasView, IPlotControl, IDisposable
 
     /// <summary>Initializes a new instance of the <see cref="MauiPlot"/> class.</summary>
     public MauiPlot()
+        : this(DeviceInfo.Idiom)
     {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="MauiPlot"/> class for a kind of device.</summary>
+    /// <param name="idiom">The kind of device. A desktop reads the mouse through the touch events of the drawing surface.</param>
+    internal MauiPlot(DeviceIdiom idiom)
+    {
+        _idiom = idiom;
+        _redraw = new(InvalidateSurface, PostRedraw);
         Plot = new() { PlotControl = this };
         Multiplot = new PlotMultiplot(Plot);
         DisplayScale = DetectDisplayScale();
         IgnorePixelScaling = true;
 
-        if (DeviceInfo.Idiom != DeviceIdiom.Desktop)
+        if (idiom != DeviceIdiom.Desktop)
         {
             return;
         }
@@ -88,17 +103,7 @@ public class MauiPlot : SKCanvasView, IPlotControl, IDisposable
     {
         ArgumentExceptionHelper.ThrowIfNull(plot);
         ObjectDisposedExceptionHelper.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-
-        if (ReferenceEquals(Plot, plot))
-        {
-            return;
-        }
-
-        var previous = Plot;
-        Plot = plot;
-        Plot.PlotControl = this;
-        Multiplot.Reset(plot);
-        previous.Dispose();
+        PlotControlOperations.ReplacePlot(this, Multiplot, Plot, plot, static (control, next) => control.Plot = next);
     }
 
     /// <inheritdoc/>
@@ -106,7 +111,7 @@ public class MauiPlot : SKCanvasView, IPlotControl, IDisposable
     {
         if (Dispatcher.IsDispatchRequired)
         {
-            _ = Dispatcher.Dispatch(InvalidateSurface);
+            _redraw.Request();
             return;
         }
 
@@ -146,8 +151,42 @@ public class MauiPlot : SKCanvasView, IPlotControl, IDisposable
         GC.SuppressFinalize(this);
     }
 
+    /// <summary>Releases the resources owned by this control.</summary>
+    /// <param name="disposing"><see langword="true"/> to release managed and unmanaged resources.</param>
+    protected virtual void Dispose(bool disposing)
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        DisposalOperations.ReleaseManaged(this, disposing, static control => control.Plot.Dispose());
+    }
+
+    /// <inheritdoc/>
+    protected override void OnHandlerChanged()
+    {
+        base.OnHandlerChanged();
+        DisplayScale = DetectDisplayScale();
+
+        if (_idiom == DeviceIdiom.Desktop)
+        {
+            return;
+        }
+
+        AddGestureRecognizers();
+    }
+
+    /// <inheritdoc/>
+    protected override void OnPaintSurface(SKPaintSurfaceEventArgs e)
+    {
+        base.OnPaintSurface(e);
+        e.Surface.Canvas.Clear();
+        Multiplot.Render(e.Surface);
+    }
+
     /// <summary>Adds the pan, pinch and double tap gestures of touch devices. Later calls do nothing.</summary>
-    internal void AddGestureRecognizers()
+    private void AddGestureRecognizers()
     {
         if (Interlocked.Exchange(ref _gestureRecognizersAdded, 1) != 0)
         {
@@ -163,43 +202,6 @@ public class MauiPlot : SKCanvasView, IPlotControl, IDisposable
         GestureRecognizers.Add(pinchGestureRecognizer);
         GestureRecognizers.Add(panGestureRecognizer);
         GestureRecognizers.Add(tapGestureRecognizer);
-    }
-
-    /// <summary>Releases the resources owned by this control.</summary>
-    /// <param name="disposing"><see langword="true"/> to release managed and unmanaged resources.</param>
-    protected virtual void Dispose(bool disposing)
-    {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
-        {
-            return;
-        }
-
-        if (disposing)
-        {
-            Plot.Dispose();
-        }
-    }
-
-    /// <inheritdoc/>
-    protected override void OnHandlerChanged()
-    {
-        base.OnHandlerChanged();
-        DisplayScale = DetectDisplayScale();
-
-        if (DeviceInfo.Idiom == DeviceIdiom.Desktop)
-        {
-            return;
-        }
-
-        AddGestureRecognizers();
-    }
-
-    /// <inheritdoc/>
-    protected override void OnPaintSurface(SKPaintSurfaceEventArgs e)
-    {
-        base.OnPaintSurface(e);
-        e.Surface.Canvas.Clear();
-        Multiplot.Render(e.Surface);
     }
 
     /// <summary>Processes native touch events on desktop MAUI platforms.</summary>
@@ -226,4 +228,10 @@ public class MauiPlot : SKCanvasView, IPlotControl, IDisposable
         Plot.Axes.AutoScale();
         Refresh();
     }
+
+    /// <summary>Queues a redraw on the UI thread.</summary>
+    /// <param name="redraw">The redraw.</param>
+    /// <returns>False if the dispatcher will not run it.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool PostRedraw(Action redraw) => Dispatcher.Dispatch(redraw);
 }

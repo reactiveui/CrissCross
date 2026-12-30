@@ -13,7 +13,7 @@ namespace CrissCross.Avalonia.UI.Controls;
 
 /// <summary>A button with a gel/glass-like appearance.</summary>
 [System.Diagnostics.DebuggerDisplay("GelButton: {GlareBrush}")]
-public class GelButton : Button
+public partial class GelButton : global::Avalonia.Controls.Button, IInteractiveButton
 {
     /// <summary>Property for <see cref="GlareBrush"/>.</summary>
     public static readonly StyledProperty<IBrush?> GlareBrushProperty =
@@ -35,38 +35,30 @@ public class GelButton : Button
     public static readonly StyledProperty<CornerRadius> InnerCornerRadiusProperty =
         AvaloniaProperty.Register<GelButton, CornerRadius>(nameof(InnerCornerRadius), new(2.0));
 
-    /// <summary>Gets or sets the glare brush.</summary>
-    public IBrush? GlareBrush
-    {
-        get => GetValue(GlareBrushProperty);
-        set => SetValue(GlareBrushProperty, value);
-    }
+    /// <summary>Property for <see cref="Icon"/>.</summary>
+    public static readonly StyledProperty<object?> IconProperty = Button.IconProperty.AddOwner<GelButton>(new(coerce: IconElement.Coerce));
 
-    /// <summary>Gets or sets the focus brush.</summary>
-    public IBrush? FocusBrush
-    {
-        get => GetValue(FocusBrushProperty);
-        set => SetValue(FocusBrushProperty, value);
-    }
+    /// <summary>Property for <see cref="Appearance"/>.</summary>
+    public static readonly StyledProperty<ControlAppearance> AppearanceProperty = Button.AppearanceProperty.AddOwner<GelButton>();
 
-    /// <summary>Gets or sets the focus border thickness.</summary>
-    public Thickness FocusBorderThickness
-    {
-        get => GetValue(FocusBorderThicknessProperty);
-        set => SetValue(FocusBorderThicknessProperty, value);
-    }
+    /// <summary>Property for <see cref="MouseOverBackground"/>.</summary>
+    public static readonly StyledProperty<IBrush?> MouseOverBackgroundProperty = Button.MouseOverBackgroundProperty.AddOwner<GelButton>();
 
-    /// <summary>Gets or sets the outer corner radius.</summary>
-    public CornerRadius OuterCornerRadius
-    {
-        get => GetValue(OuterCornerRadiusProperty);
-        set => SetValue(OuterCornerRadiusProperty, value);
-    }
+    /// <summary>Property for <see cref="MouseOverBorderBrush"/>.</summary>
+    public static readonly StyledProperty<IBrush?> MouseOverBorderBrushProperty = Button.MouseOverBorderBrushProperty.AddOwner<GelButton>();
 
-    /// <summary>Gets or sets the inner corner radius.</summary>
-    public CornerRadius InnerCornerRadius
-    {
-        get => GetValue(InnerCornerRadiusProperty);
-        set => SetValue(InnerCornerRadiusProperty, value);
-    }
+    /// <summary>Property for <see cref="MouseOverForeground"/>.</summary>
+    public static readonly StyledProperty<IBrush?> MouseOverForegroundProperty = Button.MouseOverForegroundProperty.AddOwner<GelButton>();
+
+    /// <summary>Property for <see cref="PressedForeground"/>.</summary>
+    public static readonly StyledProperty<IBrush?> PressedForegroundProperty = Button.PressedForegroundProperty.AddOwner<GelButton>();
+
+    /// <summary>Property for <see cref="PressedBackground"/>.</summary>
+    public static readonly StyledProperty<IBrush?> PressedBackgroundProperty = Button.PressedBackgroundProperty.AddOwner<GelButton>();
+
+    /// <summary>Property for <see cref="PressedBorderBrush"/>.</summary>
+    public static readonly StyledProperty<IBrush?> PressedBorderBrushProperty = Button.PressedBorderBrushProperty.AddOwner<GelButton>();
+
+    /// <summary>Property for <see cref="CornerRadius"/>.</summary>
+    public static new readonly StyledProperty<CornerRadius> CornerRadiusProperty = Button.CornerRadiusProperty.AddOwner<GelButton>();
 }

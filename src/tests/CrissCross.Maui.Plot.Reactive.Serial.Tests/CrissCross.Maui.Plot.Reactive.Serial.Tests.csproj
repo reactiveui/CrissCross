@@ -1,0 +1,71 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\ReactiveShim.props" />
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>$(CrissCrossModernTargets)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <DefineConstants>$(DefineConstants);PLOT_MAUI</DefineConstants>
+    <StartupObject>CrissCross.Maui.Plot.Reactive.Serial.Tests.MicrosoftTestingPlatformEntryPoint</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- These tests change state that the whole process shares, so only one runs at a time. -->
+    <AssemblyAttribute Include="TUnit.Core.NotInParallelAttribute" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\CrissCross.Maui.Plot.Serial.Tests\*.cs" Link="%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Maui.Plot.Tests\RecordingReactivePlotAdapterFactory.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Maui.Plot.Tests\RecordingReactivePlotAdapter.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Maui.Plot.Tests\ReactivePlotBinderTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Maui.Plot.Tests\MauiReactivePlotAdapterTests.ReactivePlotAdapterBehaviour.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Maui.Plot.Tests\LiveChartTests.MauiPlotRendering.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Maui.Plot.Tests\LiveChartPropertyTests.Dispatcher.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Maui.Plot.Tests\DataLoggerUIPropertyTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Maui.Plot.Tests\MauiReactivePlotAdapterTests.BoundSignalSeries.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Serial.Tests\*.cs" Link="Shared\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Maui.Plot.Tests\IndicatorModels.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Maui.Plot.Tests\LiveChartPropertyTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Maui.Plot.Tests\ManualPumpScheduler.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Maui.Plot.Tests\MauiViewEvents.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Maui.Plot.Tests\PlotGenerators.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Maui.Plot.Tests\PlotTestApp.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\AxisDatesTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\ChartAxesTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\ChartControlExtensions.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\ColorNamesPropertyTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\ColorNamesTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\QueuedWork.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\ReactivePlotBinderTests.Batching.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\ReactivePlotBinderTests.SeriesLimit.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\ReactivePlotConnectionTests.ErrorHistory.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="CrissCross.Reactive.Maui.Plot" />
+    <Using Include="CrissCross.Maui.Plot.Tests" />
+    <Using Include="CrissCross.Reactive.Maui.Plot.MauiPlot" Alias="PlotControl" />
+    <ProjectReference Include="..\..\CrissCross.Maui.Plot.Reactive\CrissCross.Maui.Plot.Reactive.csproj" />
+    <Using Include="ReactiveUI.Reactive" />
+    <Using Include="TUnit.Core" />
+    <Using Include="TUnit.Assertions" />
+    <Using Include="TUnit.Assertions.Extensions" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\CrissCross.Maui.Plot.Tests\ChooseXAndY.cs" Link="Observations\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\TextAndExpected.cs" Link="Observations\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\Weighted.cs" Link="Observations\%(Filename)%(Extension)" />
+
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\WeightedGenerator.cs" Link="Observations\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+
+  <ItemGroup>
+    <Compile Include="..\CrissCross.Maui.Plot.Tests\ChartUiTestExecutor.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\Shared\Executors\SharedInstallation.cs" Link="Helpers\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\Drawn\*.cs" LinkBase="Drawn" />
+  </ItemGroup>
+</Project>

@@ -13,9 +13,9 @@ namespace CrissCross.Avalonia.Plot.Example.ViewModels;
 /// <summary>
 /// Drives the plot example window. It builds the sample data sources, lets the user switch between chart scenarios and themes, and feeds the live demo streams.
 /// </summary>
-/// <seealso cref="RxObject" />
+/// <seealso cref="ReactiveObject" />
 [System.Diagnostics.DebuggerDisplay("MainViewModel: {ReactivePlotSources}")]
-public partial class MainViewModel : RxObject
+public sealed partial class MainViewModel : ReactiveObject, IDisposable
 {
     /// <summary>Provides the number of points retained by the demo streams.</summary>
     private const int DemoMaxPoints = 600;
@@ -74,20 +74,20 @@ public partial class MainViewModel : RxObject
     /// <summary>Provides the signal XY axis index.</summary>
     private const int SignalXyAxisIndex = 4;
 
-    /// <summary>Publishes signal demo points as a series name, Y values, X values and axis index.</summary>
-    private readonly Signal<(string? Name, IList<double>? Value, IList<double> X, int Axis)> _signalPoints = new();
+    /// <summary>Publishes signal demo points as one series of points.</summary>
+    private readonly Signal<PlotSeriesPoints> _signalPoints = new();
 
-    /// <summary>Publishes scatter demo points as a series name, X values, Y values and axis index.</summary>
-    private readonly Signal<(string? Name, IList<double>? X, IList<double> Y, int Axis)> _scatterPoints = new();
+    /// <summary>Publishes scatter demo points as one series of points.</summary>
+    private readonly Signal<PlotSeriesPoints> _scatterPoints = new();
 
     /// <summary>Publishes data logger demo points as a series name, values, axis index and the maximum number of points to keep.</summary>
-    private readonly Signal<(string? Name, IList<double>? Value, int Axis, int NMaxPoints)> _dataLoggerPoints = new();
+    private readonly Signal<CappedSeriesValues> _dataLoggerPoints = new();
 
-    /// <summary>Publishes streamer demo points as a series name, Y values, X values and axis index.</summary>
-    private readonly Signal<(string? Name, IList<double>? Y, IList<double> X, int Axis)> _streamerPoints = new();
+    /// <summary>Publishes streamer demo points as one series of points.</summary>
+    private readonly Signal<PlotSeriesPoints> _streamerPoints = new();
 
-    /// <summary>Publishes signal XY demo points as a series name, Y values, X values and axis index. A signal XY plot places each point at its own X value.</summary>
-    private readonly Signal<(string? Name, IList<double>? Y, IList<double> X, int Axis)> _signalXyPoints = new();
+    /// <summary>Publishes signal XY demo points as one series of points. A signal XY plot places each point at its own X value.</summary>
+    private readonly Signal<PlotSeriesPoints> _signalXyPoints = new();
 
     /// <summary>Stores scatter X history for the rolling demo window.</summary>
     private readonly List<double> _scatterXHistory = [];
@@ -115,6 +115,9 @@ public partial class MainViewModel : RxObject
 
     /// <summary>Stores all technical indicator example sources.</summary>
     private readonly IReadOnlyList<IReactivePlotSource> _indicatorSources;
+
+    /// <summary>The commands and subscriptions that are released with the view model.</summary>
+    private readonly CompositeDisposable _disposables = new();
 
     /// <summary>Tracks whether the reactive demo streams have started.</summary>
     private int _demoStreamsStarted;
@@ -150,7 +153,7 @@ public partial class MainViewModel : RxObject
     /// <summary>Initializes a new instance of the <see cref="MainViewModel"/> class.</summary>
     public MainViewModel()
     {
-        YAxisNames = (
+        YAxisNames = new(
             ["[Live]", "[Static XY]", "[Historic]", "[Studies]", "[Oscillator]", "[Bars]"],
             ["#377eb8", "#ff7f00", "#4daf4a", "#984ea3", "#e41a1c", "#a65628"]);
         _liveSources =
@@ -174,17 +177,17 @@ public partial class MainViewModel : RxObject
             SelectScenario("Large-span DateTime history", _historicSources));
         ShowIndicatorsCommand = ReactiveCommand.Create(() => SelectScenario("Technical indicators", _indicatorSources));
         ToggleThemeCommand = ReactiveCommand.Create(ToggleTheme);
-        _ = ShowAllChartTypesCommand.DisposeWith(Disposables);
-        _ = ShowLiveCommand.DisposeWith(Disposables);
-        _ = ShowHistoricCommand.DisposeWith(Disposables);
-        _ = ShowIndicatorsCommand.DisposeWith(Disposables);
-        _ = ToggleThemeCommand.DisposeWith(Disposables);
+        _ = ShowAllChartTypesCommand.DisposeWith(_disposables);
+        _ = ShowLiveCommand.DisposeWith(_disposables);
+        _ = ShowHistoricCommand.DisposeWith(_disposables);
+        _ = ShowIndicatorsCommand.DisposeWith(_disposables);
+        _ = ToggleThemeCommand.DisposeWith(_disposables);
 
         LiveChartSubject = [_signalPoints];
         _ = this.WhenAnyValue(static vm => vm.LiveChartViewModel)
             .Where(static liveChartViewModel => liveChartViewModel is not null)
             .Select(static liveChartViewModel => liveChartViewModel!)
-            .Subscribe(_ => StartReactiveDemoStreams()).DisposeWith(Disposables);
+            .Subscribe(_ => StartReactiveDemoStreams()).DisposeWith(_disposables);
     }
 
     /// <summary>Gets all live reactive plot sources used by the example chart.</summary>
@@ -205,8 +208,8 @@ public partial class MainViewModel : RxObject
     /// <summary>Gets the command that switches the plot between its dark and light themes.</summary>
     public ReactiveCommand<Unit, Unit> ToggleThemeCommand { get; }
 
-    /// <summary>Gets the signal point streams in the legacy tuple form, retained for backwards-compatible examples. It contains the signal demo stream.</summary>
-    public IEnumerable<Signal<(string? Name, IList<double>? Value, IList<double> DateTime, int Axis)>> LiveChartSubject
+    /// <summary>Gets the signal point streams for the chart properties that take point streams. It contains the signal demo stream.</summary>
+    public IEnumerable<Signal<PlotSeriesPoints>> LiveChartSubject
     {
         get;
         private set;
@@ -216,23 +219,18 @@ public partial class MainViewModel : RxObject
     /// <value>
     /// Two lists with matching positions: the Y axis names and their colors as hexadecimal color codes. The example defines six axes.
     /// </value>
-    public (IList<string> YNames, IList<string> HexColors) YAxisNames { get; private set; }
+    public YAxisLabels YAxisNames { get; private set; }
 
-    /// <summary>Stops the demo timer and disposes the demo point streams, then disposes the base object.</summary>
-    /// <param name="disposing"><see langword="true"/> to release managed resources; otherwise, <see langword="false"/>.</param>
-    protected override void Dispose(bool disposing)
+    /// <summary>Stops the demo timer and disposes the demo point streams and the subscriptions.</summary>
+    public void Dispose()
     {
-        if (disposing)
-        {
-            _demoStream.Dispose();
-            _signalPoints.Dispose();
-            _scatterPoints.Dispose();
-            _dataLoggerPoints.Dispose();
-            _streamerPoints.Dispose();
-            _signalXyPoints.Dispose();
-        }
-
-        base.Dispose(disposing);
+        _demoStream.Dispose();
+        _signalPoints.Dispose();
+        _scatterPoints.Dispose();
+        _dataLoggerPoints.Dispose();
+        _streamerPoints.Dispose();
+        _signalXyPoints.Dispose();
+        _disposables.Dispose();
     }
 
     /// <summary>Gets the next random value for the demo logger.</summary>
@@ -240,12 +238,7 @@ public partial class MainViewModel : RxObject
     private static double NextRandomValue()
     {
         var bytes = new byte[RandomUInt64ByteCount];
-#if NET472 || NET48 || NET481
-        using var generator = RandomNumberGenerator.Create();
-        generator.GetBytes(bytes);
-#else
         RandomNumberGenerator.Fill(bytes);
-#endif
         return BitConverter.ToUInt64(bytes, RandomUInt64StartIndex) / (double)ulong.MaxValue * RandomLoggerMaximumValue;
     }
 
@@ -504,13 +497,13 @@ public partial class MainViewModel : RxObject
                 AddDemoPoint(_signalXyXHistory, plotX);
                 AddDemoPoint(_signalXyYHistory, signalXy);
 
-                _signalPoints.OnNext(("Signal points", [signal], [plotX], SignalAxisIndex));
+                _signalPoints.OnNext(new("Signal points", [plotX], [signal], SignalAxisIndex));
                 _scatterPoints.OnNext(
-                    ("Scatter points", _scatterXHistory.ToArray(), _scatterYHistory.ToArray(), ScatterAxisIndex));
-                _dataLoggerPoints.OnNext(("Data logger", [logger], LoggerAxisIndex, DemoMaxPoints));
-                _streamerPoints.OnNext(("Streamer", [streamer], [plotX], StreamerAxisIndex));
+                    new("Scatter points", _scatterXHistory.ToArray(), _scatterYHistory.ToArray(), ScatterAxisIndex));
+                _dataLoggerPoints.OnNext(new("Data logger", [logger], LoggerAxisIndex, DemoMaxPoints));
+                _streamerPoints.OnNext(new("Streamer", [plotX], [streamer], StreamerAxisIndex));
                 _signalXyPoints.OnNext(
-                    ("SignalXY", _signalXyYHistory.ToArray(), _signalXyXHistory.ToArray(), SignalXyAxisIndex));
+                    new("SignalXY", _signalXyXHistory.ToArray(), _signalXyYHistory.ToArray(), SignalXyAxisIndex));
             });
     }
 

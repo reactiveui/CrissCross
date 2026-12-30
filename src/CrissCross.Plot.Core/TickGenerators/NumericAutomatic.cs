@@ -93,9 +93,9 @@ public class NumericAutomatic : ITickGenerator
             majorTickLabels[i] = LabelFormatter(majorTickPositions[i]);
         }
 
-        (string largestText, PixelLength actualMaxLength) = edge.IsVertical()
-            ? labelStyle.MeasureHighestString(majorTickLabels, paint)
-            : labelStyle.MeasureWidestString(majorTickLabels, paint);
+        var actualMaxLength = edge.IsVertical()
+            ? new PixelLength(labelStyle.MeasureHighestString(majorTickLabels, paint).Height)
+            : labelStyle.MeasureWidestString(majorTickLabels, paint).Width;
 
         return actualMaxLength.Length > maxLabelLength.Length
             ? GenerateTicks(range, edge, axisLength, actualMaxLength, paint, labelStyle, depth + 1)

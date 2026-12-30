@@ -2,9 +2,12 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using Avalonia;
 using Avalonia.Data;
+using CrissCross.ControlRules;
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
 #else
@@ -13,7 +16,7 @@ namespace CrissCross.Avalonia.UI.Controls;
 
 /// <summary>Represents a workflow stepper or wizard-progress surface. A stepper shows the steps of a task and lets the user move between them.</summary>
 [System.Diagnostics.DebuggerDisplay("Stepper: {State}")]
-public class Stepper : ItemsControl
+public class Stepper : global::Avalonia.Controls.ItemsControl
 {
     /// <summary>Identifies the <see cref="State"/> styled property.</summary>
     public static readonly StyledProperty<StepperState?> StateProperty = AvaloniaProperty.Register<
@@ -53,9 +56,10 @@ public class Stepper : ItemsControl
     /// <summary>Initializes a new instance of the <see cref="Stepper"/> class.</summary>
     public Stepper()
     {
-        _previousStepCommand = new(() => RequestNeighbor(-1), () => State is { CanGoPrevious: true });
-        _nextStepCommand = new(() => RequestNeighbor(1), () => State is { CanGoNext: true });
-        JumpToStepCommand = new StepParameterCommand(RequestStep);
+        var commands = StepTransitions.CreateCommands(() => State, RequestStep);
+        _previousStepCommand = commands.Previous;
+        _nextStepCommand = commands.Next;
+        JumpToStepCommand = new StepRequestCommand(RequestStep);
     }
 
     /// <summary>Gets or sets the shared stepper state that the control displays.</summary>
@@ -109,40 +113,16 @@ public class Stepper : ItemsControl
     /// <summary>Requests navigation to the specified step key.</summary>
     /// <param name="stepKey">
     /// The stable step key. Spaces at each end are ignored. Nothing happens when it is <see langword="null"/> or blank,
-    /// when <see cref="State"/> has no such step, or when the step is not available.
+    /// when <see cref="State"/> has no such step, when the step is not available, or when it is another step and the
+    /// current step may not be left.
     /// </param>
     /// <remarks>
-    /// If the step is available, this method sets <see cref="CurrentKey"/>. It then runs the step's enter command and <see cref="StepRequestedCommand"/> when each can run.
+    /// The method sets <see cref="CurrentKey"/>, runs the leave command of the step being left, then the enter command
+    /// of the new step and <see cref="StepRequestedCommand"/>. Each command runs when it can.
     /// </remarks>
-    public void RequestStep(string? stepKey)
-    {
-        var normalizedKey = (stepKey ?? string.Empty).Trim();
-        if (normalizedKey.Length == 0)
-        {
-            return;
-        }
-
-        var step = State?.GetStep(normalizedKey);
-        if (step?.IsAvailable != true)
-        {
-            return;
-        }
-
-        var key = step.Key;
-        CurrentKey = key;
-
-        if (step.EnterCommand?.CanExecute(step) == true)
-        {
-            step.EnterCommand.Execute(step);
-        }
-
-        if (StepRequestedCommand?.CanExecute(key) != true)
-        {
-            return;
-        }
-
-        StepRequestedCommand.Execute(key);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void RequestStep(string? stepKey) =>
+        StepTransitions.Choose(State, CurrentKey, stepKey, key => CurrentKey = key, StepRequestedCommand);
 
     /// <inheritdoc />
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -159,49 +139,6 @@ public class Stepper : ItemsControl
         var state = change.GetNewValue<StepperState?>();
         CurrentKey = state?.CurrentKey;
         ItemsSource = state?.Steps;
-        _previousStepCommand.RaiseCanExecuteChanged();
-        _nextStepCommand.RaiseCanExecuteChanged();
-    }
-
-    /// <summary>Requests a step next to the current one. The state must allow the move.</summary>
-    /// <param name="offset">How many steps to move. Negative values move back.</param>
-    private void RequestNeighbor(int offset)
-    {
-        var state = State!;
-        RequestStep(state.Steps[state.CurrentIndex + offset].Key);
-    }
-
-    /// <summary>A command that requests the step named by its parameter.</summary>
-    private sealed class StepParameterCommand : ICommand
-    {
-        /// <summary>The action that requests a step by key.</summary>
-        private readonly Action<string?> _execute;
-
-        /// <summary>Initializes a new instance of the <see cref="StepParameterCommand"/> class.</summary>
-        /// <param name="execute">The action that requests a step by key.</param>
-        public StepParameterCommand(Action<string?> execute) => _execute = execute;
-
-        /// <summary>Occurs after the command runs, so that callers check <see cref="CanExecute"/> again.</summary>
-        public event EventHandler? CanExecuteChanged;
-
-        /// <summary>Reports whether the parameter can name a step.</summary>
-        /// <param name="parameter">A step key or a <see cref="StepDescriptor"/>.</param>
-        /// <returns><c>true</c> for any string or an available <see cref="StepDescriptor"/>; otherwise, <c>false</c>.</returns>
-        public bool CanExecute(object? parameter) => parameter is StepDescriptor { IsAvailable: true } or string;
-
-        /// <summary>Requests the step named by the parameter, then raises <see cref="CanExecuteChanged"/>.</summary>
-        /// <param name="parameter">A step key or a <see cref="StepDescriptor"/>. Any other value requests no step.</param>
-        public void Execute(object? parameter)
-        {
-            var key = parameter switch
-            {
-                StepDescriptor step => step.Key,
-                string value => value,
-                _ => null,
-            };
-
-            _execute(key);
-            CanExecuteChanged?.Invoke(this, EventArgs.Empty);
-        }
+        StateCommand.RaiseAll(_previousStepCommand, _nextStepCommand);
     }
 }

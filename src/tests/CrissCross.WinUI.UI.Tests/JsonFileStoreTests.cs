@@ -16,7 +16,7 @@ namespace CrissCross.WinUI.UI.Tests;
 
 /// <summary>Checks the files of a <see cref="JsonFileStore"/>.</summary>
 [System.Diagnostics.DebuggerDisplay("{_folder}")]
-public sealed class JsonFileStoreTests : IDisposable
+public sealed partial class JsonFileStoreTests : IDisposable
 {
     /// <summary>The identifier used by most tests.</summary>
     private const string Id = "window";
@@ -121,7 +121,7 @@ public sealed class JsonFileStoreTests : IDisposable
 
         store.ClearData("second");
         store.ClearData("never saved");
-        await Assert.That(string.Join(" ", store.ListIds().Order())).IsEqualTo("first third");
+        await Assert.That(string.Join(" ", store.ListIds().Order(StringComparer.Ordinal))).IsEqualTo("first third");
 
         store.ClearAll();
         await Assert.That(store.ListIds()).IsEmpty();
@@ -146,6 +146,23 @@ public sealed class JsonFileStoreTests : IDisposable
         await Assert.That(saved["before"]).IsEqualTo(1L);
         await Assert.That(saved["after"]).IsEqualTo("end");
         await Assert.That(saved.TryGetValue("bad", out var bad) ? bad : null).IsNull();
+    }
+
+    /// <summary>A file cannot choose a type that the app has not saved or allowed.</summary>
+    /// <returns>The completion of the test.</returns>
+    [Test]
+    public async Task GetData_CreatesOnlyAllowedTypes()
+    {
+        await WriteAsync($$"""[{ "Name": "day", "Type": "{{typeof(DayOfWeek).AssemblyQualifiedName}}", "Value": 5 }]""");
+        var store = new JsonFileStore(_folder);
+        const long Friday = (long)DayOfWeek.Friday;
+
+        var before = store.GetData(Id)["day"];
+        store.AllowType(typeof(DayOfWeek?));
+        var after = store.GetData(Id)["day"];
+
+        await Assert.That(before).IsEqualTo(Friday);
+        await Assert.That(after).IsEqualTo(DayOfWeek.Friday);
     }
 
     /// <summary>A file that is damaged or not a list has no settings.</summary>

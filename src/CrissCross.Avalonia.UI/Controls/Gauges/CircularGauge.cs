@@ -7,6 +7,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
 using Avalonia.Media;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -36,12 +37,12 @@ public class CircularGauge : TemplatedControl
     /// <summary>Identifies the <see cref="MaxValue"/> styled property.</summary>
     public static readonly StyledProperty<double> MaxValueProperty = AvaloniaProperty.Register<CircularGauge, double>(
         nameof(MaxValue),
-        100.0);
+        ControlDefaults.GaugeMaximum);
 
     /// <summary>Identifies the <see cref="Radius"/> styled property.</summary>
     public static readonly StyledProperty<double> RadiusProperty = AvaloniaProperty.Register<CircularGauge, double>(
         nameof(Radius),
-        100.0);
+        ControlDefaults.GaugeRadius);
 
     /// <summary>Identifies the <see cref="ScaleStartAngle"/> styled property.</summary>
     public static readonly StyledProperty<double> ScaleStartAngleProperty = AvaloniaProperty.Register<
@@ -71,13 +72,13 @@ public class CircularGauge : TemplatedControl
     public static readonly StyledProperty<double> PointerLengthProperty = AvaloniaProperty.Register<
         CircularGauge,
         double
-    >(nameof(PointerLength), 70.0);
+    >(nameof(PointerLength), ControlDefaults.GaugePointerLength);
 
     /// <summary>Identifies the <see cref="PointerCapRadius"/> styled property.</summary>
     public static readonly StyledProperty<double> PointerCapRadiusProperty = AvaloniaProperty.Register<
         CircularGauge,
         double
-    >(nameof(PointerCapRadius), 16.0);
+    >(nameof(PointerCapRadius), ControlDefaults.GaugePointerCapRadius);
 
     /// <summary>Identifies the <see cref="PointerColor"/> styled property.</summary>
     public static readonly StyledProperty<IBrush> PointerColorProperty = AvaloniaProperty.Register<
@@ -112,18 +113,18 @@ public class CircularGauge : TemplatedControl
     public static readonly StyledProperty<double> OptimalRangeStartValueProperty = AvaloniaProperty.Register<
         CircularGauge,
         double
-    >(nameof(OptimalRangeStartValue), 20.0);
+    >(nameof(OptimalRangeStartValue), ControlDefaults.GaugeOptimalStart);
 
     /// <summary>Identifies the <see cref="OptimalRangeEndValue"/> styled property.</summary>
     public static readonly StyledProperty<double> OptimalRangeEndValueProperty = AvaloniaProperty.Register<
         CircularGauge,
         double
-    >(nameof(OptimalRangeEndValue), 80.0);
+    >(nameof(OptimalRangeEndValue), ControlDefaults.GaugeOptimalEnd);
 
     /// <summary>Identifies the <see cref="DialText"/> styled property.</summary>
     public static readonly StyledProperty<string> DialTextProperty = AvaloniaProperty.Register<CircularGauge, string>(
         nameof(DialText),
-        "Gauge");
+        ControlDefaults.GaugeDialText);
 
     /// <summary>Identifies the <see cref="Unit"/> styled property.</summary>
     public static readonly StyledProperty<string> UnitProperty = AvaloniaProperty.Register<CircularGauge, string>(
@@ -138,7 +139,7 @@ public class CircularGauge : TemplatedControl
     /// <summary>Identifies the <see cref="Decimals"/> styled property.</summary>
     public static readonly StyledProperty<int> DecimalsProperty = AvaloniaProperty.Register<CircularGauge, int>(
         nameof(Decimals),
-        0);
+        ControlDefaults.GaugeDecimals);
 
     /// <summary>Identifies the <see cref="PointerAngle"/> styled property.</summary>
     public static readonly StyledProperty<double> PointerAngleProperty = AvaloniaProperty.Register<
@@ -150,16 +151,35 @@ public class CircularGauge : TemplatedControl
     public static readonly StyledProperty<double> ScaleRadiusProperty = AvaloniaProperty.Register<
         CircularGauge,
         double
-    >(nameof(ScaleRadius), 75.0);
+    >(nameof(ScaleRadius), ControlDefaults.GaugeScaleRadius);
 
     /// <summary>Identifies the <see cref="ScaleLabelRadius"/> styled property.</summary>
     public static readonly StyledProperty<double> ScaleLabelRadiusProperty = AvaloniaProperty.Register<
         CircularGauge,
         double
-    >(nameof(ScaleLabelRadius), 60.0);
+    >(nameof(ScaleLabelRadius), ControlDefaults.GaugeScaleLabelRadius);
 
-    /// <summary>The template canvas that holds the scale. It is null until the template provides it.</summary>
-    private Canvas? _scaleCanvas;
+    /// <summary>Identifies the <see cref="ScaleValuePrecision"/> styled property.</summary>
+    public static readonly StyledProperty<int> ScaleValuePrecisionProperty = AvaloniaProperty.Register<CircularGauge, int>(
+        nameof(ScaleValuePrecision),
+        ControlDefaults.GaugeScalePrecision);
+
+    /// <summary>Identifies the <see cref="ResourceLimits"/> styled property.</summary>
+    public static readonly StyledProperty<ControlResourceLimits?> ResourceLimitsProperty = AvaloniaProperty.Register<
+        CircularGauge,
+        ControlResourceLimits?
+    >(nameof(ResourceLimits));
+
+    /// <summary>Identifies the <see cref="ValueText"/> property.</summary>
+    public static readonly DirectProperty<CircularGauge, string> ValueTextProperty = AvaloniaProperty.RegisterDirect<CircularGauge, string>(
+        nameof(ValueText),
+        static gauge => gauge.ValueText);
+
+    /// <summary>Half the width of the template canvas. The gauge lengths are scaled from <see cref="Radius"/> to this size.</summary>
+    private const double CanvasCenter = 100.0;
+
+    /// <summary>The template part.</summary>
+    private CircularGaugeState _state;
 
     /// <summary>
     /// Initializes static members of the <see cref="CircularGauge"/> class.
@@ -167,7 +187,13 @@ public class CircularGauge : TemplatedControl
     /// </summary>
     static CircularGauge()
     {
-        _ = ValueProperty.Changed.AddClassHandler<CircularGauge>(static (x, _) => x.UpdatePointerAngle());
+        _ = ValueProperty.Changed.AddClassHandler<CircularGauge>(static (x, _) => x.OnReadingChanged());
+        _ = DecimalsProperty.Changed.AddClassHandler<CircularGauge>(static (x, _) => x.UpdateValueText());
+        _ = RadiusProperty.Changed.AddClassHandler<CircularGauge>(static (x, _) => x.RedrawScale());
+        _ = PointerLengthProperty.Changed.AddClassHandler<CircularGauge>(static (x, _) => x.SizePointer());
+        _ = PointerCapRadiusProperty.Changed.AddClassHandler<CircularGauge>(static (x, _) => x.SizePointer());
+        _ = ScaleValuePrecisionProperty.Changed.AddClassHandler<CircularGauge>(static (x, _) => x.RedrawScale());
+        _ = ResourceLimitsProperty.Changed.AddClassHandler<CircularGauge>(static (x, _) => x.RedrawScale());
         _ = MinValueProperty.Changed.AddClassHandler<CircularGauge>(static (x, _) => x.RedrawScale());
         _ = MaxValueProperty.Changed.AddClassHandler<CircularGauge>(static (x, _) => x.RedrawScale());
         _ = MajorDivisionsCountProperty.Changed.AddClassHandler<CircularGauge>(static (x, _) => x.RedrawScale());
@@ -177,6 +203,30 @@ public class CircularGauge : TemplatedControl
         _ = ScaleRadiusProperty.Changed.AddClassHandler<CircularGauge>(static (x, _) => x.RedrawScale());
         _ = ScaleLabelRadiusProperty.Changed.AddClassHandler<CircularGauge>(static (x, _) => x.RedrawScale());
         _ = ScaleColorProperty.Changed.AddClassHandler<CircularGauge>(static (x, _) => x.RedrawScale());
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="CircularGauge"/> class.</summary>
+    public CircularGauge() => ValueText = GaugeText.Reading(Value, Decimals, System.Globalization.CultureInfo.CurrentCulture);
+
+    /// <summary>Gets the value written with <see cref="Decimals"/> places in the current culture.</summary>
+    public string ValueText
+    {
+        get;
+        private set => SetAndRaise(ValueTextProperty, ref field!, value);
+    }
+
+    /// <summary>Gets or sets the number of decimal places that scale values are rounded to. The default is 5.</summary>
+    public int ScaleValuePrecision
+    {
+        get => GetValue(ScaleValuePrecisionProperty);
+        set => SetValue(ScaleValuePrecisionProperty, value);
+    }
+
+    /// <summary>Gets or sets the limits on what the gauge draws. <see langword="null"/> uses <see cref="ControlResourceLimits.Default"/>.</summary>
+    public ControlResourceLimits? ResourceLimits
+    {
+        get => GetValue(ResourceLimitsProperty);
+        set => SetValue(ResourceLimitsProperty, value);
     }
 
     /// <summary>
@@ -197,14 +247,14 @@ public class CircularGauge : TemplatedControl
         set => SetValue(MinValueProperty, value);
     }
 
-    /// <summary>Gets or sets the highest value on the gauge scale. The default is 100. Changing it redraws the scale.</summary>
+    /// <summary>Gets or sets the highest value on the gauge scale. The default is 1000. Changing it redraws the scale.</summary>
     public double MaxValue
     {
         get => GetValue(MaxValueProperty);
         set => SetValue(MaxValueProperty, value);
     }
 
-    /// <summary>Gets or sets the radius of the gauge. The default is 100. The scale drawing code uses <see cref="ScaleRadius"/>, not this value.</summary>
+    /// <summary>Gets or sets the radius of the dial that the other gauge lengths are measured on. The default is 150.</summary>
     public double Radius
     {
         get => GetValue(RadiusProperty);
@@ -245,14 +295,14 @@ public class CircularGauge : TemplatedControl
         set => SetValue(MinorDivisionsCountProperty, value);
     }
 
-    /// <summary>Gets or sets the length of the pointer, in device-independent pixels. The default is 70.</summary>
+    /// <summary>Gets or sets the length of the pointer, on a dial of <see cref="Radius"/>. The default is 85.</summary>
     public double PointerLength
     {
         get => GetValue(PointerLengthProperty);
         set => SetValue(PointerLengthProperty, value);
     }
 
-    /// <summary>Gets or sets the radius of the pointer cap, which is the circle at the pivot of the pointer. The default is 16.</summary>
+    /// <summary>Gets or sets the radius of the pointer cap, which is the circle at the pivot of the pointer. The default is 35.</summary>
     public double PointerCapRadius
     {
         get => GetValue(PointerCapRadiusProperty);
@@ -294,21 +344,21 @@ public class CircularGauge : TemplatedControl
         set => SetValue(AboveOptimalRangeColorProperty, value);
     }
 
-    /// <summary>Gets or sets the scale value where the optimal range starts. The default is 20.</summary>
+    /// <summary>Gets or sets the scale value where the optimal range starts. The default is 0.1.</summary>
     public double OptimalRangeStartValue
     {
         get => GetValue(OptimalRangeStartValueProperty);
         set => SetValue(OptimalRangeStartValueProperty, value);
     }
 
-    /// <summary>Gets or sets the scale value where the optimal range ends. The default is 80.</summary>
+    /// <summary>Gets or sets the scale value where the optimal range ends. The default is 0.9.</summary>
     public double OptimalRangeEndValue
     {
         get => GetValue(OptimalRangeEndValueProperty);
         set => SetValue(OptimalRangeEndValueProperty, value);
     }
 
-    /// <summary>Gets or sets the text shown on the dial. The default is "Gauge".</summary>
+    /// <summary>Gets or sets the text shown on the dial. The default is "CrissCross".</summary>
     public string DialText
     {
         get => GetValue(DialTextProperty);
@@ -329,10 +379,7 @@ public class CircularGauge : TemplatedControl
         set => SetValue(ShowValueProperty, value);
     }
 
-    /// <summary>
-    /// Gets or sets the number of decimal places in the scale labels. The default is 0.
-    /// Changing it alone does not redraw the scale.
-    /// </summary>
+    /// <summary>Gets or sets the number of decimal places of the shown value. The default is 2.</summary>
     public int Decimals
     {
         get => GetValue(DecimalsProperty);
@@ -349,14 +396,14 @@ public class CircularGauge : TemplatedControl
         set => SetValue(PointerAngleProperty, value);
     }
 
-    /// <summary>Gets or sets the distance from the centre to the outer end of the scale ticks. The default is 75.</summary>
+    /// <summary>Gets or sets the distance from the centre to the outer end of the scale ticks. The default is 110.</summary>
     public double ScaleRadius
     {
         get => GetValue(ScaleRadiusProperty);
         set => SetValue(ScaleRadiusProperty, value);
     }
 
-    /// <summary>Gets or sets the distance from the centre at which the scale labels are placed. The default is 60.</summary>
+    /// <summary>Gets or sets the distance from the centre at which the scale labels are placed. The default is 90.</summary>
     public double ScaleLabelRadius
     {
         get => GetValue(ScaleLabelRadiusProperty);
@@ -370,28 +417,67 @@ public class CircularGauge : TemplatedControl
 
         base.OnApplyTemplate(e);
 
-        _scaleCanvas = e.NameScope.Find<Canvas>("PART_ScaleCanvas");
+        _state = new(
+            e.NameScope.Find<Canvas>("PART_ScaleCanvas"),
+            e.NameScope.Find<global::Avalonia.Controls.Shapes.Path>("PART_Pointer"),
+            e.NameScope.Find<Ellipse>("PART_PointerCap"));
 
+        SizePointer();
         DrawScale();
         UpdatePointerAngle();
     }
 
-    /// <summary>Calculates <see cref="PointerAngle"/> from the value. It does nothing if the scale range is zero.</summary>
-    private void UpdatePointerAngle()
+    /// <summary>Calculates <see cref="PointerAngle"/> from the value, limited to the scale.</summary>
+    private void UpdatePointerAngle() =>
+        PointerAngle = ScaleStartAngle + GaugeGeometry.GetSweepOffset(Value, MinValue, MaxValue, ScaleSweepAngle);
+
+    /// <summary>Gets the factor that turns a length on a dial of <see cref="Radius"/> into a length on the template canvas.</summary>
+    /// <returns>The factor.</returns>
+    private double CanvasScale() => CanvasCenter / (Radius > 0 ? Radius : ControlDefaults.GaugeRadius);
+
+    /// <summary>Moves the pointer and writes the new value.</summary>
+    private void OnReadingChanged()
     {
-        var clampedValue = Math.Clamp(Value, MinValue, MaxValue);
-        var range = MaxValue - MinValue;
-        if (range <= 0)
+        UpdateValueText();
+        UpdatePointerAngle();
+    }
+
+    /// <summary>Writes the value with the asked places.</summary>
+    private void UpdateValueText() => ValueText = GaugeText.Reading(Value, Decimals, System.Globalization.CultureInfo.CurrentCulture);
+
+    /// <summary>Draws the pointer and its cap at their sizes.</summary>
+    private void SizePointer()
+    {
+        const double halfBase = 5.0;
+        var scale = CanvasScale();
+        if (_state.Pointer is { } pointer)
+        {
+            var geometry = new StreamGeometry();
+            using (var context = geometry.Open())
+            {
+                context.BeginFigure(new(0, -halfBase));
+                context.LineTo(new(Math.Max(0, PointerLength) * scale, 0));
+                context.LineTo(new(0, halfBase));
+                context.EndFigure(true);
+            }
+
+            pointer.Data = geometry;
+        }
+
+        if (_state.PointerCap is not { } cap)
         {
             return;
         }
 
-        PointerAngle = ScaleStartAngle + (((clampedValue - MinValue) / range) * ScaleSweepAngle);
+        var size = Math.Max(0, PointerCapRadius) * scale;
+        cap.Width = size;
+        cap.Height = size;
     }
 
     /// <summary>Draws the scale again and then updates the pointer.</summary>
     private void RedrawScale()
     {
+        SizePointer();
         DrawScale();
         UpdatePointerAngle();
     }
@@ -399,109 +485,69 @@ public class CircularGauge : TemplatedControl
     /// <summary>Clears the scale canvas and draws the ticks and labels. It does nothing if there is no canvas.</summary>
     private void DrawScale()
     {
-        const double canvasCenterX = 100.0;
-        const double canvasCenterY = 100.0;
-        const double degreesInHalfCircle = 180.0;
-        const double minorTickStrokeThickness = 1.0;
         const double majorTickLength = 10.0;
         const double minorTickLength = 5.0;
+        const double majorTickStrokeThickness = 2.0;
+        const double minorTickStrokeThickness = 1.0;
 
-        if (_scaleCanvas is null)
+        if (_state.ScaleCanvas is not { } canvas)
         {
             return;
         }
 
-        _scaleCanvas.Children.Clear();
+        canvas.Children.Clear();
 
-        var majorTickUnitAngle = ScaleSweepAngle / MajorDivisionsCount;
-        var majorTicksUnitValue = (MaxValue - MinValue) / MajorDivisionsCount;
-
-        // Draw major and minor ticks
-        for (var i = 0; i <= MajorDivisionsCount; i++)
+        // Without a division there is no angle between ticks, and a tick placed at no angle breaks layout.
+        var majorDivisions = GaugeGeometry.GetDivisionCount(MajorDivisionsCount);
+        if (majorDivisions <= 0)
         {
-            var angle = ScaleStartAngle + (i * majorTickUnitAngle);
-            DrawMajorTickAndLabel(angle * Math.PI / degreesInHalfCircle, MinValue + (i * majorTicksUnitValue), canvasCenterX, canvasCenterY, majorTickLength);
+            return;
+        }
 
-            // Minor ticks (except after last major tick)
-            if (i < MajorDivisionsCount)
+        var minorDivisions = GaugeGeometry.GetDivisionCount(MinorDivisionsCount);
+        var left = (ResourceLimits ?? ControlResourceLimits.Default).MaximumGaugeTicks;
+        for (var major = 0; major <= GaugeGeometry.CountTicks(majorDivisions) && left > 0; major++)
+        {
+            left--;
+            var angle = ScaleStartAngle + (ScaleSweepAngle * major / majorDivisions);
+            DrawTick(canvas, angle, majorTickLength, majorTickStrokeThickness);
+            DrawLabel(canvas, angle, GaugeGeometry.GetTickValue(major, majorDivisions, MinValue, MaxValue, ScaleValuePrecision).ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+            var minorTicks = Math.Min(left, GaugeGeometry.CountMinorTicks(major, majorDivisions, minorDivisions));
+            left -= minorTicks;
+            for (var index = 1; index <= minorTicks; index++)
             {
-                DrawMinorTicks(
-                    angle,
-                    majorTickUnitAngle,
-                    canvasCenterX,
-                    canvasCenterY,
-                    degreesInHalfCircle,
-                    minorTickLength,
-                    minorTickStrokeThickness);
+                DrawTick(canvas, angle + (ScaleSweepAngle * index / (majorDivisions * minorDivisions)), minorTickLength, minorTickStrokeThickness);
             }
         }
     }
 
-    /// <summary>Draws a major tick and its scale label.</summary>
-    /// <param name="angleRadian">The tick angle in radians.</param>
-    /// <param name="labelValue">The scale value displayed for the tick.</param>
-    /// <param name="canvasCenterX">The horizontal canvas center.</param>
-    /// <param name="canvasCenterY">The vertical canvas center.</param>
-    /// <param name="majorTickLength">The major tick length.</param>
-    private void DrawMajorTickAndLabel(
-        double angleRadian,
-        double labelValue,
-        double canvasCenterX,
-        double canvasCenterY,
-        double majorTickLength)
+    /// <summary>Draws a tick that points from the scale to the center.</summary>
+    /// <param name="canvas">The scale canvas.</param>
+    /// <param name="angle">The angle in degrees.</param>
+    /// <param name="length">The length of the tick.</param>
+    /// <param name="thickness">The stroke thickness.</param>
+    private void DrawTick(Canvas canvas, double angle, double length, double thickness)
     {
-        const double majorTickStrokeThickness = 2.0;
+        var radius = ScaleRadius * CanvasScale();
+        var outer = GaugeGeometry.GetPoint(CanvasCenter, radius, angle);
+        var inner = GaugeGeometry.GetPoint(CanvasCenter, radius - length, angle);
+        canvas.Children.Add(new Line { StartPoint = new(outer.X, outer.Y), EndPoint = new(inner.X, inner.Y), Stroke = ScaleColor, StrokeThickness = thickness });
+    }
+
+    /// <summary>Draws the value of a major tick.</summary>
+    /// <param name="canvas">The scale canvas.</param>
+    /// <param name="angle">The angle in degrees.</param>
+    /// <param name="text">The text of the value.</param>
+    private void DrawLabel(Canvas canvas, double angle, string text)
+    {
         const double labelFontSize = 10.0;
         const double labelHorizontalOffset = 12.0;
         const double labelVerticalOffset = 6.0;
-        var angleCosine = Math.Cos(angleRadian);
-        var angleSine = Math.Sin(angleRadian);
-        var majorTick = new Line
-        {
-            StartPoint = new(
-                canvasCenterX + (ScaleRadius * angleCosine),
-                canvasCenterY + (ScaleRadius * angleSine)),
-            EndPoint = new(
-                canvasCenterX + ((ScaleRadius - majorTickLength) * angleCosine),
-                canvasCenterY + ((ScaleRadius - majorTickLength) * angleSine)),
-            Stroke = ScaleColor,
-            StrokeThickness = majorTickStrokeThickness,
-        };
-        _scaleCanvas!.Children.Add(majorTick);
-
-        var label = new TextBlock { Text = labelValue.ToString($"F{Decimals}"), FontSize = labelFontSize, Foreground = ScaleColor, TextAlignment = TextAlignment.Center, };
-        Canvas.SetLeft(label, canvasCenterX + (ScaleLabelRadius * angleCosine) - labelHorizontalOffset);
-        Canvas.SetTop(label, canvasCenterY + (ScaleLabelRadius * angleSine) - labelVerticalOffset);
-        _scaleCanvas.Children.Add(label);
-    }
-
-    /// <summary>Draws the minor tick marks following a major tick.</summary>
-    /// <param name="angle">The major tick angle.</param>
-    /// <param name="majorTickUnitAngle">The angle between major ticks.</param>
-    /// <param name="canvasCenterX">The horizontal canvas center.</param>
-    /// <param name="canvasCenterY">The vertical canvas center.</param>
-    /// <param name="degreesInHalfCircle">The number of degrees in a half circle.</param>
-    /// <param name="minorTickLength">The minor tick length.</param>
-    /// <param name="minorTickStrokeThickness">The minor tick stroke thickness.</param>
-    private void DrawMinorTicks(
-        double angle,
-        double majorTickUnitAngle,
-        double canvasCenterX,
-        double canvasCenterY,
-        double degreesInHalfCircle,
-        double minorTickLength,
-        double minorTickStrokeThickness)
-    {
-        var minorTickUnitAngle = majorTickUnitAngle / MinorDivisionsCount;
-        for (var index = 1; index < MinorDivisionsCount; index++)
-        {
-            var minorAngleRadian = (angle + (index * minorTickUnitAngle)) * Math.PI / degreesInHalfCircle;
-            var minorStartX = canvasCenterX + (ScaleRadius * Math.Cos(minorAngleRadian));
-            var minorStartY = canvasCenterY + (ScaleRadius * Math.Sin(minorAngleRadian));
-            var minorEndX = canvasCenterX + ((ScaleRadius - minorTickLength) * Math.Cos(minorAngleRadian));
-            var minorEndY = canvasCenterY + ((ScaleRadius - minorTickLength) * Math.Sin(minorAngleRadian));
-            var minorTick = new Line { StartPoint = new(minorStartX, minorStartY), EndPoint = new(minorEndX, minorEndY), Stroke = ScaleColor, StrokeThickness = minorTickStrokeThickness, };
-            _scaleCanvas!.Children.Add(minorTick);
-        }
+        var position = GaugeGeometry.GetPoint(CanvasCenter, ScaleLabelRadius * CanvasScale(), angle);
+        var label = new TextBlock { Text = text, FontSize = labelFontSize, Foreground = ScaleColor, TextAlignment = TextAlignment.Center };
+        Canvas.SetLeft(label, position.X - labelHorizontalOffset);
+        Canvas.SetTop(label, position.Y - labelVerticalOffset);
+        canvas.Children.Add(label);
     }
 }

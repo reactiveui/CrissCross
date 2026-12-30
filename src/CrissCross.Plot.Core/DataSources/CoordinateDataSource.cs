@@ -60,10 +60,10 @@ public class CoordinateDataSource(IReadOnlyList<Coordinates> readOnlyList) : IDa
     /// <returns>The index of the closest coordinate.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int GetXClosestIndex(Coordinates mouseLocation) =>
-        DataSourceUtilities.GetClosestIndex(
-            _coordinates is Coordinates[] coordinateArray ? coordinateArray : [.. _coordinates],
+        _coordinates.GetClosestIndex(
             DataSourceUtilities.UnScaleCoordinate(mouseLocation, XScale, XOffset, YScale, YOffset),
-            this.GetRenderIndexRange());
+            this.GetRenderIndexRange(),
+            BinarySearchComparer.Instance);
 
     /// <summary>Gets the scaled horizontal coordinate at the specified index.</summary>
     /// <param name="index">The coordinate index.</param>

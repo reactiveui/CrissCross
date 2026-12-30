@@ -3,7 +3,6 @@
 // See the LICENSE file in the project root for full license information.
 
 using System;
-using System.Runtime.CompilerServices;
 using System.Windows;
 using ReactiveUI;
 
@@ -25,7 +24,7 @@ namespace CrissCross.WPF;
 /// <seealso cref="IUseNavigation" />
 /// <seealso cref="IActivatableView" />
 [System.Diagnostics.DebuggerDisplay("NavigationWindow: {CanNavigateBack}")]
-public class NavigationWindow : Window, ISetNavigation, IUseNavigation, IActivatableView
+public class NavigationWindow : Window, INavigationHostWindow, IActivatableView
 {
     /// <summary>The navigate back is enabled property.</summary>
     public static readonly DependencyProperty NavigateBackIsEnabledProperty = DependencyProperty.Register(
@@ -48,29 +47,29 @@ public class NavigationWindow : Window, ISetNavigation, IUseNavigation, IActivat
         new(TransitionType.Fade));
 
     /// <summary>Holds the explicit or generated name of the routed navigation host.</summary>
-    private string? _navigationHostName;
+    private NavigationHostNameState _state;
 
     /// <summary>Initializes a new instance of the <see cref="NavigationWindow"/> class.</summary>
     public NavigationWindow() => DefaultStyleKey = typeof(NavigationWindow);
 
     /// <summary>Gets an observable that reports whether the route history has a previous view.</summary>
-    /// <remarks>Access this property after the window template has created the navigation host.</remarks>
-    public IObservable<bool?> CanNavigateBack => NavigationFrame.CanNavigateBackObservable;
+    /// <remarks>Read this property after the template has supplied the navigation host. Without one it reports <c>false</c>.</remarks>
+    public IObservable<bool?> CanNavigateBack => NavigationFrame?.CanNavigateBackObservable ?? Observable.Return<bool?>(false);
 
     /// <summary>Gets or sets the stable name used to route requests to this window's navigation host.</summary>
     /// <remarks>If no name is set, the host uses the window's name or generates one when the template is applied.</remarks>
     public string? HostName
     {
-        get => _navigationHostName ?? Name;
+        get => _state.Name ?? Name;
         set
         {
-            _navigationHostName = string.IsNullOrWhiteSpace(value) ? null : value;
+            _state = new(string.IsNullOrWhiteSpace(value) ? null : value, false);
             if (NavigationFrame is null)
             {
                 return;
             }
 
-            ConfigureNavigationHost(NavigationFrame);
+            NavigationWindowHosting.Register(this, NavigationFrame, ref _state);
         }
     }
 
@@ -85,6 +84,7 @@ public class NavigationWindow : Window, ISetNavigation, IUseNavigation, IActivat
     }
 
     /// <summary>Gets the routed view host supplied by the window template.</summary>
+    /// <remarks>This is <see langword="null"/> until a template with a part named NavigationFrame is applied.</remarks>
     public ViewModelRoutedViewHost NavigationFrame
     {
         get => (ViewModelRoutedViewHost)GetValue(NavigationFrameProperty);
@@ -104,17 +104,22 @@ public class NavigationWindow : Window, ISetNavigation, IUseNavigation, IActivat
     /// <inheritdoc/>
     string? IUseNavigation.Name => HostName;
 
+    /// <inheritdoc/>
+    string? INavigationHostWindow.Name => HostName;
+
     /// <summary>Finds and registers the routed view host when WPF applies the window template.</summary>
-    /// <exception cref="InvalidOperationException">The template does not define a <see cref="ViewModelRoutedViewHost"/> named NavigationFrame.</exception>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        NavigationFrame =
-            (Template.FindName(nameof(NavigationFrame), this) as ViewModelRoutedViewHost)
-            ?? throw new InvalidOperationException(
-                $"{$"{nameof(NavigationFrame)} as a {nameof(ViewModelRoutedViewHost)} "}is missing from the Style template.");
 
-        ConfigureNavigationHost(NavigationFrame);
+        // A template may leave out the frame; the window then has nowhere to navigate and carries on.
+        if (NavigationWindowHosting.FindFrame(this) is not { } frame)
+        {
+            return;
+        }
+
+        NavigationFrame = frame;
+        NavigationWindowHosting.Register(this, frame, ref _state);
     }
 
     /// <inheritdoc/>
@@ -122,35 +127,5 @@ public class NavigationWindow : Window, ISetNavigation, IUseNavigation, IActivat
     {
         NavigationFrame?.Dispose();
         base.OnClosed(e);
-    }
-
-    /// <summary>Assigns a stable route name to the host and registers it as this window's main navigation host.</summary>
-    /// <param name="host">The routed view host to configure.</param>
-    private void ConfigureNavigationHost(ViewModelRoutedViewHost host)
-    {
-        var hostName = ResolveNavigationHostName();
-        _navigationHostName = hostName;
-        host.HostName = hostName;
-
-        if (string.IsNullOrWhiteSpace(host.Name))
-        {
-            host.Name = hostName;
-        }
-
-        this.SetMainNavigationHost(host);
-    }
-
-    /// <summary>Chooses the name for routing requests to this window.</summary>
-    /// <returns>The configured host name, the window name, or a generated fallback, in that order.</returns>
-    private string ResolveNavigationHostName()
-    {
-        if (!string.IsNullOrWhiteSpace(_navigationHostName))
-        {
-            return _navigationHostName!;
-        }
-
-        return !string.IsNullOrWhiteSpace(Name)
-            ? Name
-            : $"__crisscross_navhost_{nameof(NavigationWindow)}_{RuntimeHelpers.GetHashCode(this):X8}";
     }
 }

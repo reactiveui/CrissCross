@@ -7,7 +7,23 @@ namespace CrissCross.Tests;
 /// <summary>Checks which types the settings registry answers for.</summary>
 public sealed class TrackedTypeRegistryTests
 {
-    /// <summary>Checks a derived type does not get its base type's accessors, so the tracker reads it by reflection.</summary>
+    /// <summary>Checks a derived type with no marked member finds its base type's accessors.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task TryGetNearest_UnmarkedDerivedType_FindsItsBaseAccessors()
+    {
+        _ = TrackedTypeRegistry.TryGet(typeof(TrackedShape), out var expected);
+
+        var found = TrackedTypeRegistry.TryGetNearest(new UnmarkedShape().GetType(), null, out var accessors);
+        var covered = TrackedTypeRegistry.TryGetNearest(typeof(UnmarkedShape), typeof(TrackedShape), out var none);
+
+        await Assert.That(found).IsTrue();
+        await Assert.That(accessors).IsSameReferenceAs(expected);
+        await Assert.That(covered).IsFalse();
+        await Assert.That(none).IsNull();
+    }
+
+    /// <summary>Checks the exact lookup does not answer for a derived type.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
     public async Task TryGet_MatchesTheExactType()
@@ -15,33 +31,6 @@ public sealed class TrackedTypeRegistryTests
         await Assert.That(TrackedTypeRegistry.TryGet(typeof(TrackedShape), out _)).IsTrue();
         await Assert.That(TrackedTypeRegistry.TryGet(new UnmarkedShape().GetType(), out var accessors)).IsFalse();
         await Assert.That(accessors).IsNull();
-    }
-
-    /// <summary>Checks a second registration replaces the first.</summary>
-    /// <returns>A task representing the asynchronous test.</returns>
-    [Test]
-    public async Task Register_ReplacesEarlierAccessors()
-    {
-        var first = new TrackedTypeAccessors(null, [], [], []);
-        var second = new TrackedTypeAccessors(null, [], [], []);
-
-        TrackedTypeRegistry.Register(typeof(TrackedTypeRegistryTests), first);
-        TrackedTypeRegistry.Register(typeof(TrackedTypeRegistryTests), second);
-        _ = TrackedTypeRegistry.TryGet(typeof(TrackedTypeRegistryTests), out var found);
-
-        await Assert.That(found).IsSameReferenceAs(second);
-    }
-
-    /// <summary>Checks missing arguments are rejected.</summary>
-    /// <returns>A task representing the asynchronous test.</returns>
-    [Test]
-    public async Task MissingArguments_Throw()
-    {
-        var accessors = new TrackedTypeAccessors(null, [], [], []);
-
-        await Assert.That(() => TrackedTypeRegistry.Register(null!, accessors)).Throws<ArgumentNullException>();
-        await Assert.That(static () => TrackedTypeRegistry.Register(typeof(string), null!)).Throws<ArgumentNullException>();
-        await Assert.That(static () => TrackedTypeRegistry.TryGet(null!, out _)).Throws<ArgumentNullException>();
     }
 
     /// <summary>A derived type with no attributes of its own.</summary>

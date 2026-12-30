@@ -6,7 +6,6 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <UseWPF>true</UseWPF>
     <ProduceReferenceAssembly>true</ProduceReferenceAssembly>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -17,5 +16,39 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CrissCross.WPF.Reactive\CrissCross.WPF.Reactive.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Apps compiled against earlier packages look for WindowHost in this assembly. -->
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.TypeForwardedToAttribute">
+      <_Parameter1>typeof(CrissCross.Reactive.WPF.WindowHost&lt;&gt;)</_Parameter1>
+      <_Parameter1_IsLiteral>true</_Parameter1_IsLiteral>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CrissCross.WPF.WebView2.Reactive.Tests" />
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsDefinitionAttribute">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross</_Parameter1>
+      <_Parameter2>CrissCross.Reactive</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsDefinitionAttribute">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross</_Parameter1>
+      <_Parameter2>CrissCross.Reactive.WPF</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsPrefixAttribute">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross</_Parameter1>
+      <_Parameter2>rxNav</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.ThemeInfoAttribute">
+      <_Parameter1>System.Windows.ResourceDictionaryLocation.SourceAssembly</_Parameter1>
+      <_Parameter1_IsLiteral>true</_Parameter1_IsLiteral>
+      <_Parameter2>System.Windows.ResourceDictionaryLocation.SourceAssembly</_Parameter2>
+      <_Parameter2_IsLiteral>true</_Parameter2_IsLiteral>
+    </AssemblyAttribute>
   </ItemGroup>
 </Project>

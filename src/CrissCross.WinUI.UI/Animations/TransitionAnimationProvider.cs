@@ -66,13 +66,13 @@ public static class TransitionAnimationProvider
     /// <summary>Gets where an element starts and whether it fades in.</summary>
     /// <param name="type">The entrance animation.</param>
     /// <returns>The distances from the final position and the fade, or null if the type has no animation.</returns>
-    internal static (double OffsetX, double OffsetY, bool Fades)? GetEntrance(Transition type) => type switch
+    internal static TransitionEntrance? GetEntrance(Transition type) => type switch
     {
-        Transition.FadeIn => (0D, 0D, true),
-        Transition.FadeInWithSlide => (0D, VerticalSlideOffset, true),
-        Transition.SlideBottom => (0D, VerticalSlideOffset, false),
-        Transition.SlideRight => (HorizontalSlideOffset, 0D, false),
-        Transition.SlideLeft => (-HorizontalSlideOffset, 0D, false),
+        Transition.FadeIn => new(0D, 0D, true),
+        Transition.FadeInWithSlide => new(0D, VerticalSlideOffset, true),
+        Transition.SlideBottom => new(0D, VerticalSlideOffset, false),
+        Transition.SlideRight => new(HorizontalSlideOffset, 0D, false),
+        Transition.SlideLeft => new(-HorizontalSlideOffset, 0D, false),
         _ => null,
     };
 }

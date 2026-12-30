@@ -29,5 +29,5 @@ public sealed class ProcessValueIndicatorTests
     [Arguments(ProcessValueStatus.InvalidConfiguration, false, "InvalidConfiguration")]
     [Arguments(ProcessValueStatus.InvalidConfiguration, true, "InvalidConfiguration")]
     public async Task GetStatusState_PutsBadDataFirst(ProcessValueStatus status, bool isAlarm, string expected) =>
-        await Assert.That(await WinUiThread.Run(() => ProcessValueIndicator.GetStatusState(status, isAlarm))).IsEqualTo(expected);
+        await Assert.That(ProcessValueIndicator.GetStatusState(status, isAlarm)).IsEqualTo(expected);
 }

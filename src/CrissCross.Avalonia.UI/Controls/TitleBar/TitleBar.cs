@@ -16,9 +16,8 @@ namespace CrissCross.Avalonia.UI.Controls;
 public class TitleBar : global::Avalonia.Controls.Primitives.TemplatedControl
 {
     /// <summary>Property for <see cref="Title"/>.</summary>
-    public static readonly StyledProperty<string> TitleProperty = AvaloniaProperty.Register<TitleBar, string>(
-        nameof(Title),
-        string.Empty);
+    public static readonly StyledProperty<string?> TitleProperty = AvaloniaProperty.Register<TitleBar, string?>(
+        nameof(Title));
 
     /// <summary>Property for <see cref="Header"/>.</summary>
     public static readonly StyledProperty<object?> HeaderProperty = AvaloniaProperty.Register<TitleBar, object?>(
@@ -60,8 +59,8 @@ public class TitleBar : global::Avalonia.Controls.Primitives.TemplatedControl
     public static readonly StyledProperty<object?> IconProperty = AvaloniaProperty.Register<TitleBar, object?>(
         nameof(Icon));
 
-    /// <summary>Gets or sets the title.</summary>
-    public string Title
+    /// <summary>Gets or sets the title. The default is <see langword="null"/>.</summary>
+    public string? Title
     {
         get => GetValue(TitleProperty);
         set => SetValue(TitleProperty, value);

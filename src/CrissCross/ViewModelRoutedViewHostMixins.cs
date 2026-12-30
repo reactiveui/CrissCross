@@ -15,12 +15,6 @@ using UnitReplaySignal = ReactiveUI.Primitives.Signals.ReplaySignal<ReactiveUI.P
 #endif
 using ReactiveUI;
 
-#if REACTIVE_SHIM
-[assembly: InternalsVisibleTo("CrissCross.Reactive.Tests")]
-#else
-[assembly: InternalsVisibleTo("CrissCross.Tests")]
-#endif
-
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive;
 #else
@@ -67,14 +61,16 @@ public static partial class ViewModelRoutedViewHostMixins
 
             navigation.ISetupNavigatedFrom = true;
             var vm = GetRoutableViewModel(navigation);
-            _ = SetWhenNavigated
-                .Where(x => x.From is not null && HasSameName(x.From, vm))
-                .Subscribe(args =>
+            SubscribeForView(SetWhenNavigated, navigation, args =>
+            {
+                if (args.From is null || !HasSameName(args.From, vm))
                 {
-                    handler(args);
-                    args.From!.WhenNavigatedFrom(args);
-                })
-                .DisposeWith(navigation.CleanUp);
+                    return;
+                }
+
+                handler(args);
+                args.From.WhenNavigatedFrom(args);
+            });
         }
 
         /// <summary>Registers a handler for navigation-to notifications.</summary>
@@ -86,15 +82,17 @@ public static partial class ViewModelRoutedViewHostMixins
 
             navigation.ISetupNavigatedTo = true;
             var vm = GetRoutableViewModel(navigation);
-            _ = SetWhenNavigated
-                .Where(x => HasSameName(x.To, vm))
-                .Subscribe(args =>
+            SubscribeForView(SetWhenNavigated, navigation, args =>
+            {
+                if (!HasSameName(args.To, vm))
                 {
-                    var disposable = GetCurrentViewDisposable(args);
-                    handler(args, disposable);
-                    args.To?.WhenNavigatedTo(args, disposable);
-                })
-                .DisposeWith(navigation.CleanUp);
+                    return;
+                }
+
+                var disposable = GetCurrentViewDisposable(args);
+                handler(args, disposable);
+                args.To?.WhenNavigatedTo(args, disposable);
+            });
         }
 
         /// <summary>Registers a handler for pending navigation notifications.</summary>
@@ -106,29 +104,26 @@ public static partial class ViewModelRoutedViewHostMixins
 
             navigation.ISetupNavigating = true;
             var vm = GetRoutableViewModel(navigation);
-            _ = SetWhenNavigating
-                .Where(x => x?.From is null || HasSameName(x.From, vm))
-                .Subscribe(args =>
+            SubscribeForView(SetWhenNavigating, navigation, args =>
+            {
+                if (args is null || (args.From is not null && !HasSameName(args.From, vm)))
                 {
-                    if (args is null)
-                    {
-                        return;
-                    }
+                    return;
+                }
 
-                    if (args.From is not null)
-                    {
-                        _ = handler(args);
-                    }
+                if (args.From is not null)
+                {
+                    _ = handler(args);
+                }
 
-                    args.From?.WhenNavigating(args);
-                    if (!TryGetResultNavigating(args.HostName!, out var resultNavigating))
-                    {
-                        return;
-                    }
+                args.From?.WhenNavigating(args);
+                if (!TryGetResultNavigating(args.HostName!, out var resultNavigating))
+                {
+                    return;
+                }
 
-                    resultNavigating.OnNext(args);
-                })
-                .DisposeWith(navigation.CleanUp);
+                resultNavigating.OnNext(args);
+            });
         }
     }
 
@@ -168,28 +163,9 @@ public static partial class ViewModelRoutedViewHostMixins
         public IObservable<bool> CanNavigateBack(string hostName)
         {
             ArgumentExceptionHelper.ThrowIfNull(navigation);
-            return Observable.Create<bool>(observer =>
-            {
-                var disposable = new CompositeDisposable();
-                _ = navigation
-                    .WhenSetup(hostName)
-                    .Subscribe(unused =>
-                    {
-                        if (hostName is null || !TryGetNavigationHost(hostName, out var host))
-                        {
-                            return;
-                        }
-
-                        _ = host
-                            .CanNavigateBackObservable.DistinctUntilChanged()
-                            .Subscribe(x => observer.OnNext(x == true))
-                            .DisposeWith(disposable);
-                    })
-                    .DisposeWith(disposable);
-
-                observer.OnNext(false);
-                return disposable;
-            });
+            return ObserveCanNavigateBack(navigation
+                .WhenSetup(hostName)
+                .Select(_ => hostName is not null && TryGetNavigationHost(hostName, out var host) ? host : null));
         }
 
         /// <summary>Clears the history for the named navigation host.</summary>
@@ -242,20 +218,12 @@ public static partial class ViewModelRoutedViewHostMixins
         /// <summary>Navigates the named host to the requested view model type.</summary>
         /// <param name="rxObject">The view model type.</param>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        [System.Diagnostics.CodeAnalysis.RequiresDynamicCode(
-            "Resolving a view from a runtime view model type requires runtime type inspection.")]
-        [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode(
-            "Resolving a view from a runtime view model type may require members removed by trimming.")]
         public void NavigateToView(Type rxObject) =>
             navigation.NavigateToView(rxObject, new());
 
         /// <summary>Navigates the named host to the requested view model type.</summary>
         /// <param name="rxObject">The view model type.</param>
         /// <param name="options">The navigation request options.</param>
-        [System.Diagnostics.CodeAnalysis.RequiresDynamicCode(
-            "Resolving a view from a runtime view model type requires runtime type inspection.")]
-        [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode(
-            "Resolving a view from a runtime view model type may require members removed by trimming.")]
         public void NavigateToView(Type rxObject, NavigationRequestOptions options)
         {
             ArgumentExceptionHelper.ThrowIfNull(navigation);
@@ -325,30 +293,11 @@ public static partial class ViewModelRoutedViewHostMixins
         /// <summary>Notifies when the named host is setup.</summary>
         /// <param name="hostName">Name of the host.</param>
         /// <returns>An observable setup state.</returns>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public IObservable<bool> WhenSetup(string? hostName) =>
-            Observable.Create<bool>(observer =>
-            {
-                ArgumentExceptionHelper.ThrowIfNull(navigation);
-                var disposable = new CompositeDisposable();
-                _ = ASetupCompleted
-                    .Subscribe(unused =>
-                    {
-                        if (!TryGetNavigationHost(hostName, out var host))
-                        {
-                            return;
-                        }
-
-                        if (!TryGetSetupSubject(hostName, host, out var whenSetup))
-                        {
-                            return;
-                        }
-
-                        _ = whenSetup!.Where(static x => x).Subscribe(observer).DisposeWith(disposable);
-                    })
-                    .DisposeWith(disposable);
-                return disposable;
-            });
+        public IObservable<bool> WhenSetup(string? hostName)
+        {
+            ArgumentExceptionHelper.ThrowIfNull(navigation);
+            return ObserveSetup(() => hostName);
+        }
     }
 
     /// <summary>Gets the view model of an object that is also a view.</summary>
@@ -362,4 +311,76 @@ public static partial class ViewModelRoutedViewHostMixins
     /// <param name="second">The second view model.</param>
     /// <returns>Whether the names are equal.</returns>
     internal static bool HasSameName(INotifiyRoutableViewModel? first, INotifiyRoutableViewModel? second) => first?.Name == second?.Name;
+
+    /// <summary>Reports each time the named host is set up. Other hosts being set up are not reported.</summary>
+    /// <param name="hostName">Gets the host name; a blank name follows the first host.</param>
+    /// <returns>A stream of <see langword="true"/>, once for each setup of the host.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static IObservable<bool> ObserveSetup(Func<string?> hostName) =>
+        Observable.Create<bool>(observer =>
+        {
+            var disposable = new CompositeDisposable();
+            var current = new SerialDisposable();
+            BooleanReplaySignal? followed = null;
+            disposable.Add(current);
+
+            _ = ASetupCompleted
+                .Subscribe(unused =>
+                {
+                    var name = hostName();
+                    if (!TryGetNavigationHost(name, out var host)
+                        || !TryGetSetupSubject(name, host, out var whenSetup)
+                        || ReferenceEquals(whenSetup, followed))
+                    {
+                        return;
+                    }
+
+                    // The subject replays its latest setup, so each one is followed only once.
+                    followed = whenSetup;
+                    current.Disposable = whenSetup!.Where(static x => x).Subscribe(observer);
+                })
+                .DisposeWith(disposable);
+
+            return disposable;
+        });
+
+    /// <summary>Starts with <see langword="false"/>, then reports each change in whether the latest host can navigate back.</summary>
+    /// <param name="hosts">The hosts to follow; a <see langword="null"/> is ignored.</param>
+    /// <returns>A stream without repeated values.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static IObservable<bool> ObserveCanNavigateBack(IObservable<IViewModelRoutedViewHost?> hosts) =>
+        Observable.Create<bool>(observer =>
+        {
+            var disposable = new CompositeDisposable();
+            var current = new SerialDisposable();
+            var reported = false;
+            disposable.Add(current);
+
+            // Reported first, because a host can answer while it is being subscribed to.
+            observer.OnNext(false);
+
+            _ = hosts
+                .Subscribe(host =>
+                {
+                    if (host is null)
+                    {
+                        return;
+                    }
+
+                    current.Disposable = host.CanNavigateBackObservable.Subscribe(value =>
+                    {
+                        var canNavigateBack = value == true;
+                        if (canNavigateBack == reported)
+                        {
+                            return;
+                        }
+
+                        reported = canNavigateBack;
+                        observer.OnNext(canNavigateBack);
+                    });
+                })
+                .DisposeWith(disposable);
+
+            return disposable;
+        });
 }

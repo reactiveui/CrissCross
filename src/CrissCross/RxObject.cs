@@ -24,25 +24,28 @@ namespace CrissCross;
 [System.Diagnostics.DebuggerDisplay("RxObject: {Name}")]
 public class RxObject : ReactiveObject, IRxObject
 {
+    /// <summary>The display name and the owned resources.</summary>
+    private RxObjectState _state = RxObjectOperations.CreateState();
+
     /// <summary>Initializes a new instance of the <see cref="RxObject"/> class.</summary>
     protected RxObject() { }
 
     /// <summary>Gets the full runtime type name used to identify the view model.</summary>
-    public string? Name => GetType().FullName;
+    public string? Name => RxObjectOperations.GetName(this);
 
     /// <summary>Gets or sets the optional display name and notifies observers when it changes.</summary>
     public string? DisplayName
     {
-        get;
-        set => this.RaiseAndSetIfChanged(ref field, value);
+        get => _state.DisplayName;
+        set => RxObjectOperations.SetDisplayName(this, ref _state, value);
     }
 
     /// <summary>Gets a value indicating whether this instance is disposed.</summary>
     /// <value><c>true</c> if this instance is disposed; otherwise, <c>false</c>.</value>
-    public bool IsDisposed => Disposables.IsDisposed;
+    public bool IsDisposed => RxObjectOperations.IsDisposed(in _state);
 
     /// <summary>Gets the collection of resources the view model disposes with itself.</summary>
-    protected CompositeDisposable Disposables { get; } = [];
+    protected CompositeDisposable Disposables => _state.Disposables;
 
     /// <summary>Releases resources owned by this instance.</summary>
     public void Dispose()
@@ -62,13 +65,5 @@ public class RxObject : ReactiveObject, IRxObject
 
     /// <summary>Disposes the view model's registered resources once.</summary>
     /// <param name="disposing">Pass true to dispose managed resources. The base class does nothing when false.</param>
-    protected virtual void Dispose(bool disposing)
-    {
-        if (!disposing || Disposables.IsDisposed)
-        {
-            return;
-        }
-
-        Disposables.Dispose();
-    }
+    protected virtual void Dispose(bool disposing) => RxObjectOperations.Dispose(in _state, disposing);
 }

@@ -6,6 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <UseAvalonia>true</UseAvalonia>
+    <DefineConstants>$(DefineConstants);CRISSCROSS_AVALONIA</DefineConstants>
     <!-- Build quality / reproducibility -->
     <Deterministic>true</Deterministic>
     <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)'=='true' Or '$(BUILD_BUILDID)'!=''">true</ContinuousIntegrationBuild>
@@ -37,7 +38,6 @@
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="ReactiveUI" />
     <PackageReference Include="Microsoft.Extensions.Logging.Debug" />
-    <PackageReference Include="AngleSharp" />
     <PackageReference Include="Markdig" />
     <!-- Source generators / analyzers isolated from consumers -->
     <PackageReference Include="ReactiveUI.SourceGenerators" PrivateAssets="all" />
@@ -49,6 +49,38 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Controls\**\*.bmp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\SettingsStore\NumbersJsonConverter.cs" Link="SettingsStore\NumbersJsonConverter.cs" />
+    <Compile Include="..\Shared\SettingsStore\SettingsFile.cs" Link="SettingsStore\SettingsFile.cs" />
+    <Compile Include="..\Shared\SettingsStore\IPAddressJsonConverter.cs" Link="SettingsStore\IPAddressJsonConverter.cs" />
+    <Compile Include="..\Shared\Rules\*.cs" Link="Shared\Rules\%(Filename).cs" />
+    <Compile Include="..\Shared\Gauges\*.cs" LinkBase="Controls\Gauges\Shared" />
+    <Compile Include="..\Shared\Ui\Controls\CheckBoxModern\Icons.cs" Link="Controls\Icons.cs" />
+    <Compile Include="..\Shared\Ui\Controls\BBCodeBlock\Core\BbCodeNode.cs;..\Shared\Ui\Controls\BBCodeBlock\Core\BbCodeParser.Shared.cs" LinkBase="Controls\BBCodeBlock\Core" />
+    <Compile Include="..\Shared\Ui\Extensions\SnackbarServiceExtensions.cs" Link="Extensions\SnackbarServiceExtensions.cs" />
+    <Compile Include="..\Shared\Common\InitialsGeneratorExtensions.cs;..\Shared\Common\CharacterType.cs;..\Shared\Common\CodePointRange.cs" LinkBase="Shared\Initials" />
+    <Compile Include="..\Shared\Ui\NavigationService.Shared.cs" Link="Services\NavigationService.Shared.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CrissCross.Avalonia.UI.Benchmarks" />
+    <InternalsVisibleTo Include="CrissCross.Avalonia.UI.Tests" />
+    <InternalsVisibleTo Include="CrissCross.Avalonia.UI.Serial.Tests" />
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.DisableRuntimeMarshallingAttribute" />
+    <AssemblyAttribute Include="Avalonia.Metadata.XmlnsDefinitionAttribute">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.Avalonia.UI</_Parameter1>
+      <_Parameter2>CrissCross.Avalonia.UI</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="Avalonia.Metadata.XmlnsDefinitionAttribute">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.Avalonia.UI</_Parameter1>
+      <_Parameter2>CrissCross.Avalonia.UI.Controls</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="Avalonia.Metadata.XmlnsDefinitionAttribute">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.Avalonia.UI</_Parameter1>
+      <_Parameter2>CrissCross.Avalonia.UI.Appearance</_Parameter2>
+    </AssemblyAttribute>
   </ItemGroup>
 
 </Project>

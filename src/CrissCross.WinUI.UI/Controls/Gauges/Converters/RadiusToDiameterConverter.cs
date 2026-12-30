@@ -11,24 +11,17 @@ namespace CrissCross.WinUI.UI.Controls.Gauges.Converters;
 #endif
 
 /// <summary>Converts radius to diameter.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public sealed partial class RadiusToDiameterConverter : IValueConverter
 {
-    /// <summary>Provides the diameter multiplier.</summary>
-    private const double DiameterMultiplier = 2.0;
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Converts a value.</summary>
     /// <param name="value">The value produced by the binding source.</param>
     /// <param name="targetType">The type of the binding target property.</param>
     /// <param name="parameter">The converter parameter to use.</param>
     /// <param name="language">The binding language. The converter does not use it.</param>
     /// <returns>A converted value. If the method returns null, the valid null value is used.</returns>
-    public object Convert(object value, Type targetType, object parameter, string language) =>
-        (double)value * DiameterMultiplier;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public object Convert(object value, Type targetType, object parameter, string language) => ConverterValues.Diameter(value);
 
     /// <summary>Converts a value.</summary>
     /// <param name="value">The value that is produced by the binding target.</param>

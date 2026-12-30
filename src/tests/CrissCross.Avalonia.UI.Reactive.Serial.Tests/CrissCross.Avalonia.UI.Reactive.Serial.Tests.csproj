@@ -1,0 +1,61 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\ReactiveShim.props" />
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <DefineConstants>$(DefineConstants);CRISSCROSS_AVALONIA</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- These tests change state that the whole process shares, so only one runs at a time. -->
+    <AssemblyAttribute Include="TUnit.Core.NotInParallelAttribute" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\CrissCross.Avalonia.UI.Serial.Tests\*.cs" Link="%(Filename)%(Extension)" Exclude="..\CrissCross.Avalonia.UI.Serial.Tests\*Gallery*.cs" />
+    <Compile Include="..\CrissCross.Avalonia.UI.Tests\AvaloniaPlatformTestExecutor.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.UI.Tests\AvaloniaTestUiThread.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.UI.Tests\AvaloniaLocatorTestExecutor.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.UI.Tests\AvaloniaNavigationTestExecutor.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.UI.Tests\AvaloniaUiTestExecutor.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.UI.Tests\Every.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.UI.Tests\Exactly.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.UI.Tests\HtmlSelectorExtensions.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.UI.Tests\NativeProxy.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.UI.Tests\Pump.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.UI.Tests\RatingControlPropertyTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.UI.Tests\RichTextDocumentTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.UI.Tests\ShownPictures.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.UI.Tests\SilentAutomationCalls.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.UI.Tests\StyledPropertyRow.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.UI.Tests\StyledPropertyTable.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.UI.Tests\TestAddresses.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.UI.Tests\Vocabulary.cs" Link="Helpers\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The gallery is built on the packages without System.Reactive. -->
+    <None Include="..\..\examples\CrissCross.Avalonia.UI.Gallery\Fixtures\WordNativeSample.docx" Link="Fixtures\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <AvaloniaResource Include="..\CrissCross.Avalonia.UI.Tests\Assets\pixel.png" Link="Assets\pixel.png" />
+    <ProjectReference Include="..\..\CrissCross.Avalonia.Reactive\CrissCross.Avalonia.Reactive.csproj" />
+    <ProjectReference Include="..\..\CrissCross.Avalonia.UI.Reactive\CrissCross.Avalonia.UI.Reactive.csproj" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Avalonia.Skia" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="DocumentFormat.OpenXml" />
+    <Using Include="CrissCross.Reactive" />
+    <Using Include="CrissCross.Reactive.Avalonia" />
+    <Using Include="CrissCross.Reactive.Avalonia.UI" />
+    <Using Include="CrissCross.Reactive.Avalonia.UI.Controls" Alias="Controls" />
+    <Using Include="ReactiveUI.Reactive" />
+    <Using Include="TUnit.Core" />
+    <Using Include="TUnit.Assertions" />
+    <Using Include="TUnit.Assertions.Extensions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\Drawn\*.cs" LinkBase="Drawn" />
+  </ItemGroup>
+
+</Project>
+

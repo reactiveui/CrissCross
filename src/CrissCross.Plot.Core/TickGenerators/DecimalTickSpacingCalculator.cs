@@ -17,7 +17,9 @@ public class DecimalTickSpacingCalculator
     /// <returns>The generated major tick positions.</returns>
     public double[] GenerateTickPositions(CoordinateRange range, PixelLength axisLength, PixelLength maxLabelLength)
     {
-        const int CandidateTickAdjustment = 2;
+        // The candidates start a step early and end late, because the remainder that places them can round to a whole step.
+        const int CandidateTickAdjustment = 3;
+        const double RoundingTolerance = 1e-15;
 
         var tickSpacing = GetIdealTickSpacing(range, axisLength, maxLabelLength);
 
@@ -27,9 +29,21 @@ public class DecimalTickSpacingCalculator
         tickCount = Math.Max(1, tickCount);
 
         List<double> majorTickPositions = [with(capacity: tickCount)];
-        for (int i = 0; i < tickCount; i++)
+        for (int i = -1; i <= tickCount && majorTickPositions.Count < tickCount; i++)
         {
             var position = range.Min - firstTickOffset + (tickSpacing * i);
+
+            // Adding up steps can land a hair past an end of the range that is itself a tick, which would lose that tick.
+            var rounding = Math.Max(Math.Abs(range.Min), Math.Abs(range.Max)) * RoundingTolerance;
+            if (position > range.Max && position - range.Max <= rounding)
+            {
+                position = range.Max;
+            }
+            else if (position < range.Min && range.Min - position <= rounding)
+            {
+                position = range.Min;
+            }
+
             if (range.Contains(position))
             {
                 majorTickPositions.Add(position);

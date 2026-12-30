@@ -26,7 +26,8 @@ namespace CrissCross.WinUI.UI.Controls;
 ///     Icon="{ui:FontIcon '&#x1F308;'}" /&gt;
 /// </code>
 /// </example>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
+[Microsoft.UI.Xaml.Data.Bindable]
 public partial class Button : Microsoft.UI.Xaml.Controls.Button, IAppearanceControl, IIconControl
 {
     /// <summary>Property for <see cref="Icon"/>.</summary>
@@ -78,11 +79,11 @@ public partial class Button : Microsoft.UI.Xaml.Controls.Button, IAppearanceCont
         typeof(Button),
         new(null));
 
-    /// <summary>The brushes of the current appearance.</summary>
-    private AppearanceBrushes? _brushes;
+    /// <summary>The values that change.</summary>
+    private ButtonState _state;
 
     /// <summary>Initializes a new instance of the <see cref="Button"/> class.</summary>
-    public Button() => DefaultStyleKey = typeof(Button);
+    public Button() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(Button));
 
     /// <inheritdoc />
     protected override void OnApplyTemplate()
@@ -98,18 +99,21 @@ public partial class Button : Microsoft.UI.Xaml.Controls.Button, IAppearanceCont
         UpdateIconState();
     }
 
-    /// <summary>Gets the brushes of the current appearance.</summary>
+    /// <summary>Gets the brushes of this button, which are made on first use.</summary>
     /// <returns>The brushes.</returns>
-    private AppearanceBrushes GetBrushes() => _brushes ??= new(
-        this,
-        ButtonAppearance.GetKey,
-        BackgroundProperty,
-        MouseOverBackgroundProperty,
-        PressedBackgroundProperty,
-        ForegroundProperty,
-        PressedForegroundProperty,
-        BorderBrushProperty,
-        PressedBorderBrushProperty);
+    private AppearanceBrushes GetBrushes()
+    {
+        if (_state.Brushes is { } existing)
+        {
+            return existing;
+        }
+
+        var brushes = ButtonAppearance.CreateBrushes(
+            this,
+            new(MouseOverBackgroundProperty, PressedBackgroundProperty, PressedForegroundProperty, PressedBorderBrushProperty));
+        _state = _state with { Brushes = brushes };
+        return brushes;
+    }
 
     /// <summary>Shows the icon, the content or both.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

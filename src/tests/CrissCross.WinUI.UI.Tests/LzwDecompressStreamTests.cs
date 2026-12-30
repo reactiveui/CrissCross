@@ -111,12 +111,27 @@ public sealed class LzwDecompressStreamTests
     [Test]
     [Arguments(-1)]
     [Arguments(0)]
-    [Arguments(1)]
     [Arguments(9)]
     [Arguments(12)]
     [Arguments(255)]
     public async Task Constructor_RejectsOtherCodeSizes(int codeSize) =>
         await Assert.That(() => new LzwDecompressStream([], codeSize)).Throws<GifDecoderException>();
+
+    /// <summary>A code size of one is read as browsers read it: the codes are three bits wide from the second index on.</summary>
+    /// <returns>The completion of the test.</returns>
+    [Test]
+    public async Task Read_DecodesACodeSizeOfOne()
+    {
+        // Clear (2 bits), index 1 (2 bits), index 0 (3 bits), the new code for "10" (3 bits), end (3 bits).
+        byte[] compressed = [0x06, 0x0E];
+        byte[] expected = [1, 0, 1, 0];
+        await using var stream = new LzwDecompressStream(compressed, 1);
+        await using var decoded = new MemoryStream();
+
+        await stream.CopyToAsync(decoded);
+
+        await Assert.That(decoded.ToArray().AsSpan().SequenceEqual(expected)).IsTrue();
+    }
 
     /// <summary>The range must lie in the output buffer.</summary>
     /// <returns>The completion of the test.</returns>
@@ -130,6 +145,9 @@ public sealed class LzwDecompressStreamTests
         await Assert.That(() => stream.Read(buffer, -1, 1)).Throws<ArgumentOutOfRangeException>();
         await Assert.That(() => stream.Read(buffer, 0, -1)).Throws<ArgumentOutOfRangeException>();
         await Assert.That(() => stream.Read(buffer, 1, BufferLength)).Throws<ArgumentException>();
+
+        // The offset and the count together pass the largest number.
+        await Assert.That(() => stream.Read(buffer, 1, int.MaxValue)).Throws<ArgumentException>();
     }
 
     /// <summary>The stream only reads forward.</summary>
@@ -140,7 +158,7 @@ public sealed class LzwDecompressStreamTests
         await using var stream = new LzwDecompressStream([], CodeSize);
         await stream.FlushAsync();
 
-        await Assert.That((stream.CanRead, stream.CanSeek, stream.CanWrite)).IsEqualTo((true, false, false));
+        await Assert.That(new CanReadCanSeekAndCanWrite(stream.CanRead, stream.CanSeek, stream.CanWrite)).IsEqualTo(new(true, false, false));
         await Assert.That(() => stream.Length).Throws<NotSupportedException>();
         await Assert.That(() => stream.Position).Throws<NotSupportedException>();
         await Assert.That(() => stream.Position = 0).Throws<NotSupportedException>();

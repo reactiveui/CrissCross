@@ -22,15 +22,14 @@ internal sealed class PlotSettingsColorConverter : IValueConverter
     /// <inheritdoc />
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        if (value is not string colorName || string.IsNullOrWhiteSpace(colorName))
+        if (value is not string colorName)
         {
             return AvaloniaProperty.UnsetValue;
         }
 
-        var color = colorName.StartsWith('#')
-            ? CrissCross.Plot.Color.FromHex(colorName)
-            : CrissCross.Plot.Color.FromColor(System.Drawing.Color.FromName(colorName));
-        return Color.FromArgb(color.A, color.R, color.G, color.B);
+        var color = ColorNames.Resolve(colorName);
+        var picked = Color.FromArgb(color.A, color.R, color.G, color.B);
+        return typeof(IBrush).IsAssignableFrom(targetType) ? new SolidColorBrush(picked) : picked;
     }
 
     /// <inheritdoc />

@@ -1,0 +1,16 @@
+// Copyright (c) ReactiveUI and Contributors. All rights reserved.
+// ReactiveUI and Contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Windows.Media.Animation;
+
+#if REACTIVELIST_REACTIVE
+namespace CrissCross.Reactive.WPF.UI.Controls;
+#else
+namespace CrissCross.WPF.UI.Controls;
+#endif
+
+/// <summary>The values that change while the instance is in use.</summary>
+/// <param name="RepeatBehavior">The repeat setting exposed to callers.</param>
+internal readonly record struct BrushAnimatorState(
+    RepeatBehavior RepeatBehavior);

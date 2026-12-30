@@ -21,13 +21,17 @@ namespace CrissCross.Avalonia.UI.Controls;
 #endif
 
 /// <summary>A control that displays formatted text using Inlines.</summary>
-public partial class FormattedTextPresenter : TextBlock
+public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBlock, ITypographyTextControl
 {
     /// <summary>Property for <see cref="Document"/>.</summary>
     public static readonly StyledProperty<FlowDocument?> DocumentProperty = AvaloniaProperty.Register<
         FormattedTextPresenter,
         FlowDocument?
     >(nameof(Document));
+
+    /// <summary>Property for <see cref="ResourceLimits"/>.</summary>
+    public static readonly StyledProperty<ControlResourceLimits?> ResourceLimitsProperty =
+        AvaloniaProperty.Register<FormattedTextPresenter, ControlResourceLimits?>(nameof(ResourceLimits));
 
     /// <summary>Property for <see cref="DefaultForeground"/>.</summary>
     public static readonly StyledProperty<IBrush?> DefaultForegroundProperty = AvaloniaProperty.Register<
@@ -40,6 +44,12 @@ public partial class FormattedTextPresenter : TextBlock
         FormattedTextPresenter,
         double
     >(nameof(DefaultFontSize), 14);
+
+    /// <summary>Property for <see cref="FontTypography"/>.</summary>
+    public static readonly StyledProperty<FontTypography> FontTypographyProperty = TextBlock.FontTypographyProperty.AddOwner<FormattedTextPresenter>();
+
+    /// <summary>Property for <see cref="Appearance"/>.</summary>
+    public static readonly StyledProperty<TextColor> AppearanceProperty = TextBlock.AppearanceProperty.AddOwner<FormattedTextPresenter>();
 
     /// <summary>The largest default image width, also used as the content width when no finite width is available.</summary>
     private const double DefaultImageMaxWidth = 640;
@@ -59,6 +69,9 @@ public partial class FormattedTextPresenter : TextBlock
     /// <summary>Maps document ranges to the text formatter's ranges.</summary>
     private readonly List<RichLayoutRange> _layoutRanges = [];
 
+    /// <summary>The remote images this presenter has asked for, when it is not part of another presenter.</summary>
+    private RemoteImageCache? _ownRemoteImages;
+
     /// <summary>Tracks the text formatter offset while constructing inlines.</summary>
     private int _layoutOffset;
 
@@ -71,6 +84,12 @@ public partial class FormattedTextPresenter : TextBlock
     /// <summary>Whether this presenter already owns one independently aligned paragraph.</summary>
     private bool _isParagraph;
 
+    /// <summary>The first segment of the document the content was built from. Loading a document again replaces it.</summary>
+    private TextSegment? _builtFrom;
+
+    /// <summary>The paragraphs this presenter lays out, or <see langword="null"/> for the whole document.</summary>
+    private SegmentWindow? _window;
+
     /// <summary>Raised when a hyperlink is activated.</summary>
     public event EventHandler<RichTextHyperlinkEventArgs>? HyperlinkActivated;
 
@@ -79,6 +98,7 @@ public partial class FormattedTextPresenter : TextBlock
 
     /// <summary>
     /// Gets or sets your loader for images on the web and on file servers. It is used only when <see cref="IsRemoteImageLoadingEnabled"/> is <see langword="true"/>.
+    /// It is asked once for each address while the document shows it.
     /// An image is treated as unavailable if the loader returns <see langword="null"/> or throws.
     /// </summary>
     public Func<Uri, IImage?>? RemoteImageLoader { get; set; }
@@ -88,6 +108,17 @@ public partial class FormattedTextPresenter : TextBlock
     {
         get => GetValue(DocumentProperty);
         set => SetValue(DocumentProperty, value);
+    }
+
+    /// <summary>
+    /// Gets or sets the limits of this presenter, or <see langword="null"/> to follow those of the document, and then
+    /// <see cref="ControlResourceLimits.Default"/>. The presenter uses <see cref="ControlResourceLimits.MaximumImageBytes"/> and
+    /// <see cref="ControlResourceLimits.MaximumImagePixels"/>.
+    /// </summary>
+    public ControlResourceLimits? ResourceLimits
+    {
+        get => GetValue(ResourceLimitsProperty);
+        set => SetValue(ResourceLimitsProperty, value);
     }
 
     /// <summary>Gets or sets the brush for text that has no color of its own. If <see langword="null"/>, the control foreground is used.</summary>
@@ -104,22 +135,46 @@ public partial class FormattedTextPresenter : TextBlock
         set => SetValue(DefaultFontSizeProperty, value);
     }
 
+    /// <summary>Gets or sets the font typography.</summary>
+    public FontTypography FontTypography
+    {
+        get => GetValue(FontTypographyProperty);
+        set => SetValue(FontTypographyProperty, value);
+    }
+
+    /// <summary>Gets or sets the appearance.</summary>
+    public TextColor Appearance
+    {
+        get => GetValue(AppearanceProperty);
+        set => SetValue(AppearanceProperty, value);
+    }
+
     /// <summary>Gets or sets a shared image resolver for composed page presenters.</summary>
     internal Func<string, IImage?>? ImageSourceLoader { get; set; }
+
+    /// <summary>Gets or sets the answers of the presenter this one is part of, so that both ask your loader once.</summary>
+    private RemoteImageCache? SharedRemoteImages { get; set; }
+
+    /// <summary>Gets the answers this presenter reads: the shared ones, or its own.</summary>
+    private RemoteImageCache RemoteImages => SharedRemoteImages ?? (_ownRemoteImages ??= new());
+
+    /// <summary>Gets the limits of an operation that starts now.</summary>
+    private ControlResourceLimits Limits => ResourceLimits ?? Document?.ResourceLimits ?? ControlResourceLimits.Default;
 
     /// <summary>Updates the inline collection from the document.</summary>
     public void UpdateInlines()
     {
-        Inlines?.Clear();
+        (Inlines ??= []).Clear();
         _layoutRanges.Clear();
         _layoutOffset = 0;
+        _builtFrom = Document?.Segments is { Count: > 0 } loaded ? loaded[0] : null;
 
         if (!_isParagraph)
         {
             TextAlignment = TextAlignment.Left;
         }
 
-        var segments = Document?.Segments ?? _inlineSegments;
+        var segments = TakeShownSegments();
         if (segments is null || segments.Count == 0)
         {
             return;
@@ -250,7 +305,7 @@ public partial class FormattedTextPresenter : TextBlock
     {
         var rectangles = new List<Rect>();
         var end = Math.Min(GetDocumentOffset(_layoutOffset), start + Math.Max(0, length));
-        for (var index = Math.Max(0, start); index < end; index++)
+        for (var index = Math.Max(_window?.Start ?? 0, start); index < end; index++)
         {
             var left = GetDocumentCaretRect(index);
             var right = GetDocumentCaretRect(index + 1);
@@ -270,61 +325,30 @@ public partial class FormattedTextPresenter : TextBlock
         return rectangles;
     }
 
-    /// <summary>Creates a sized image element for a document image segment.</summary>
-    /// <param name="segment">The image segment.</param>
-    /// <returns>The image element, or <see langword="null"/> when the source cannot be loaded.</returns>
-    internal Image? CreateImageElement(TextSegment segment)
-    {
-        if (string.IsNullOrWhiteSpace(segment.ImageSource))
-        {
-            return null;
-        }
-
-        var bitmap = ImageSourceLoader is null ? LoadUncachedImage(segment.ImageSource) : ImageSourceLoader(segment.ImageSource);
-        if (bitmap is null)
-        {
-            return null;
-        }
-
-        var image = new Image
-        {
-            Source = bitmap,
-            MaxWidth = Math.Min(DefaultImageMaxWidth, _contentWidth),
-            MaxHeight = DefaultImageMaxHeight,
-            Stretch = Stretch.Uniform,
-            StretchDirection = StretchDirection.DownOnly,
-            HorizontalAlignment = segment.ImageAlignment,
-        };
-
-        if (segment.ImageWidth.HasValue)
-        {
-            image.Width = segment.ImageWidth.Value;
-        }
-
-        if (segment.ImageHeight.HasValue)
-        {
-            image.Height = segment.ImageHeight.Value;
-        }
-
-        if (
-            !segment.ImageWidth.HasValue
-            && !segment.ImageHeight.HasValue
-            && bitmap.Size is { Width: > 0, Height: > 0 } naturalSize)
-        {
-            var scale = Math.Min(
-                1,
-                Math.Min(DefaultImageMaxWidth / naturalSize.Width, DefaultImageMaxHeight / naturalSize.Height));
-            image.Width = naturalSize.Width * scale;
-            image.Height = naturalSize.Height * scale;
-        }
-
-        return image;
-    }
+    /// <summary>Determines whether an error means only that an image cannot be loaded.</summary>
+    /// <param name="exception">The error.</param>
+    /// <returns><see langword="true"/> for a file, address or format error.</returns>
+    internal static bool IsLoadFailure(Exception exception) =>
+        exception is IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException or ArgumentException;
 
     /// <summary>Loads an image through the built-in resolver without consulting a shared cache.</summary>
     /// <param name="source">The image source.</param>
     /// <returns>The decoded image or null when it cannot be loaded.</returns>
     internal IImage? LoadUncachedImage(string source) => TryLoadImage(source, out var image) ? image : null;
+
+    /// <summary>Sets what to lay out before the document is assigned, so that the content is built once.</summary>
+    /// <param name="width">The width the presenter will be measured with.</param>
+    /// <param name="window">The paragraphs to lay out, or <see langword="null"/> for the whole document.</param>
+    internal void Prepare(double width, SegmentWindow? window)
+    {
+        _contentWidth = Math.Max(1, width);
+        _window = window;
+    }
+
+    /// <summary>Determines whether a document offset is laid out by this presenter.</summary>
+    /// <param name="offset">The document offset.</param>
+    /// <returns>Whether the presenter can place the offset.</returns>
+    internal bool Covers(int offset) => _window?.Covers(offset) ?? true;
 
     /// <summary>Flattens independently formatted paragraphs into measured editable lines.</summary>
     /// <returns>The measured lines in document order.</returns>
@@ -359,7 +383,7 @@ public partial class FormattedTextPresenter : TextBlock
         if (Math.Abs(_contentWidth - width) > GeometryTolerance)
         {
             _contentWidth = width;
-            UpdateInlines();
+            FitContentToWidth();
         }
 
         return base.MeasureOverride(availableSize);
@@ -387,15 +411,12 @@ public partial class FormattedTextPresenter : TextBlock
     /// <inheritdoc/>
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
+        ArgumentExceptionHelper.ThrowIfNull(change);
         base.OnPropertyChanged(change);
-
-        if (change is null)
-        {
-            return;
-        }
 
         if (
             change.Property != DocumentProperty
+            && change.Property != ResourceLimitsProperty
             && change.Property != DefaultForegroundProperty
             && change.Property != DefaultFontSizeProperty
             && change.Property != ForegroundProperty
@@ -418,11 +439,21 @@ public partial class FormattedTextPresenter : TextBlock
         return new Border { Width = width, Height = height, BorderBrush = Brushes.Gray, BorderThickness = new(1) };
     }
 
+    /// <summary>Gets the narrowest a cell may be, which is never more than an equal share of its table.</summary>
+    /// <param name="cell">The cell model.</param>
+    /// <param name="table">The table model.</param>
+    /// <param name="tableWidth">The width of the table.</param>
+    /// <returns>The width.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static double GetCellMinimumWidth(RichTextTableCell cell, RichTextTable table, double tableWidth) =>
+        Math.Min(cell.Width ?? 0, tableWidth / Math.Max(1, table.ColumnCount));
+
     /// <summary>Loads an image from a Base64 data URI (an address that contains the image data).</summary>
     /// <param name="source">The image source.</param>
+    /// <param name="maximumPixels">The most pixels an image may have.</param>
     /// <param name="bitmap">The loaded bitmap, or <see langword="null"/> if loading fails.</param>
     /// <returns><see langword="true"/> when the data URI was loaded.</returns>
-    private static bool TryLoadDataUri(string source, out IImage? bitmap)
+    private static bool TryLoadDataUri(string source, long maximumPixels, out IImage? bitmap)
     {
         bitmap = null;
         if (!source.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
@@ -452,7 +483,7 @@ public partial class FormattedTextPresenter : TextBlock
         {
             var normalizedPayload = Uri.UnescapeDataString(payload).Replace(" ", "+", StringComparison.Ordinal);
             var bytes = Convert.FromBase64String(normalizedPayload);
-            if (bytes.Length == 0)
+            if (!RichTextImageFiles.CanDecode(bytes, maximumPixels))
             {
                 return false;
             }
@@ -481,16 +512,17 @@ public partial class FormattedTextPresenter : TextBlock
 
     /// <summary>Loads an image from a local file.</summary>
     /// <param name="path">The local image path.</param>
-    /// <returns>The loaded image, or <see langword="null"/> when the file does not exist.</returns>
-    private static Bitmap? LoadImageFile(string path)
+    /// <param name="limits">The limits.</param>
+    /// <returns>The loaded image, or <see langword="null"/> when there is no regular file or it is over the limits.</returns>
+    private static Bitmap? LoadImageFile(string path, ControlResourceLimits limits)
     {
-        if (!File.Exists(path))
+        if (RichTextImageFiles.Read(path, limits.MaximumImageBytes) is not { } content || !RichTextImageFiles.CanDecode(content, limits.MaximumImagePixels))
         {
             return null;
         }
 
-        using var stream = File.OpenRead(path);
-        return CreateBitmapFromStream(stream);
+        using var stream = new MemoryStream(content, false);
+        return new(stream);
     }
 
     /// <summary>Replaces an atomic parent paragraph line with its actual wrapped text lines.</summary>
@@ -526,6 +558,57 @@ public partial class FormattedTextPresenter : TextBlock
     {
         var image = CreateImageElement(segment);
         return image is not null ? image : CreateMissingImageElement(segment);
+    }
+
+    /// <summary>Creates a sized image element for a document image segment.</summary>
+    /// <param name="segment">The image segment.</param>
+    /// <returns>The image element, or <see langword="null"/> when the source cannot be loaded.</returns>
+    private Image? CreateImageElement(TextSegment segment)
+    {
+        if (string.IsNullOrWhiteSpace(segment.ImageSource))
+        {
+            return null;
+        }
+
+        var bitmap = ImageSourceLoader is null ? LoadUncachedImage(segment.ImageSource) : ImageSourceLoader(segment.ImageSource);
+        if (bitmap is null)
+        {
+            return null;
+        }
+
+        var image = new Image
+        {
+            Source = bitmap,
+            MaxWidth = GetImageMaximumWidth(),
+            MaxHeight = DefaultImageMaxHeight,
+            Stretch = Stretch.Uniform,
+            StretchDirection = StretchDirection.DownOnly,
+            HorizontalAlignment = segment.ImageAlignment,
+        };
+
+        if (segment.ImageWidth.HasValue)
+        {
+            image.Width = segment.ImageWidth.Value;
+        }
+
+        if (segment.ImageHeight.HasValue)
+        {
+            image.Height = segment.ImageHeight.Value;
+        }
+
+        if (
+            !segment.ImageWidth.HasValue
+            && !segment.ImageHeight.HasValue
+            && bitmap.Size is { Width: > 0, Height: > 0 } naturalSize)
+        {
+            var scale = Math.Min(
+                1,
+                Math.Min(DefaultImageMaxWidth / naturalSize.Width, DefaultImageMaxHeight / naturalSize.Height));
+            image.Width = naturalSize.Width * scale;
+            image.Height = naturalSize.Height * scale;
+        }
+
+        return image;
     }
 
     /// <summary>Raises navigation for a hyperlink containing the released pointer position.</summary>
@@ -619,9 +702,10 @@ public partial class FormattedTextPresenter : TextBlock
     private bool AppendAlignedParagraphs(IReadOnlyList<TextSegment> segments)
     {
         var paragraphs = RichParagraphLayout.Create(segments);
-        if (!RichParagraphLayout.HasMixedAlignment(paragraphs))
+        if (_window is not { SeparateParagraphs: true } && !RichParagraphLayout.HasMixedAlignment(paragraphs))
         {
-            TextAlignment = paragraphs.Count > 0 ? paragraphs[0].Alignment : TextAlignment.Left;
+            // There is at least one segment, so there is at least one paragraph.
+            TextAlignment = paragraphs[0].Alignment;
             return false;
         }
 
@@ -649,6 +733,8 @@ public partial class FormattedTextPresenter : TextBlock
         var presenter = new FormattedTextPresenter
         {
             _isParagraph = true,
+            SharedRemoteImages = RemoteImages,
+            ResourceLimits = ResourceLimits,
             ImageSourceLoader = ImageSourceLoader,
             IsRemoteImageLoadingEnabled = IsRemoteImageLoadingEnabled,
             RemoteImageLoader = RemoteImageLoader,
@@ -704,7 +790,9 @@ public partial class FormattedTextPresenter : TextBlock
         var offset = Math.Min(documentOffset - range.DocumentStart, paragraph.GetDocumentOffset(paragraph._layoutOffset));
         var caret = paragraph.GetDocumentCaretRect(offset);
         var origin = paragraph.TranslatePoint(caret.Position, this);
-        return origin.HasValue ? new(origin.Value, caret.Size) : null;
+
+        // The paragraph is a child of this presenter, so its point can always be translated.
+        return new Rect(origin!.Value, caret.Size);
     }
 
     /// <summary>Records the relationship between one segment and its formatter range.</summary>
@@ -722,7 +810,7 @@ public partial class FormattedTextPresenter : TextBlock
     /// <returns>The table grid.</returns>
     private Grid CreateTableElement(RichTextTable table)
     {
-        var grid = new Grid { Width = Math.Min(table.Width ?? _contentWidth, _contentWidth) };
+        var grid = new Grid { Width = GetTableWidth(table) };
         for (var column = 0; column < table.ColumnCount; column++)
         {
             grid.ColumnDefinitions.Add(new(GridLength.Star));
@@ -737,6 +825,8 @@ public partial class FormattedTextPresenter : TextBlock
         {
             var presenter = new FormattedTextPresenter
             {
+                SharedRemoteImages = RemoteImages,
+                ResourceLimits = ResourceLimits,
                 DefaultForeground = DefaultForeground ?? Foreground,
                 DefaultFontSize = DefaultFontSize,
                 FontFamily = FontFamily,
@@ -757,7 +847,7 @@ public partial class FormattedTextPresenter : TextBlock
                 BorderThickness = cell.BorderThickness ?? new(GeometryTolerance),
                 BorderBrush = cell.BorderBrush ?? Brushes.Gray,
                 Background = cell.Background,
-                MinWidth = Math.Min(cell.Width ?? 0, grid.Width / Math.Max(1, table.ColumnCount)),
+                MinWidth = GetCellMinimumWidth(cell, table, grid.Width),
             };
             Grid.SetRow(border, cell.Row);
             Grid.SetColumn(border, cell.Column);
@@ -828,6 +918,58 @@ public partial class FormattedTextPresenter : TextBlock
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void OnCellHyperlinkActivated(object? sender, RichTextHyperlinkEventArgs args) => HyperlinkActivated?.Invoke(this, args);
 
+    /// <summary>
+    /// Fits what was built for another width to the current one. Text wraps by itself, so only tables, images and separately
+    /// aligned paragraphs change. A document loaded again since the content was built is built again.
+    /// </summary>
+    private void FitContentToWidth()
+    {
+        if (Document?.Segments is { } segments && !ReferenceEquals(_builtFrom, segments.Count > 0 ? segments[0] : null))
+        {
+            UpdateInlines();
+            return;
+        }
+
+        foreach (var range in _layoutRanges)
+        {
+            if (range is { Child: Grid grid, Table: { } table })
+            {
+                FitTable(grid, table);
+            }
+            else if (range.Child is FormattedTextPresenter paragraph)
+            {
+                paragraph.Width = _contentWidth;
+            }
+            else if (range.Child is Image image)
+            {
+                image.MaxWidth = GetImageMaximumWidth();
+            }
+        }
+    }
+
+    /// <summary>Gets the widest an image may be shown.</summary>
+    /// <returns>The width.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private double GetImageMaximumWidth() => Math.Min(DefaultImageMaxWidth, _contentWidth);
+
+    /// <summary>Gets the width of a table, which is never more than the content width.</summary>
+    /// <param name="table">The table model.</param>
+    /// <returns>The width.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private double GetTableWidth(RichTextTable table) => Math.Min(table.Width ?? _contentWidth, _contentWidth);
+
+    /// <summary>Gives a built table and its cells the widths of the current content width.</summary>
+    /// <param name="grid">The table grid.</param>
+    /// <param name="table">The table model.</param>
+    private void FitTable(Grid grid, RichTextTable table)
+    {
+        grid.Width = GetTableWidth(table);
+        for (var index = 0; index < grid.Children.Count; index++)
+        {
+            ((Border)grid.Children[index]).MinWidth = GetCellMinimumWidth(table.Cells[index], table, grid.Width);
+        }
+    }
+
     /// <summary>Appends a text run segment.</summary>
     /// <param name="segment">The text segment.</param>
     private void AppendRunSegment(TextSegment segment)
@@ -865,31 +1007,20 @@ public partial class FormattedTextPresenter : TextBlock
             bitmap = LoadImage(source);
             return bitmap is not null;
         }
-        catch (IOException)
+        catch (Exception exception) when (IsLoadFailure(exception))
         {
             bitmap = null;
             return false;
         }
-        catch (UnauthorizedAccessException)
-        {
-            bitmap = null;
-            return false;
-        }
-        catch (InvalidOperationException)
-        {
-            bitmap = null;
-            return false;
-        }
-        catch (NotSupportedException)
-        {
-            bitmap = null;
-            return false;
-        }
-        catch (ArgumentException)
-        {
-            bitmap = null;
-            return false;
-        }
+    }
+
+    /// <summary>Gets the text to show, and forgets the remote images it no longer has.</summary>
+    /// <returns>The text, or <see langword="null"/> when there is none.</returns>
+    private IReadOnlyList<TextSegment>? TakeShownSegments()
+    {
+        var segments = Document?.Segments ?? _inlineSegments;
+        _ownRemoteImages?.KeepOnly(segments);
+        return segments is not null && _window is { } window ? DocumentPageWindows.Take(segments, window.First, window.Count) : segments;
     }
 
     /// <summary>Loads one supported image source.</summary>
@@ -897,14 +1028,15 @@ public partial class FormattedTextPresenter : TextBlock
     /// <returns>The loaded image, or <see langword="null"/> when no supported source exists.</returns>
     private IImage? LoadImage(string source)
     {
-        if (TryLoadDataUri(source, out var dataImage))
+        var limits = Limits;
+        if (TryLoadDataUri(source, limits.MaximumImagePixels, out var dataImage))
         {
             return dataImage;
         }
 
         if (LocalImagePath.Get(source) is { } path)
         {
-            return LoadImageFile(path);
+            return LoadImageFile(path, limits);
         }
 
         if (!Uri.TryCreate(source, UriKind.Absolute, out var absolute))
@@ -914,7 +1046,7 @@ public partial class FormattedTextPresenter : TextBlock
 
         if (absolute.IsFile || absolute.Scheme is "http" or "https")
         {
-            return TryLoadRemoteImage(absolute, out var remoteImage) ? remoteImage : null;
+            return TryLoadRemoteImage(source, absolute, out var remoteImage) ? remoteImage : null;
         }
 
         using var assetStream = AssetLoader.Open(absolute);
@@ -922,27 +1054,16 @@ public partial class FormattedTextPresenter : TextBlock
     }
 
     /// <summary>Loads a remote image with <see cref="RemoteImageLoader"/>, if remote loading is enabled.</summary>
+    /// <param name="source">The address as the document writes it.</param>
     /// <param name="uri">The web or file server address of the image.</param>
     /// <param name="bitmap">The loaded image, or <see langword="null"/> if loading is disabled or fails.</param>
     /// <returns><see langword="true"/> if the image loads; otherwise, <see langword="false"/>.</returns>
-    private bool TryLoadRemoteImage(Uri uri, out IImage? bitmap)
+    private bool TryLoadRemoteImage(string source, Uri uri, out IImage? bitmap)
     {
-        bitmap = null;
-        if (!IsRemoteImageLoadingEnabled || RemoteImageLoader is null)
-        {
-            return false;
-        }
-
-        try
-        {
-            bitmap = RemoteImageLoader(uri);
-            return bitmap is not null;
-        }
-        catch
-        {
-            bitmap = null;
-            return false;
-        }
+        bitmap = !IsRemoteImageLoadingEnabled || RemoteImageLoader is not { } loader
+            ? null
+            : RemoteImages.Get(source, uri, loader, Limits.MaximumImagePixels);
+        return bitmap is not null;
     }
 
     /// <summary>Maps one document range to its formatter range and optional inline child.</summary>

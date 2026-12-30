@@ -54,35 +54,46 @@ public static class NavigationExtensions
         /// <param name="viewModel">The view model.</param>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Navigate<TViewModel>(TViewModel viewModel)
-            where TViewModel : class, IRxObject => viewHost.Navigate(viewModel, null, null);
+            where TViewModel : class, IRxObject => viewHost.Navigate(viewModel, (string?)null);
 
         /// <summary>Navigates a host to the supplied view model and contract.</summary>
         /// <typeparam name="TViewModel">The view model type.</typeparam>
         /// <param name="viewModel">The view model.</param>
         /// <param name="contract">The navigation contract.</param>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Navigate<TViewModel>(TViewModel viewModel, string? contract)
-            where TViewModel : class, IRxObject => viewHost.Navigate(viewModel, contract, null);
+            where TViewModel : class, IRxObject
+        {
+            ArgumentExceptionHelper.ThrowIfNull(viewHost);
+            ArgumentExceptionHelper.ThrowIfNull(viewModel);
+            viewHost.Navigate(viewModel, contract, null);
+        }
 
         /// <summary>Navigates a host to the supplied view model and clears history.</summary>
         /// <typeparam name="TViewModel">The view model type.</typeparam>
         /// <param name="viewModel">The view model.</param>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void NavigateAndReset<TViewModel>(TViewModel viewModel)
-            where TViewModel : class, IRxObject => viewHost.NavigateAndReset(viewModel, null, null);
+            where TViewModel : class, IRxObject => viewHost.NavigateAndReset(viewModel, (string?)null);
 
         /// <summary>Navigates a host to the supplied view model and contract, then clears history.</summary>
         /// <typeparam name="TViewModel">The view model type.</typeparam>
         /// <param name="viewModel">The view model.</param>
         /// <param name="contract">The navigation contract.</param>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void NavigateAndReset<TViewModel>(TViewModel viewModel, string? contract)
-            where TViewModel : class, IRxObject => viewHost.NavigateAndReset(viewModel, contract, null);
+            where TViewModel : class, IRxObject
+        {
+            ArgumentExceptionHelper.ThrowIfNull(viewHost);
+            ArgumentExceptionHelper.ThrowIfNull(viewModel);
+            viewHost.NavigateAndReset(viewModel, contract, null);
+        }
 
         /// <summary>Navigates back without a parameter.</summary>
         /// <returns>The target view model.</returns>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public IRxObject? NavigateBack() => viewHost.NavigateBack(null);
+        public IRxObject? NavigateBack()
+        {
+            ArgumentExceptionHelper.ThrowIfNull(viewHost);
+            return viewHost.NavigateBack(null);
+        }
 
         /// <summary>Navigates a host to a resolved view model type.</summary>
         /// <typeparam name="TViewModel">The view model type.</typeparam>
@@ -94,11 +105,13 @@ public static class NavigationExtensions
             ArgumentExceptionHelper.ThrowIfNull(viewHost);
             ArgumentExceptionHelper.ThrowIfNull(request);
             var options = request.Options;
-            var viewModel =
-                AppLocator.Current.GetService<TViewModel>(options.Contract)
-                ?? throw new InvalidOperationException(
-                    $"No view model is registered for '{typeof(TViewModel).FullName}'.");
-            viewHost.Navigate(viewModel, options.Contract, options.Parameter);
+            if (AppLocator.Current.GetService<TViewModel>(options.Contract) is { } viewModel)
+            {
+                viewHost.Navigate(viewModel, options.Contract, options.Parameter);
+                return;
+            }
+
+            NavigateRegisteredPair(viewHost, typeof(TViewModel), options, resetHistory: false);
         }
 
         /// <summary>Navigates a host to a resolved view model type and clears its history.</summary>
@@ -111,11 +124,54 @@ public static class NavigationExtensions
             ArgumentExceptionHelper.ThrowIfNull(viewHost);
             ArgumentExceptionHelper.ThrowIfNull(request);
             var options = request.Options;
-            var viewModel =
-                AppLocator.Current.GetService<TViewModel>(options.Contract)
-                ?? throw new InvalidOperationException(
-                    $"No view model is registered for '{typeof(TViewModel).FullName}'.");
-            viewHost.NavigateAndReset(viewModel, options.Contract, options.Parameter);
+            if (AppLocator.Current.GetService<TViewModel>(options.Contract) is { } viewModel)
+            {
+                viewHost.NavigateAndReset(viewModel, options.Contract, options.Parameter);
+                return;
+            }
+
+            NavigateRegisteredPair(viewHost, typeof(TViewModel), options, resetHistory: true);
         }
     }
+
+    /// <summary>Navigates with the view model and view pair registered for a key, when the service locator has no view model.</summary>
+    /// <param name="viewHost">The host, which must accept resolved pairs.</param>
+    /// <param name="viewModelKey">The view model key.</param>
+    /// <param name="options">The request options.</param>
+    /// <param name="resetHistory">Whether to clear the history.</param>
+    /// <exception cref="InvalidOperationException">Nothing is registered for the key.</exception>
+    private static void NavigateRegisteredPair(
+        IViewModelRoutedViewHost viewHost,
+        Type viewModelKey,
+        NavigationRequestOptions options,
+        bool resetHistory)
+    {
+        var navigator = AppLocator.Current.GetService<IBidirectionalNavigator>()
+            ?? AppLocator.Current.GetService<INavigationRegistry>()?.CreateNavigator();
+        if (navigator is null || viewHost is not IResolvedViewModelRoutedViewHost resolvedViewHost)
+        {
+            throw NoViewModel(viewModelKey);
+        }
+
+        _ = navigator
+            .NavigateViewModel(viewModelKey, options)
+            .Subscribe(
+                resolution =>
+                {
+                    if (resetHistory)
+                    {
+                        resolvedViewHost.NavigateAndReset(resolution);
+                        return;
+                    }
+
+                    resolvedViewHost.Navigate(resolution);
+                },
+                error => throw (error is NavigationResolutionException ? NoViewModel(viewModelKey) : error));
+    }
+
+    /// <summary>Creates the error for a key with no view model.</summary>
+    /// <param name="viewModelKey">The view model key.</param>
+    /// <returns>The error.</returns>
+    private static InvalidOperationException NoViewModel(Type viewModelKey) =>
+        new($"No view model is registered for '{viewModelKey.FullName}'.");
 }

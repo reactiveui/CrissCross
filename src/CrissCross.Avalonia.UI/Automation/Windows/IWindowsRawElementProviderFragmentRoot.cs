@@ -2,18 +2,13 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Runtime.InteropServices;
-
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls.Automation.Windows;
 #else
 namespace CrissCross.Avalonia.UI.Controls.Automation.Windows;
 #endif
 
-/// <summary>Declares the native UI Automation RawElementProviderFragmentRoot ABI.</summary>
-[ComVisible(true)]
-[Guid("620ce2a5-ab8f-40a9-86cb-de3c75599b58")]
-[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+/// <summary>The managed contract of the UI Automation RawElementProviderFragmentRoot pattern.</summary>
 public interface IWindowsRawElementProviderFragmentRoot
 {
     /// <summary>Exposes the corresponding native UI Automation operation.</summary>

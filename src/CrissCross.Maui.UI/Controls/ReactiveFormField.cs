@@ -20,8 +20,7 @@ public class ReactiveFormField : ContentView
         typeof(FormFieldState),
         typeof(ReactiveFormField),
         FormFieldState.Normal,
-        propertyChanged: static (view, _, value) => ((ReactiveFormField)view).State = (FormFieldState)value,
-        coerceValue: static (_, value) => value ?? FormFieldState.Normal);
+        propertyChanged: static (view, _, value) => ((ReactiveFormField)view).State = (FormFieldState)value);
 
     /// <summary>Bindable property for <see cref="State"/>.</summary>
     public static readonly BindableProperty StateProperty = BindableProperty.Create(
@@ -58,23 +57,8 @@ public class ReactiveFormField : ContentView
     /// <summary>The resource key for the color of a focused input and of validation in progress.</summary>
     private const string AccentResource = "CrissCrossAccentColor";
 
-    /// <summary>The view that holds the field header.</summary>
-    private ContentView? _header;
-
-    /// <summary>The label that marks the field as required.</summary>
-    private Label? _required;
-
-    /// <summary>The label that shows the helper text.</summary>
-    private Label? _helper;
-
-    /// <summary>The label that states the validation state in words, so that it does not rely on color.</summary>
-    private Label? _status;
-
-    /// <summary>The colored state bar beside the input.</summary>
-    private BoxView? _rail;
-
-    /// <summary>The layout that holds the validation messages.</summary>
-    private VerticalStackLayout? _messages;
+    /// <summary>The views of the applied template.</summary>
+    private FormFieldViews _state;
 
     /// <summary>Initializes a new instance of the <see cref="ReactiveFormField"/> class.</summary>
     public ReactiveFormField() => ControlTemplate = new(CreateTemplate);
@@ -128,6 +112,41 @@ public class ReactiveFormField : ContentView
         set => SetValue(IsRequiredProperty, value);
     }
 
+    /// <summary>Gets the words a screen reader uses for a header.</summary>
+    /// <param name="header">The header object or view.</param>
+    /// <returns>The text of a label or object; empty for another view or no header.</returns>
+    internal static string DescribeHeader(object? header) => header switch
+    {
+        Label label => label.Text ?? string.Empty,
+        null or View => string.Empty,
+        _ => header.ToString() ?? string.Empty,
+    };
+
+    /// <summary>Gets the status text and color resource of a validation state.</summary>
+    /// <param name="state">The validation state.</param>
+    /// <returns>The status text, empty for the normal state, and the resource key.</returns>
+    internal static FieldStateDescription DescribeState(FormFieldState state) => state switch
+    {
+        FormFieldState.Focused => new("Focused", AccentResource),
+        FormFieldState.Valid => new("Valid", "CrissCrossSuccessColor"),
+        FormFieldState.Warning => new("Warning", "CrissCrossCautionColor"),
+        FormFieldState.Invalid => new("Invalid", "CrissCrossDangerColor"),
+        FormFieldState.Pending => new("Validating\u2026", AccentResource), // ellipsis
+        _ => new(string.Empty, "CrissCrossBorderColor"),
+    };
+
+    /// <summary>Gets the color resource of a validation message.</summary>
+    /// <param name="severity">The message severity.</param>
+    /// <returns>The resource key.</returns>
+    internal static string GetMessageResource(ValidationSeverity severity) => severity switch
+    {
+        ValidationSeverity.Error => "CrissCrossDangerColor",
+        ValidationSeverity.Warning => "CrissCrossCautionColor",
+        ValidationSeverity.Success => "CrissCrossSuccessColor",
+        ValidationSeverity.Pending => AccentResource,
+        _ => MutedTextResource,
+    };
+
     /// <summary>Creates a bindable property that updates the field when its value changes.</summary>
     /// <typeparam name="T">The property value type.</typeparam>
     /// <param name="name">The property name.</param>
@@ -145,18 +164,13 @@ public class ReactiveFormField : ContentView
     /// <returns>The root layout of the template.</returns>
     private VerticalStackLayout CreateTemplate()
     {
-        _header = new();
-        _required = new() { Text = "Required" };
-        _helper = new();
-        _status = new();
-        _rail = new() { WidthRequest = StateRailWidth };
-        _messages = new() { Spacing = RowSpacing };
-        _required.SetDynamicResource(Label.TextColorProperty, MutedTextResource);
-        _helper.SetDynamicResource(Label.TextColorProperty, MutedTextResource);
+        _state = new(new(), new() { Text = "Required" }, new(), new(), new() { WidthRequest = StateRailWidth }, new() { Spacing = RowSpacing });
+        _state.Required.SetDynamicResource(Label.TextColorProperty, MutedTextResource);
+        _state.Helper.SetDynamicResource(Label.TextColorProperty, MutedTextResource);
         var presenter = new ContentPresenter();
-        var input = new Grid { ColumnSpacing = RowSpacing, ColumnDefinitions = [new(GridLength.Auto), new(GridLength.Star)], Children = { _rail, presenter } };
+        var input = new Grid { ColumnSpacing = RowSpacing, ColumnDefinitions = [new(GridLength.Auto), new(GridLength.Star)], Children = { _state.Rail, presenter } };
         Grid.SetColumn(presenter, 1);
-        var layout = new VerticalStackLayout { Spacing = RowSpacing, Children = { _header, _required, input, _helper, _status, _messages } };
+        var layout = new VerticalStackLayout { Spacing = RowSpacing, Children = { _state.Header, _state.Required, input, _state.Helper, _state.Status, _state.Messages } };
         Refresh();
         return layout;
     }
@@ -169,22 +183,18 @@ public class ReactiveFormField : ContentView
         Refresh();
     }
 
-    /// <summary>Updates the labels, state, messages and accessibility description. It does nothing before the template exists.</summary>
+    /// <summary>Updates the labels, state, messages and accessibility description.</summary>
+    /// <remarks>The constructor applies the template, so the views exist before any property can change.</remarks>
     private void Refresh()
     {
-        if (_header is null || _required is null || _helper is null || _status is null || _rail is null || _messages is null)
-        {
-            return;
-        }
-
-        _header.Content = Header as View ?? new Label { Text = Header?.ToString(), FontAttributes = FontAttributes.Bold };
-        _header.IsVisible = Header is not null;
-        _required.IsVisible = IsRequired;
-        _helper.Text = HelperText;
-        _helper.IsVisible = !string.IsNullOrWhiteSpace(HelperText);
-        RefreshStatus(_status, _rail);
-        RefreshMessages(_messages);
-        SemanticProperties.SetDescription(this, $"{FieldKey} {Header} {(IsRequired ? "Required" : string.Empty)} {_status.Text} {HelperText}".Trim());
+        _state.Header.Content = Header as View ?? new Label { Text = Header?.ToString(), FontAttributes = FontAttributes.Bold };
+        _state.Header.IsVisible = Header is not null;
+        _state.Required.IsVisible = IsRequired;
+        _state.Helper.Text = HelperText;
+        _state.Helper.IsVisible = !string.IsNullOrWhiteSpace(HelperText);
+        RefreshStatus(_state.Status, _state.Rail);
+        RefreshMessages(_state.Messages);
+        SemanticProperties.SetDescription(this, $"{FieldKey} {DescribeHeader(Header)} {(IsRequired ? "Required" : string.Empty)} {_state.Status.Text} {HelperText}".Trim());
     }
 
     /// <summary>Sets the status text and the colors that match the validation state.</summary>
@@ -192,15 +202,7 @@ public class ReactiveFormField : ContentView
     /// <param name="rail">The state bar beside the input.</param>
     private void RefreshStatus(Label status, BoxView rail)
     {
-        var (text, stateResource) = State switch
-        {
-            FormFieldState.Focused => ("Focused", AccentResource),
-            FormFieldState.Valid => ("Valid", "CrissCrossSuccessColor"),
-            FormFieldState.Warning => ("Warning", "CrissCrossCautionColor"),
-            FormFieldState.Invalid => ("Invalid", "CrissCrossDangerColor"),
-            FormFieldState.Pending => ("Validating…", AccentResource),
-            _ => (string.Empty, "CrissCrossBorderColor"),
-        };
+        var (text, stateResource) = DescribeState(State);
         status.Text = text;
         status.IsVisible = State != FormFieldState.Normal;
         status.SetDynamicResource(Label.TextColorProperty, stateResource);
@@ -215,15 +217,7 @@ public class ReactiveFormField : ContentView
         foreach (var message in Messages ?? [])
         {
             var label = new Label { Text = message.Message };
-            var resource = message.Severity switch
-            {
-                ValidationSeverity.Error => "CrissCrossDangerColor",
-                ValidationSeverity.Warning => "CrissCrossCautionColor",
-                ValidationSeverity.Success => "CrissCrossSuccessColor",
-                ValidationSeverity.Pending => AccentResource,
-                _ => MutedTextResource,
-            };
-            label.SetDynamicResource(Label.TextColorProperty, resource);
+            label.SetDynamicResource(Label.TextColorProperty, GetMessageResource(message.Severity));
             messages.Children.Add(label);
         }
 

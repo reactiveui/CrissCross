@@ -17,13 +17,13 @@ namespace CrissCross.WPF.UI.Controls;
 /// <summary>InfoBadge, a control that displays a small amount of information, typically a number or a small piece of
 /// text, in a compact way.</summary>
 /// <seealso cref="System.Windows.Controls.Control" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class InfoBadge : System.Windows.Controls.Control
 {
     /// <summary>Property for <see cref="Icon"/>.</summary>
     public static readonly DependencyProperty IconProperty = DependencyProperty.Register(
         nameof(Icon),
-        typeof(IconElement),
+        typeof(IIconElement),
         typeof(InfoBadge),
         new(null, null, IconSourceElementConverter.ConvertToIconElement));
 
@@ -74,13 +74,9 @@ public class InfoBadge : System.Windows.Controls.Control
     /// <summary>Gets or sets displayed <see cref="IconElement"/>.</summary>
     [Bindable(true)]
     [Category("Appearance")]
-    public IconElement? Icon
+    public IIconElement? Icon
     {
-        get => (IconElement)GetValue(IconProperty);
+        get => (IIconElement)GetValue(IconProperty);
         set => SetValue(IconProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

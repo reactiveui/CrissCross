@@ -14,26 +14,6 @@ namespace CrissCross.Plot.FontResolvers;
 [System.Diagnostics.DebuggerDisplay("FileFontResolver: {FontName}")]
 public class FileFontResolver(string name, string path, FontWeight weight, FontSlant slant, FontSpacing width) : IFontResolver
 {
-    /// <summary>Initializes a new instance of the <see cref="FileFontResolver"/> class using legacy style flags.</summary>
-    /// <param name="name">The name of the font family.</param>
-    /// <param name="path">The path to the font file.</param>
-    /// <param name="bold">Whether the font is bold.</param>
-    /// <param name="italic">Whether the font is italic.</param>
-    [Obsolete("Explicitly declare SkFontStyles")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2310",
-        Justification = "The obsolete public overload is retained for source and binary compatibility.")]
-    public FileFontResolver(string name, string path, bool bold, bool italic)
-        : this(
-            name,
-            path,
-            bold ? FontWeight.Bold : FontWeight.Normal,
-            italic ? FontSlant.Italic : FontSlant.Upright,
-            FontSpacing.Normal)
-    {
-    }
-
     /// <summary>Gets the font family name.</summary>
     private string FontName { get; } = name;
 
@@ -68,11 +48,7 @@ public class FileFontResolver(string name, string path, FontWeight weight, FontS
     /// <param name="italic">Whether the font is italic.</param>
     /// <returns>The matching typeface, or <see langword="null"/> when this resolver does not match.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public SKTypeface? CreateTypeface(string fontName, bool bold, bool italic) => CreateTypeface(
-            fontName,
-            bold ? FontWeight.Bold : FontWeight.Normal,
-            italic ? FontSlant.Italic : FontSlant.Upright,
-            FontSpacing.Normal);
+    public SKTypeface? CreateTypeface(string fontName, bool bold, bool italic) => CreateTypeface(fontName, LegacyFontStyle.ToWeight(bold), LegacyFontStyle.ToSlant(italic), FontSpacing.Normal);
 
     /// <summary>Creates a typeface using legacy bold and italic flags with a specified width.</summary>
     /// <param name="fontName">The requested font family.</param>
@@ -81,11 +57,7 @@ public class FileFontResolver(string name, string path, FontWeight weight, FontS
     /// <param name="width">The requested font width.</param>
     /// <returns>The matching typeface, or <see langword="null"/> when this resolver does not match.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public SKTypeface? CreateTypeface(string fontName, bool bold, bool italic, FontSpacing width) => CreateTypeface(
-            fontName,
-            bold ? FontWeight.Bold : FontWeight.Normal,
-            italic ? FontSlant.Italic : FontSlant.Upright,
-            width);
+    public SKTypeface? CreateTypeface(string fontName, bool bold, bool italic, FontSpacing width) => CreateTypeface(fontName, LegacyFontStyle.ToWeight(bold), LegacyFontStyle.ToSlant(italic), width);
 
     /// <summary>Returns a string representation of this font resolver.</summary>
     /// <returns>The resolver's font family and style settings.</returns>

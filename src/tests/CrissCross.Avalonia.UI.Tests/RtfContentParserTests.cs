@@ -2,7 +2,6 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using AngleSharp.Html.Parser;
 #if REACTIVELIST_REACTIVE
 using CrissCross.Reactive.Avalonia.UI.Controls;
 #else
@@ -45,7 +44,7 @@ public sealed class RtfContentParserTests
     public async Task ControlWord_SetsTheStyle(string control, string style, bool isPresent)
     {
         const string tables = "\\deff0{\\fonttbl\\f9{\\f0 Calibri;}{\\f1 It's;}}{\\colortbl;\\red300\\green10\\blue;}";
-        var document = await new HtmlParser().ParseDocumentAsync(Read($"{tables}{control} text"));
+        var document = HtmlDocumentParser.Parse(Read($"{tables}{control} text"));
         var spans = document.QuerySelectorAll("span");
         await Assert.That(spans[^1].TextContent).IsEqualTo("text");
         await Assert.That(spans[^1].GetAttribute(nameof(style))!.Contains(style, StringComparison.Ordinal)).IsEqualTo(isPresent);
@@ -73,20 +72,20 @@ public sealed class RtfContentParserTests
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
     [Arguments("a\\~b\\_c\\-d", "a\u00a0b\u2011c\u00add")]
-    [Arguments("\\lquote a\\rquote\\ldblquote b\\rdblquote\\bullet\\emdash\\endash", "‘a’“b”•—–")]
-    [Arguments("\\'80\\'e9\\'41", "€éA")]
+    [Arguments("\\lquote a\\rquote\\ldblquote b\\rdblquote\\bullet\\emdash\\endash", "\u2018a\u2019\u201Cb\u201D\u2022\u2014\u2013")] // curly quotes, bullet, em dash, en dash
+    [Arguments("\\'80\\'e9\\'41", "\u20AC\u00E9A")] // euro sign, e acute
     [Arguments("\\\\\\{\\}", "\\{}")]
-    [Arguments("\\u937 ?b", "Ωb")]
-    [Arguments("\\uc2\\u937 ??b", "Ωb")]
-    [Arguments("\\uc0\\u937 b", "Ωb")]
-    [Arguments("\\u937\\~b", "Ωb")]
-    [Arguments("\\u937\\'3fb", "Ωb")]
-    [Arguments("\\u-10179?\\u-8704?", "😀")]
+    [Arguments("\\u937 ?b", "\u03A9b")] // Greek capital omega
+    [Arguments("\\uc2\\u937 ??b", "\u03A9b")]
+    [Arguments("\\uc0\\u937 b", "\u03A9b")]
+    [Arguments("\\u937\\~b", "\u03A9b")]
+    [Arguments("\\u937\\'3fb", "\u03A9b")]
+    [Arguments("\\u-10179?\\u-8704?", "\U0001F600")] // grinning face emoji
     [Arguments("a{\\*\\unknown hidden}b{\\info hidden}c{\\nonesttables hidden}d", "abcd")]
     [Arguments("one\r\ntwo", "onetwo")]
     public async Task Escape_GivesTheCharacter(string content, string text)
     {
-        var document = await new HtmlParser().ParseDocumentAsync(Read($" {content}"));
+        var document = HtmlDocumentParser.Parse(Read($" {content}"));
         await Assert.That(document.Body!.TextContent).IsEqualTo(text);
     }
 
@@ -99,9 +98,9 @@ public sealed class RtfContentParserTests
     [Arguments("\r\n")]
     public async Task EscapedLineBreak_EndsTheParagraph(string lineBreak)
     {
-        var document = await new HtmlParser().ParseDocumentAsync(Read($" one\\{lineBreak}two\\par"));
+        var document = HtmlDocumentParser.Parse(Read($" one\\{lineBreak}two\\par"));
         var paragraphs = document.QuerySelectorAll("p");
-        await Assert.That(paragraphs.Length).IsEqualTo(1 + 1);
+        await Assert.That(paragraphs.Count).IsEqualTo(1 + 1);
         await Assert.That(paragraphs[0].TextContent).IsEqualTo("one");
         await Assert.That(paragraphs[1].TextContent).IsEqualTo("two");
     }
@@ -124,11 +123,11 @@ public sealed class RtfContentParserTests
     [Arguments("{\\fldinst HYPERLINK https://a.test/}{\\fldrslt go}", "https://a.test/")]
     [Arguments("{\\fldinst HYPERLINK \"https://a.test/\" \\\\o \"tip\"}{\\fldrslt go}", "https://a.test/")]
     [Arguments("{\\fldinst HYPERLINK \"https://a.test/}", "https://a.test/")]
-    [Arguments("{\\fldinst HYPERLINK \"https://a.test/\\uc-1\\u233 x\"}", "https://a.test/éx")]
-    [Arguments("{\\fldinst {\\uc1 HYPERLINK \"https://a.test/\\u233?\"}{\\*\\x hidden}}{\\fldrslt go}", "https://a.test/é")]
+    [Arguments("{\\fldinst HYPERLINK \"https://a.test/\\uc-1\\u233 x\"}", "https://a.test/\u00E9x")]
+    [Arguments("{\\fldinst {\\uc1 HYPERLINK \"https://a.test/\\u233?\"}{\\*\\x hidden}}{\\fldrslt go}", "https://a.test/\u00E9")]
     public async Task HyperlinkField_KeepsTheAddress(string field, string address)
     {
-        var document = await new HtmlParser().ParseDocumentAsync(Read($"{{\\field{field}}}"));
+        var document = HtmlDocumentParser.Parse(Read($"{{\\field{field}}}"));
         await Assert.That(document.QuerySelector("a")!.GetAttribute("href")).IsEqualTo(address);
     }
 

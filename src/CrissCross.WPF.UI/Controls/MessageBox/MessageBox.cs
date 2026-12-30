@@ -15,93 +15,9 @@ namespace CrissCross.WPF.UI.Controls;
 /// <summary>Shows a message in a WPF window and reports which button closed it.</summary>
 [ToolboxItem(true)]
 [ToolboxBitmap(typeof(MessageBox), "MessageBox.bmp")]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public partial class MessageBox : System.Windows.Window
 {
-    /// <summary>Identifies the <see cref="ShowTitle"/> dependency property.</summary>
-    public static readonly DependencyProperty ShowTitleProperty = DependencyProperty.Register(
-        nameof(ShowTitle),
-        typeof(bool),
-        typeof(MessageBox),
-        new(true));
-
-    /// <summary>Identifies the <see cref="PrimaryButtonText"/> dependency property.</summary>
-    public static readonly DependencyProperty PrimaryButtonTextProperty = DependencyProperty.Register(
-        nameof(PrimaryButtonText),
-        typeof(string),
-        typeof(MessageBox),
-        new(string.Empty));
-
-    /// <summary>Identifies the <see cref="SecondaryButtonText"/> dependency property.</summary>
-    public static readonly DependencyProperty SecondaryButtonTextProperty = DependencyProperty.Register(
-        nameof(SecondaryButtonText),
-        typeof(string),
-        typeof(MessageBox),
-        new(string.Empty));
-
-    /// <summary>Identifies the <see cref="CloseButtonText"/> dependency property.</summary>
-    public static readonly DependencyProperty CloseButtonTextProperty = DependencyProperty.Register(
-        nameof(CloseButtonText),
-        typeof(string),
-        typeof(MessageBox),
-        new("Close"));
-
-    /// <summary>Identifies the <see cref="PrimaryButtonIcon"/> dependency property.</summary>
-    public static readonly DependencyProperty PrimaryButtonIconProperty = DependencyProperty.Register(
-        nameof(PrimaryButtonIcon),
-        typeof(IconElement),
-        typeof(MessageBox),
-        new(null));
-
-    /// <summary>Identifies the <see cref="SecondaryButtonIcon"/> dependency property.</summary>
-    public static readonly DependencyProperty SecondaryButtonIconProperty = DependencyProperty.Register(
-        nameof(SecondaryButtonIcon),
-        typeof(IconElement),
-        typeof(MessageBox),
-        new(null));
-
-    /// <summary>Identifies the <see cref="CloseButtonIcon"/> dependency property.</summary>
-    public static readonly DependencyProperty CloseButtonIconProperty = DependencyProperty.Register(
-        nameof(CloseButtonIcon),
-        typeof(IconElement),
-        typeof(MessageBox),
-        new(null));
-
-    /// <summary>Identifies the <see cref="PrimaryButtonAppearance"/> dependency property.</summary>
-    public static readonly DependencyProperty PrimaryButtonAppearanceProperty = DependencyProperty.Register(
-        nameof(PrimaryButtonAppearance),
-        typeof(ControlAppearance),
-        typeof(MessageBox),
-        new(ControlAppearance.Primary));
-
-    /// <summary>Identifies the <see cref="SecondaryButtonAppearance"/> dependency property.</summary>
-    public static readonly DependencyProperty SecondaryButtonAppearanceProperty = DependencyProperty.Register(
-        nameof(SecondaryButtonAppearance),
-        typeof(ControlAppearance),
-        typeof(MessageBox),
-        new(ControlAppearance.Secondary));
-
-    /// <summary>Identifies the <see cref="CloseButtonAppearance"/> dependency property.</summary>
-    public static readonly DependencyProperty CloseButtonAppearanceProperty = DependencyProperty.Register(
-        nameof(CloseButtonAppearance),
-        typeof(ControlAppearance),
-        typeof(MessageBox),
-        new(ControlAppearance.Secondary));
-
-    /// <summary>Identifies the <see cref="IsPrimaryButtonEnabled"/> dependency property.</summary>
-    public static readonly DependencyProperty IsPrimaryButtonEnabledProperty = DependencyProperty.Register(
-        nameof(IsPrimaryButtonEnabled),
-        typeof(bool),
-        typeof(MessageBox),
-        new(true));
-
-    /// <summary>Identifies the <see cref="IsSecondaryButtonEnabled"/> dependency property.</summary>
-    public static readonly DependencyProperty IsSecondaryButtonEnabledProperty = DependencyProperty.Register(
-        nameof(IsSecondaryButtonEnabled),
-        typeof(bool),
-        typeof(MessageBox),
-        new(true));
-
     /// <summary>Identifies the <see cref="TemplateButtonCommand"/> dependency property.</summary>
     public static readonly DependencyProperty TemplateButtonCommandProperty = DependencyProperty.Register(
         nameof(TemplateButtonCommand),
@@ -114,6 +30,12 @@ public partial class MessageBox : System.Windows.Window
 
     /// <summary>Multiplier used to apply symmetric horizontal margins.</summary>
     private const double HorizontalMarginMultiplier = 2.0;
+
+    /// <summary>The space between the content and each side of the window.</summary>
+    private const double HorizontalMargin = 12.0;
+
+    /// <summary>The values that change while the instance is in use.</summary>
+    private MessageBoxState _state;
 
     /// <summary>Initializes a new instance of the <see cref="MessageBox"/> class.</summary>
     /// <remarks>The window starts as topmost. Show it with one of the asynchronous dialog methods.</remarks>
@@ -134,11 +56,11 @@ public partial class MessageBox : System.Windows.Window
     public IReactiveCommand TemplateButtonCommand => (IReactiveCommand)GetValue(TemplateButtonCommandProperty);
 
     /// <summary>Gets or sets the completion source for the current message box result.</summary>
-    protected TaskCompletionSource<MessageBoxResult>? Tcs { get; set; }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    protected TaskCompletionSource<MessageBoxResult>? Tcs
+    {
+        get => _state.Tcs;
+        set => _state = _state with { Tcs = value };
+    }
 
     /// <summary>Prevents bypassing the asynchronous message-box workflow.</summary>
     /// <exception cref="InvalidOperationException">Use <see cref="ShowDialogAsync(bool, CancellationToken)" />
@@ -176,9 +98,13 @@ public partial class MessageBox : System.Windows.Window
     /// <remarks>In modal mode, WPF does not return from showing the window until it closes.</remarks>
     public async Task<MessageBoxResult> ShowDialogAsync(bool showAsDialog, CancellationToken cancellationToken)
     {
-        Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        // A caller that has already given up must not get a window that stays open with nobody waiting.
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var completion = new TaskCompletionSource<MessageBoxResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _state = _state with { Tcs = completion };
         var tokenRegistration = cancellationToken.UnsafeRegister(
-            o => Tcs.TrySetCanceled((CancellationToken)o!),
+            o => _state.Tcs.TrySetCanceled((CancellationToken)o!),
             cancellationToken);
 
         try
@@ -194,47 +120,40 @@ public partial class MessageBox : System.Windows.Window
                 base.Show();
             }
 
-            return await Tcs.Task;
+            return await _state.Tcs.Task;
         }
         finally
         {
-#if NET6_0_OR_GREATER
             await tokenRegistration.DisposeAsync();
-#else
-            tokenRegistration.Dispose();
-#endif
         }
     }
 
+    /// <summary>Checks whether an owner has position and size information for centering.</summary>
+    /// <param name="owner">The owner, or null when there is none.</param>
+    /// <returns>True when the owner's position is known and it has a presentation source or explicit dimensions.</returns>
+    /// <remarks>Based on WPF's check at https://source.dot.net/#PresentationFramework/System/Windows/Window.cs,e679e433777b21b8.</remarks>
+    internal static bool CanCenterOver(System.Windows.Window? owner) =>
+        owner is not null
+        && (PresentationSource.FromVisual(owner) is not null
+            || (!double.IsNaN(owner.Width) && !double.IsNaN(owner.Height)))
+        && !double.IsNaN(owner.Left)
+        && !double.IsNaN(owner.Top);
+
     /// <summary>Fits the message box to its contents and centers it when it loads.</summary>
-    /// <exception cref="InvalidOperationException">The startup location is not one of the supported WPF settings.</exception>
     protected virtual void OnLoaded()
     {
         var rootElement = (UIElement)GetVisualChild(0)!;
 
         ResizeToContentSize(rootElement);
 
-        if (WindowStartupLocation is WindowStartupLocation.Manual or WindowStartupLocation.CenterScreen)
+        // A box that asked for its owner goes to the screen instead while the owner has no normal position.
+        if (WindowStartupLocation == WindowStartupLocation.CenterOwner && CanCenterOver(Owner) && Owner.WindowState == WindowState.Normal)
         {
-            CenterWindowOnScreen();
+            CenterWindowOnOwner();
             return;
         }
 
-        if (WindowStartupLocation == WindowStartupLocation.CenterOwner)
-        {
-            if (!CanCenterOverWPFOwner() || Owner.WindowState is WindowState.Maximized or WindowState.Minimized)
-            {
-                CenterWindowOnScreen();
-            }
-            else
-            {
-                CenterWindowOnOwner();
-            }
-
-            return;
-        }
-
-        throw new InvalidOperationException();
+        CenterWindowOnScreen();
     }
 
     /// <summary>Resizes the MessageBox to fit the content's size, including margins.</summary>
@@ -249,7 +168,7 @@ public partial class MessageBox : System.Windows.Window
         var desiredSize = rootElement.DesiredSize;
 
         // left and right margin
-        const double margin = 12.0 * HorizontalMarginMultiplier;
+        const double margin = HorizontalMargin * HorizontalMarginMultiplier;
 
         SetCurrentValue(WidthProperty, desiredSize.Width + margin);
         SetCurrentValue(HeightProperty, desiredSize.Height);
@@ -269,7 +188,7 @@ public partial class MessageBox : System.Windows.Window
             return;
         }
 
-        _ = Tcs?.TrySetResult(MessageBoxResult.None);
+        _ = _state.Tcs?.TrySetResult(MessageBoxResult.None);
     }
 
     /// <summary>Centers the window within the primary screen.</summary>
@@ -286,22 +205,21 @@ public partial class MessageBox : System.Windows.Window
     /// <param name="button">The selected button. The close button produces no selection.</param>
     protected virtual void OnButtonClick(MessageBoxButton button)
     {
-        _ = Tcs?.TrySetResult(GetResult(button));
+        var result = button switch
+        {
+            MessageBoxButton.Primary => MessageBoxResult.Primary,
+            MessageBoxButton.Secondary => MessageBoxResult.Secondary,
+            _ => MessageBoxResult.None,
+        };
+
+        _ = _state.Tcs?.TrySetResult(result);
         base.Close();
     }
 
-    /// <summary>Checks whether the owner has position and size information for centering.</summary>
-    /// <returns>True when the owner's position is known and it has a presentation source or explicit dimensions.</returns>
-    /// <remarks>Based on WPF's check at https://source.dot.net/#PresentationFramework/System/Windows/Window.cs,e679e433777b21b8.</remarks>
-    private bool CanCenterOverWPFOwner()
-    {
-        var owner = Owner;
-        return owner is not null
-            && (PresentationSource.FromVisual(owner) is not null
-                || (!double.IsNaN(owner.Width) && !double.IsNaN(owner.Height)))
-            && !double.IsNaN(owner.Left)
-            && !double.IsNaN(owner.Top);
-    }
+    /// <summary>The metadata of a property the footer buttons depend on.</summary>
+    /// <param name="value">The default.</param>
+    /// <returns>New metadata.</returns>
+    private static PropertyMetadata ButtonMetadata(object value) => new(value);
 
     /// <summary>Centers the message box inside its owner's bounds.</summary>
     private void CenterWindowOnOwner()
@@ -354,7 +272,7 @@ public partial class MessageBox : System.Windows.Window
         SetCurrentValue(HeightProperty, MaxHeight);
         element.UpdateLayout();
 
-        SetCurrentValue(WidthProperty, element.DesiredSize.Width);
+        SetCurrentValue(WidthProperty, element.DesiredSize.Width + (HorizontalMargin * HorizontalMarginMultiplier));
 
         if (Width <= MaxWidth)
         {

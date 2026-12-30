@@ -25,7 +25,7 @@ public interface INavigationViewItem
     object? Content { get; set; }
 
     /// <summary>Gets or sets the icon displayed in the MenuItem object.</summary>
-    IconElement? Icon { get; set; }
+    IIconElement? Icon { get; set; }
 
     /// <summary>Gets the collection of menu items displayed in the NavigationView.</summary>
     IList MenuItems { get; }

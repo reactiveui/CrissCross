@@ -18,4 +18,9 @@
     <ProjectReference Include="..\CrissCross\CrissCross.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="CrissCross.WinForms.Tests" />
+    <InternalsVisibleTo Include="CrissCross.WinForms.Serial.Tests" />
+  </ItemGroup>
+
 </Project>

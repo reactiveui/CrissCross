@@ -6,6 +6,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Media;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -45,26 +46,8 @@ public class ColorPicker : TemplatedControl
     public static readonly StyledProperty<string> HexValueProperty =
         AvaloniaProperty.Register<ColorPicker, string>(nameof(HexValue), "#FF0000");
 
-    /// <summary>Set while the control updates its own values, so that those changes do not start another update.</summary>
-    private bool _isUpdating;
-
-    /// <summary>The red slider from the control template (<c>PART_RedSlider</c>), or <see langword="null"/> when there is none.</summary>
-    private global::Avalonia.Controls.Slider? _redSlider;
-
-    /// <summary>The green slider from the control template (<c>PART_GreenSlider</c>), or <see langword="null"/> when there is none.</summary>
-    private global::Avalonia.Controls.Slider? _greenSlider;
-
-    /// <summary>The blue slider from the control template (<c>PART_BlueSlider</c>), or <see langword="null"/> when there is none.</summary>
-    private global::Avalonia.Controls.Slider? _blueSlider;
-
-    /// <summary>The alpha slider from the control template (<c>PART_AlphaSlider</c>), or <see langword="null"/> when there is none.</summary>
-    private global::Avalonia.Controls.Slider? _alphaSlider;
-
-    /// <summary>The preview border from the control template (<c>PART_ColorPreview</c>), or <see langword="null"/> when there is none.</summary>
-    private global::Avalonia.Controls.Border? _colorPreview;
-
-    /// <summary>The hex text box from the control template (<c>PART_HexTextBox</c>), or <see langword="null"/> when there is none.</summary>
-    private global::Avalonia.Controls.TextBox? _hexTextBox;
+    /// <summary>The template parts, and whether the control is updating itself.</summary>
+    private ColorPickerState _state;
 
     /// <summary>Initializes a new instance of the <see cref="ColorPicker"/> class. The color starts as opaque red.</summary>
     public ColorPicker() => ShowColor(Color);
@@ -124,7 +107,7 @@ public class ColorPicker : TemplatedControl
     {
         base.OnPropertyChanged(change);
 
-        if (change is null || _isUpdating)
+        if (change is null || _state.IsUpdating)
         {
             return;
         }
@@ -152,21 +135,24 @@ public class ColorPicker : TemplatedControl
             return;
         }
 
-        foreach (var slider in (ReadOnlySpan<global::Avalonia.Controls.Slider?>)[_redSlider, _greenSlider, _blueSlider, _alphaSlider])
+        foreach (var slider in (ReadOnlySpan<global::Avalonia.Controls.Slider?>)[_state.RedSlider, _state.GreenSlider, _state.BlueSlider, _state.AlphaSlider])
         {
             slider?.PropertyChanged -= OnSliderValueChanged;
         }
 
-        _redSlider = e.NameScope.Find<global::Avalonia.Controls.Slider>("PART_RedSlider");
-        _greenSlider = e.NameScope.Find<global::Avalonia.Controls.Slider>("PART_GreenSlider");
-        _blueSlider = e.NameScope.Find<global::Avalonia.Controls.Slider>("PART_BlueSlider");
-        _alphaSlider = e.NameScope.Find<global::Avalonia.Controls.Slider>("PART_AlphaSlider");
-        _colorPreview = e.NameScope.Find<global::Avalonia.Controls.Border>("PART_ColorPreview");
-        _hexTextBox = e.NameScope.Find<global::Avalonia.Controls.TextBox>("PART_HexTextBox");
+        _state = _state with
+        {
+            RedSlider = e.NameScope.Find<global::Avalonia.Controls.Slider>("PART_RedSlider"),
+            GreenSlider = e.NameScope.Find<global::Avalonia.Controls.Slider>("PART_GreenSlider"),
+            BlueSlider = e.NameScope.Find<global::Avalonia.Controls.Slider>("PART_BlueSlider"),
+            AlphaSlider = e.NameScope.Find<global::Avalonia.Controls.Slider>("PART_AlphaSlider"),
+            ColorPreview = e.NameScope.Find<global::Avalonia.Controls.Border>("PART_ColorPreview"),
+            HexTextBox = e.NameScope.Find<global::Avalonia.Controls.TextBox>("PART_HexTextBox"),
+        };
 
         ShowColor(Color);
 
-        foreach (var slider in (ReadOnlySpan<global::Avalonia.Controls.Slider?>)[_redSlider, _greenSlider, _blueSlider, _alphaSlider])
+        foreach (var slider in (ReadOnlySpan<global::Avalonia.Controls.Slider?>)[_state.RedSlider, _state.GreenSlider, _state.BlueSlider, _state.AlphaSlider])
         {
             slider?.PropertyChanged += OnSliderValueChanged;
         }
@@ -177,31 +163,31 @@ public class ColorPicker : TemplatedControl
     /// <param name="current">The value to use when there is no slider.</param>
     /// <returns>The nearest whole channel value.</returns>
     private static byte ReadChannel(global::Avalonia.Controls.Slider? slider, byte current) =>
-        slider is null ? current : (byte)Math.Clamp(Math.Round(slider.Value), byte.MinValue, byte.MaxValue);
+        slider is null ? current : NumberLimits.ToChannel(slider.Value);
 
     /// <summary>When a template slider moves, shows the color of all the sliders.</summary>
     /// <param name="sender">The slider that raised the change.</param>
     /// <param name="e">The property change data. Changes other than the slider value are ignored.</param>
     private void OnSliderValueChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
     {
-        if (e.Property != RangeBase.ValueProperty || _isUpdating)
+        if (e.Property != RangeBase.ValueProperty || _state.IsUpdating)
         {
             return;
         }
 
         ShowColor(
             new(
-                ReadChannel(_alphaSlider, Alpha),
-                ReadChannel(_redSlider, Red),
-                ReadChannel(_greenSlider, Green),
-                ReadChannel(_blueSlider, Blue)));
+                ReadChannel(_state.AlphaSlider, Alpha),
+                ReadChannel(_state.RedSlider, Red),
+                ReadChannel(_state.GreenSlider, Green),
+                ReadChannel(_state.BlueSlider, Blue)));
     }
 
     /// <summary>Copies a color to every property and template part that shows it.</summary>
     /// <param name="color">The color.</param>
     private void ShowColor(Color color)
     {
-        _isUpdating = true;
+        _state = _state with { IsUpdating = true };
         Color = color;
         Red = color.R;
         Green = color.G;
@@ -210,12 +196,12 @@ public class ColorPicker : TemplatedControl
         HexValue = IsAlphaEnabled
             ? $"#{color.A:X2}{color.R:X2}{color.G:X2}{color.B:X2}"
             : $"#{color.R:X2}{color.G:X2}{color.B:X2}";
-        _redSlider?.Value = color.R;
-        _greenSlider?.Value = color.G;
-        _blueSlider?.Value = color.B;
-        _alphaSlider?.Value = color.A;
-        _colorPreview?.Background = new SolidColorBrush(color);
-        _hexTextBox?.Text = HexValue;
-        _isUpdating = false;
+        _state.RedSlider?.Value = color.R;
+        _state.GreenSlider?.Value = color.G;
+        _state.BlueSlider?.Value = color.B;
+        _state.AlphaSlider?.Value = color.A;
+        _state.ColorPreview?.Background = new SolidColorBrush(color);
+        _state.HexTextBox?.Text = HexValue;
+        _state = _state with { IsUpdating = false };
     }
 }

@@ -33,7 +33,16 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\CrissCross.SourceGenerators\GeneratedMemberAttributes.cs" Link="GeneratedMemberAttributes.cs" />
+    <Compile Include="..\Polyfills\IsExternalInit.cs" Link="Polyfills\IsExternalInit.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
     <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CrissCross.WPF.UI.SymbolGenerator.Tests" />
   </ItemGroup>
 </Project>

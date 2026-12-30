@@ -39,8 +39,7 @@ public sealed class Location
     /// <summary>Gets this location as a pixel coordinate.</summary>
     /// <returns>The pixel coordinate.</returns>
     /// <exception cref="InvalidOperationException">The location is not in pixel units.</exception>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1024", Justification = "This public conversion method is retained for API compatibility.")]
-    public Pixel GetPixel()
+    public Pixel ToPixel()
     {
         if (Unit != LocationUnit.Pixel)
         {
@@ -53,8 +52,7 @@ public sealed class Location
     /// <summary>Gets this location as a coordinate-space point.</summary>
     /// <returns>The coordinate-space point.</returns>
     /// <exception cref="InvalidOperationException">The location is not in coordinate units.</exception>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1024", Justification = "This public conversion method is retained for API compatibility.")]
-    public Coordinates GetCoordinates()
+    public Coordinates ToCoordinates()
     {
         if (Unit != LocationUnit.Coordinates)
         {

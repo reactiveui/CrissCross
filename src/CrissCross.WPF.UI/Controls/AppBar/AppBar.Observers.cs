@@ -12,13 +12,9 @@ namespace CrissCross.WPF.UI;
 #endif
 
 /// <summary>Contains application-bar input observers.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public partial class AppBar
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Observes whether the pointer is over the application bar.</summary>
     private void ObservePointerState() => _ = EventSignal
             .From<MouseEventHandler, MouseEventArgs>(
@@ -33,7 +29,7 @@ public partial class AppBar
                         handler => BottomAppBar.MouseLeave += handler,
                         handler => BottomAppBar.MouseLeave -= handler)
                     .Select(static _ => false))
-            .Subscribe(isOver => _mouseIsOverAppBar = isOver)
+            .Subscribe(isOver => _state = _state with { MouseIsOverAppBar = isOver })
             .DisposeWith(_disposables);
 
     /// <summary>Registers window-level input and message listeners.</summary>
@@ -43,6 +39,8 @@ public partial class AppBar
     {
         _ = sender;
         _ = e;
+        _disposables.Clear();
+        ObservePointerState();
         var parentWindow = Window.GetWindow(this);
         if (parentWindow is not null)
         {
@@ -63,24 +61,7 @@ public partial class AppBar
                 static handler => handler.Invoke,
                 handler => parentWindow.PreviewMouseDown += handler,
                 handler => parentWindow.PreviewMouseDown -= handler)
-            .Subscribe(e =>
-            {
-                if (_mouseIsOverAppBar)
-                {
-                    return;
-                }
-
-                if (
-                    !_appBarVisible
-                    && e.ButtonState == MouseButtonState.Pressed
-                    && e.ChangedButton == MouseButton.Right)
-                {
-                    ShowAppBar();
-                }
-                else if (_appBarVisible && e.ChangedButton != MouseButton.Right && !AppBarIsSticky)
-                {
-                    HideAppBar();
-                }
-            })
+            .Subscribe(e => ApplyAppBarChange(
+                AppBarInput.ForMouse(_state.MouseIsOverAppBar, _state.AppBarVisible, AppBarIsSticky, e.ButtonState, e.ChangedButton)))
             .DisposeWith(_disposables);
 }

@@ -14,7 +14,7 @@ namespace CrissCross.WinUI.UI.Controls;
 [TemplateVisualState(GroupName = "IconStates", Name = IconStates.IconAndContent)]
 [TemplateVisualState(GroupName = "IconStates", Name = IconStates.IconOnly)]
 [TemplateVisualState(GroupName = "IconStates", Name = IconStates.NoIcon)]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{Title ?? GetType().Name,nq}")]
 public partial class MenuBarItem : Microsoft.UI.Xaml.Controls.MenuBarItem
 {
     /// <summary>Property for <see cref="Icon"/>.</summary>
@@ -27,8 +27,13 @@ public partial class MenuBarItem : Microsoft.UI.Xaml.Controls.MenuBarItem
     /// <summary>Initializes a new instance of the <see cref="MenuBarItem"/> class.</summary>
     public MenuBarItem()
     {
-        DefaultStyleKey = typeof(MenuBarItem);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(MenuBarItem));
         _ = RegisterPropertyChangedCallback(TitleProperty, static (d, _) => ((MenuBarItem)d).UpdateIconState());
+
+        if (DerivedControlStyles.IsSubclass(GetType(), typeof(MenuBarItem)))
+        {
+            Loading += static (sender, _) => DerivedControlStyles.Apply(sender, typeof(MenuBarItem));
+        }
     }
 
     /// <summary>Gets or sets the icon shown beside the title. No icon is assigned by default.</summary>
@@ -37,10 +42,6 @@ public partial class MenuBarItem : Microsoft.UI.Xaml.Controls.MenuBarItem
         get => (IconElement?)GetValue(IconProperty);
         set => SetValue(IconProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => Title ?? GetType().Name;
 
     /// <summary>Shows the state of the icon in the new template.</summary>
     protected override void OnApplyTemplate()

@@ -13,7 +13,7 @@ namespace CrissCross.WinUI.UI.Controls;
 
 /// <summary>Displays its content in a popup and raises events when the popup opens or closes.</summary>
 [TemplatePart(Name = ElementPopup, Type = typeof(Popup))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{GetType().Name,nq}, IsOpen = {IsOpen,nq}")]
 public partial class Flyout : Microsoft.UI.Xaml.Controls.ContentControl
 {
     /// <summary>Property for <see cref="IsOpen"/>.</summary>
@@ -33,13 +33,13 @@ public partial class Flyout : Microsoft.UI.Xaml.Controls.ContentControl
     /// <summary>The template part name for the popup.</summary>
     private const string ElementPopup = "PART_Popup";
 
-    /// <summary>The popup found in the active template, if any.</summary>
-    private Popup? _popup;
+    /// <summary>The values that change.</summary>
+    private FlyoutState _state;
 
     /// <summary>Initializes a new instance of the <see cref="Flyout"/> class.</summary>
     public Flyout()
     {
-        DefaultStyleKey = typeof(Flyout);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(Flyout));
         Loaded += OnLoaded;
     }
 
@@ -64,10 +64,6 @@ public partial class Flyout : Microsoft.UI.Xaml.Controls.ContentControl
         set => SetValue(PlacementProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => $"{GetType().Name}, IsOpen = {IsOpen}";
-
     /// <summary>Opens the flyout.</summary>
     public void Show() => IsOpen = true;
 
@@ -90,11 +86,11 @@ public partial class Flyout : Microsoft.UI.Xaml.Controls.ContentControl
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        _popup?.Opened -= OnPopupOpened;
-        _popup?.Closed -= OnPopupClosed;
-        _popup = GetTemplateChild(ElementPopup) as Popup;
-        _popup?.Opened += OnPopupOpened;
-        _popup?.Closed += OnPopupClosed;
+        _state.Popup?.Opened -= OnPopupOpened;
+        _state.Popup?.Closed -= OnPopupClosed;
+        _state = _state with { Popup = GetTemplateChild(ElementPopup) as Popup };
+        _state.Popup?.Opened += OnPopupOpened;
+        _state.Popup?.Closed += OnPopupClosed;
         UpdatePopup();
     }
 
@@ -119,7 +115,7 @@ public partial class Flyout : Microsoft.UI.Xaml.Controls.ContentControl
     /// <summary>Applies the placement and the open state. A popup can open only inside a loaded window.</summary>
     private void UpdatePopup()
     {
-        if (_popup is not { } popup)
+        if (_state.Popup is not { } popup)
         {
             return;
         }

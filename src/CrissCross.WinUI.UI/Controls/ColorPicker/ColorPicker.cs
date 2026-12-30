@@ -16,7 +16,8 @@ namespace CrissCross.WinUI.UI.Controls;
 [TemplatePart(Name = HexPart, Type = typeof(NativeTextBox))]
 [TemplateVisualState(Name = AlphaVisibleState, GroupName = "AlphaStates")]
 [TemplateVisualState(Name = AlphaHiddenState, GroupName = "AlphaStates")]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
+[Microsoft.UI.Xaml.Data.Bindable]
 public partial class ColorPicker : Control
 {
     /// <summary>Property for <see cref="SelectedColor"/>.</summary>
@@ -79,7 +80,7 @@ public partial class ColorPicker : Control
     /// <summary>Initializes a new instance of the <see cref="ColorPicker"/> class.</summary>
     public ColorPicker()
     {
-        DefaultStyleKey = typeof(ColorPicker);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(ColorPicker));
         _hex = new(color => SelectedColor = color, isLive: true);
     }
 
@@ -130,14 +131,11 @@ public partial class ColorPicker : Control
         set => SetValue(BProperty, ClampChannel(value));
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Limits a channel to its range without rounding it.</summary>
     /// <param name="value">The proposed channel value.</param>
     /// <returns>The value from 0 to 255. A value that is not a number becomes 0.</returns>
-    internal static double ClampChannel(double value) => double.IsNaN(value) ? 0D : Math.Clamp(value, byte.MinValue, byte.MaxValue);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static double ClampChannel(double value) => CrissCross.ControlRules.NumberLimits.ClampChannel(value);
 
     /// <summary>Builds a color from channels.</summary>
     /// <param name="a">The opacity from 0 to 255.</param>
@@ -147,7 +145,11 @@ public partial class ColorPicker : Control
     /// <returns>The color with rounded channels.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static Color BuildColor(double a, double r, double g, double b) =>
-        Color.FromArgb((byte)Math.Round(a), (byte)Math.Round(r), (byte)Math.Round(g), (byte)Math.Round(b));
+        Color.FromArgb(
+            CrissCross.ControlRules.NumberLimits.ToChannel(a),
+            CrissCross.ControlRules.NumberLimits.ToChannel(r),
+            CrissCross.ControlRules.NumberLimits.ToChannel(g),
+            CrissCross.ControlRules.NumberLimits.ToChannel(b));
 
     /// <inheritdoc />
     protected override void OnApplyTemplate()

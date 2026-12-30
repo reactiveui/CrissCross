@@ -5,8 +5,6 @@
 using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text;
-using AngleSharp.Dom;
-using AngleSharp.Html.Parser;
 using Avalonia.Media;
 
 #if REACTIVELIST_REACTIVE
@@ -47,6 +45,17 @@ public partial class RichTextBox
 
     /// <summary>The native numbering instance retained by imported paragraphs.</summary>
     private const string NativeNumberingAttribute = "data-docx-num-id";
+
+    /// <summary>The elements whose words a paragraph change applies to.</summary>
+    private static readonly HtmlMatch[] ParagraphMatches =
+        [new("p"), new("h1"), new("h2"), new("h3"), new("h4"), new("h5"), new("h6"), new("li"), new("td"), new("th")];
+
+    /// <summary>The elements that cannot go inside a paragraph.</summary>
+    private static readonly HtmlMatch[] BlockMatches =
+    [
+        new("p"), new("h1"), new("h2"), new("h3"), new("h4"), new("h5"), new("h6"), new("li"), new("ul"), new("ol"), new("table"), new("div"),
+        new("blockquote"), new("pre"),
+    ];
 
     /// <summary>Inserts a hyperlink using the selected text or address as its label.</summary>
     /// <param name="address">The absolute HTTP, HTTPS, or mail address.</param>
@@ -135,22 +144,20 @@ public partial class RichTextBox
     /// <param name="start">The source selection start.</param>
     /// <param name="end">The source selection end.</param>
     /// <returns>The selected paragraph elements.</returns>
-    private static List<IElement> GetSelectedParagraphs(IDocument document, string source, int start, int end)
+    private static List<HtmlNode> GetSelectedParagraphs(HtmlNode document, string source, int start, int end)
     {
-        var paragraphs = new List<IElement>();
-        foreach (var paragraph in document.QuerySelectorAll("p,h1,h2,h3,h4,h5,h6,li,td,th"))
+        var paragraphs = new List<HtmlNode>();
+        HtmlNode? nearest = null;
+        foreach (var paragraph in document.FindAll(ParagraphMatches))
         {
-            if (paragraph.SourceReference is not { } reference || paragraph.QuerySelector("p,li") is not null)
+            if (FindParagraphSource(paragraph, source) is not var (opening, paragraphEnd))
             {
                 continue;
             }
 
-            var opening = reference.Position.Index;
-            var closing = source.IndexOf($"</{paragraph.LocalName}", opening, StringComparison.OrdinalIgnoreCase);
-            var paragraphEnd = closing < 0 ? source.Length : source.IndexOf('>', closing) + 1;
-            if (paragraph.NextElementSibling?.SourceReference is { } next)
+            if (nearest is null || opening <= start)
             {
-                paragraphEnd = Math.Min(paragraphEnd, next.Position.Index);
+                nearest = paragraph;
             }
 
             if (opening < end && paragraphEnd > start)
@@ -159,7 +166,31 @@ public partial class RichTextBox
             }
         }
 
+        // A selection with no characters, as in an empty paragraph, belongs to the paragraph it follows.
+        if (paragraphs.Count == 0 && nearest is not null)
+        {
+            paragraphs.Add(nearest);
+        }
+
         return paragraphs;
+    }
+
+    /// <summary>Finds the part of the source a paragraph was read from.</summary>
+    /// <param name="paragraph">The paragraph.</param>
+    /// <param name="source">The original markup.</param>
+    /// <returns>Where it opens and ends, or <see langword="null"/> when it is not a paragraph of its own in the source.</returns>
+    private static SourceRange? FindParagraphSource(HtmlNode paragraph, string source)
+    {
+        // The paragraph the parser makes for a stray end tag can be placed before or past the source.
+        var opening = paragraph.SourceIndex;
+        if ((uint)opening >= (uint)source.Length || paragraph.FindFirst(ParagraphMatches) is not null)
+        {
+            return null;
+        }
+
+        var closing = source.IndexOf($"</{paragraph.LocalName}", opening, StringComparison.OrdinalIgnoreCase);
+        var end = closing < 0 ? source.Length : source.IndexOf('>', closing) + 1;
+        return new SourceRange(opening, paragraph.NextElementSibling is { SourceIndex: >= 0 and var next } ? Math.Min(end, next) : end);
     }
 
     /// <summary>Splits a list around one item so unrelated list items retain their structure.</summary>
@@ -167,26 +198,20 @@ public partial class RichTextBox
     /// <param name="item">The selected item.</param>
     /// <param name="list">The containing list.</param>
     /// <param name="markupElementName">The requested list kind.</param>
-    private static void TransformListItem(IDocument document, IElement item, IElement list, string markupElementName)
+    private static void TransformListItem(HtmlNode document, HtmlNode item, HtmlNode list, string markupElementName)
     {
-        if (list.ParentElement is not { } container)
-        {
-            return;
-        }
-
+        // A list is found below the body, so it has a parent element.
+        var container = list.ParentElement!;
         var before = CopyParagraph(document, list, list.LocalName);
         before.InnerHtml = string.Empty;
-        while (list.FirstElementChild is { } sibling && !ReferenceEquals(sibling, item))
+        while (list.FirstChild is { } sibling && !ReferenceEquals(sibling, item))
         {
             _ = before.AppendChild(sibling);
         }
 
-        if (before.ChildElementCount > 0)
-        {
-            _ = container.InsertBefore(before, list);
-        }
+        InsertRemainingList(document, container, before, list);
 
-        IElement replacement;
+        HtmlNode replacement;
         ResetNativeNumbering(item);
         if (list.LocalName == markupElementName)
         {
@@ -200,26 +225,55 @@ public partial class RichTextBox
 
         _ = container.InsertBefore(replacement, list);
         item.Remove();
-        if (list.ChildElementCount != 0)
+        if (list.Children.Count != 0)
         {
             return;
         }
 
+        InsertRemainingList(document, container, list, list);
         list.Remove();
+    }
+
+    /// <summary>
+    /// Puts the part of a split list back before what is left of it. Words written directly in a list, outside any item, go into a
+    /// paragraph when no item goes with them, so that they are not lost with the empty list.
+    /// </summary>
+    /// <param name="document">The owning document.</param>
+    /// <param name="container">The parent of the list.</param>
+    /// <param name="part">The part of the list.</param>
+    /// <param name="list">The list it goes before.</param>
+    private static void InsertRemainingList(HtmlNode document, HtmlNode container, HtmlNode part, HtmlNode list)
+    {
+        if (part.Children.Count > 0)
+        {
+            if (!ReferenceEquals(part, list))
+            {
+                _ = container.InsertBefore(part, list);
+            }
+
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(part.TextContent))
+        {
+            return;
+        }
+
+        _ = container.InsertBefore(CopyParagraph(document, part, ParagraphTag), list);
     }
 
     /// <summary>Unwraps an imported list item's single paragraph without nesting paragraph elements.</summary>
     /// <param name="item">The list item.</param>
     /// <returns>The inner paragraph or the original inline list item.</returns>
-    private static IElement GetListItemParagraph(IElement item) =>
-        item.ChildElementCount == 1 && item.FirstElementChild is { LocalName: ParagraphTag } paragraph ? paragraph : item;
+    private static HtmlNode GetListItemParagraph(HtmlNode item) =>
+        item.Children.Count == 1 && item.FirstElementChild is { LocalName: ParagraphTag } paragraph ? paragraph : item;
 
     /// <summary>Resets native numbering on a changed item and its imported paragraphs.</summary>
     /// <param name="item">The changed list item.</param>
-    private static void ResetNativeNumbering(IElement item)
+    private static void ResetNativeNumbering(HtmlNode item)
     {
         ResetNativeParagraphNumbering(item);
-        foreach (var paragraph in item.QuerySelectorAll($"[{NativeNumberingAttribute}]"))
+        foreach (var paragraph in item.FindAll(new HtmlMatch(null, NativeNumberingAttribute)))
         {
             ResetNativeParagraphNumbering(paragraph);
         }
@@ -227,7 +281,7 @@ public partial class RichTextBox
 
     /// <summary>Marks an imported paragraph for a native numbering override.</summary>
     /// <param name="paragraph">The changed paragraph.</param>
-    private static void ResetNativeParagraphNumbering(IElement paragraph)
+    private static void ResetNativeParagraphNumbering(HtmlNode paragraph)
     {
         if (!paragraph.HasAttribute(NativeNumberingAttribute))
         {
@@ -235,8 +289,8 @@ public partial class RichTextBox
         }
 
         paragraph.SetAttribute("data-docx-numbering-reset", "true");
-        _ = paragraph.RemoveAttribute(NativeNumberingAttribute);
-        _ = paragraph.RemoveAttribute("data-docx-level");
+        paragraph.RemoveAttribute(NativeNumberingAttribute);
+        paragraph.RemoveAttribute("data-docx-level");
     }
 
     /// <summary>Copies a paragraph's attributes and children to a different block type.</summary>
@@ -244,7 +298,7 @@ public partial class RichTextBox
     /// <param name="paragraph">The source paragraph.</param>
     /// <param name="markupElementName">The new block type.</param>
     /// <returns>The copied block.</returns>
-    private static IElement CopyParagraph(IDocument document, IElement paragraph, string markupElementName)
+    private static HtmlNode CopyParagraph(HtmlNode document, HtmlNode paragraph, string markupElementName)
     {
         var replacement = document.CreateElement(markupElementName);
         foreach (var attribute in paragraph.Attributes)
@@ -265,17 +319,14 @@ public partial class RichTextBox
     /// <param name="document">The owning document.</param>
     /// <param name="paragraph">The selected paragraph.</param>
     /// <param name="markupElementName">The requested list kind.</param>
-    private static void ApplyListToParagraph(IDocument document, IElement paragraph, string markupElementName)
+    private static void ApplyListToParagraph(HtmlNode document, HtmlNode paragraph, string markupElementName)
     {
-        if (paragraph.ParentElement is { LocalName: ListItemTag } importedItem
-            && importedItem.ParentElement is { LocalName: BulletedListTag or NumberedListTag } containingList)
+        // A paragraph is found below the body, so it has a parent element. A list item around it has none when the
+        // change to an earlier paragraph in the same item has already replaced that item.
+        var parent = paragraph.ParentElement!;
+        if (parent.LocalName == ListItemTag && parent.ParentElement is { LocalName: BulletedListTag or NumberedListTag } containingList)
         {
-            TransformListItem(document, importedItem, containingList, markupElementName);
-            return;
-        }
-
-        if (paragraph.ParentElement is not { } parent)
-        {
+            TransformListItem(document, parent, containingList, markupElementName);
             return;
         }
 
@@ -303,7 +354,7 @@ public partial class RichTextBox
 
     /// <summary>Transforms complete selected paragraphs in the source document.</summary>
     /// <param name="transform">The structural transformation.</param>
-    private void TransformSelectedParagraphs(Action<IDocument, List<IElement>> transform)
+    private void TransformSelectedParagraphs(Action<HtmlNode, List<HtmlNode>> transform)
     {
         if (!CanApplyFormatting)
         {
@@ -312,18 +363,22 @@ public partial class RichTextBox
 
         var start = Math.Min(SelectionStart, SelectionEnd);
         var length = Math.Abs(SelectionEnd - SelectionStart);
-        var projection = HtmlTextProjection.Create(Document.Text);
+        var projection = HtmlTextProjection.Create(Document.Text, Limits);
         var (sourceStart, sourceLength) = projection.GetSourceRange(start, length);
-        var parser = new HtmlParser(new HtmlParserOptions { IsKeepingSourceReferences = true });
-        var document = parser.ParseDocument(Document.Text);
-        if (document.Body is not { } body)
-        {
-            return;
-        }
+        var document = HtmlDocumentParser.Parse(Document.Text);
+
+        // A parsed HTML document always has a body or a frameset.
+        var body = document.Body!;
 
         var paragraphs = GetSelectedParagraphs(document, Document.Text, sourceStart, sourceStart + sourceLength);
         if (paragraphs.Count == 0)
         {
+            // Only bare text and formatting can go into a new paragraph. A block inside one would be split by the next read.
+            if (body.FindFirst(BlockMatches) is not null)
+            {
+                return;
+            }
+
             var paragraph = document.CreateElement(ParagraphTag);
             paragraph.InnerHtml = body.InnerHtml;
             body.InnerHtml = string.Empty;
@@ -333,7 +388,7 @@ public partial class RichTextBox
 
         var before = CaptureHistory();
         transform(document, paragraphs);
-        var markup = document.Head is { ChildElementCount: > 0 } ? document.DocumentElement.OuterHtml : body.InnerHtml;
+        var markup = document.Head is { FirstElementChild: not null } ? document.DocumentElement!.OuterHtml : body.InnerHtml;
         SetHtmlCore(markup, resetUndo: false);
         Select(start, Math.Min(length, Document.Length - start));
         CommitHistory(before);
@@ -349,9 +404,16 @@ public partial class RichTextBox
             ApplyListToParagraph(document, paragraph, markupElementName);
         }
 
-        foreach (var list in document.QuerySelectorAll(markupElementName))
+        foreach (var list in document.FindAll(new HtmlMatch(markupElementName)))
         {
-            if (list.PreviousElementSibling is not { } previous || previous.LocalName != markupElementName || previous.Attributes.Length != 0 || list.Attributes.Length != 0)
+            // Only lists with nothing between them are one list, or words between two would move after their items.
+            var node = list.PreviousSibling;
+            while (node is { IsText: true } text && string.IsNullOrWhiteSpace(text.Data))
+            {
+                node = node.PreviousSibling;
+            }
+
+            if (node is not { IsElement: true } previous || previous.LocalName != markupElementName || previous.Attributes.Count != 0 || list.Attributes.Count != 0)
             {
                 continue;
             }

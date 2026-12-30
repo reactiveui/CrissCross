@@ -28,9 +28,11 @@ public partial class RichTextBox
             return;
         }
 
-        Document.Refresh();
+        Document.RefreshIfChanged();
+
+        // Assigning another document builds the content at once. The same document is built again only when it is shown.
+        _isFormattedViewStale = ReferenceEquals(_formattedPresenter.Document, Document);
         _formattedPresenter.Document = Document;
-        _formattedPresenter.UpdateInlines();
         if (_imageOverlay is not null)
         {
             _imageOverlay.Children.Clear();
@@ -52,8 +54,21 @@ public partial class RichTextBox
         UpdateDisplayMode();
     }
 
-    /// <summary>Shows the paged view, the editing view or the formatted view to match the layout setting, edit mode and focus.</summary>
+    /// <summary>Shows the view that matches the layout setting, edit mode and focus, and brings the formatted view up to date if it is shown.</summary>
     private void UpdateDisplayMode()
+    {
+        ShowViews();
+        if (!_isFormattedViewStale || IsPageLayoutEnabled || _formattedPresenter is not { IsVisible: true } presenter)
+        {
+            return;
+        }
+
+        _isFormattedViewStale = false;
+        presenter.UpdateInlines();
+    }
+
+    /// <summary>Shows the paged view, the editing view or the formatted view to match the layout setting, edit mode and focus.</summary>
+    private void ShowViews()
     {
         if (_pageScrollViewer is not null)
         {
@@ -108,12 +123,8 @@ public partial class RichTextBox
     /// <param name="showRichEditingSurface">Whether formatted content overlays the editor.</param>
     private void UpdateEditingSurface(bool showEditing, bool showRichEditingSurface)
     {
-        if (_editingTextBox is null)
-        {
-            return;
-        }
-
-        _editingTextBox.IsVisible = showEditing;
+        // Both surfaces are updated only when the template has a text box and a presenter.
+        _editingTextBox!.IsVisible = showEditing;
         _editingTextBox.IsHitTestVisible = showEditing;
         _editingTextBox.Opacity = showEditing ? 1 : 0;
         _editingTextBox.Foreground = showRichEditingSurface ? Brushes.Transparent : Foreground;
@@ -124,12 +135,7 @@ public partial class RichTextBox
     /// <param name="showRichEditingSurface">Whether formatted content overlays the editor.</param>
     private void UpdateFormattedSurface(bool showEditing, bool showRichEditingSurface)
     {
-        if (_formattedPresenter is null)
-        {
-            return;
-        }
-
-        _formattedPresenter.IsVisible = !showEditing || showRichEditingSurface;
+        _formattedPresenter!.IsVisible = !showEditing || showRichEditingSurface;
         _formattedPresenter.IsHitTestVisible = !showEditing && IsDocumentEnabled;
         _imageOverlay?.SetCurrentValue(IsVisibleProperty, false);
         _displayScrollViewer?.SetCurrentValue(IsHitTestVisibleProperty, !showEditing && IsDocumentEnabled);
@@ -142,7 +148,7 @@ public partial class RichTextBox
         {
             RichTextEditMode.Edit => true,
             RichTextEditMode.Display => false,
-            _ => _editingTextBox?.IsFocused == true || IsFocused,
+            _ => _editingTextBox!.IsFocused || IsFocused,
         };
 
     /// <summary>Shows whether the dragged data can be dropped. An event that is already handled is ignored.</summary>
@@ -197,8 +203,8 @@ public partial class RichTextBox
             return false;
         }
 
-        var textPayload = RichTextHelpers.NormalizeClipboardText(dataTransfer.TryGetText());
-        if (!string.IsNullOrWhiteSpace(textPayload))
+        // A drag only asks whether there is text, so it is not read here.
+        if (!string.IsNullOrWhiteSpace(dataTransfer.TryGetText()))
         {
             return true;
         }
@@ -251,7 +257,7 @@ public partial class RichTextBox
         var path = RichTextHelpers.GetStorageItemPath(file);
         if (RichTextHelpers.IsSupportedImagePath(path))
         {
-            var imageSource = await RichTextHelpers.TryCreateImageSourceAsync(file).ConfigureAwait(true);
+            var imageSource = await RichTextHelpers.TryCreateImageSourceAsync(file, Limits.MaximumImageBytes).ConfigureAwait(true);
             return !string.IsNullOrWhiteSpace(imageSource) && TryDropImage(imageSource);
         }
 
@@ -271,13 +277,8 @@ public partial class RichTextBox
     /// <param name="point">The drop point in control coordinates.</param>
     private void MoveSelectionToDropPoint(Point point)
     {
-        var position = GetPositionFromPoint(point, snapToText: true);
-        if (position is null)
-        {
-            return;
-        }
-
-        Select(position.Offset, 0);
+        // Snapping to text always finds a position.
+        Select(GetPositionFromPoint(point, snapToText: true)!.Offset, 0);
     }
 
     /// <summary>Tries to find the document position at a point by using the text layout that is on screen.</summary>
@@ -330,69 +331,11 @@ public partial class RichTextBox
             return new(origin, view.Bounds.Size);
         }
 
-        var width =
-            Bounds.Width > 0
-                ? Bounds.Width
-                : Math.Max(Document.Length * GetEstimatedCharacterWidth(), GetEstimatedCharacterWidth());
-        var height = Bounds.Height > 0 ? Bounds.Height : GetEstimatedLineHeight();
-        return new(0, 0, width, height);
+        var letter = RichTextViewGeometry.EstimateLetterSize(FontSize);
+        return new(
+            0,
+            0,
+            Bounds.Width > 0 ? Bounds.Width : Math.Max(1, Document.Length) * letter.Width,
+            Bounds.Height > 0 ? Bounds.Height : letter.Height);
     }
-
-    /// <summary>Estimates the document position at a point from average character and line sizes.</summary>
-    /// <param name="point">The point in control coordinates.</param>
-    /// <param name="bounds">The content area.</param>
-    /// <returns>The estimated plain text position.</returns>
-    private int EstimateDocumentOffsetFromPoint(Point point, in Rect bounds)
-    {
-        var text = Document.PlainText;
-        if (text.Length == 0)
-        {
-            return 0;
-        }
-
-        var characterWidth = GetEstimatedCharacterWidth();
-        var lineHeight = GetEstimatedLineHeight();
-        var relativeX = Math.Max(0, point.X - bounds.X);
-        var relativeY = Math.Max(0, point.Y - bounds.Y);
-        var targetLine = Math.Max(0, (int)Math.Floor(relativeY / lineHeight));
-        var targetColumn = Math.Max(0, (int)Math.Round(relativeX / characterWidth, MidpointRounding.AwayFromZero));
-        var currentLine = 0;
-        var currentColumn = 0;
-
-        for (var offset = 0; offset < text.Length; offset++)
-        {
-            if (currentLine == targetLine && currentColumn >= targetColumn)
-            {
-                return Math.Clamp(offset, 0, Document.Length);
-            }
-
-            if (text[offset] == '\n')
-            {
-                if (currentLine == targetLine)
-                {
-                    return offset;
-                }
-
-                currentLine++;
-                currentColumn = 0;
-                continue;
-            }
-
-            currentColumn++;
-        }
-
-        return Document.Length;
-    }
-
-    /// <summary>Estimates the width of one character from the font size.</summary>
-    /// <returns>The width, at least 1.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private double GetEstimatedCharacterWidth() =>
-        Math.Max(1, FontSize > 0 ? FontSize * CharacterWidthFontScale : DefaultCharacterWidth);
-
-    /// <summary>Estimates the height of one line from the font size.</summary>
-    /// <returns>The height, at least 1.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private double GetEstimatedLineHeight() =>
-        Math.Max(1, FontSize > 0 ? FontSize * LineHeightFontScale : DefaultLineHeight);
 }

@@ -157,7 +157,7 @@
               <VisualStateGroup x:Name="ExpandStates">
                 <VisualState x:Name="ExpandUp">
                   <VisualState.Setters>
-                    <Setter Target="ExpanderHeader.CornerRadius" Value="{Binding CornerRadius, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ExpanderBottomCornerRadiusConverter}}" />
+                    <Setter Target="ExpanderHeader.CornerRadius" Value="{Binding Path=CornerRadius, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ExpanderBottomCornerRadiusConverter}}" />
                   </VisualState.Setters>
                   <VisualState.Storyboard>
                     <Storyboard>
@@ -165,7 +165,7 @@
                         <DiscreteObjectKeyFrame KeyTime="0" Value="Visible" />
                       </ObjectAnimationUsingKeyFrames>
                       <DoubleAnimationUsingKeyFrames Storyboard.TargetName="ExpanderContent" Storyboard.TargetProperty="(UIElement.RenderTransform).(CompositeTransform.TranslateY)">
-                        <DiscreteDoubleKeyFrame KeyTime="0" Value="{Binding TemplateSettings.ContentHeight, RelativeSource={RelativeSource TemplatedParent}}" />
+                        <DiscreteDoubleKeyFrame KeyTime="0" Value="{Binding Path=TemplateSettings.ContentHeight, RelativeSource={RelativeSource TemplatedParent}}" />
                         <SplineDoubleKeyFrame KeySpline="0.0, 0.0, 0.0, 1.0" KeyTime="0:0:0.333" Value="0" />
                       </DoubleAnimationUsingKeyFrames>
                     </Storyboard>
@@ -179,14 +179,14 @@
                       </ObjectAnimationUsingKeyFrames>
                       <DoubleAnimationUsingKeyFrames Storyboard.TargetName="ExpanderContent" Storyboard.TargetProperty="(UIElement.RenderTransform).(CompositeTransform.TranslateY)">
                         <DiscreteDoubleKeyFrame KeyTime="0" Value="0" />
-                        <SplineDoubleKeyFrame KeySpline="1.0, 1.0, 0.0, 1.0" KeyTime="0:0:0.167" Value="{Binding TemplateSettings.ContentHeight, RelativeSource={RelativeSource TemplatedParent}}" />
+                        <SplineDoubleKeyFrame KeySpline="1.0, 1.0, 0.0, 1.0" KeyTime="0:0:0.167" Value="{Binding Path=TemplateSettings.ContentHeight, RelativeSource={RelativeSource TemplatedParent}}" />
                       </DoubleAnimationUsingKeyFrames>
                     </Storyboard>
                   </VisualState.Storyboard>
                 </VisualState>
                 <VisualState x:Name="ExpandDown">
                   <VisualState.Setters>
-                    <Setter Target="ExpanderHeader.CornerRadius" Value="{Binding CornerRadius, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ExpanderTopCornerRadiusConverter}}" />
+                    <Setter Target="ExpanderHeader.CornerRadius" Value="{Binding Path=CornerRadius, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ExpanderTopCornerRadiusConverter}}" />
                   </VisualState.Setters>
                   <VisualState.Storyboard>
                     <Storyboard>
@@ -194,7 +194,7 @@
                         <DiscreteObjectKeyFrame KeyTime="0" Value="Visible" />
                       </ObjectAnimationUsingKeyFrames>
                       <DoubleAnimationUsingKeyFrames Storyboard.TargetName="ExpanderContent" Storyboard.TargetProperty="(UIElement.RenderTransform).(CompositeTransform.TranslateY)">
-                        <DiscreteDoubleKeyFrame KeyTime="0" Value="{Binding TemplateSettings.NegativeContentHeight, RelativeSource={RelativeSource TemplatedParent}}" />
+                        <DiscreteDoubleKeyFrame KeyTime="0" Value="{Binding Path=TemplateSettings.NegativeContentHeight, RelativeSource={RelativeSource TemplatedParent}}" />
                         <SplineDoubleKeyFrame KeySpline="0.0, 0.0, 0.0, 1.0" KeyTime="0:0:0.333" Value="0" />
                       </DoubleAnimationUsingKeyFrames>
                     </Storyboard>
@@ -208,7 +208,7 @@
                       </ObjectAnimationUsingKeyFrames>
                       <DoubleAnimationUsingKeyFrames Storyboard.TargetName="ExpanderContent" Storyboard.TargetProperty="(UIElement.RenderTransform).(CompositeTransform.TranslateY)">
                         <DiscreteDoubleKeyFrame KeyTime="0" Value="0" />
-                        <SplineDoubleKeyFrame KeySpline="1.0, 1.0, 0.0, 1.0" KeyTime="0:0:0.167" Value="{Binding TemplateSettings.NegativeContentHeight, RelativeSource={RelativeSource TemplatedParent}}" />
+                        <SplineDoubleKeyFrame KeySpline="1.0, 1.0, 0.0, 1.0" KeyTime="0:0:0.167" Value="{Binding Path=TemplateSettings.NegativeContentHeight, RelativeSource={RelativeSource TemplatedParent}}" />
                       </DoubleAnimationUsingKeyFrames>
                     </Storyboard>
                   </VisualState.Storyboard>
@@ -223,7 +223,7 @@
                     <Setter Target="Row0.Height" Value="*" />
                     <Setter Target="Row1.Height" Value="Auto" />
                     <Setter Target="ExpanderContent.BorderThickness" Value="1,1,1,0" />
-                    <Setter Target="ExpanderContent.CornerRadius" Value="{Binding CornerRadius, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ExpanderTopCornerRadiusConverter}}" />
+                    <Setter Target="ExpanderContent.CornerRadius" Value="{Binding Path=CornerRadius, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ExpanderTopCornerRadiusConverter}}" />
                   </VisualState.Setters>
                 </VisualState>
               </VisualStateGroup>
@@ -250,7 +250,7 @@
               CornerRadius="{TemplateBinding CornerRadius}"
               FontSize="{TemplateBinding FontSize}"
               Foreground="{TemplateBinding Foreground}"
-              IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+              IsChecked="{Binding Path=IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
               Template="{StaticResource DefaultExpanderToggleButtonStyle}"
             />
 
@@ -262,7 +262,7 @@
                 Background="{ThemeResource ExpanderContentBackground}"
                 BorderBrush="{TemplateBinding BorderBrush}"
                 BorderThickness="1,0,1,1"
-                CornerRadius="{Binding CornerRadius, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ExpanderBottomCornerRadiusConverter}}"
+                CornerRadius="{Binding Path=CornerRadius, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ExpanderBottomCornerRadiusConverter}}"
                 Visibility="Collapsed"
               >
                 <Border.RenderTransform>

@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using Window = System.Windows.Window;
 
 #if REACTIVELIST_REACTIVE
@@ -15,14 +16,6 @@ internal static class DpiHelper
 {
     /// <summary>Defines the default WPF resolution of 96 dots per inch.</summary>
     internal const int DefaultDpi = 96;
-
-    /// <summary>Stores the current thread's transform from logical units to device pixels.</summary>
-    [ThreadStatic]
-    private static Matrix _transformToDevice;
-
-    /// <summary>Stores the current thread's transform from device pixels to logical units.</summary>
-    [ThreadStatic]
-    private static Matrix _transformToDip;
 
     /// <summary>Gets both DPI axes for a WPF window.</summary>
     /// <param name="window">The window to query, or <see langword="null"/> to use the default DPI.</param>
@@ -57,10 +50,10 @@ internal static class DpiHelper
     /// <returns>The point scaled to device pixels.</returns>
     internal static Point LogicalPixelsToDevice(Point logicalPoint, double dpiScaleX, double dpiScaleY)
     {
-        _transformToDevice = Matrix.Identity;
-        _transformToDevice.Scale(dpiScaleX, dpiScaleY);
+        var transformToDevice = Matrix.Identity;
+        transformToDevice.Scale(dpiScaleX, dpiScaleY);
 
-        return _transformToDevice.Transform(logicalPoint);
+        return transformToDevice.Transform(logicalPoint);
     }
 
     /// <summary>Converts a point in device pixels to WPF units of 1/96 inch.</summary>
@@ -70,10 +63,10 @@ internal static class DpiHelper
     /// <returns>The point scaled to WPF coordinates.</returns>
     internal static Point DevicePixelsToLogical(Point devicePoint, double dpiScaleX, double dpiScaleY)
     {
-        _transformToDip = Matrix.Identity;
-        _transformToDip.Scale(1D / dpiScaleX, 1D / dpiScaleY);
+        var transformToDip = Matrix.Identity;
+        transformToDip.Scale(1D / dpiScaleX, 1D / dpiScaleY);
 
-        return _transformToDip.Transform(devicePoint);
+        return transformToDip.Transform(devicePoint);
     }
 
     /// <summary>Converts a rectangle from WPF units to device pixels.</summary>
@@ -81,35 +74,29 @@ internal static class DpiHelper
     /// <param name="dpiScaleX">The horizontal scale factor.</param>
     /// <param name="dpiScaleY">The vertical scale factor.</param>
     /// <returns>A rectangle with both corners scaled to device pixels.</returns>
-    internal static Rect LogicalRectToDevice(Rect logicalRectangle, double dpiScaleX, double dpiScaleY)
-    {
-        var topLeft = LogicalPixelsToDevice(
-            new(logicalRectangle.Left, logicalRectangle.Top),
-            dpiScaleX,
-            dpiScaleY);
-        var bottomRight = LogicalPixelsToDevice(
-            new(logicalRectangle.Right, logicalRectangle.Bottom),
-            dpiScaleX,
-            dpiScaleY);
-
-        return new(topLeft, bottomRight);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Rect LogicalRectToDevice(Rect logicalRectangle, double dpiScaleX, double dpiScaleY) =>
+        MapCorners(logicalRectangle, dpiScaleX, dpiScaleY, LogicalPixelsToDevice);
 
     /// <summary>Converts a rectangle from device pixels to WPF units.</summary>
     /// <param name="deviceRectangle">The rectangle in device pixels.</param>
     /// <param name="dpiScaleX">The nonzero horizontal scale factor.</param>
     /// <param name="dpiScaleY">The nonzero vertical scale factor.</param>
     /// <returns>A rectangle with both corners scaled to WPF coordinates.</returns>
-    internal static Rect DeviceRectToLogical(Rect deviceRectangle, double dpiScaleX, double dpiScaleY)
-    {
-        var topLeft = DevicePixelsToLogical(new(deviceRectangle.Left, deviceRectangle.Top), dpiScaleX, dpiScaleY);
-        var bottomRight = DevicePixelsToLogical(
-            new(deviceRectangle.Right, deviceRectangle.Bottom),
-            dpiScaleX,
-            dpiScaleY);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Rect DeviceRectToLogical(Rect deviceRectangle, double dpiScaleX, double dpiScaleY) =>
+        MapCorners(deviceRectangle, dpiScaleX, dpiScaleY, DevicePixelsToLogical);
 
-        return new(topLeft, bottomRight);
-    }
+    /// <summary>Converts a rectangle by converting its two opposite corners.</summary>
+    /// <param name="rectangle">The rectangle.</param>
+    /// <param name="dpiScaleX">The horizontal scale factor.</param>
+    /// <param name="dpiScaleY">The vertical scale factor.</param>
+    /// <param name="map">Converts one point.</param>
+    /// <returns>The rectangle between the converted corners.</returns>
+    internal static Rect MapCorners(Rect rectangle, double dpiScaleX, double dpiScaleY, Func<Point, double, double, Point> map) =>
+        new(
+            map(new(rectangle.Left, rectangle.Top), dpiScaleX, dpiScaleY),
+            map(new(rectangle.Right, rectangle.Bottom), dpiScaleX, dpiScaleY));
 
     /// <summary>Converts a width and height from WPF units to device pixels.</summary>
     /// <param name="logicalSize">The dimensions in WPF units.</param>

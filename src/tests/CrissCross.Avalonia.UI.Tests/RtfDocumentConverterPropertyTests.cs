@@ -3,7 +3,6 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Net;
-using AngleSharp.Html.Parser;
 using CsCheck;
 #if REACTIVELIST_REACTIVE
 using CrissCross.Reactive.Avalonia.UI.Controls;
@@ -14,7 +13,7 @@ using CrissCross.Avalonia.UI.Controls;
 namespace CrissCross.Avalonia.UI.Tests;
 
 /// <summary>Checks any RTF is read or refused, and text survives being written and read back.</summary>
-public sealed class RtfDocumentConverterPropertyTests
+public sealed partial class RtfDocumentConverterPropertyTests
 {
     /// <summary>The number of documents to damage.</summary>
     private const int Iterations = 2_000;
@@ -40,10 +39,13 @@ public sealed class RtfDocumentConverterPropertyTests
         Gen.OneOf("\\fs-1 ", "\\cf9 ", "\\f-7 ", "\\red999", "\\page ", "\\par ", "\\~", "\\\n", "99999999999", "{\\field}", "{\\pict\\pngblip 8}", "{\\*\\x}"),
         Gen.Char.Select(static c => c.ToString()));
 
-    /// <summary>The characters of a paragraph, from plain letters to pairs of surrogates.</summary>
+    /// <summary>
+    /// The characters of a paragraph, from plain letters to pairs of surrogates. The list includes e acute, euro, Greek omega, a CJK
+    /// character, a grinning face emoji and an em dash.
+    /// </summary>
     private static readonly Gen<string> Letters = Gen.OneOf(
         Gen.Char['!', '~'].Select(static c => c.ToString()),
-        Gen.OneOf("\\", "{", "}", "'", "&", "<", "é", "€", "\u0081", "Ω", "中", "😀", "\u00ad", "\u2011", "—"),
+        Gen.OneOf("\\", "{", "}", "'", "&", "<", "\u00E9", "\u20AC", "\u0081", "\u03A9", "\u4E2D", "\U0001F600", "\u00ad", "\u2011", "\u2014"),
         Gen.Int[0x10000, 0x10FFFF].Select(char.ConvertFromUtf32));
 
     /// <summary>Checks damaged documents are read, or refused with the documented exceptions.</summary>
@@ -52,7 +54,7 @@ public sealed class RtfDocumentConverterPropertyTests
     public async Task DamagedDocument_IsReadOrRefused()
     {
         await Assert.That(RtfDocumentConverter.ToHtml(Document)).Contains("https://example.com");
-        Gen.Select(Gen.Select(Gen.Int[0, Document.Length], Gen.Int[0, MostChanges], Pieces).Array[1, MostChanges], Gen.Int[1, Document.Length], Gen.Bool)
+        Gen.Select(Gen.Select(Gen.Int[0, Document.Length], Gen.Int[0, MostChanges], Pieces, Drawn.Of).Array[1, MostChanges], Gen.Int[1, Document.Length], Gen.Bool, Drawn.Of)
             .Sample(
                 static (changes, length, isCut) => IsReadOrRefused(Damage(changes, isCut ? length : Document.Length)),
                 iter: Iterations);
@@ -61,13 +63,13 @@ public sealed class RtfDocumentConverterPropertyTests
     /// <summary>Checks the text of every paragraph comes back unchanged.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
+    [Cultures("en-US", "sv-SE", "fi-FI")]
     public async Task Text_SurvivesTheRoundTrip()
     {
-        var parser = new HtmlParser();
-        Letters.Array[1, LongestText].Select(string.Concat).Array[1, MostChanges].Sample(texts =>
+        Letters.Array[1, LongestText].Select(string.Concat).Array[1, MostChanges].Sample(static texts =>
         {
             var html = string.Concat(Array.ConvertAll(texts, static text => $"<p>{WebUtility.HtmlEncode(text)}</p>"));
-            var paragraphs = parser.ParseDocument(RtfDocumentConverter.ToHtml(RtfDocumentConverter.ToRtf(html))).QuerySelectorAll("p");
+            var paragraphs = HtmlDocumentParser.Parse(RtfDocumentConverter.ToHtml(RtfDocumentConverter.ToRtf(html))).QuerySelectorAll("p");
             List<string> found = [];
             foreach (var paragraph in paragraphs)
             {
@@ -83,7 +85,7 @@ public sealed class RtfDocumentConverterPropertyTests
     /// <param name="changes">Where to change it, how many characters to drop, and what to add.</param>
     /// <param name="length">Where to cut the document off.</param>
     /// <returns>The damaged document.</returns>
-    private static string Damage((int Position, int Dropped, string Added)[] changes, int length)
+    private static string Damage(Drawn<int, int, string>[] changes, int length)
     {
         var text = Document[..length];
         foreach (var (position, dropped, added) in changes)

@@ -9,7 +9,7 @@ namespace CrissCross.Avalonia.UI.Controls;
 #endif
 
 /// <summary>Represents a control that presents a collection of items in rows and columns.</summary>
-public class GridView : ListBox
+public class GridView : global::Avalonia.Controls.ListBox
 {
     // GridView functionality built on ListBox
 }

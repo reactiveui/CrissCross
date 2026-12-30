@@ -42,15 +42,10 @@ public static class SystemThemeWatcher
         ObservedWindow observed = new(window, backdrop, updateAccents, Update);
         _observedWindows.Add(observed);
 
-        // A handler of Closed can still keep the window open.
-        window.AppWindow.Destroying += (_, _) => UnWatch(window);
-        if (ApplicationThemeManager.GetAppTheme() == ApplicationTheme.Unknown)
-        {
-            Update(observed);
-            return;
-        }
-
-        WindowBackgroundManager.UpdateBackground(window, ApplicationThemeManager.GetAppTheme(), backdrop);
+        // A handler of Closed can still keep the window open. Disposing removes the handler, so watching a window
+        // again does not add to the ones already there.
+        observed.UnwatchOnDestroy(() => UnWatch(window));
+        ShowTheme(observed, ApplicationThemeManager.GetAppTheme());
     }
 
     /// <summary>Stops following the Windows theme for a window.</summary>
@@ -64,6 +59,20 @@ public static class SystemThemeWatcher
 
         observed.Dispose();
         _ = _observedWindows.Remove(observed);
+    }
+
+    /// <summary>Gives a newly watched window the application theme, or the Windows theme when none is known.</summary>
+    /// <param name="observed">The watched window.</param>
+    /// <param name="applicationTheme">The application theme.</param>
+    internal static void ShowTheme(ObservedWindow observed, ApplicationTheme applicationTheme)
+    {
+        if (applicationTheme == ApplicationTheme.Unknown)
+        {
+            Update(observed);
+            return;
+        }
+
+        WindowBackgroundManager.UpdateBackground(observed.Window, applicationTheme, observed.Backdrop);
     }
 
     /// <summary>Applies the Windows theme to the application and to a watched window.</summary>

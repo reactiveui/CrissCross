@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+#if !NET
 using System.ComponentModel;
 
 namespace System.Runtime.CompilerServices;
@@ -10,3 +11,4 @@ namespace System.Runtime.CompilerServices;
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Field | AttributeTargets.Property, AllowMultiple = false, Inherited = false)]
 [EditorBrowsable(EditorBrowsableState.Never)]
 internal sealed class RequiredMemberAttribute : Attribute;
+#endif

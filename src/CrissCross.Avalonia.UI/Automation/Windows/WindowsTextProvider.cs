@@ -5,6 +5,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using System.Runtime.Versioning;
 using Avalonia.Automation.Peers;
 
@@ -15,12 +16,9 @@ namespace CrissCross.Avalonia.UI.Controls.Automation.Windows;
 #endif
 
 /// <summary>Lets Windows UI Automation read the text of a <see cref="RichTextBox"/> through the native text pattern.</summary>
-[ComVisible(true)]
-[ClassInterface(ClassInterfaceType.None)]
 [SupportedOSPlatform("windows")]
-[RequiresDynamicCode("Windows UI Automation uses built-in COM callable wrappers and VARIANT marshaling.")]
-[RequiresUnreferencedCode("Built-in COM callable wrappers require the public provider interface metadata.")]
-internal sealed class WindowsTextProvider : IWindowsTextProvider
+[GeneratedComClass]
+internal sealed partial class WindowsTextProvider : IWindowsTextProvider
 {
     /// <summary>The automation node that owns the rich document and runs calls on the editor thread.</summary>
     private readonly WindowsAutomationNode _node;
@@ -30,8 +28,8 @@ internal sealed class WindowsTextProvider : IWindowsTextProvider
     internal WindowsTextProvider(WindowsAutomationNode node) => _node = node;
 
     /// <summary>Gets the rich text editor that holds the document.</summary>
-    /// <exception cref="InvalidOperationException">The automation node does not own a rich document.</exception>
-    private RichTextBox Editor => _node.Editor ?? throw new InvalidOperationException("The node does not own a rich document.");
+    /// <remarks>A text provider is only made for a node with an editor.</remarks>
+    private RichTextBox Editor => _node.Editor!;
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -66,7 +64,7 @@ internal sealed class WindowsTextProvider : IWindowsTextProvider
     /// <param name="offset">The insertion position to look up.</param>
     /// <param name="roundUp"><see langword="true"/> to pick the next boundary when the position falls between two; otherwise, the previous one.</param>
     /// <returns>The index of the chosen boundary in <paramref name="boundaries"/>.</returns>
-    private static int GetBoundaryIndex(List<int> boundaries, int offset, bool roundUp)
+    internal static int GetBoundaryIndex(List<int> boundaries, int offset, bool roundUp)
     {
         var index = boundaries.BinarySearch(offset);
         if (index >= 0)
@@ -75,6 +73,27 @@ internal sealed class WindowsTextProvider : IWindowsTextProvider
         }
 
         return roundUp ? ~index : ~index - 1;
+    }
+
+    /// <summary>Joins intervals that overlap or touch, and keeps separate intervals apart.</summary>
+    /// <param name="intervals">The intervals, sorted by start position.</param>
+    /// <returns>The joined intervals.</returns>
+    internal static List<DocumentRange> Join(List<DocumentRange> intervals)
+    {
+        var result = new List<DocumentRange>(intervals.Count);
+        foreach (var next in intervals)
+        {
+            if (result.Count > 0 && next.Start <= result[^1].End)
+            {
+                result[^1] = result[^1] with { End = Math.Max(result[^1].End, next.End) };
+            }
+            else
+            {
+                result.Add(next);
+            }
+        }
+
+        return result;
     }
 
     /// <summary>Creates a text range over part of this document.</summary>
@@ -109,7 +128,7 @@ internal sealed class WindowsTextProvider : IWindowsTextProvider
 
         var rectangles = Editor.GetAutomationVisibleRectangles(0, Editor.Document.Length);
         var boundaries = WindowsTextUnits.GetBoundaries(Editor, WindowsTextUnit.Character);
-        var intervals = new List<(int Start, int End)>();
+        var intervals = new List<DocumentRange>();
         foreach (var rectangle in rectangles)
         {
             var interval = MapVisibleRectangle(rectangle, boundaries);
@@ -127,7 +146,7 @@ internal sealed class WindowsTextProvider : IWindowsTextProvider
     /// <param name="rectangle">The visible part of a line, in the coordinates of the window root.</param>
     /// <param name="boundaries">The grapheme boundary positions in the document, in ascending order.</param>
     /// <returns>The start and end insertion positions of the visible text. The two positions are equal when no text is visible.</returns>
-    private (int Start, int End) MapVisibleRectangle(in global::Avalonia.Rect rectangle, List<int> boundaries)
+    private DocumentRange MapVisibleRectangle(in global::Avalonia.Rect rectangle, List<int> boundaries)
     {
         const double centerFactor = 0.5;
         var middle = rectangle.Top + (rectangle.Height * centerFactor);
@@ -147,7 +166,7 @@ internal sealed class WindowsTextProvider : IWindowsTextProvider
             last--;
         }
 
-        return (boundaries[first], boundaries[last]);
+        return new(boundaries[first], boundaries[last]);
     }
 
     /// <summary>Checks whether any part of one grapheme is visible on screen.</summary>
@@ -157,33 +176,18 @@ internal sealed class WindowsTextProvider : IWindowsTextProvider
     private bool IsVisibleGrapheme(List<int> boundaries, int index) =>
         Editor.GetAutomationVisibleRectangles(boundaries[index], boundaries[index + 1] - boundaries[index]).Count > 0;
 
-    /// <summary>Joins intervals that overlap or touch, and keeps separate intervals apart.</summary>
+    /// <summary>Makes a text range for each joined interval.</summary>
     /// <param name="intervals">The visible intervals, sorted by start position.</param>
-    /// <returns>One text range for each joined interval, or an empty array when there are no intervals.</returns>
-    private IWindowsTextRangeProvider[] CreateVisibleRanges(List<(int Start, int End)> intervals)
+    /// <returns>The ranges, or an empty array when there are no intervals.</returns>
+    private IWindowsTextRangeProvider[] CreateVisibleRanges(List<DocumentRange> intervals)
     {
-        var result = new List<IWindowsTextRangeProvider>();
-        if (intervals.Count == 0)
+        var joined = Join(intervals);
+        var result = new IWindowsTextRangeProvider[joined.Count];
+        for (var index = 0; index < result.Length; index++)
         {
-            return [];
+            result[index] = CreateRange(joined[index].Start, joined[index].End);
         }
 
-        var current = intervals[0];
-        for (var index = 1; index < intervals.Count; index++)
-        {
-            var next = intervals[index];
-            if (next.Start <= current.End)
-            {
-                current.End = Math.Max(current.End, next.End);
-            }
-            else
-            {
-                result.Add(CreateRange(current.Start, current.End));
-                current = next;
-            }
-        }
-
-        result.Add(CreateRange(current.Start, current.End));
-        return result.ToArray();
+        return result;
     }
 }

@@ -4,105 +4,47 @@
 
 #if REACTIVE_SHIM
 using CrissCross.Reactive.WinUI.UI.Controls;
+
 namespace CrissCross.Reactive.WinUI.UI.Tests;
 #else
 using CrissCross.WinUI.UI.Controls;
+
 namespace CrissCross.WinUI.UI.Tests;
 #endif
 
-/// <summary>Checks query submission and filter command availability.</summary>
-public sealed class DataFilterPanelTests
+/// <summary>Checks <see cref="DataFilterPanel"/> with and without shared filter state.</summary>
+public sealed partial class DataFilterPanelTests
 {
-    /// <summary>The expected test value.</summary>
-    private const int ResultCount = 12;
+    /// <summary>The number of results shown.</summary>
+    private const int Results = 7;
 
-    /// <summary>The expected test value.</summary>
-    private const int ExpectedChanges = 2;
-
-    /// <summary>The submitted search text.</summary>
-    private const string SearchText = "needle";
-
-    /// <summary>Submitting without shared state still publishes the text and count.</summary>
-    /// <returns>The completion of the test.</returns>
+    /// <summary>Applying without a filter state still publishes the text and the count.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
     [Test]
-    public async Task ApplyFilters_PublishesTextWithoutFilterState()
+    public async Task ApplyFilters_WithoutAFilterState_PublishesTheTextAndCount()
     {
-        var observed = false;
-        await WinUiThread.Run(async () =>
-        {
-            var panel = new DataFilterPanel { SearchText = SearchText, ResultCount = ResultCount };
-            panel.ApplyFilters();
-            var query = await Assert.That(panel.SubmittedQueryState).IsNotNull();
-            await Assert.That(query.Text).IsEqualTo(SearchText);
-            await Assert.That(query.SubmittedText).IsEqualTo(SearchText);
-            await Assert.That(query.ResultCount).IsEqualTo(ResultCount);
-            await Assert.That(query.ActiveFilterCount).IsEqualTo(0);
-            await Assert.That(panel.ApplyCommand.CanExecute(null)).IsFalse();
-            observed = panel.ClearCommand.CanExecute(null);
-            panel.ClearFilters();
-        });
-        await Assert.That(observed).IsFalse();
+        var panel = new DataFilterPanel { SearchText = "ada", ResultCount = Results };
+
+        panel.ApplyFilters();
+        var query = panel.SubmittedQueryState!;
+
+        await Assert.That($"{query.Text} {query.SubmittedText} {query.ResultCount} {query.ActiveFilterCount}").IsEqualTo($"ada ada {Results} 0");
     }
 
-    /// <summary>Apply and clear pass their snapshots only to consumers that accept them.</summary>
-    /// <param name="accepts">Whether consumers accept the request.</param>
-    /// <returns>The completion of the test.</returns>
+    /// <summary>A new filter state tells both commands that their availability may have changed.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
     [Test]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task FilterCommands_PassAcceptedSnapshots(bool accepts)
+    public async Task FilterState_Replaced_NotifiesBothCommands()
     {
-        var observed = 0;
-        await WinUiThread.Run(async () =>
-        {
-            var apply = new TestDataCommand { Accepts = accepts };
-            var clear = new TestDataCommand { Accepts = accepts };
-            var state = new DataFilterPanelState(null, (FilterExpression[])[new("name", FilterOperator.Equals, "Ada")], true);
-            var panel = new DataFilterPanel
-            {
-                FilterState = state,
-                SearchText = "engineer",
-                ResultCount = 1,
-                ApplyFiltersCommand = apply,
-                ClearFiltersCommand = clear,
-                AddFilterCommand = apply,
-                RemoveFilterCommand = clear,
-            };
-            await Assert.That(panel.ApplyCommand.CanExecute(null)).IsTrue();
-            await Assert.That(panel.ClearCommand.CanExecute(null)).IsTrue();
-            panel.ApplyCommand.Execute(null);
-            panel.ClearCommand.Execute(null);
-            await Assert.That(panel.SubmittedQueryState!.ActiveFilterCount).IsEqualTo(1);
-            await Assert.That(apply.Executions).IsEqualTo(accepts ? 1 : 0);
-            await Assert.That(apply.Parameter).IsSameReferenceAs(accepts ? panel.SubmittedQueryState : null);
-            await Assert.That(clear.Parameter).IsSameReferenceAs(accepts ? state : null);
-            await Assert.That(panel.AddFilterCommand).IsSameReferenceAs(apply);
-            await Assert.That(panel.RemoveFilterCommand).IsSameReferenceAs(clear);
-            observed = clear.Executions;
-        });
-        await Assert.That(observed).IsEqualTo(accepts ? 1 : 0);
-    }
+        var panel = new DataFilterPanel();
+        var apply = 0;
+        var clear = 0;
+        panel.ApplyCommand.CanExecuteChanged += (_, _) => apply++;
+        panel.ClearCommand.CanExecuteChanged += (_, _) => clear++;
 
-    /// <summary>Replacing shared state notifies both commands and observes busy state.</summary>
-    /// <returns>The completion of the test.</returns>
-    [Test]
-    public async Task FilterState_NotifiesCommandAvailability()
-    {
-        var observed = 0;
-        await WinUiThread.Run(async () =>
-        {
-            var panel = new DataFilterPanel();
-            var applyChanges = 0;
-            var clearChanges = 0;
-            panel.ApplyCommand.CanExecuteChanged += (_, _) => applyChanges++;
-            panel.ClearCommand.CanExecuteChanged += (_, _) => clearChanges++;
-            panel.FilterState = new(null, (FilterExpression[])[new("name", FilterOperator.Equals, "Ada")], true, true);
-            await Assert.That(panel.ApplyCommand.CanExecute(null)).IsFalse();
-            await Assert.That(panel.ClearCommand.CanExecute(null)).IsFalse();
-            panel.FilterState = null;
-            await Assert.That(applyChanges).IsEqualTo(ExpectedChanges);
-            observed = clearChanges;
-        });
-        await Assert.That(observed).IsEqualTo(ExpectedChanges);
+        panel.FilterState = new(null, (FilterExpression[])[new("name", FilterOperator.Equals, "Ada")], true, true);
+        panel.FilterState = null;
+
+        await Assert.That($"{apply} {clear}").IsEqualTo("2 2");
     }
 }

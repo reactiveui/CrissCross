@@ -11,11 +11,7 @@ namespace CrissCross.Plot;
 /// Generates pseudo-random sample data for plot examples and tests. Do not use it for security, because the values can be predicted.
 /// A generator created with a seed produces the same sequence each time.
 /// </summary>
-[System.Diagnostics.DebuggerDisplay("RandomDataGenerator: {_rand}")]
-[System.Diagnostics.CodeAnalysis.SuppressMessage(
-    "Security",
-    "CA5394",
-    Justification = "This class generates non-security plot/sample data; its seeded System.Random behavior is part of the deterministic data-generation API.")]
+[System.Diagnostics.DebuggerDisplay("RandomDataGenerator: {_state.Random}")]
 public class RandomDataGenerator
 {
     /// <summary>The exclusive upper bound for uniformly selected byte values.</summary>
@@ -73,27 +69,24 @@ public class RandomDataGenerator
     private const int MaximumOhlcOpen = 250;
 
     /// <summary>The default start date for generated OHLC samples.</summary>
-    private static readonly DateTime DefaultOhlcStartDate = new(DefaultOhlcYear, DefaultOhlcMonth, DefaultOhlcDay, 0, 0, 0, DateTimeKind.Unspecified);
+    private static readonly DateTimeOffset DefaultOhlcStartDate = new(DefaultOhlcYear, DefaultOhlcMonth, DefaultOhlcDay, 0, 0, 0, TimeSpan.Zero);
 
     /// <summary>Protects the generator, which can get stuck returning zeros after two threads use it at the same time.</summary>
     private readonly Lock _gate = new();
 
-    /// <summary>The current pseudo-random generator.</summary>
-    private Random _rand;
+    /// <summary>What changes as this is used.</summary>
+    private RandomDataGeneratorState _state;
 
     /// <summary>Initializes a new instance of the <see cref="RandomDataGenerator"/> class.</summary>
-    /// <param name="seed">The starting number for a repeatable sequence. If <see langword="null"/> (the default), a shared, unseeded generator is used.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "SST2309", Justification = "The optional seed is part of the established public constructor API.")]
-    public RandomDataGenerator(int? seed = null)
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public RandomDataGenerator()
+        : this(null)
     {
-        _rand = seed.HasValue
-            ? new Random(seed.Value)
-#if NET5_0_OR_GREATER
-            : Random.Shared;
-#else
-            : new Random(GetCryptoRandomInt());
-#endif
     }
+
+    /// <summary>Initializes a new instance of the <see cref="RandomDataGenerator"/> class.</summary>
+    /// <param name="seed">The starting number for a repeatable sequence. If <see langword="null"/> (the default), a sequence that differs each time is used.</param>
+    public RandomDataGenerator(int? seed) => _state = new(new SampleRandom(seed ?? Guid.NewGuid().GetHashCode()));
 
     /// <summary>Gets a shared generator that starts with seed 0. All callers share its sequence.</summary>
     public static RandomDataGenerator Generate { get; } = new(0);
@@ -104,7 +97,7 @@ public class RandomDataGenerator
     {
         lock (_gate)
         {
-            _rand = new(seed);
+            _state = _state with { Random = new(seed) };
         }
     }
 
@@ -114,7 +107,7 @@ public class RandomDataGenerator
     {
         lock (_gate)
         {
-            return _rand.NextDouble();
+            return _state.Random.NextDouble();
         }
     }
 
@@ -130,10 +123,15 @@ public class RandomDataGenerator
     public double RandomNumber(double min, double max) => (RandomNumber() * (max - min)) + min;
 
     /// <summary>Returns a random number that is not zero. If a draw is zero, it draws again from the range 0 to 1.</summary>
+    /// <returns>A non-zero pseudo-random value.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public double RandomNonZeroNumber() =>
+        RandomNonZeroNumber(UnitIntervalUpperBound);
+
+    /// <summary>Returns a random number that is not zero. If a draw is zero, it draws again from the range 0 to 1.</summary>
     /// <param name="max">The exclusive upper bound of the first draw. The default is 1.</param>
     /// <returns>A non-zero pseudo-random value.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "SST2309", Justification = "The optional upper bound is part of the established public API.")]
-    public double RandomNonZeroNumber(double max = UnitIntervalUpperBound)
+    public double RandomNonZeroNumber(double max)
     {
         var randomValue = RandomNumber(max);
         while (randomValue == 0)
@@ -150,7 +148,7 @@ public class RandomDataGenerator
     {
         lock (_gate)
         {
-            return _rand.Next();
+            return _state.Random.Next();
         }
     }
 
@@ -162,7 +160,7 @@ public class RandomDataGenerator
     {
         lock (_gate)
         {
-            return _rand.Next(max);
+            return _state.Random.Next(max);
         }
     }
 
@@ -175,7 +173,7 @@ public class RandomDataGenerator
     {
         lock (_gate)
         {
-            return _rand.Next(min, max);
+            return _state.Random.Next(min, max);
         }
     }
 
@@ -191,11 +189,23 @@ public class RandomDataGenerator
     public byte RandomByte(byte min, byte max) => (byte)RandomInteger(min, max + InclusiveUpperBoundOffset);
 
     /// <summary>Returns a random number from a normal (bell curve) distribution.</summary>
+    /// <returns>A pseudo-random number from the normal distribution.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public double RandomNormalNumber() =>
+        RandomNormalNumber(0, UnitIntervalUpperBound);
+
+    /// <summary>Returns a random number from a normal (bell curve) distribution.</summary>
+    /// <param name="mean">The average of the distribution. The default is 0.</param>
+    /// <returns>A pseudo-random number from the normal distribution.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public double RandomNormalNumber(double mean) =>
+        RandomNormalNumber(mean, UnitIntervalUpperBound);
+
+    /// <summary>Returns a random number from a normal (bell curve) distribution.</summary>
     /// <param name="mean">The average of the distribution. The default is 0.</param>
     /// <param name="stdDev">The standard deviation, which measures the spread. The default is 1.</param>
     /// <returns>A pseudo-random number from the normal distribution.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "SST2309", Justification = "The optional distribution parameters are part of the established public API.")]
-    public double RandomNormalNumber(double mean = 0, double stdDev = UnitIntervalUpperBound)
+    public double RandomNormalNumber(double mean, double stdDev)
     {
         var u1 = RandomNonZeroNumber();
         var u2 = RandomNumber();
@@ -229,12 +239,28 @@ public class RandomDataGenerator
 
     /// <summary>Returns evenly spread random values. Each value from 0 to 1 is multiplied and then shifted.</summary>
     /// <param name="count">The number of values to generate.</param>
+    /// <returns>A new array of pseudo-random values.</returns>
+    /// <exception cref="OverflowException"><paramref name="count"/> is negative.</exception>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public double[] RandomSample(int count) =>
+        RandomSample(count, UnitIntervalUpperBound, 0);
+
+    /// <summary>Returns evenly spread random values. Each value from 0 to 1 is multiplied and then shifted.</summary>
+    /// <param name="count">The number of values to generate.</param>
+    /// <param name="mult">The multiplier applied to each random value. The default is 1.</param>
+    /// <returns>A new array of pseudo-random values.</returns>
+    /// <exception cref="OverflowException"><paramref name="count"/> is negative.</exception>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public double[] RandomSample(int count, double mult) =>
+        RandomSample(count, mult, 0);
+
+    /// <summary>Returns evenly spread random values. Each value from 0 to 1 is multiplied and then shifted.</summary>
+    /// <param name="count">The number of values to generate.</param>
     /// <param name="mult">The multiplier applied to each random value. The default is 1.</param>
     /// <param name="offset">The amount added to each multiplied value. The default is 0.</param>
     /// <returns>A new array of pseudo-random values.</returns>
     /// <exception cref="OverflowException"><paramref name="count"/> is negative.</exception>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "SST2309", Justification = "The optional scale and offset are part of the established public API.")]
-    public double[] RandomSample(int count, double mult = UnitIntervalUpperBound, double offset = 0)
+    public double[] RandomSample(int count, double mult, double offset)
     {
         var values = new double[count];
         for (int i = 0; i < count; i++)
@@ -247,12 +273,28 @@ public class RandomDataGenerator
 
     /// <summary>Returns normally distributed random values around the specified mean.</summary>
     /// <param name="count">The number of values to generate.</param>
+    /// <returns>A new array of normally distributed pseudo-random values.</returns>
+    /// <exception cref="OverflowException"><paramref name="count"/> is negative.</exception>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public double[] RandomNormalSample(int count) =>
+        RandomNormalSample(count, 0, UnitIntervalUpperBound);
+
+    /// <summary>Returns normally distributed random values around the specified mean.</summary>
+    /// <param name="count">The number of values to generate.</param>
+    /// <param name="mean">The distribution mean.</param>
+    /// <returns>A new array of normally distributed pseudo-random values.</returns>
+    /// <exception cref="OverflowException"><paramref name="count"/> is negative.</exception>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public double[] RandomNormalSample(int count, double mean) =>
+        RandomNormalSample(count, mean, UnitIntervalUpperBound);
+
+    /// <summary>Returns normally distributed random values around the specified mean.</summary>
+    /// <param name="count">The number of values to generate.</param>
     /// <param name="mean">The distribution mean.</param>
     /// <param name="stdDev">The distribution standard deviation.</param>
     /// <returns>A new array of normally distributed pseudo-random values.</returns>
     /// <exception cref="OverflowException"><paramref name="count"/> is negative.</exception>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "SST2309", Justification = "The optional distribution parameters are part of the established public API.")]
-    public double[] RandomNormalSample(int count, double mean = 0, double stdDev = UnitIntervalUpperBound)
+    public double[] RandomNormalSample(int count, double mean, double stdDev)
     {
         var values = new double[count];
         for (int i = 0; i < count; i++)
@@ -277,14 +319,43 @@ public class RandomDataGenerator
 
     /// <summary>Returns a random walk, which is a series where each value is a small random step from the one before.</summary>
     /// <param name="count">The number of values to generate. It must be at least 1.</param>
+    /// <returns>A new array containing the random walk.</returns>
+    /// <exception cref="IndexOutOfRangeException"><paramref name="count"/> is zero.</exception>
+    /// <exception cref="OverflowException"><paramref name="count"/> is negative.</exception>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public double[] RandomWalk(int count) =>
+        RandomWalk(count, UnitIntervalUpperBound, 0, 0);
+
+    /// <summary>Returns a random walk, which is a series where each value is a small random step from the one before.</summary>
+    /// <param name="count">The number of values to generate. It must be at least 1.</param>
+    /// <param name="mult">The largest size of each random step. The default is 1.</param>
+    /// <returns>A new array containing the random walk.</returns>
+    /// <exception cref="IndexOutOfRangeException"><paramref name="count"/> is zero.</exception>
+    /// <exception cref="OverflowException"><paramref name="count"/> is negative.</exception>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public double[] RandomWalk(int count, double mult) =>
+        RandomWalk(count, mult, 0, 0);
+
+    /// <summary>Returns a random walk, which is a series where each value is a small random step from the one before.</summary>
+    /// <param name="count">The number of values to generate. It must be at least 1.</param>
+    /// <param name="mult">The largest size of each random step. The default is 1.</param>
+    /// <param name="offset">The first value. The default is 0.</param>
+    /// <returns>A new array containing the random walk.</returns>
+    /// <exception cref="IndexOutOfRangeException"><paramref name="count"/> is zero.</exception>
+    /// <exception cref="OverflowException"><paramref name="count"/> is negative.</exception>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public double[] RandomWalk(int count, double mult, double offset) =>
+        RandomWalk(count, mult, offset, 0);
+
+    /// <summary>Returns a random walk, which is a series where each value is a small random step from the one before.</summary>
+    /// <param name="count">The number of values to generate. It must be at least 1.</param>
     /// <param name="mult">The largest size of each random step. The default is 1.</param>
     /// <param name="offset">The first value. The default is 0.</param>
     /// <param name="slope">A fixed amount added at each step, which gives the walk a trend. The default is 0.</param>
     /// <returns>A new array containing the random walk.</returns>
     /// <exception cref="IndexOutOfRangeException"><paramref name="count"/> is zero.</exception>
     /// <exception cref="OverflowException"><paramref name="count"/> is negative.</exception>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "SST2309", Justification = "The optional scale, offset, and slope are part of the established public API.")]
-    public double[] RandomWalk(int count, double mult = UnitIntervalUpperBound, double offset = 0, double slope = 0)
+    public double[] RandomWalk(int count, double mult, double offset, double slope)
     {
         if (count == 0)
         {
@@ -317,8 +388,7 @@ public class RandomDataGenerator
     /// <param name="count">The number of OHLC samples to generate.</param>
     /// <param name="start">The date from which the weekday dates are generated.</param>
     /// <returns>The generated OHLC samples.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "SST2016", Justification = "DateTime is the established public plotting coordinate type; changing this signature would break callers.")]
-    public List<OHLC> RandomOHLCs(int count, DateTime start)
+    public List<OHLC> RandomOHLCs(int count, DateTimeOffset start)
     {
         var dates = CrissCross.Plot.Generate.ConsecutiveWeekdays(count, start);
         var span = TimeSpan.FromDays(1);
@@ -340,16 +410,4 @@ public class RandomDataGenerator
 
         return ohlcs;
     }
-
-#if !NET5_0_OR_GREATER
-    /// <summary>Creates a non-negative seed for the thread-local pseudo-random generator.</summary>
-    /// <returns>A non-negative seed value.</returns>
-    private static int GetCryptoRandomInt()
-    {
-        using var rng = System.Security.Cryptography.RandomNumberGenerator.Create();
-        var data = new byte[sizeof(int)];
-        rng.GetBytes(data);
-        return BitConverter.ToInt32(data, 0) & (int.MaxValue - 1);
-    }
-#endif
 }

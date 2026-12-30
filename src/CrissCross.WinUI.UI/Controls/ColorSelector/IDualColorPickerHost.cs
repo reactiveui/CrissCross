@@ -1,0 +1,19 @@
+// Copyright (c) ReactiveUI and Contributors. All rights reserved.
+// ReactiveUI and Contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+#if REACTIVELIST_REACTIVE
+namespace CrissCross.Reactive.WinUI.UI;
+#else
+namespace CrissCross.WinUI.UI;
+#endif
+
+/// <summary>The members of a dual picker that the shared color behaviour uses.</summary>
+internal interface IDualColorPickerHost : IDualColorPicker, IColorPickerHost, ISecondColorStorage
+{
+    /// <summary>Gets or sets the state of the second color.</summary>
+    new ColorState SecondColorState { get; set; }
+
+    /// <summary>Follows a change of the hint color setting.</summary>
+    void OnUseHintColorChanged();
+}

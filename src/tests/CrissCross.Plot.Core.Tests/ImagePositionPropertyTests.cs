@@ -16,14 +16,14 @@ public sealed class ImagePositionPropertyTests
     private const float Tolerance = 0.01F;
 
     /// <summary>Makes an area and the size of a picture.</summary>
-    private static readonly Gen<(PixelRect Area, PixelSize Image)> _inputs =
+    private static readonly Gen<Drawn<PixelRect, PixelSize>> _inputs =
         from left in Gen.Int[0, Maximum]
         from top in Gen.Int[0, Maximum]
         from width in Gen.Int[1, Maximum]
         from height in Gen.Int[1, Maximum]
         from imageWidth in Gen.Int[1, Maximum]
         from imageHeight in Gen.Int[1, Maximum]
-        select (new PixelRect(left, left + width, top + height, top), new PixelSize(imageWidth, imageHeight));
+        select Drawn.Of(new PixelRect(left, left + width, top + height, top), new PixelSize(imageWidth, imageHeight));
 
     /// <summary>Checks a picture at its own size starts in the corner or sits in the middle.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
@@ -31,10 +31,10 @@ public sealed class ImagePositionPropertyTests
     public async Task UnscaledPicture_KeepsItsSize() =>
         await Assert.That(static () => _inputs.Sample(static input =>
         {
-            var corner = ImagePosition.TopLeft.GetRect(input.Image, input.Area);
-            var center = ImagePosition.Center.GetRect(input.Image, input.Area);
-            return corner.TopLeft == input.Area.TopLeft && center.Center.DistanceFrom(input.Area.Center) < Tolerance
-                && HasSize(corner, input.Image) && HasSize(center, input.Image);
+            var corner = ImagePosition.TopLeft.GetRect(input.Second, input.First);
+            var center = ImagePosition.Center.GetRect(input.Second, input.First);
+            return corner.TopLeft == input.First.TopLeft && center.Center.DistanceFrom(input.First.Center) < Tolerance
+                && HasSize(corner, input.Second) && HasSize(center, input.Second);
         })).ThrowsNothing();
 
     /// <summary>Checks a scaled picture keeps its shape, and either just fits the area or just covers it.</summary>
@@ -46,7 +46,8 @@ public sealed class ImagePositionPropertyTests
             var (area, image) = input;
             var fitted = ImagePosition.Fill.GetRect(image, area);
             var covering = ImagePosition.Zoom.GetRect(image, area);
-            var (ratioX, ratioY) = (area.Width / image.Width, area.Height / image.Height);
+            var ratioX = area.Width / image.Width;
+            var ratioY = area.Height / image.Height;
             return ImagePosition.Stretch.GetRect(image, area) == area
                 && HasSize(fitted, new(image.Width * Math.Min(ratioX, ratioY), image.Height * Math.Min(ratioX, ratioY)))
                 && HasSize(covering, new(image.Width * Math.Max(ratioX, ratioY), image.Height * Math.Max(ratioX, ratioY)))

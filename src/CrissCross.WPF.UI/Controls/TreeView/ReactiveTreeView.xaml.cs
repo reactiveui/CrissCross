@@ -19,7 +19,7 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Displays a tree whose root items follow the active view model.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public partial class ReactiveTreeView : IViewFor<ReactiveTreeViewModel>
 {
     /// <summary>Identifies the <see cref="ViewModel"/> dependency property.</summary>
@@ -60,17 +60,13 @@ public partial class ReactiveTreeView : IViewFor<ReactiveTreeViewModel>
         set => ViewModel = (ReactiveTreeViewModel?)value;
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Updates the displayed root items from the view model during activation.</summary>
     /// <param name="disposables">The collection that releases the item binding when the view deactivates.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void OnActivated(ActivationDisposable disposables) =>
         this.WhenAnyValue(static v => v.ViewModel)
             .Where(static vm => vm is not null)
-            .Select(static vm => vm!.WhenAnyValue(static x => x.Children))
+            .Select(static vm => vm!.ObserveChildren())
             .SwitchTo()
             .SelectMany(static children => children.CurrentItems)
             .Subscribe(items => ItemsSource = items)

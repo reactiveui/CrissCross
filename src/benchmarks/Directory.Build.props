@@ -3,5 +3,7 @@
 
   <PropertyGroup>
     <IsPackable>false</IsPackable>
+    <!-- The projects that BenchmarkDotNet generates under this folder need the same package versions. -->
+    <IsBenchmarkProject>true</IsBenchmarkProject>
   </PropertyGroup>
 </Project>

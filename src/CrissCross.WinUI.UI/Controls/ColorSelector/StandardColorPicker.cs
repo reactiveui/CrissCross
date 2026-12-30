@@ -18,9 +18,65 @@ namespace CrissCross.WinUI.UI;
 [TemplatePart(Name = HexPart, Type = typeof(HexColorTextBox))]
 [TemplatePart(Name = SlidersPart, Type = typeof(ColorSliders))]
 [TemplatePart(Name = PickerTypePart, Type = typeof(NativeComboBox))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class StandardColorPicker : DualPickerControlBase
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
+public partial class StandardColorPicker : Control, IDualColorPickerHost
 {
+    /// <summary>Property for <see cref="ColorState"/>.</summary>
+    public static readonly DependencyProperty ColorStateProperty = DependencyProperty.Register(
+        nameof(ColorState),
+        typeof(ColorState),
+        typeof(StandardColorPicker),
+        ColorPickers.ColorStateMetadata());
+
+    /// <summary>Property for <see cref="SelectedColor"/>.</summary>
+    public static readonly DependencyProperty SelectedColorProperty = DependencyProperty.Register(
+        nameof(SelectedColor),
+        typeof(Color),
+        typeof(StandardColorPicker),
+        ColorPickers.SelectedColorMetadata());
+
+    /// <summary>Property for <see cref="Color"/>.</summary>
+    public static readonly DependencyProperty ColorProperty = DependencyProperty.Register(
+        nameof(Color),
+        typeof(NotifyableColor),
+        typeof(StandardColorPicker),
+        new(null));
+
+    /// <summary>Property for <see cref="SecondColorState"/>.</summary>
+    public static readonly DependencyProperty SecondColorStateProperty = DependencyProperty.Register(
+        nameof(SecondColorState),
+        typeof(ColorState),
+        typeof(StandardColorPicker),
+        ColorPickers.SecondColorStateMetadata());
+
+    /// <summary>Property for <see cref="SecondaryColor"/>.</summary>
+    public static readonly DependencyProperty SecondaryColorProperty = DependencyProperty.Register(
+        nameof(SecondaryColor),
+        typeof(Color),
+        typeof(StandardColorPicker),
+        ColorPickers.SecondaryColorMetadata());
+
+    /// <summary>Property for <see cref="HintColorState"/>.</summary>
+    public static readonly DependencyProperty HintColorStateProperty = DependencyProperty.Register(
+        nameof(HintColorState),
+        typeof(ColorState),
+        typeof(StandardColorPicker),
+        ColorPickers.HintColorStateMetadata());
+
+    /// <summary>Property for <see cref="HintColor"/>.</summary>
+    public static readonly DependencyProperty HintColorProperty = DependencyProperty.Register(
+        nameof(HintColor),
+        typeof(Color),
+        typeof(StandardColorPicker),
+        ColorPickers.HintColorMetadata());
+
+    /// <summary>Property for <see cref="UseHintColor"/>.</summary>
+    public static readonly DependencyProperty UseHintColorProperty = DependencyProperty.Register(
+        nameof(UseHintColor),
+        typeof(bool),
+        typeof(StandardColorPicker),
+        ColorPickers.UseHintColorMetadata());
+
     /// <summary>Property for <see cref="PickerType"/>.</summary>
     public static readonly DependencyProperty PickerTypeProperty = DependencyProperty.Register(
         nameof(PickerType),
@@ -46,46 +102,68 @@ public partial class StandardColorPicker : DualPickerControlBase
     /// <summary>Shares the colors with the parts.</summary>
     private readonly ColorStateLinks _links = new();
 
-    /// <summary>The color model list in the current template.</summary>
-    private NativeComboBox? _pickerTypes;
+    /// <summary>The values that change.</summary>
+    private PickerControlBaseState _picker = ColorPickers.NewState();
+
+    /// <summary>The values that change.</summary>
+    private StandardColorPickerState _state;
 
     /// <summary>Initializes a new instance of the <see cref="StandardColorPicker"/> class.</summary>
-    public StandardColorPicker() => DefaultStyleKey = typeof(StandardColorPicker);
+    public StandardColorPicker() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(StandardColorPicker));
 
     /// <inheritdoc />
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
+
+        // Reading the model creates it, which connects the bindings of the template.
+        _ = Color;
         var display = GetTemplateChild(DisplayPart);
         _links.Clear();
-        _links.Add(this, GetTemplateChild(SquarePart), ColorStateProperty);
-        _links.Add(this, display, ColorStateProperty);
-        _links.Add(this, display, SecondColorStateProperty);
-        _links.Add(this, display, HintColorStateProperty);
-        _links.Add(this, GetTemplateChild(HexPart), ColorStateProperty);
-        _links.Add(this, GetTemplateChild(SlidersPart), ColorStateProperty);
-        if (_pickerTypes is not null)
+        _links.Add(this, ColorStateProperty, GetTemplateChild(SquarePart), SquarePicker.ColorStateProperty);
+        _links.Add(this, ColorStateProperty, display, ColorDisplay.ColorStateProperty);
+        _links.Add(this, SecondColorStateProperty, display, ColorDisplay.SecondColorStateProperty);
+        _links.Add(this, HintColorStateProperty, display, ColorDisplay.HintColorStateProperty);
+        _links.Add(this, ColorStateProperty, GetTemplateChild(HexPart), HexColorTextBox.ColorStateProperty);
+        _links.Add(this, ColorStateProperty, GetTemplateChild(SlidersPart), ColorSliders.ColorStateProperty);
+        if (_state.PickerTypes is not null)
         {
-            _pickerTypes.SelectionChanged -= OnPickerTypeSelected;
+            _state.PickerTypes.SelectionChanged -= OnPickerTypeSelected;
         }
 
-        _pickerTypes = GetTemplateChild(PickerTypePart) as NativeComboBox;
+        _state = _state with { PickerTypes = GetTemplateChild(PickerTypePart) as NativeComboBox };
         ShowSelectedType();
-        if (_pickerTypes is not null)
+        if (_state.PickerTypes is not null)
         {
-            _pickerTypes.SelectionChanged += OnPickerTypeSelected;
+            _state.PickerTypes.SelectionChanged += OnPickerTypeSelected;
         }
+    }
+
+    /// <inheritdoc/>
+    void IColorPickerHost.OnComponentsChanged()
+    {
+        // Nothing but the channel model follows the channels.
+    }
+
+    /// <inheritdoc/>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    void IColorPickerHost.RaiseColorChanged(Windows.UI.Color color) => ColorChanged?.Invoke(this, new(color));
+
+    /// <inheritdoc/>
+    void IDualColorPickerHost.OnUseHintColorChanged()
+    {
+        // This picker shows nothing for the setting.
     }
 
     /// <summary>Selects the current color model in the list.</summary>
     private void ShowSelectedType()
     {
-        if (_pickerTypes is null)
+        if (_state.PickerTypes is null)
         {
             return;
         }
 
-        _pickerTypes.SelectedIndex = (int)PickerType;
+        _state.PickerTypes.SelectedIndex = (int)PickerType;
     }
 
     /// <summary>Uses the color model that the user selects.</summary>
@@ -93,7 +171,7 @@ public partial class StandardColorPicker : DualPickerControlBase
     /// <param name="e">The selection data. The handler does not use it.</param>
     private void OnPickerTypeSelected(object sender, SelectionChangedEventArgs e)
     {
-        if (_pickerTypes is not { SelectedIndex: >= 0 } pickerTypes)
+        if (_state.PickerTypes is not { SelectedIndex: >= 0 } pickerTypes)
         {
             return;
         }

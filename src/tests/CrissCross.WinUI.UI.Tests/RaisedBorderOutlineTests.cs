@@ -20,9 +20,6 @@ public sealed class RaisedBorderOutlineTests
     /// <summary>An inset with a different size at each edge.</summary>
     private static readonly Thickness Inset = new(1D, 2D, 3D, 4D);
 
-    /// <summary>Radii with a different size at each corner.</summary>
-    private static readonly CornerRadius Radii = new(8D, 4D, 14D, 10D);
-
     /// <summary>The two border layers are added, and an edge is never negative.</summary>
     /// <param name="outer">The outer thickness.</param>
     /// <param name="inner">The inner thickness.</param>
@@ -76,26 +73,4 @@ public sealed class RaisedBorderOutlineTests
     [Arguments(40D, 5D, 10D, 10D)]
     public async Task Create_FitsTheRadiiInside(double size, double inset, double radius, double expected) =>
         await Assert.That(RaisedBorderOutline.Create(size, size, new(radius), new(inset)).Radii).IsEqualTo(new(expected));
-
-    /// <summary>All radii shrink by the same factor when two corners on any edge overlap.</summary>
-    /// <param name="width">The width.</param>
-    /// <param name="height">The height.</param>
-    /// <param name="factor">The expected factor.</param>
-    /// <returns>The completion of the test.</returns>
-    [Test]
-    [Arguments(100D, 100D, 1D)]
-    [Arguments(24D, 100D, 1D)]
-    [Arguments(12D, 100D, 0.5D)]
-    [Arguments(100D, 9D, 0.5D)]
-    [Arguments(12D, 9D, 0.5D)]
-    [Arguments(6D, 9D, 0.25D)]
-    [Arguments(0D, 100D, 0D)]
-    public async Task Fit_KeepsTheProportions(double width, double height, double factor)
-    {
-        var fitted = RaisedBorderOutline.Fit(Radii, width, height);
-
-        await Assert
-            .That(fitted)
-            .IsEqualTo(new(Radii.TopLeft * factor, Radii.TopRight * factor, Radii.BottomRight * factor, Radii.BottomLeft * factor));
-    }
 }

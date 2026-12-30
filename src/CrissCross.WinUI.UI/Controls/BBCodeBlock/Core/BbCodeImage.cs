@@ -36,7 +36,7 @@ internal readonly record struct BbCodeImage(Uri? Address, string? Caption, doubl
         Dictionary<string, string> attributes = new(node.Attributes, StringComparer.OrdinalIgnoreCase);
         if (isAddress)
         {
-            AddListedAttributes(attributes, parts);
+            CrissCross.ControlRules.BbCodeImageAttributes.Add(attributes, parts, true);
         }
         else
         {
@@ -92,13 +92,6 @@ internal readonly record struct BbCodeImage(Uri? Address, string? Caption, doubl
     /// <returns><c>true</c> when the address starts with two slashes or has a backslash; otherwise, <c>false</c>.</returns>
     private static bool IsNetworkPath(string value) => value.StartsWith("//", StringComparison.Ordinal) || value.Contains('\\');
 
-    /// <summary>Adds the attributes that follow an address.</summary>
-    /// <param name="attributes">The attributes to change.</param>
-    /// <param name="parts">The address and the attributes, such as <c>width=100</c>. Text without an equals sign is ignored.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void AddListedAttributes(Dictionary<string, string> attributes, string[] parts) =>
-        BbCodeAlgorithms.AddImageAttributes(attributes, parts, true);
-
     /// <summary>Adds a size such as <c>100</c> or <c>100x50</c>.</summary>
     /// <param name="attributes">The attributes to change.</param>
     /// <param name="size">The size. The first number is the width.</param>
@@ -125,5 +118,5 @@ internal readonly record struct BbCodeImage(Uri? Address, string? Caption, doubl
     /// <param name="name">The name of the attribute.</param>
     /// <returns>The size up to the maximum, or not a number when the attribute is missing or is not a positive number.</returns>
     private static double GetDimension(Dictionary<string, string> attributes, string name) =>
-        BbCodeAlgorithms.TryGetImageDimension(attributes, name, out var value) ? value : double.NaN;
+CrissCross.ControlRules.BbCodeImageAttributes.TryGetDimension(attributes, name, out var value) ? value : double.NaN;
 }

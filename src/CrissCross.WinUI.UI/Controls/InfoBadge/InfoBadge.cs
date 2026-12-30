@@ -11,7 +11,7 @@ namespace CrissCross.WinUI.UI.Controls;
 /// <summary>InfoBadge, a control that displays a small amount of information, typically a number or a small piece of
 /// text, in a compact way.</summary>
 /// <seealso cref="Microsoft.UI.Xaml.Controls.Control" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 [TemplateVisualState(GroupName = "SeverityStates", Name = "Attention")]
 [TemplateVisualState(GroupName = "SeverityStates", Name = "Informational")]
 [TemplateVisualState(GroupName = "SeverityStates", Name = "Success")]
@@ -41,7 +41,7 @@ public partial class InfoBadge : Microsoft.UI.Xaml.Controls.Control
         new(string.Empty));
 
     /// <summary>Initializes a new instance of the <see cref="InfoBadge"/> class.</summary>
-    public InfoBadge() => DefaultStyleKey = typeof(InfoBadge);
+    public InfoBadge() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(InfoBadge));
 
     /// <summary>Gets or sets the title of the <see cref="Severity" />.</summary>
     public InfoBadgeSeverity Severity
@@ -65,10 +65,6 @@ public partial class InfoBadge : Microsoft.UI.Xaml.Controls.Control
         get => (IconElement)GetValue(IconProperty);
         set => SetValue(IconProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <inheritdoc />
     protected override void OnApplyTemplate()

@@ -25,15 +25,13 @@ public sealed class RangeConstrainedDoubleToDoubleConverterTests
     [Arguments("12", 10D)]
     [Arguments("-3", 0D)]
     [Arguments("text", null)]
+    [Arguments("NaN", null)]
     public async Task ConvertBack_LimitsTheNumber(string text, double? expected)
     {
         const double maximum = 10D;
 
-        var number = await WinUiThread.Run(() =>
-        {
-            var converter = new RangeConstrainedDoubleToDoubleConverter { Min = 0D, Max = maximum };
-            return converter.ConvertBack(text, typeof(double), string.Empty, string.Empty) as double?;
-        });
+        var converter = new RangeConstrainedDoubleToDoubleConverter { Min = 0D, Max = maximum };
+        var number = (converter.ConvertBack(text, typeof(double), string.Empty, string.Empty) as double?);
 
         await Assert.That(number).IsEqualTo(expected);
     }

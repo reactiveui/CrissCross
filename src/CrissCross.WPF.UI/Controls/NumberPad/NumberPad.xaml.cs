@@ -6,6 +6,7 @@ using System.Threading;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
@@ -64,14 +65,8 @@ public partial class NumberPad : IDisposable
     /// <summary>The stored positioning offsets for the keypad grid.</summary>
     private readonly double[] _margin = new double[KeypadMarginCount];
 
-    /// <summary>The timer used to clear the input limit warning.</summary>
-    private DispatcherTimer _limitsTimer = null!;
-
-    /// <summary>The editable number text, including any sign or separator.</summary>
-    private string? _currentValue;
-
-    /// <summary>Tracks whether the numeric editor handles the keyboard input itself.</summary>
-    private bool _hasFocus;
+    /// <summary>The values that change while the instance is in use.</summary>
+    private NumberPadState _state;
 
     /// <summary>Initializes a new instance of the <see cref="NumberPad"/> class.</summary>
     /// <param name="newOwner">The button that owns this keypad and receives its input.</param>
@@ -104,6 +99,45 @@ public partial class NumberPad : IDisposable
         set => SetValue(UseCrissCrossThemeManagerProperty, value);
     }
 
+    /// <summary>Gets the scale to place the keypad by, which is never below the unscaled size.</summary>
+    /// <param name="scaledWidth">The owner's width over the width it asked for, which is not a number before layout.</param>
+    /// <returns>The scale.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static double ScaleOf(double scaledWidth) => scaledWidth > ViewboxScaleFallback ? scaledWidth : ViewboxScaleFallback;
+
+    /// <summary>Gets whether the mask behind the keypad shows. A debugger must be able to reach the window behind it.</summary>
+    /// <param name="debugging">Whether a debugger is attached.</param>
+    /// <param name="hidden">Whether the mask was asked to be hidden.</param>
+    /// <returns>The visibility of the mask.</returns>
+    internal static Visibility MaskVisibility(bool debugging, bool hidden) => debugging || hidden ? Visibility.Collapsed : Visibility.Visible;
+
+    /// <summary>Gets the initial value for the configured range.</summary>
+    /// <param name="minimum">The optional lower limit.</param>
+    /// <param name="maximum">The optional upper limit.</param>
+    /// <returns>The positive lower limit or negative upper limit, if present. Otherwise, returns zero.</returns>
+    internal static double GetInitialValue(double? minimum, double? maximum)
+    {
+        if (minimum > 0)
+        {
+            return minimum.GetValueOrDefault();
+        }
+
+        return maximum < 0 ? maximum.GetValueOrDefault() : 0;
+    }
+
+    /// <summary>Digit Pressed on key pad.</summary>
+    /// <param name="sender">Digit button pressed.</param>
+    /// <param name="e">Routed Event Arguments.</param>
+    protected void DigitPress(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button button)
+        {
+            return;
+        }
+
+        HandleDigitPress(button.Tag.ToString()!);
+    }
+
     /// <summary>Releases unmanaged and - optionally - managed resources.</summary>
     /// <param name="disposing"><c>true</c> to release both managed and unmanaged resources; <c>false</c> to release
     /// only unmanaged resources.</param>
@@ -119,36 +153,9 @@ public partial class NumberPad : IDisposable
             return;
         }
 
-        _limitsTimer?.Stop();
-        _disposables?.Dispose();
+        _state.LimitsTimer!.Stop();
+        _disposables.Dispose();
         Close();
-    }
-
-    /// <summary>Digit Pressed on key pad.</summary>
-    /// <param name="sender">Digit button pressed.</param>
-    /// <param name="e">Routed Event Arguments.</param>
-    protected void DigitPress(object sender, RoutedEventArgs e)
-    {
-        if (sender is not System.Windows.Controls.Button button)
-        {
-            return;
-        }
-
-        HandleDigitPress(button.Tag.ToString());
-    }
-
-    /// <summary>Gets the initial value for the configured range.</summary>
-    /// <param name="minimum">The optional lower limit.</param>
-    /// <param name="maximum">The optional upper limit.</param>
-    /// <returns>The positive lower limit or negative upper limit, if present. Otherwise, returns zero.</returns>
-    private static double GetInitialValue(double? minimum, double? maximum)
-    {
-        if (minimum > 0)
-        {
-            return minimum.GetValueOrDefault();
-        }
-
-        return maximum < 0 ? maximum.GetValueOrDefault() : 0;
     }
 
     /// <summary>Updates the overlay background when the brush changes.</summary>
@@ -156,10 +163,7 @@ public partial class NumberPad : IDisposable
     /// <param name="e">The change data containing the new brush.</param>
     private static void UpdateMask(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is not NumberPad c)
-        {
-            return;
-        }
+        var c = (NumberPad)d;
 
         c.MaskColor = (Brush)e.NewValue;
         c.Mask.Background = (Brush)e.NewValue;
@@ -170,12 +174,8 @@ public partial class NumberPad : IDisposable
     /// <param name="e">The change data containing the new theme setting.</param>
     private static void UpdateTheme(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is not NumberPad c || e.NewValue is not bool useTheme)
-        {
-            return;
-        }
-
-        if (useTheme)
+        var c = (NumberPad)d;
+        if ((bool)e.NewValue)
         {
             SystemThemeWatcher.Watch(c);
         }
@@ -194,11 +194,11 @@ public partial class NumberPad : IDisposable
 
     /// <summary>Handles keypad digit commands.</summary>
     /// <param name="key">The selected keypad command or digit.</param>
-    private void HandleDigitPress(string? key)
+    private void HandleDigitPress(string key)
     {
         if (key == ".")
         {
-            AppendDecimalSeparator(key);
+            AppendDecimalSeparator();
         }
         else if (key == "-")
         {
@@ -211,28 +211,29 @@ public partial class NumberPad : IDisposable
     }
 
     /// <summary>Appends a decimal separator to the displayed value when a value exists.</summary>
-    /// <param name="key">The decimal key text.</param>
-    private void AppendDecimalSeparator(string key)
+    private void AppendDecimalSeparator()
     {
         if (Value.Value is not { } value)
         {
             return;
         }
 
-        _currentValue = $"{(int)value}{key}";
+        // The digits are parsed with the current culture, where a full stop can group thousands.
+        var separator = System.Globalization.NumberFormatInfo.CurrentInfo.NumberDecimalSeparator;
+        _state = _state with { CurrentValue = NumberEntry.AppendSeparator($"{(int)value}", separator) };
     }
 
     /// <summary>Adds the digit.</summary>
     /// <param name="key">The key.</param>
-    private void AddDigit(string? key)
+    private void AddDigit(string key)
     {
-        _currentValue += key;
-        if (double.TryParse(_currentValue, out var value))
+        _state = _state with { CurrentValue = NumberEntry.AppendDigit(_state.CurrentValue!, key) };
+        if (double.TryParse(_state.CurrentValue, out var value))
         {
             Value.Value = CheckTheLimits(value);
         }
 
-        _currentValue = Value.Text;
+        _state = _state with { CurrentValue = Value.Text };
     }
 
     /// <summary>Clear Button Clicked.</summary>
@@ -240,7 +241,7 @@ public partial class NumberPad : IDisposable
     {
         Value.Value = double.NaN;
         Value.Text = string.Empty;
-        _currentValue = string.Empty;
+        _state = _state with { CurrentValue = string.Empty };
     }
 
     /// <summary>Starts closing the keypad.</summary>
@@ -254,10 +255,11 @@ public partial class NumberPad : IDisposable
         await Task.Delay(CloseAnimationDelayMilliseconds).ConfigureAwait(true);
         FadeOut();
         Value.Value = GetInitialValue(Value.Minimum, Value.Maximum);
-        _currentValue = Value.Value.Value.ToString(CultureInfo.InvariantCulture);
+        var currentValue = Value.Value.Value.ToString(CultureInfo.InvariantCulture);
+        _state = _state with { CurrentValue = currentValue };
         _owner.DisposeKeypad();
         await Task.Delay(CloseAnimationDelayMilliseconds).ConfigureAwait(true);
-        _owner.IsEnabled = true;
+        ReleaseOwner();
     }
 
     /// <summary>Checks the limits.</summary>
@@ -268,7 +270,7 @@ public partial class NumberPad : IDisposable
         Accept.IsEnabled = true;
         if (value > _owner.Maximum || value < _owner.Minimum)
         {
-            _limitsTimer.Start();
+            _state.LimitsTimer!.Start();
             Accept.IsEnabled = false;
         }
 
@@ -308,7 +310,60 @@ public partial class NumberPad : IDisposable
         await Task.Delay(CloseAnimationDelayMilliseconds).ConfigureAwait(true);
         FadeOut();
         await Task.Delay(CloseAnimationDelayMilliseconds).ConfigureAwait(true);
-        _owner.IsEnabled = true;
+        ReleaseOwner();
+    }
+
+    /// <summary>Disables the owner while the keypad is open.</summary>
+    /// <remarks>A binding on <see cref="UIElement.IsEnabled"/> of an owner that is an element stays in place.</remarks>
+    private void HoldOwner()
+    {
+        switch (_owner)
+        {
+            case NumericPushButton button:
+                {
+                    button.HoldForKeypad(true);
+                    break;
+                }
+
+            case UIElement element:
+                {
+                    element.SetCurrentValue(UIElement.IsEnabledProperty, false);
+                    break;
+                }
+
+            default:
+                {
+                    _state = _state with { OwnerWasEnabled = _owner.IsEnabled };
+                    _owner.IsEnabled = false;
+                    break;
+                }
+        }
+    }
+
+    /// <summary>Gives the owner back what it had before the keypad opened.</summary>
+    private void ReleaseOwner()
+    {
+        switch (_owner)
+        {
+            case NumericPushButton button:
+                {
+                    button.HoldForKeypad(false);
+                    break;
+                }
+
+            case UIElement element:
+                {
+                    // Reads the property again from what the app set, which drops the value of HoldOwner.
+                    element.InvalidateProperty(UIElement.IsEnabledProperty);
+                    break;
+                }
+
+            default:
+                {
+                    _owner.IsEnabled = _state.OwnerWasEnabled;
+                    break;
+                }
+        }
     }
 
     /// <summary>Makes the keypad visible and moves focus to it.</summary>
@@ -329,9 +384,11 @@ public partial class NumberPad : IDisposable
     /// <param name="key">The minus sign used to switch between negative and positive input.</param>
     private void InvertValue(string key)
     {
-        _currentValue = _currentValue?.Contains(key) == true ? _currentValue?.Remove(0, 1) : $"{key}{Value.Value}";
+        var typed = _state.CurrentValue!;
+        var currentValue = typed.Contains(key) ? typed.Remove(0, 1) : $"{key}{Value.Value}";
+        _state = _state with { CurrentValue = currentValue };
 
-        if (!double.TryParse(_currentValue, out var value))
+        if (!double.TryParse(_state.CurrentValue, out var value))
         {
             return;
         }
@@ -342,10 +399,10 @@ public partial class NumberPad : IDisposable
     /// <summary>Shows the keypad, resets the edit value and positions it beside the owner button when possible.</summary>
     private void Showkeypad()
     {
-        Mask.Visibility = (Debugger.IsAttached || HideMask) ? Visibility.Collapsed : Visibility.Visible;
+        Mask.Visibility = MaskVisibility(Debugger.IsAttached, HideMask);
         Mask.Background = MaskColor;
         FadeIn();
-        _currentValue = string.Empty;
+        _state = _state with { CurrentValue = string.Empty };
         Value.Value = GetInitialValue(_owner.Minimum, _owner.Maximum);
 
         if (
@@ -373,9 +430,9 @@ public partial class NumberPad : IDisposable
     /// <param name="e">The pressed key and its routed event data.</param>
     private void Window_PreviewKeyDown(KeyEventArgs e)
     {
-        if (GetDigitFromKey(e.Key) is { } digit)
+        if (NumberEntry.DigitFor(e.Key - Key.D0, e.Key - Key.NumPad0) is { } digit)
         {
-            if (!_hasFocus)
+            if (!_state.HasFocus)
             {
                 AddDigit(digit);
             }
@@ -397,17 +454,7 @@ public partial class NumberPad : IDisposable
         }
         else if (e.Key is Key.OemPeriod or Key.Decimal)
         {
-            AppendDecimalSeparator(".");
-        }
-
-        static string? GetDigitFromKey(Key key)
-        {
-            if (key is >= Key.D0 and <= Key.D9)
-            {
-                return ((char)('0' + key - Key.D0)).ToString();
-            }
-
-            return key is >= Key.NumPad0 and <= Key.NumPad9 ? ((char)('0' + key - Key.NumPad0)).ToString() : null;
+            AppendDecimalSeparator();
         }
     }
 
@@ -423,7 +470,7 @@ public partial class NumberPad : IDisposable
                 && monitor != IntPtr.Zero)
             {
                 var monitorInfo = new User32.NativeMonitorInfo();
-                _ = User32.GetMonitorInfo(monitor, monitorInfo);
+                _ = User32.GetMonitorInfo(monitor, ref monitorInfo);
 
                 Left = monitorInfo.Monitor.Left;
                 Top = monitorInfo.Monitor.Top;
@@ -443,14 +490,11 @@ public partial class NumberPad : IDisposable
     /// <param name="ownerPosition">The owner position.</param>
     private void SetLeftMargin(System.Windows.Controls.Button button, System.Windows.Window window, Point ownerPosition)
     {
-        var element = this.TryFindParent<Viewbox>();
+        var element = button.TryFindParent<Viewbox>();
         if (element is not null)
         {
             var scaledWidth = element.ActualWidth / element.Child.DesiredSize.Width;
-            _margin[MarginLeftIndex] =
-                ownerPosition.X
-                + (button.ActualWidth * (scaledWidth > ViewboxScaleFallback ? scaledWidth : ViewboxScaleFallback))
-                + KeypadHorizontalMargin;
+            _margin[MarginLeftIndex] = ownerPosition.X + (button.ActualWidth * ScaleOf(scaledWidth)) + KeypadHorizontalMargin;
         }
         else
         {

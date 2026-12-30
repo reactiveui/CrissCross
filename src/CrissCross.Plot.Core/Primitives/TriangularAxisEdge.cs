@@ -40,7 +40,7 @@ public class TriangularAxisEdge
     public Coordinates End => Line.End;
 
     /// <summary>Gets the points and labels for the ticks on this edge.</summary>
-    public List<(Coordinates Point, string Label)> Ticks { get; } = [];
+    public List<TriangularTick> Ticks { get; } = [];
 
     /// <summary>Gets or sets the line style for the edge.</summary>
     public LineStyle EdgeLineStyle { get; set; } = new() { IsVisible = true, Width = 1, Color = Colors.Black, };
@@ -61,10 +61,15 @@ public class TriangularAxisEdge
     public string LabelText { get; set; } = string.Empty;
 
     /// <summary>Creates the left edge of the unit triangle.</summary>
+    /// <returns>The configured left edge.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static TriangularAxisEdge Left() =>
+        Left(true);
+
+    /// <summary>Creates the left edge of the unit triangle.</summary>
     /// <param name="clockwise">Whether the edge direction is clockwise.</param>
     /// <returns>The configured left edge.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The optional default is retained for source and binary compatibility.")]
-    public static TriangularAxisEdge Left(bool clockwise = true)
+    public static TriangularAxisEdge Left(bool clockwise)
     {
         CoordinateLine line = new(_leftCorner, _topCorner);
         TriangularAxisEdge ax = new(clockwise ? line : line.Reversed());
@@ -78,10 +83,15 @@ public class TriangularAxisEdge
     }
 
     /// <summary>Creates the right edge of the unit triangle.</summary>
+    /// <returns>The configured right edge.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static TriangularAxisEdge Right() =>
+        Right(true);
+
+    /// <summary>Creates the right edge of the unit triangle.</summary>
     /// <param name="clockwise">Whether the edge direction is clockwise.</param>
     /// <returns>The configured right edge.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The optional default is retained for source and binary compatibility.")]
-    public static TriangularAxisEdge Right(bool clockwise = true)
+    public static TriangularAxisEdge Right(bool clockwise)
     {
         CoordinateLine line = new(_topCorner, _rightCorner);
         TriangularAxisEdge ax = new(clockwise ? line : line.Reversed());
@@ -95,10 +105,15 @@ public class TriangularAxisEdge
     }
 
     /// <summary>Creates the bottom edge of the unit triangle.</summary>
+    /// <returns>The configured bottom edge.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static TriangularAxisEdge Bottom() =>
+        Bottom(true);
+
+    /// <summary>Creates the bottom edge of the unit triangle.</summary>
     /// <param name="clockwise">Whether the edge direction is clockwise.</param>
     /// <returns>The configured bottom edge.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The optional default is retained for source and binary compatibility.")]
-    public static TriangularAxisEdge Bottom(bool clockwise = true)
+    public static TriangularAxisEdge Bottom(bool clockwise)
     {
         CoordinateLine line = new(_rightCorner, _leftCorner);
         TriangularAxisEdge ax = new(clockwise ? line : line.Reversed());
@@ -147,7 +162,7 @@ public class TriangularAxisEdge
             var fraction = i / (double)ticksPerEdge;
             Coordinates tickPoint = new(Start.X + (fraction * (End.X - Start.X)), Start.Y + (fraction * (End.Y - Start.Y)));
             var tickLabel = $"{fraction * Defaults.TickLabelScale}";
-            Ticks.Add((tickPoint, tickLabel));
+            Ticks.Add(new(tickPoint, tickLabel));
         }
     }
 

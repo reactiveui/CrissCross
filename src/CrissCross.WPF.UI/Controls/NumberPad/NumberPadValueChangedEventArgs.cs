@@ -11,7 +11,7 @@ namespace CrissCross.WPF.UI.Controls;
 /// <summary>Provides data for number pad value changes.</summary>
 /// <param name="userChanged"><c>true</c> if the user changed the value; otherwise, <c>false</c>.</param>
 /// <param name="value">The numerical reading after the change.</param>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public sealed class NumberPadValueChangedEventArgs(bool userChanged, double value) : EventArgs
 {
     /// <summary>Gets a value indicating whether the value was changed by the user.</summary>
@@ -19,8 +19,4 @@ public sealed class NumberPadValueChangedEventArgs(bool userChanged, double valu
 
     /// <summary>Gets the numerical reading after the change.</summary>
     public double Value { get; } = value;
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

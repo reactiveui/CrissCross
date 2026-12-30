@@ -2,8 +2,6 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using AngleSharp.Dom;
-using AngleSharp.Html.Parser;
 #if REACTIVELIST_REACTIVE
 using CrissCross.Reactive.Avalonia.UI.Controls;
 #else
@@ -13,7 +11,7 @@ using CrissCross.Avalonia.UI.Controls;
 namespace CrissCross.Avalonia.UI.Tests;
 
 /// <summary>Verifies RTF document interoperability and loss prevention.</summary>
-public sealed class RtfDocumentConverterTests
+public sealed partial class RtfDocumentConverterTests
 {
     /// <summary>The CSS declaration for a bold character run.</summary>
     private const string BoldStyle = "font-weight:bold";
@@ -48,8 +46,8 @@ public sealed class RtfDocumentConverterTests
             + "{\\b Bold} normal \\u937? "
             + "{\\field{\\*\\fldinst HYPERLINK \"https://example.com\"}{\\fldrslt Click}}\\par}";
         var html = RtfDocumentConverter.ToHtml(Rtf);
-        var document = await new HtmlParser().ParseDocumentAsync(html);
-        await Assert.That(document.Body!.TextContent).IsEqualTo("Bold normal Ω Click");
+        var document = HtmlDocumentParser.Parse(html);
+        await Assert.That(document.Body!.TextContent).IsEqualTo("Bold normal \u03A9 Click"); // Greek capital omega
         await Assert.That(html).Contains("Times New Roman");
         await Assert.That(html).Contains("font-size:16pt");
         await Assert.That(html).Contains("color:#FF0000");
@@ -62,12 +60,13 @@ public sealed class RtfDocumentConverterTests
     /// <summary>Round trips Unicode surrogate pairs and RTF escape characters.</summary>
     /// <returns>The test execution task.</returns>
     [Test]
+    [Cultures("en-US", "sv-SE", "fi-FI")]
     public async Task RoundTrip_UnicodeAndEscapes_PreservesText()
     {
-        const string Text = "Greek Ω, Chinese 中文, emoji 😀, {braces} and \\slash";
+        const string Text = "Greek \u03A9, Chinese \u4E2D\u6587, emoji \U0001F600, {braces} and \\slash"; // Chinese: zhongwen, grinning face emoji
         var rtf = RtfDocumentConverter.ToRtf($"<p>{Text}</p>");
         var html = RtfDocumentConverter.ToHtml(rtf);
-        await Assert.That((await new HtmlParser().ParseDocumentAsync(html)).Body!.TextContent).IsEqualTo(Text);
+        await Assert.That((HtmlDocumentParser.Parse(html)).Body!.TextContent).IsEqualTo(Text);
         await Assert.That(rtf).Contains("\\u");
     }
 
@@ -81,13 +80,13 @@ public sealed class RtfDocumentConverterTests
             + "<table><tr><td>first</td><td><strong>second</strong></td></tr><tr><td>third</td><td>fourth</td></tr></table>"
             + "<div style='page-break-before:always'></div><p>next page</p>";
         var html = RtfDocumentConverter.ToHtml(RtfDocumentConverter.ToRtf(Html));
-        var document = await new HtmlParser().ParseDocumentAsync(html);
+        var document = HtmlDocumentParser.Parse(html);
         var images = document.QuerySelectorAll("img");
-        await Assert.That(images.Length).IsEqualTo(ImageAndRowCount);
+        await Assert.That(images.Count).IsEqualTo(ImageAndRowCount);
         await Assert.That(images[0].GetAttribute("src")).IsEqualTo("data:image/png;base64,iVBORw0KGgo=");
         await Assert.That(images[0].GetAttribute("width")).IsEqualTo("80");
         await Assert.That(images[1].GetAttribute("src")).IsEqualTo("data:image/jpeg;base64,/9j/2Q==");
-        await Assert.That(document.QuerySelectorAll("tr").Length).IsEqualTo(ImageAndRowCount);
+        await Assert.That(document.QuerySelectorAll("tr").Count).IsEqualTo(ImageAndRowCount);
         await Assert.That(ReadCellTexts(document.QuerySelectorAll("td"))).IsEqualTo("first|second|third|fourth");
         await Assert.That(html).Contains("break-before:page");
         await Assert.That(document.Body!.TextContent).Contains("next page");
@@ -99,7 +98,7 @@ public sealed class RtfDocumentConverterTests
     public async Task ToHtml_AnsiAndUnicodeFallback_ReadsCharactersOnce()
     {
         var html = RtfDocumentConverter.ToHtml("{\\rtf1\\ansi\\ansicpg1252 \\'80 {\\uc2\\u937??} \\u20013?\\u25991?}");
-        await Assert.That((await new HtmlParser().ParseDocumentAsync(html)).Body!.TextContent).IsEqualTo("€ Ω 中文");
+        await Assert.That((HtmlDocumentParser.Parse(html)).Body!.TextContent).IsEqualTo("\u20AC \u03A9 \u4E2D\u6587"); // euro sign
     }
 
     /// <summary>Reads binary pictures containing RTF delimiters.</summary>
@@ -108,7 +107,7 @@ public sealed class RtfDocumentConverterTests
     public async Task ToHtml_BinaryPicture_DoesNotParsePayloadAsMarkup()
     {
         var html = RtfDocumentConverter.ToHtml("{\\rtf1{\\pict\\pngblip\\bin4 {\\}x}}");
-        await Assert.That((await new HtmlParser().ParseDocumentAsync(html)).QuerySelector("img")!.GetAttribute("src")).IsEqualTo("data:image/png;base64,e1x9eA==");
+        await Assert.That((HtmlDocumentParser.Parse(html)).QuerySelector("img")!.GetAttribute("src")).IsEqualTo("data:image/png;base64,e1x9eA==");
     }
 
     /// <summary>Rejects truncated RTF without returning a partial document.</summary>
@@ -148,10 +147,10 @@ public sealed class RtfDocumentConverterTests
     {
         const string Html = "<p style='text-align:right'><span style=\"font-family:'Times New Roman';font-size:18px;"
             + "color:#010203;background-color:#AABBCC;font-weight:700;font-style:italic;"
-            + "text-decoration:underline line-through\">Ω</span>"
+            + "text-decoration:underline line-through\">\u03A9</span>"
             + "<a href='https://example.com/?a=1&amp;b=2'>Visit</a></p>";
         var html = RtfDocumentConverter.ToHtml(RtfDocumentConverter.ToRtf(Html));
-        var document = await new HtmlParser().ParseDocumentAsync(html);
+        var document = HtmlDocumentParser.Parse(html);
         var style = document.QuerySelector("span")!.GetAttribute(StyleAttributeName)!;
         await Assert.That(style).Contains("Times New Roman");
         await Assert.That(style).Contains("font-size:13.5pt");
@@ -170,8 +169,8 @@ public sealed class RtfDocumentConverterTests
     public async Task RoundTrip_EmptyParagraphs_PreservesParagraphCount()
     {
         var html = RtfDocumentConverter.ToHtml(RtfDocumentConverter.ToRtf("<p></p><p>text</p><p></p>"));
-        var paragraphs = (await new HtmlParser().ParseDocumentAsync(html)).QuerySelectorAll("p");
-        await Assert.That(paragraphs.Length).IsEqualTo(ParagraphFixtureCount);
+        var paragraphs = (HtmlDocumentParser.Parse(html)).QuerySelectorAll("p");
+        await Assert.That(paragraphs.Count).IsEqualTo(ParagraphFixtureCount);
         await Assert.That(paragraphs[0].TextContent).IsEqualTo(string.Empty);
         await Assert.That(paragraphs[1].TextContent).IsEqualTo("text");
         await Assert.That(paragraphs[ParagraphFixtureCount - 1].TextContent).IsEqualTo(string.Empty);
@@ -184,7 +183,7 @@ public sealed class RtfDocumentConverterTests
     {
         const string Rtf = "{\\rtf1{\\field{\\*\\fldinst{HYPERLINK \"https://example.com/nested\"}}"
             + "{\\fldrslt Nested link}}}";
-        var link = (await new HtmlParser().ParseDocumentAsync(RtfDocumentConverter.ToHtml(Rtf))).QuerySelector("a")!;
+        var link = (HtmlDocumentParser.Parse(RtfDocumentConverter.ToHtml(Rtf))).QuerySelector("a")!;
         await Assert.That(link.GetAttribute("href")).IsEqualTo("https://example.com/nested");
         await Assert.That(link.TextContent).IsEqualTo("Nested link");
     }
@@ -192,7 +191,7 @@ public sealed class RtfDocumentConverterTests
     /// <summary>Returns table cell text in document order.</summary>
     /// <param name="cells">The parsed table cells.</param>
     /// <returns>The cell contents separated by pipes.</returns>
-    private static string ReadCellTexts(IHtmlCollection<IElement> cells)
+    private static string ReadCellTexts(List<HtmlNode> cells)
     {
         var content = new List<string>();
         foreach (var cell in cells)

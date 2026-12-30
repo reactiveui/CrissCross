@@ -9,10 +9,15 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Represents a command in a menu, with an optional icon.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{Text ?? GetType().Name,nq}")]
 public partial class MenuItem : Microsoft.UI.Xaml.Controls.MenuFlyoutItem
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => Text ?? GetType().Name;
+    /// <summary>Initializes a new instance of the <see cref="MenuItem"/> class.</summary>
+    public MenuItem()
+    {
+        if (DerivedControlStyles.IsSubclass(GetType(), typeof(MenuItem)))
+        {
+            Loading += static (sender, _) => DerivedControlStyles.Apply(sender, typeof(MenuItem));
+        }
+    }
 }

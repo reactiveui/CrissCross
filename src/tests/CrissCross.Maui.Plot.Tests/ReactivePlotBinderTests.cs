@@ -28,17 +28,11 @@ public sealed partial class ReactivePlotBinderTests
     /// <summary>The faulted series name.</summary>
     private const string FaultedSeriesName = "Faulted";
 
-    /// <summary>The default plot axis index.</summary>
-    private const int DefaultAxisIndex = 0;
-
     /// <summary>The secondary plot axis index.</summary>
     private const int SecondaryAxisIndex = 1;
 
     /// <summary>The motor plot axis index.</summary>
     private const int MotorAxisIndex = 2;
-
-    /// <summary>The expected count for a single item.</summary>
-    private const int ExpectedSingleItemCount = 1;
 
     /// <summary>The expected count for a pair of items.</summary>
     private const int ExpectedPairItemCount = 2;
@@ -51,18 +45,6 @@ public sealed partial class ReactivePlotBinderTests
 
     /// <summary>The maximum retained points for the bounded series test.</summary>
     private const int RetainedSeriesMaxPoints = 2;
-
-    /// <summary>The number of updates used by the high-frequency test.</summary>
-    private const int HighFrequencyUpdateCount = 1_000;
-
-    /// <summary>The final sequence number in the high-frequency test.</summary>
-    private const int LastHighFrequencySequence = 999;
-
-    /// <summary>The batch-window duration in milliseconds.</summary>
-    private const int BatchWindowMilliseconds = 16;
-
-    /// <summary>The maximum number of updates in one high-frequency batch.</summary>
-    private const int HighFrequencyMaxBatchSize = 128;
 
     /// <summary>The number of updates used by the overflow test.</summary>
     private const int OverflowUpdateCount = 500;
@@ -124,11 +106,7 @@ public sealed partial class ReactivePlotBinderTests
     public async Task SignalTicksAdapter_EmitsAppendUpdateWithTicksXAxisKind()
     {
         var ticks = Observable.Return(
-            (
-                Name: (string?)MotorSeriesName,
-                Value: (IList<double>?)[FirstSampleValue, SecondSampleValue],
-                DateTime: (IList<double>)[FirstTickValue, SecondTickValue],
-                Axis: MotorAxisIndex));
+            new PlotSeriesPoints((string?)MotorSeriesName, (IList<double>)[FirstTickValue, SecondTickValue], (IList<double>?)[FirstSampleValue, SecondSampleValue], MotorAxisIndex));
         var source = ReactivePlotSource.FromSignalTicks(ticks);
 
         var update = await source.Updates.FirstAsync();
@@ -149,11 +127,7 @@ public sealed partial class ReactivePlotBinderTests
     public async Task SignalPointsAdapter_EmitsAppendUpdateWithNumericXAxisKind()
     {
         var points = Observable.Return(
-            (
-                Name: (string?)MotorSeriesName,
-                Value: (IList<double>?)[FirstSampleValue, SecondSampleValue],
-                X: (IList<double>)[FirstNumericXValue, SecondNumericXValue],
-                Axis: MotorAxisIndex));
+            new PlotSeriesPoints((string?)MotorSeriesName, (IList<double>)[FirstNumericXValue, SecondNumericXValue], (IList<double>?)[FirstSampleValue, SecondSampleValue], MotorAxisIndex));
         var source = ReactivePlotSource.FromSignalPoints(points);
 
         var update = await source.Updates.FirstAsync();
@@ -174,23 +148,15 @@ public sealed partial class ReactivePlotBinderTests
     [Test]
     public async Task SignalXyAdapter_SupportsObservableReplaceUpdates()
     {
-        var snapshots = new Signal<(string? Name, IList<double>? Y, IList<double> X, int Axis)>();
+        var snapshots = new Signal<PlotSeriesPoints>();
         var source = ReactivePlotSource.FromSignalXyPoints(snapshots);
         List<ReactivePlotUpdate> updates = [];
 
         using var subscription = source.Updates.Subscribe(updates.Add);
         snapshots.OnNext(
-            (
-                "Vector",
-                [FirstSampleValue, SecondSampleValue],
-                [FirstNumericXValue, SecondNumericXValue],
-                SecondaryAxisIndex));
+            new("Vector", [FirstNumericXValue, SecondNumericXValue], [FirstSampleValue, SecondSampleValue], SecondaryAxisIndex));
         snapshots.OnNext(
-            (
-                "Vector",
-                [ThirdSampleValue, FourthSampleValue],
-                [ThirdNumericXValue, FourthNumericXValue],
-                SecondaryAxisIndex));
+            new("Vector", [ThirdNumericXValue, FourthNumericXValue], [ThirdSampleValue, FourthSampleValue], SecondaryAxisIndex));
 
         await Assert.That(updates).Count().IsEqualTo(ExpectedPairItemCount);
         await Assert.That(updates.TrueForAll(static x => x.PlotType == PlotType.SignalXY)).IsTrue();
@@ -205,11 +171,7 @@ public sealed partial class ReactivePlotBinderTests
         var factory = new RecordingReactivePlotAdapterFactory();
         var binder = new ReactivePlotBinder(factory);
         var scatter = Observable.Return(
-            (
-                Name: (string?)"Scatter",
-                X: (IList<double>?)[FirstSampleValue],
-                Y: (IList<double>)[FirstSampleValue, SecondSampleValue],
-                Axis: DefaultAxisIndex));
+            new PlotSeriesPoints((string?)"Scatter", (IList<double>?)[FirstSampleValue], (IList<double>)[FirstSampleValue, SecondSampleValue], DefaultAxisIndex));
         var source = ReactivePlotSource.FromScatterPoints(scatter);
         List<Exception> errors = [];
 
@@ -332,28 +294,6 @@ public sealed partial class ReactivePlotBinderTests
         await Assert.That(GetSingle(factory.Adapters).Updates).Count().IsEqualTo(ExpectedSingleItemCount);
     }
 
-    /// <summary>Creates sequential signal updates for batching tests.</summary>
-    /// <param name="seriesName">The plotted series name.</param>
-    /// <param name="updateCount">The number of updates to create.</param>
-    /// <returns>The created updates.</returns>
-    private static ReactivePlotUpdate[] CreateSequentialSignalUpdates(string seriesName, int updateCount)
-    {
-        var updates = new ReactivePlotUpdate[updateCount];
-        for (var index = 0; index < updateCount; index++)
-        {
-            updates[index] = CreateUpdate(
-                seriesName,
-                PlotType.Signal,
-                DefaultAxisIndex,
-                ReactivePlotUpdateKind.Append,
-                [(double)index],
-                [(double)index],
-                index);
-        }
-
-        return updates;
-    }
-
     /// <summary>Extracts update kinds without allocating a LINQ iterator.</summary>
     /// <param name="updates">The updates whose kinds to extract.</param>
     /// <returns>The update kinds in source order.</returns>
@@ -366,22 +306,5 @@ public sealed partial class ReactivePlotBinderTests
         }
 
         return kinds;
-    }
-
-    /// <summary>Gets the sole item while retaining the cardinality check performed by LINQ.</summary>
-    /// <typeparam name="T">The item type.</typeparam>
-    /// <param name="items">The items to inspect.</param>
-    /// <returns>The sole item.</returns>
-    /// <exception cref="InvalidOperationException">
-    /// Thrown when the collection does not contain exactly one item.
-    /// </exception>
-    private static T GetSingle<T>(IReadOnlyList<T> items)
-    {
-        if (items.Count != ExpectedSingleItemCount)
-        {
-            throw new InvalidOperationException("Sequence does not contain exactly one element.");
-        }
-
-        return items[0];
     }
 }

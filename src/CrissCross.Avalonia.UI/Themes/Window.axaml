@@ -3,7 +3,11 @@
         xmlns:controls="clr-namespace:CrissCross.Avalonia.UI.Controls;assembly=CrissCross.Avalonia.UI">
     
     <!-- CrissCross Window Style -->
-    <Style Selector=":is(controls|Window)">
+    <Style Selector=":is(controls|Window),
+                     :is(controls|FluentWindow),
+                     :is(controls|FluentNavigationWindow),
+                     :is(controls|ModernWindow),
+                     :is(controls|MessageBox)">
         <Setter Property="Theme" Value="{StaticResource {x:Type Window}}" />
         <Setter Property="Background" Value="{DynamicResource ApplicationBackgroundColor}" />
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimary}" />

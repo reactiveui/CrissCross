@@ -4,6 +4,7 @@
 
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive;
@@ -39,8 +40,9 @@ public sealed class PropertyGridState
         var visibleDescriptors = new List<PropertyDescriptorModel>();
         var descriptorsByCategory = new Dictionary<string, List<PropertyDescriptorModel>>();
         var categoryOrder = new List<string>();
-        foreach (var descriptor in Descriptors)
+        for (var index = 0; index < Descriptors.Count; index++)
         {
+            var descriptor = Descriptors[index];
             if (!MatchesSearch(descriptor))
             {
                 continue;
@@ -136,30 +138,16 @@ public sealed class PropertyGridState
     /// <summary>Finds a descriptor by stable key.</summary>
     /// <param name="key">The descriptor key.</param>
     /// <returns>The descriptor when present; otherwise, <c>null</c>.</returns>
-    public PropertyDescriptorModel? GetDescriptor(string key)
-    {
-        foreach (var descriptor in Descriptors)
-        {
-            if (descriptor.Key == key)
-            {
-                return descriptor;
-            }
-        }
-
-        return null;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public PropertyDescriptorModel? GetDescriptor(string key) => KeyedItems.Find(Descriptors, key);
 
     /// <summary>Determines whether one string contains another using ordinal-ignore-case comparison.</summary>
     /// <param name="source">The source text.</param>
     /// <param name="value">The value to find.</param>
     /// <returns><c>true</c> when the source contains the value; otherwise, <c>false</c>.</returns>
-#if NETFRAMEWORK
-    private static bool Contains(string source, string value) =>
-        source.IndexOf(value, System.StringComparison.OrdinalIgnoreCase) >= 0;
-#else
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool Contains(string source, string value) =>
         source.Contains(value, System.StringComparison.OrdinalIgnoreCase);
-#endif
 
     /// <summary>Determines whether a descriptor matches the current search text.</summary>
     /// <param name="descriptor">The descriptor.</param>
@@ -183,8 +171,9 @@ public sealed class PropertyGridState
     private int CountEditableDescriptors()
     {
         var count = 0;
-        foreach (var descriptor in Descriptors)
+        for (var index = 0; index < Descriptors.Count; index++)
         {
+            var descriptor = Descriptors[index];
             if (descriptor.CanEdit)
             {
                 count++;
@@ -199,8 +188,9 @@ public sealed class PropertyGridState
     private int CountModifiedDescriptors()
     {
         var count = 0;
-        foreach (var descriptor in Descriptors)
+        for (var index = 0; index < Descriptors.Count; index++)
         {
+            var descriptor = Descriptors[index];
             if (descriptor.IsModified)
             {
                 count++;
@@ -215,8 +205,9 @@ public sealed class PropertyGridState
     private int CountInvalidDescriptors()
     {
         var count = 0;
-        foreach (var descriptor in Descriptors)
+        for (var index = 0; index < Descriptors.Count; index++)
         {
+            var descriptor = Descriptors[index];
             if (descriptor.IsInvalid)
             {
                 count++;
@@ -230,8 +221,9 @@ public sealed class PropertyGridState
     /// <returns><c>true</c> when a descriptor can be reset; otherwise, <c>false</c>.</returns>
     private bool HasResettableDescriptor()
     {
-        foreach (var descriptor in Descriptors)
+        for (var index = 0; index < Descriptors.Count; index++)
         {
+            var descriptor = Descriptors[index];
             if (descriptor.CanReset)
             {
                 return true;

@@ -2,12 +2,10 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
-using Avalonia.Layout;
 using ReactiveUI;
 
 #if REACTIVELIST_REACTIVE
@@ -27,7 +25,7 @@ namespace CrissCross.Avalonia;
 /// <seealso cref="IUseNavigation" />
 /// <seealso cref="IActivatableView" />
 [System.Diagnostics.DebuggerDisplay("NavigationWindow: {CanNavigateBack}")]
-public class NavigationWindow : Window, ISetNavigation, IUseNavigation, IActivatableView
+public class NavigationWindow : Window, INavigationHostWindow, IActivatableView
 {
     /// <summary>Identifies the XAML-addressable view-model property shared by all navigation window types.</summary>
     public static readonly StyledProperty<object?> ViewModelProperty =
@@ -45,25 +43,8 @@ public class NavigationWindow : Window, ISetNavigation, IUseNavigation, IActivat
         ViewModelRoutedViewHost?
     >(nameof(NavigationFrame));
 
-    /// <summary>The chosen or resolved navigation host name, or <see langword="null"/> when there is none yet.</summary>
-    private string? _navigationHostName;
-
-    /// <summary>Whether the host name was generated, so that a window name may replace it.</summary>
-    private bool _isHostNameGenerated;
-
-    /// <summary>Initializes static members of the <see cref="NavigationWindow"/> class.</summary>
-    static NavigationWindow() => _ = NavigationFrameProperty.Changed.Subscribe(
-            static (e) =>
-            {
-                if (
-                    e.Sender is not NavigationWindow navigationWindow
-                    || e.NewValue.Value is not ViewModelRoutedViewHost host)
-                {
-                    return;
-                }
-
-                navigationWindow.ConfigureNavigationHost(host, nameof(NavigationWindow));
-            });
+    /// <summary>The navigation host name and whether it was generated.</summary>
+    private NavigationHostNameState _state;
 
     /// <summary>Gets a stream that reports whether the navigation frame can go back.</summary>
     /// <value>
@@ -75,25 +56,27 @@ public class NavigationWindow : Window, ISetNavigation, IUseNavigation, IActivat
     /// <remarks>
     /// The getter returns the window name when no host name is stored. Setting a blank value clears the stored name.
     /// If the frame exists, the setter configures and registers it again under the resolved name.
+    /// After the window closes, the setter only stores the name.
     /// </remarks>
     public string? HostName
     {
         get
         {
             UseWindowName();
-            return _navigationHostName ?? Name;
+            return _state.Name ?? Name;
         }
 
         set
         {
-            _navigationHostName = string.IsNullOrWhiteSpace(value) ? null : value;
-            _isHostNameGenerated = false;
-            if (NavigationFrame is not { } host)
+            _state = _state with { Name = string.IsNullOrWhiteSpace(value) ? null : value, IsGenerated = false };
+
+            // Closing disposes the frame, and a disposed frame cannot be set up again.
+            if (NavigationFrame is not { IsDisposed: false } host)
             {
                 return;
             }
 
-            ConfigureNavigationHost(host, nameof(NavigationWindow));
+            NavigationHosting.Register(this, host, ref _state, nameof(NavigationWindow));
         }
     }
 
@@ -131,34 +114,21 @@ public class NavigationWindow : Window, ISetNavigation, IUseNavigation, IActivat
     /// <inheritdoc/>
     string? IUseNavigation.Name => HostName;
 
+    /// <inheritdoc/>
+    string? INavigationHostControl.Name => HostName;
+
     /// <summary>Creates the navigation frame when the window finishes initialization, and registers it as the main navigation host.</summary>
     protected override void OnInitialized()
     {
         base.OnInitialized();
-        var hostName = ResolveNavigationHostName(nameof(NavigationWindow));
-        var navigateBackIsEnabled = NavigateBackIsEnabled;
-        _navigationHostName = hostName;
-        NavigationFrame = new()
-        {
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
-            HostName = hostName,
-            NavigateBackIsEnabled = navigateBackIsEnabled,
-        };
+        NavigationFrame = NavigationHosting.CreateFrame(this, ref _state, nameof(NavigationWindow), NavigateBackIsEnabled);
     }
 
     /// <inheritdoc/>
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-
-        // Avalonia initializes a window in its constructor, so the frame exists before the window's properties are set.
-        if (change.Property != NavigateBackIsEnabledProperty || NavigationFrame is not { } frame)
-        {
-            return;
-        }
-
-        frame.NavigateBackIsEnabled = NavigateBackIsEnabled;
+        NavigationHosting.ApplyWindowChange(this, change, ref _state);
     }
 
     /// <inheritdoc/>
@@ -178,11 +148,7 @@ public class NavigationWindow : Window, ISetNavigation, IUseNavigation, IActivat
             return false;
         }
 
-        if (presenter.Name == "PART_ContentPresenter" && presenter.Content is null)
-        {
-            presenter.Content = NavigationFrame;
-        }
-
+        NavigationHosting.Present(presenter, NavigationFrame);
         return base.RegisterContentPresenter(presenter);
     }
 
@@ -197,44 +163,11 @@ public class NavigationWindow : Window, ISetNavigation, IUseNavigation, IActivat
     /// <remarks>Avalonia does not report a change of <see cref="StyledElement.Name"/>, so this runs when the name is needed.</remarks>
     private void UseWindowName()
     {
-        if (!_isHostNameGenerated || string.IsNullOrWhiteSpace(Name))
+        if (!_state.IsGenerated || string.IsNullOrWhiteSpace(Name))
         {
             return;
         }
 
         HostName = Name;
-    }
-
-    /// <summary>Gives the host its name and registers it as the main navigation host of this window.</summary>
-    /// <param name="host">The navigation host.</param>
-    /// <param name="fallbackPrefix">The fallback host-name prefix.</param>
-    private void ConfigureNavigationHost(ViewModelRoutedViewHost host, string fallbackPrefix)
-    {
-        var hostName = ResolveNavigationHostName(fallbackPrefix);
-        _navigationHostName = hostName;
-        host.HostName = hostName;
-
-        if (string.IsNullOrWhiteSpace(host.Name))
-        {
-            host.Name = hostName;
-        }
-
-        this.SetMainNavigationHost(host);
-    }
-
-    /// <summary>Returns the stored host name, else the window name, else a generated name that is unique to this instance.</summary>
-    /// <param name="fallbackPrefix">The fallback host-name prefix.</param>
-    /// <returns>The resolved host name.</returns>
-    private string ResolveNavigationHostName(string fallbackPrefix)
-    {
-        if (!string.IsNullOrWhiteSpace(_navigationHostName))
-        {
-            return _navigationHostName!;
-        }
-
-        _isHostNameGenerated = string.IsNullOrWhiteSpace(Name);
-        return _isHostNameGenerated
-            ? $"__crisscross_navhost_{fallbackPrefix}_{RuntimeHelpers.GetHashCode(this):X8}"
-            : Name!;
     }
 }

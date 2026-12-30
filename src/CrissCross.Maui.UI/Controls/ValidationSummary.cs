@@ -70,7 +70,7 @@ public class ValidationSummary : ContentView
     /// <summary>Gets a text prefix for a validation severity.</summary>
     /// <param name="severity">The validation severity.</param>
     /// <returns>The visible severity prefix.</returns>
-    private static string GetSeverityPrefix(ValidationSeverity severity) => severity switch
+    internal static string GetSeverityPrefix(ValidationSeverity severity) => severity switch
     {
         ValidationSeverity.Error => "Error:",
         ValidationSeverity.Warning => "Warning:",
@@ -82,7 +82,7 @@ public class ValidationSummary : ContentView
     /// <summary>Gets a semantic text resource for a validation severity.</summary>
     /// <param name="severity">The validation severity.</param>
     /// <returns>The dynamic resource key.</returns>
-    private static string GetSeverityTextResource(ValidationSeverity severity) => severity switch
+    internal static string GetSeverityTextResource(ValidationSeverity severity) => severity switch
     {
         ValidationSeverity.Error => DangerColorResourceKey,
         ValidationSeverity.Warning => CautionColorResourceKey,
@@ -91,14 +91,17 @@ public class ValidationSummary : ContentView
         _ => TextColorResourceKey,
     };
 
-    /// <summary>Creates a label for one validation message.</summary>
+    /// <summary>Creates an empty label for one validation message.</summary>
+    /// <returns>The label.</returns>
+    private static Label CreateMessageLabel() => new() { Margin = new(MessageIndent, 0, 0, 0) };
+
+    /// <summary>Shows a validation message in a label.</summary>
+    /// <param name="label">The label.</param>
     /// <param name="message">The validation message.</param>
-    /// <returns>The configured label.</returns>
-    private static Label CreateMessageLabel(ValidationMessage message)
+    private static void UpdateMessageLabel(Label label, ValidationMessage message)
     {
-        Label label = new() { Margin = new(MessageIndent, 0, 0, 0), Text = $"{GetSeverityPrefix(message.Severity)} {message.DisplayText}" };
+        label.Text = $"{GetSeverityPrefix(message.Severity)} {message.DisplayText}";
         label.SetDynamicResource(Label.TextColorProperty, GetSeverityTextResource(message.Severity));
-        return label;
     }
 
     /// <summary>Updates the composed native content from the current validation snapshot.</summary>
@@ -107,14 +110,22 @@ public class ValidationSummary : ContentView
         var state = SummaryState;
         var summaryText = state?.SummaryText ?? "No validation messages";
         _heading.Text = summaryText;
-        _messages.Children.Clear();
-
-        if (state is not null)
+        var messages = state?.Messages;
+        var count = messages?.Count ?? 0;
+        while (_messages.Children.Count > count)
         {
-            foreach (var message in state.Messages)
+            _messages.Children.RemoveAt(_messages.Children.Count - 1);
+        }
+
+        // The labels are kept, so a new state only changes what they show.
+        for (var index = 0; index < count; index++)
+        {
+            if (index == _messages.Children.Count)
             {
-                _messages.Children.Add(CreateMessageLabel(message));
+                _messages.Children.Add(CreateMessageLabel());
             }
+
+            UpdateMessageLabel((Label)_messages.Children[index], messages![index]);
         }
 
         _messages.IsVisible = _messages.Children.Count > 0;

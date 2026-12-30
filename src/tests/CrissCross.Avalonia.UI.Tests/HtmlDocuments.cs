@@ -35,12 +35,12 @@ internal static class HtmlDocuments
         Gen.String[0, MostElements]);
 
     /// <summary>Gets documents of nested and neighboring elements.</summary>
-    internal static Gen<string> Any { get; } = Gen.Select(Tags, Attributes, Values, Properties, Values, Gen.Bool).Array[1, MostElements].Select(Write);
+    internal static Gen<string> Any { get; } = Gen.Select(Tags, Attributes, Values, Properties, Values, Gen.Bool, Drawn.Of).Array[1, MostElements].Select(Write);
 
     /// <summary>Writes a document.</summary>
     /// <param name="elements">The elements, with an attribute, a style, and whether the next element goes inside.</param>
     /// <returns>The document.</returns>
-    private static string Write((string Tag, string Attribute, string Value, string Property, string Setting, bool IsOpen)[] elements)
+    private static string Write(Drawn<string, string, string, string, string, bool>[] elements)
     {
         var html = new StringBuilder();
         foreach (var (tag, attribute, value, property, setting, isOpen) in elements)

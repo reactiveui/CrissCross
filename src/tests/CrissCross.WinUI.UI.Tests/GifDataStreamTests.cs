@@ -47,10 +47,10 @@ public sealed class GifDataStreamTests
     [Test]
     public async Task ReadAsync_ReadsTheHeader()
     {
-        var file = await Read(new GifBuilder(Canvas));
+        var file = await Read(new GifDrawingBuilder(Canvas));
 
-        await Assert.That(file.Header!.Version).IsEqualTo("89a");
-        await Assert.That(file.Header.LogicalScreenDescriptor!.Width).IsEqualTo(CanvasWidth);
+        await Assert.That(file.Header.Version).IsEqualTo("89a");
+        await Assert.That(file.Header.LogicalScreenDescriptor.Width).IsEqualTo(CanvasWidth);
         await Assert.That(file.Header.LogicalScreenDescriptor.Height).IsEqualTo(CanvasHeight);
         await Assert.That(string.Join(' ', file.GlobalColorTable!)).IsEqualTo("#0a0b0c #141516 #1e1f20 #28292a");
         await Assert.That(file.Frames!.Count).IsEqualTo(0);
@@ -60,7 +60,7 @@ public sealed class GifDataStreamTests
     /// <returns>The completion of the test.</returns>
     [Test]
     public async Task ReadAsync_AcceptsAMissingPalette() =>
-        await Assert.That((await Read(new GifBuilder(".", hasColors: false))).GlobalColorTable).IsNull();
+        await Assert.That((await Read(new GifDrawingBuilder(".", hasColors: false))).GlobalColorTable).IsNull();
 
     /// <summary>A frame has its place, its flags and the last settings before it.</summary>
     /// <returns>The completion of the test.</returns>
@@ -68,14 +68,14 @@ public sealed class GifDataStreamTests
     public async Task ReadAsync_ReadsTheFrame()
     {
         var file = await Read(
-            new GifBuilder(Canvas)
+            new GifDrawingBuilder(Canvas)
                 .Control(GifFrameDisposalMethod.None)
                 .Control(GifFrameDisposalMethod.RestorePrevious, Delay, TransparentIndex)
                 .Frame(".../.12", isInterlaced: true)
                 .Frame("1"));
 
         var frame = file.Frames![0];
-        var place = frame.Descriptor!;
+        var place = frame.Descriptor;
         var control = frame.GraphicControl!;
         await Assert.That(new GifRect(place.Left, place.Top, place.Width, place.Height).ToString())
             .IsEqualTo("GifRect { X = 1, Y = 1, Width = 2, Height = 1 }");
@@ -93,7 +93,7 @@ public sealed class GifDataStreamTests
     [Test]
     public async Task ReadAsync_ReadsThePaletteOfTheFrame()
     {
-        var file = await Read(new GifBuilder(".").FrameWithColors("1", OwnColors));
+        var file = await Read(new GifDrawingBuilder(".").FrameWithColors("1", OwnColors));
 
         await Assert.That(string.Join(' ', file.Frames![0].LocalColorTable!)).IsEqualTo("#010203 #040506");
     }
@@ -112,7 +112,7 @@ public sealed class GifDataStreamTests
     [Arguments("OTHERAPP2.0", new byte[] { 1, 5, 0 }, 1)]
     public async Task ReadAsync_ReadsTheRepeatCount(string application, byte[] data, int expected)
     {
-        var file = await Read(new GifBuilder(".").Comment("first").Application(application, data));
+        var file = await Read(new GifDrawingBuilder(".").Comment("first").Application(application, data));
 
         await Assert.That((int)file.RepeatCount).IsEqualTo(expected);
     }
@@ -121,7 +121,7 @@ public sealed class GifDataStreamTests
     /// <returns>The completion of the test.</returns>
     [Test]
     public async Task ReadAsync_PlaysOnceByDefault() =>
-        await Assert.That((int)(await Read(new GifBuilder("."))).RepeatCount).IsEqualTo(1);
+        await Assert.That((int)(await Read(new GifDrawingBuilder("."))).RepeatCount).IsEqualTo(1);
 
     /// <summary>A long comment is joined from its data blocks.</summary>
     /// <returns>The completion of the test.</returns>
@@ -130,7 +130,7 @@ public sealed class GifDataStreamTests
     {
         var text = new string('a', LongComment);
 
-        var file = await Read(new GifBuilder(".").Comment(text));
+        var file = await Read(new GifDrawingBuilder(".").Comment(text));
 
         await Assert.That(file.Extensions!.Count).IsEqualTo(1);
         await Assert.That(((GifCommentExtension)file.Extensions[0]).Text).IsEqualTo(text);
@@ -142,7 +142,7 @@ public sealed class GifDataStreamTests
     public async Task ReadAsync_GivesControlsToPlainText()
     {
         var file = await Read(
-            new GifBuilder(".")
+            new GifDrawingBuilder(".")
                 .Control(GifFrameDisposalMethod.RestoreBackground)
                 .Raw(0x21, 0x01, 0x0C, 0, 0, 0, 0, 1, 0, 1, 0)
                 .Raw(1, 1, 0, 1, 1, 0x41, 0)
@@ -161,7 +161,7 @@ public sealed class GifDataStreamTests
     [Arguments(new byte[] { 0x2C, 0, 0 })]
     public async Task ReadAsync_KeepsTheFramesBeforeDamage(byte[] end)
     {
-        var file = await Read(new GifBuilder(".").Frame("1").Raw(end));
+        var file = await Read(new GifDrawingBuilder(".").Frame("1").Raw(end));
 
         await Assert.That(file.Frames!.Count).IsEqualTo(1);
     }
@@ -193,8 +193,8 @@ public sealed class GifDataStreamTests
     [Test]
     public async Task ReadAsync_RejectsUnknownDataAtTheStart()
     {
-        await Assert.That(static async () => await Read(new GifBuilder(".").Raw(0x99))).Throws<UnknownBlockTypeException>();
-        await Assert.That(static async () => await Read(new GifBuilder(".").Raw(0x21, 0x99))).Throws<UnknownExtensionTypeException>();
+        await Assert.That(static async () => await Read(new GifDrawingBuilder(".").Raw(0x99))).Throws<UnknownBlockTypeException>();
+        await Assert.That(static async () => await Read(new GifDrawingBuilder(".").Raw(0x21, 0x99))).Throws<UnknownExtensionTypeException>();
     }
 
     /// <summary>A block with a fixed size must declare that size.</summary>
@@ -206,7 +206,7 @@ public sealed class GifDataStreamTests
     [Arguments((byte)0x01)]
     public async Task ReadAsync_RejectsAWrongBlockSize(byte label)
     {
-        var file = new GifBuilder(".").Raw(0x21, label).Comment("padding for the block");
+        var file = new GifDrawingBuilder(".").Raw(0x21, label).Comment("padding for the block");
 
         await Assert.That(async () => await Read(file)).Throws<InvalidBlockSizeException>();
     }
@@ -214,7 +214,7 @@ public sealed class GifDataStreamTests
     /// <summary>Reads a file.</summary>
     /// <param name="file">The file.</param>
     /// <returns>The description of the file.</returns>
-    private static async Task<GifDataStream> Read(GifBuilder file)
+    private static async Task<GifDataStream> Read(GifDrawingBuilder file)
     {
         await using var stream = file.ToStream();
         return await GifDataStream.ReadAsync(stream);

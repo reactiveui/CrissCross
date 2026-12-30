@@ -83,7 +83,7 @@
 
           <ContentPresenter x:Name="PART_InfoBadge" Grid.Column="2" Margin="0" Content="{TemplateBinding InfoBadge}" />
 
-          <Grid x:Name="PART_ChevronGrid" Grid.Column="3" Width="0" Visibility="Collapsed">
+          <controls:Grid x:Name="PART_ChevronGrid" Grid.Column="3" Width="0" Visibility="Collapsed">
             <controls:SymbolIcon
               x:Name="ChevronIcon"
               Margin="0"
@@ -98,7 +98,7 @@
                 <RotateTransform Angle="0" />
               </controls:SymbolIcon.RenderTransform>
             </controls:SymbolIcon>
-          </Grid>
+          </controls:Grid>
         </Grid>
       </Border>
       <ItemsControl

@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive;
@@ -62,16 +63,6 @@ public sealed class SegmentedSelectionState
     /// <summary>Gets the segment with the specified key.</summary>
     /// <param name="key">The stable segment key.</param>
     /// <returns>The matching segment, or <c>null</c> when no segment has the key.</returns>
-    public SegmentItem? GetItem(string key)
-    {
-        foreach (var item in Items)
-        {
-            if (string.Equals(item.Key, key, StringComparison.Ordinal))
-            {
-                return item;
-            }
-        }
-
-        return null;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public SegmentItem? GetItem(string key) => KeyedItems.Find(Items, key);
 }

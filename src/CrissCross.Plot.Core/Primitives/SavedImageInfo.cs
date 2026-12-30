@@ -18,6 +18,9 @@ public class SavedImageInfo(string path, int fileSize)
     /// <summary>The number of milliseconds in a second.</summary>
     private const int MillisecondsPerSecond = 1000;
 
+    /// <summary>The seconds between refreshes of the viewer when none are given.</summary>
+    private const double DefaultRefreshSeconds = 3;
+
     /// <summary>The HTML template used to display the image in a browser.</summary>
     private const string ImageHtmlTemplate = """
         <!doctype html>
@@ -115,36 +118,44 @@ public class SavedImageInfo(string path, int fileSize)
     }
 
     /// <summary>Launches the saved image using the operating system's default application.</summary>
+    [ExcludeFromCodeCoverage]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void LaunchFile() => Platform.LaunchFile(Path);
 
-    /// <summary>Writes the saved image path to the console.</summary>
+    /// <summary>Creates a browser viewer for the saved image, refreshing every few seconds, and launches it.</summary>
+    [ExcludeFromCodeCoverage]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST1449",
-        Justification = "This existing API explicitly writes to standard output; replacing it with logging would change its behavior.")]
-    public void ConsoleWritePath() => Console.WriteLine(Path);
+    public void LaunchInBrowser() => LaunchInBrowser(DefaultRefreshSeconds);
 
     /// <summary>Creates a browser viewer for the saved image and launches it.</summary>
     /// <param name="refresh">The auto-refresh interval in seconds.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The optional parameter default is retained for source and binary compatibility.")]
-    public void LaunchInBrowser(double refresh = 3)
+    [ExcludeFromCodeCoverage]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void LaunchInBrowser(double refresh) => Platform.LaunchFile(WriteViewer(Path, _renderDetails.FigureRect, refresh));
+
+    /// <summary>Writes a web page that shows an image beside it.</summary>
+    /// <param name="imagePath">The full path of the image.</param>
+    /// <param name="figureRect">The area the image was rendered to.</param>
+    /// <param name="refresh">The number of seconds between refreshes.</param>
+    /// <returns>The path of the page.</returns>
+    internal static string WriteViewer(string imagePath, PixelRect figureRect, double refresh)
     {
-        var htmlFilePath = $"{Path}-viewer.html"; // TODO: use a temporary file
-        File.WriteAllText(htmlFilePath, GetViewerHtml(refresh));
-        Platform.LaunchFile(htmlFilePath);
+        var htmlFilePath = $"{imagePath}-viewer.html";
+        File.WriteAllText(htmlFilePath, GetViewerHtml(imagePath, figureRect, refresh));
+        return htmlFilePath;
     }
 
-    /// <summary>Creates a web page that shows the image.</summary>
+    /// <summary>Creates a web page that shows an image.</summary>
+    /// <param name="imagePath">The full path of the image.</param>
+    /// <param name="figureRect">The area the image was rendered to.</param>
     /// <param name="refresh">The number of seconds between refreshes.</param>
     /// <returns>The page.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal string GetViewerHtml(double refresh) => ImageHtmlTemplate
+    internal static string GetViewerHtml(string imagePath, PixelRect figureRect, double refresh) => ImageHtmlTemplate
         .Replace("{{ REFRESH_MSEC }}", (refresh * MillisecondsPerSecond).ToString(CultureInfo.InvariantCulture))
-        .Replace("{{ WIDTH }}", _renderDetails.FigureRect.Width.ToString(CultureInfo.InvariantCulture))
-        .Replace("{{ HEIGHT }}", _renderDetails.FigureRect.Height.ToString(CultureInfo.InvariantCulture))
+        .Replace("{{ WIDTH }}", figureRect.Width.ToString(CultureInfo.InvariantCulture))
+        .Replace("{{ HEIGHT }}", figureRect.Height.ToString(CultureInfo.InvariantCulture))
         .Replace("{{ VERSION }}", Version.LongString)
-        .Replace("{{ FILE }}", Path)
-        .Replace("{{ FILENAME }}", System.IO.Path.GetFileName(Path));
+        .Replace("{{ FILE }}", imagePath)
+        .Replace("{{ FILENAME }}", System.IO.Path.GetFileName(imagePath));
 }

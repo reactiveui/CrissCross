@@ -57,6 +57,21 @@ public sealed class ManualPumpScheduler : IScheduler
     }
 #endif
 
+    /// <summary>Runs the oldest queued work item, if there is one.</summary>
+    internal void RunNext()
+    {
+        if (!_actions.TryDequeue(out var action))
+        {
+            return;
+        }
+
+#if REACTIVELIST_REACTIVE
+        action();
+#else
+        action.Execute();
+#endif
+    }
+
     /// <summary>Runs all queued work items.</summary>
     internal void RunAll()
     {

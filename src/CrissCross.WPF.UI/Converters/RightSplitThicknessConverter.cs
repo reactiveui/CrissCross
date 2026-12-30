@@ -12,13 +12,9 @@ namespace CrissCross.WPF.UI.Converters;
 #endif
 
 /// <summary>Removes the inside edge from the right part of a split control.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public sealed class RightSplitThicknessConverter : IValueConverter
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Sets the left edge thickness to zero and keeps the other edges.</summary>
     /// <param name="value">The original thickness of the four edges.</param>
     /// <param name="targetType">The unused target property type.</param>

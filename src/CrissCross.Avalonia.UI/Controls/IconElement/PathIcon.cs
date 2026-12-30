@@ -3,6 +3,8 @@
 // See the LICENSE file in the project root for full license information.
 
 using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Media;
 
 #if REACTIVELIST_REACTIVE
@@ -13,14 +15,30 @@ namespace CrissCross.Avalonia.UI.Controls;
 
 /// <summary>An icon drawn from a vector path. The shape is filled and outlined with the foreground brush.</summary>
 [System.Diagnostics.DebuggerDisplay("PathIcon: {Data}")]
-public class PathIcon : IconElement
+public class PathIcon : Control, IIconElement
 {
+    /// <summary>Identifies the <see cref="Foreground"/> styled property, which is shared with text elements.</summary>
+    public static readonly StyledProperty<IBrush?> ForegroundProperty =
+        TextElement.ForegroundProperty.AddOwner<PathIcon>();
+
     /// <summary>Identifies the <see cref="Data"/> styled property.</summary>
     public static readonly StyledProperty<Geometry?> DataProperty =
         AvaloniaProperty.Register<PathIcon, Geometry?>(nameof(Data));
 
-    /// <summary>Initializes static members of the <see cref="PathIcon"/> class. It makes the icon redraw when its data changes.</summary>
-    static PathIcon() => AffectsRender<PathIcon>(DataProperty);
+    /// <summary>Initializes static members of the <see cref="PathIcon"/> class. It makes the icon resize and redraw when its data changes.</summary>
+    static PathIcon()
+    {
+        FocusableProperty.OverrideDefaultValue<PathIcon>(false);
+        AffectsMeasure<PathIcon>(DataProperty);
+        AffectsRender<PathIcon>(DataProperty);
+    }
+
+    /// <summary>Gets or sets the brush used to draw the icon.</summary>
+    public IBrush? Foreground
+    {
+        get => GetValue(ForegroundProperty);
+        set => SetValue(ForegroundProperty, value);
+    }
 
     /// <summary>
     /// Gets or sets the <see cref="Geometry"/> that specifies the shape to draw. The default is null, which draws nothing.

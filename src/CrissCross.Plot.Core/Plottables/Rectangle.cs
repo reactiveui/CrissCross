@@ -40,11 +40,6 @@ public class Rectangle : IPlottable, IHasLine, IHasFill, IHasLegendText
     /// <summary>Gets or sets the rectangle hatch pattern.</summary>
     public IHatch? FillHatch { get => FillStyle.Hatch; set => FillStyle.Hatch = value; }
 
-    /// <summary>Gets or sets the obsolete alias for <see cref="LegendText"/>.</summary>
-    [Obsolete("use LegendText")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("RoslynCommonAnalyzers", "SST2310", Justification = "Retained to preserve the obsolete public API; callers should use LegendText.")]
-    public string Label { get => LegendText; set => LegendText = value; }
-
     /// <summary>Gets or sets the text displayed for this rectangle in the legend.</summary>
     public string LegendText { get; set; } = string.Empty;
 

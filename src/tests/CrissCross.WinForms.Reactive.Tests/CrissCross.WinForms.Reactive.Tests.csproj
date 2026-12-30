@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\ReactiveShim.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsWindowsOnlyTestProject>true</IsWindowsOnlyTestProject>
+    <TargetFrameworks>$(CrissCrossWindowsTargets)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\CrissCross.WinForms.Tests\*.cs" Link="%(Filename)%(Extension)" />
+    <ProjectReference Include="..\..\CrissCross.WinForms.Reactive\CrissCross.WinForms.Reactive.csproj" />
+    <Using Include="ReactiveUI.Binding.Reactive" />
+    <Using Include="ReactiveUI.Reactive" />
+    <Using Include="TUnit.Core" />
+    <Using Include="TUnit.Assertions" />
+    <Using Include="TUnit.Assertions.Extensions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\Drawn\*.cs" LinkBase="Drawn" />
+    <Compile Include="..\Shared\Generators\*.cs" LinkBase="Generators" />
+  </ItemGroup>
+  <ItemGroup>
+    <AssemblyAttribute Include="TUnit.Core.Executors.TestExecutorAttribute&lt;CrissCross.Reactive.WinForms.Tests.WinFormsTestExecutor&gt;" />
+  </ItemGroup>
+
+</Project>

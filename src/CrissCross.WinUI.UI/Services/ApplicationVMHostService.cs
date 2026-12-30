@@ -19,24 +19,20 @@ namespace CrissCross.WinUI.UI;
 /// Initializes a new instance of the <see cref="ApplicationVMHostService{TWindow,TViewModel}"/> class.
 /// </remarks>
 /// <seealso cref="IHostedService" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("ApplicationVMHostService: {_state.NavigationWindow}")]
 public sealed class ApplicationVMHostService<TWindow, TViewModel>(IServiceProvider serviceProvider) : IHostedService
-    where TWindow : NavigationWindow
+    where TWindow : Window, INavigationHostWindow
     where TViewModel : class, IRxObject, new()
 {
-    /// <summary>The navigation window opened by the service, if any.</summary>
-    private NavigationWindow? _navigationWindow;
-
-    /// <summary>Gets the debugger display for the activated window.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => $"ApplicationVMHostService: {_navigationWindow}";
+    /// <summary>The values that change.</summary>
+    private ApplicationVMHostServiceState _state;
 
     /// <summary>Opens the initial view if the application does not already have a window of the requested type.</summary>
     /// <param name="cancellationToken">The host startup token. This implementation does not use it.</param>
     /// <returns>A task that completes after checking for the window and requesting navigation if needed.</returns>
     /// <exception cref="InvalidOperationException">No navigation window is registered when one is needed.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Task StartAsync(CancellationToken cancellationToken) => ApplicationWindowActivation.StartAsync<TWindow, NavigationWindow>(serviceProvider, ActivateWindow);
+    public Task StartAsync(CancellationToken cancellationToken) => HandleActivationAsync();
 
     /// <summary>Completes shutdown without closing the navigation window.</summary>
     /// <param name="cancellationToken">The host shutdown token. This implementation does not use it.</param>
@@ -44,20 +40,30 @@ public sealed class ApplicationVMHostService<TWindow, TViewModel>(IServiceProvid
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    /// <summary>Names, activates and navigates the resolved window.</summary>
-    /// <param name="window">The resolved navigation window.</param>
-    private void ActivateWindow(NavigationWindow window)
+    /// <summary>Shows the registered navigation window if needed and requests the initial view by view model type.</summary>
+    /// <returns>A task that completes after checking for the window and requesting navigation if needed.</returns>
+    /// <exception cref="InvalidOperationException">No navigation window is registered when one is needed.</exception>
+    private async Task HandleActivationAsync()
     {
-        _navigationWindow = window;
-        UiApplication.Current.RegisterWindow(window);
+        await Task.CompletedTask;
 
-        // A named window is ready for requests before its first activation.
-        if (string.IsNullOrWhiteSpace(window.HostName))
+        if (ApplicationWindowActivation.ResolveMissingWindow<TWindow, INavigationHostWindow>(UiApplication.Current.Windows, serviceProvider) is { } navigationWindow)
         {
-            window.HostName = typeof(TWindow).Name;
+            _state = _state with { NavigationWindow = navigationWindow };
+
+            UiApplication.Current.RegisterWindow((Window)navigationWindow);
+
+            // A named window is ready for requests before its first activation.
+            if (string.IsNullOrWhiteSpace(navigationWindow.HostName))
+            {
+                navigationWindow.HostName = typeof(TWindow).Name;
+            }
+
+            navigationWindow.Activate();
+
+            navigationWindow.NavigateToView(new NavigationKeyRequest<TViewModel>());
         }
 
-        window.Activate();
-        window.NavigateToView(new NavigationKeyRequest<TViewModel>());
+        await Task.CompletedTask;
     }
 }

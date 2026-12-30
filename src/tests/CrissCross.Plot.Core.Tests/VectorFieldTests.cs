@@ -32,13 +32,15 @@ public sealed class VectorFieldTests
     {
         using var plot = CreatePlot([new(Coordinates.Origin, new(x, y))], out var field);
         field.ArrowAnchor = ArrowAnchor.Tail;
-        var (right, top) = (isReversedX ? -Reach : Reach, isReversedY ? -Reach : Reach);
+        var right = isReversedX ? -Reach : Reach;
+        var top = isReversedY ? -Reach : Reach;
         plot.Axes.SetLimits(-right, right, -top, top);
         using var picture = Draw(plot);
         var origin = plot.GetPixel(Coordinates.Origin);
         var tip = plot.GetPixel(new(x, y));
         var share = Along / origin.DistanceFrom(tip);
-        var (moveX, moveY) = ((tip.X - origin.X) * share, (tip.Y - origin.Y) * share);
+        var moveX = (tip.X - origin.X) * share;
+        var moveY = (tip.Y - origin.Y) * share;
 
         await Assert.That(IsRed((int)(origin.X + moveX), (int)(origin.Y + moveY))).IsTrue();
         await Assert.That(IsRed((int)(origin.X - moveX), (int)(origin.Y - moveY))).IsFalse();
@@ -88,9 +90,16 @@ public sealed class VectorFieldTests
     {
         const float Value = 3;
         using var plot = CreatePlot([], out var field);
-        (field.ArrowLineWidth, field.ArrowMinimumLength, field.ArrowMaximumLength, field.ArrowOffset) = (Value, Value, Value, Value);
-        (field.ArrowWidth, field.ArrowheadAxisLength, field.ArrowheadLength, field.ArrowheadWidth) = (Value, Value, Value, Value);
-        (field.ArrowFillColor, field.LegendText) = (Colors.Blue, "wind");
+        field.ArrowLineWidth = Value;
+        field.ArrowMinimumLength = Value;
+        field.ArrowMaximumLength = Value;
+        field.ArrowOffset = Value;
+        field.ArrowWidth = Value;
+        field.ArrowheadAxisLength = Value;
+        field.ArrowheadLength = Value;
+        field.ArrowheadWidth = Value;
+        field.ArrowFillColor = Colors.Blue;
+        field.LegendText = "wind";
         var style = field.ArrowStyle;
 
         float[] styled = [style.LineWidth, style.MinimumLength, style.MaximumLength, style.Offset, style.ArrowWidth, style.ArrowheadAxisLength, style.ArrowheadLength, style.ArrowheadWidth];

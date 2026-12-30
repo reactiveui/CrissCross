@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using System.Windows.Media.Animation;
 
 #if REACTIVELIST_REACTIVE
@@ -33,24 +34,26 @@ public static class TransitionAnimationProvider
     /// <summary>The distance a horizontal slide starts from the final position, in device-independent pixels.</summary>
     private const double HorizontalSlideOffset = 50D;
 
-    /// <summary>The midpoint of the element on each transform axis.</summary>
-    private const double TransformOriginCenter = 0.5D;
-
     /// <summary>Starts the requested entrance animation on a WPF element.</summary>
     /// <param name="element">The element to animate. It must be a <see cref="UIElement"/>.</param>
     /// <param name="type">The entrance animation. Use <see cref="Transition.None"/> to skip it.</param>
     /// <param name="duration">The duration in milliseconds. The method caps it at 10,000 milliseconds.</param>
     /// <returns><c>true</c> if the animation starts; otherwise, <c>false</c>.</returns>
     /// <remarks>The method skips animations shorter than 10 milliseconds or when hardware acceleration is unavailable.</remarks>
-    public static bool ApplyTransition(object element, Transition type, int duration)
-    {
-        if (type == Transition.None)
-        {
-            return false;
-        }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool ApplyTransition(object element, Transition type, int duration) =>
+        ApplyTransition(element, type, duration, HardwareAcceleration.IsSupported(RenderingTier.PartialAcceleration));
 
+    /// <summary>Applies a transition, given whether the device draws it in hardware.</summary>
+    /// <param name="element">The element to animate.</param>
+    /// <param name="type">The transition.</param>
+    /// <param name="duration">The length in milliseconds.</param>
+    /// <param name="accelerated">Whether the device has hardware drawing.</param>
+    /// <returns>True when an animation was started.</returns>
+    internal static bool ApplyTransition(object element, Transition type, int duration, bool accelerated)
+    {
         // Disable transitions for non-accelerated devices.
-        if (!HardwareAcceleration.IsSupported(RenderingTier.PartialAcceleration))
+        if (type == Transition.None || !accelerated)
         {
             return false;
         }
@@ -109,90 +112,28 @@ public static class TransitionAnimationProvider
     /// <param name="duration">The time for both animations.</param>
     private static void FadeInWithSlideTransition(UIElement animatedUiElement, Duration duration)
     {
-        var translateDoubleAnimation = new DoubleAnimation { Duration = duration, DecelerationRatio = DefaultDecelerationRatio, From = VerticalSlideOffset, To = 0, };
-
-        if (animatedUiElement.RenderTransform is not TranslateTransform)
-        {
-            animatedUiElement.SetCurrentValue(UIElement.RenderTransformProperty, new TranslateTransform(0, 0));
-        }
-
-        if (!animatedUiElement.RenderTransformOrigin.Equals(new(TransformOriginCenter, TransformOriginCenter)))
-        {
-            animatedUiElement.SetCurrentValue(
-                UIElement.RenderTransformOriginProperty,
-                new Point(TransformOriginCenter, TransformOriginCenter));
-        }
-
-        animatedUiElement.RenderTransform.BeginAnimation(TranslateTransform.YProperty, translateDoubleAnimation);
-
-        var opacityDoubleAnimation = new DoubleAnimation { Duration = duration, DecelerationRatio = DefaultDecelerationRatio, From = 0.0, To = 1.0, };
-
-        animatedUiElement.BeginAnimation(UIElement.OpacityProperty, opacityDoubleAnimation);
+        SlideAnimation.Begin(animatedUiElement, duration, TranslateTransform.YProperty, VerticalSlideOffset);
+        FadeInTransition(animatedUiElement, duration);
     }
 
     /// <summary>Slides the element into place from below.</summary>
     /// <param name="animatedUiElement">The element whose vertical position changes.</param>
     /// <param name="duration">The time to reach the final position.</param>
-    private static void SlideBottomTransition(UIElement animatedUiElement, Duration duration)
-    {
-        var translateDoubleAnimation = new DoubleAnimation { Duration = duration, DecelerationRatio = DefaultDecelerationRatio, From = VerticalSlideOffset, To = 0, };
-
-        if (animatedUiElement.RenderTransform is not TranslateTransform)
-        {
-            animatedUiElement.SetCurrentValue(UIElement.RenderTransformProperty, new TranslateTransform(0, 0));
-        }
-
-        if (!animatedUiElement.RenderTransformOrigin.Equals(new(TransformOriginCenter, TransformOriginCenter)))
-        {
-            animatedUiElement.SetCurrentValue(
-                UIElement.RenderTransformOriginProperty,
-                new Point(TransformOriginCenter, TransformOriginCenter));
-        }
-
-        animatedUiElement.RenderTransform.BeginAnimation(TranslateTransform.YProperty, translateDoubleAnimation);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void SlideBottomTransition(UIElement animatedUiElement, Duration duration) =>
+        SlideAnimation.Begin(animatedUiElement, duration, TranslateTransform.YProperty, VerticalSlideOffset);
 
     /// <summary>Slides the element into place from the right.</summary>
     /// <param name="animatedUiElement">The element whose horizontal position changes.</param>
     /// <param name="duration">The time to reach the final position.</param>
-    private static void SlideRightTransition(UIElement animatedUiElement, Duration duration)
-    {
-        var translateDoubleAnimation = new DoubleAnimation { Duration = duration, DecelerationRatio = DefaultDecelerationRatio, From = HorizontalSlideOffset, To = 0, };
-
-        if (animatedUiElement.RenderTransform is not TranslateTransform)
-        {
-            animatedUiElement.SetCurrentValue(UIElement.RenderTransformProperty, new TranslateTransform(0, 0));
-        }
-
-        if (!animatedUiElement.RenderTransformOrigin.Equals(new(TransformOriginCenter, TransformOriginCenter)))
-        {
-            animatedUiElement.SetCurrentValue(
-                UIElement.RenderTransformOriginProperty,
-                new Point(TransformOriginCenter, TransformOriginCenter));
-        }
-
-        animatedUiElement.RenderTransform.BeginAnimation(TranslateTransform.XProperty, translateDoubleAnimation);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void SlideRightTransition(UIElement animatedUiElement, Duration duration) =>
+        SlideAnimation.Begin(animatedUiElement, duration, TranslateTransform.XProperty, HorizontalSlideOffset);
 
     /// <summary>Slides the element into place from the left.</summary>
     /// <param name="animatedUiElement">The element whose horizontal position changes.</param>
     /// <param name="duration">The time to reach the final position.</param>
-    private static void SlideLeftTransition(UIElement animatedUiElement, Duration duration)
-    {
-        var translateDoubleAnimation = new DoubleAnimation { Duration = duration, DecelerationRatio = DefaultDecelerationRatio, From = -HorizontalSlideOffset, To = 0, };
-
-        if (animatedUiElement.RenderTransform is not TranslateTransform)
-        {
-            animatedUiElement.SetCurrentValue(UIElement.RenderTransformProperty, new TranslateTransform(0, 0));
-        }
-
-        if (!animatedUiElement.RenderTransformOrigin.Equals(new(TransformOriginCenter, TransformOriginCenter)))
-        {
-            animatedUiElement.SetCurrentValue(
-                UIElement.RenderTransformOriginProperty,
-                new Point(TransformOriginCenter, TransformOriginCenter));
-        }
-
-        animatedUiElement.RenderTransform.BeginAnimation(TranslateTransform.XProperty, translateDoubleAnimation);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void SlideLeftTransition(UIElement animatedUiElement, Duration duration) =>
+        SlideAnimation.Begin(animatedUiElement, duration, TranslateTransform.XProperty, -HorizontalSlideOffset);
 }

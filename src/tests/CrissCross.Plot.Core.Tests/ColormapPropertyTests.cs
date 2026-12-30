@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.Plot.Colormaps;
 using CrissCross.Tests;
 using CsCheck;
 
@@ -17,9 +18,9 @@ public sealed class ColormapPropertyTests
     private const int PictureLength = 16;
 
     /// <summary>Makes positions inside the map, with the ends and the values beside them more often than chance would.</summary>
-    private static readonly Gen<double> _positions = Gen.Frequency(
-        (1, Gen.OneOf(0D, 1D, Math.BitDecrement(1D), double.Epsilon)),
-        (4, Gen.Double.Unit));
+    private static readonly Gen<double> _positions = Weighted.Choose(
+        Weighted.Of(1, Gen.OneOf(0D, 1D, Math.BitDecrement(1D), double.Epsilon)),
+        Weighted.Of(4, Gen.Double.Unit));
 
     /// <summary>Makes maps of a few colors, smooth or stepped, forwards or backwards.</summary>
     private static readonly Gen<IColormap> _maps =
@@ -36,7 +37,7 @@ public sealed class ColormapPropertyTests
     {
         var builtIn = Colormap.GetColormaps();
         var maps = Gen.OneOf(_maps, Gen.Int[0, builtIn.Length - 1].Select(index => builtIn[index]));
-        var checks = PropertyCheck.Holds(Gen.Select(maps, _positions), static input =>
+        var checks = PropertyCheck.Holds(Gen.Select(maps, _positions, Drawn.Of), static input =>
         {
             var (map, position) = input;
             _ = map.GetColor(position);
@@ -48,12 +49,29 @@ public sealed class ColormapPropertyTests
         await Assert.That(checks).IsGreaterThan(0);
     }
 
+    /// <summary>Checks the two gray maps run from black to white and back.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task GrayMaps_AreTheLevelOfThePosition()
+    {
+        var checks = PropertyCheck.Holds(_positions, static position =>
+        {
+            Grayscale rising = new();
+            GrayscaleReversed falling = new();
+            var level = (byte)(byte.MaxValue * position);
+            return rising.GetColor(position) == Color.Gray(level) && falling.GetColor(position) == Color.Gray((byte)(byte.MaxValue - level))
+                && rising.Name == "Grayscale" && falling.Name == "Grayscale Reversed";
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
     /// <summary>Checks a reversed map, and one inverted twice, give back the original colors.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
     public async Task Reversed_AndInvertedTwice_MatchTheOriginal()
     {
-        var checks = PropertyCheck.Holds(Gen.Select(_maps, _positions), static input =>
+        var checks = PropertyCheck.Holds(Gen.Select(_maps, _positions, Drawn.Of), static input =>
         {
             var (map, position) = input;
             return map.Reversed().GetColor(position) == map.GetColor(1 - position)
@@ -68,10 +86,11 @@ public sealed class ColormapPropertyTests
     [Test]
     public async Task GetColors_RunsFromEndToEnd()
     {
-        var checks = PropertyCheck.Holds(Gen.Select(_maps, Gen.Int[0, PictureLength], _positions, _positions), static input =>
+        var checks = PropertyCheck.Holds(Gen.Select(_maps, Gen.Int[0, PictureLength], _positions, _positions, Drawn.Of), static input =>
         {
             var (map, count, first, second) = input;
-            var (low, high) = (Math.Min(first, second), Math.Max(first, second));
+            var low = Math.Min(first, second);
+            var high = Math.Max(first, second);
             var colors = map.GetColors(count, low, high);
             return colors.Length == count
                 && (count <= 1 || (colors[0] == map.GetColor(low) && map.GetColor(0, count, low, high) == colors[0]));
@@ -101,7 +120,7 @@ public sealed class ColormapPropertyTests
     [Arguments(PictureLength)]
     public async Task Pictures_StartAtTheRightEnd(int length)
     {
-        var map = new Colormaps.Viridis();
+        var map = new Viridis();
         using var across = map.GetImageHorizontal(1, length);
         using var up = map.GetImageVertical(length);
         using var saved = Colormap.GetImage(map, length, PictureLength);
@@ -118,7 +137,7 @@ public sealed class ColormapPropertyTests
     [Test]
     public async Task GetColor_InRange_FollowsTheRange()
     {
-        var map = new Colormaps.Viridis();
+        var map = new Viridis();
 
         await Assert.That(map.GetColor(PictureLength, new Range(0, PictureLength))).IsEqualTo(map.GetColor(1));
         await Assert.That(map.GetColor(1, new Range(1, 1))).IsEqualTo(map.GetColor(0));
@@ -126,4 +145,99 @@ public sealed class ColormapPropertyTests
         await Assert.That(() => map.GetColors(1, double.NaN)).Throws<ArgumentException>();
         await Assert.That(() => map.GetColors(1, 0, double.PositiveInfinity)).Throws<ArgumentException>();
     }
+
+    /// <summary>Checks a smooth map blends each channel along a straight line between its neighbouring colors.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task SmoothMaps_BlendInStraightLines()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(Gen.UInt.Array[1 + 1, MaximumColors], _positions, Drawn.Of), static input =>
+        {
+            var (argb, position) = input;
+            var colors = Array.ConvertAll(argb, Color.FromARGB);
+            var at = position * (colors.Length - 1);
+            var first = Math.Min((int)at, colors.Length - 1 - 1);
+            var from = colors[first];
+            var to = colors[first + 1];
+            var share = at - first;
+            var actual = new CustomInterpolated(colors).GetColor(position);
+            return IsOnTheLine(actual.R, from.R, to.R, share) && IsOnTheLine(actual.G, from.G, to.G, share)
+                && IsOnTheLine(actual.B, from.B, to.B, share) && IsOnTheLine(actual.A, from.A, to.A, share);
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks each made map is named after what it was made from.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task MadeMaps_AreNamedAfterTheirSource()
+    {
+        var checks = PropertyCheck.Holds(Gen.String, static name =>
+        {
+            CustomPalette source = new([], name);
+            return source.Name == name
+                && new CustomPalette([]).Name == "custom"
+                && new CustomInterpolated([]).Name == "Interpolated"
+                && source.Reversed().Name == $"{name} (Reversed)"
+                && source.Invert().Name == $"{name} (inverted)"
+                && source.InvertHue().Name == $"{name} (inverted hue)";
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks every built in color map gives a color everywhere, holds its ends and has no color for no number.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Colormaps_HoldTheirEnds()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(Gen.Int[0, FamilyCases.SampleColormaps.Length - 1], Gen.Double.Unit, Drawn.Of), static input =>
+        {
+            var map = FamilyCases.SampleColormaps[input.First];
+            var position = input.Second;
+            return map.GetColor(position).Alpha != 0
+                && map.GetColor(-position) == map.GetColor(0)
+                && map.GetColor(1 + position) == map.GetColor(1)
+                && map.GetColor(double.NaN) == Colors.Transparent
+                && map.Name.Length > 0;
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+        await Assert.That(Array.TrueForAll(Colormap.GetColormaps(), static map => Array.Exists(FamilyCases.SampleColormaps, made => made.GetType() == map.GetType()))).IsTrue();
+    }
+
+    /// <summary>Checks every color map gives colors across its range and pictures of itself.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Colormaps_GiveColorsAndPictures()
+    {
+        var checks = PropertyCheck.Holds(
+            Gen.Select(
+            Gen.Int[0, SharedLibraryContractCases.SampleColormaps.Length - 1],
+            Gen.Int[SharedLibraryContractCases.Half, SharedLibraryContractCases.Most],
+            Gen.Int[1, SharedLibraryContractCases.Most],
+            Drawn.Of),
+            static input =>
+        {
+            var (which, length, thickness) = input;
+            var map = SharedLibraryContractCases.SampleColormaps[which];
+            using var across = map.GetImageHorizontal(thickness, length);
+            using var down = map.GetImageVertical(length, thickness);
+            using var sized = Colormap.GetImage(map, length, thickness);
+            var inverted = map.InvertHue();
+            return map.Name.Length > 0 && across.Width == length && across.Height == thickness && down.Width == thickness && down.Height == length
+                && sized.Width == length && sized.Height == thickness && map.GetColor(0).Alpha == byte.MaxValue && map.GetColor(1).Alpha == byte.MaxValue
+                && inverted.GetColor(0).Equals(map.GetColor(0).InvertedHue()) && Colormap.Default.GetColor(0).Alpha == byte.MaxValue;
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Gets whether a channel is the point on the line between two channels, but for one step of rounding.</summary>
+    /// <param name="actual">The channel.</param>
+    /// <param name="from">The channel at the start.</param>
+    /// <param name="to">The channel at the end.</param>
+    /// <param name="share">How far along the line.</param>
+    /// <returns>Whether it is.</returns>
+    private static bool IsOnTheLine(byte actual, byte from, byte to, double share) => Math.Abs(actual - (from + ((to - from) * share))) <= 1;
 }

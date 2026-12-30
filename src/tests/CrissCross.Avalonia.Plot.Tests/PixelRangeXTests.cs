@@ -12,6 +12,7 @@ public sealed class PixelRangeXTests
     /// <summary>Checks endpoint normalization, span, containment, and formatting.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
+    [Cultures]
     public async Task Construction_NormalizesEndpointsAndContainsInclusivePositions()
     {
         const float left = 1;

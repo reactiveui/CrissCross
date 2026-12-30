@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using Microsoft.UI.Xaml.Controls;
 using ReactiveUI;
 using Splat;
 
@@ -11,38 +12,61 @@ namespace CrissCross.Reactive.WinUI.UI.Controls;
 namespace CrissCross.WinUI.UI.Controls;
 #endif
 
-/// <summary>A NavigationUserControl with a strongly-typed ViewModel, wired for ReactiveUI activation.</summary>
+/// <summary>Hosts a navigation region and binds a view model that ReactiveUI activation creates.</summary>
 /// <typeparam name="TViewModel">The view model type.</typeparam>
 [DebuggerDisplay("NavigationUserControl: {ViewModel}")]
-public partial class NavigationUserControl<TViewModel> : NavigationUserControl, IViewFor<TViewModel>
+public partial class NavigationUserControl<TViewModel> : UserControl, INavigationUserControlHost, IViewFor<TViewModel>
     where TViewModel : class, IRxObject, new()
 {
-    /// <summary>The view model dependency property.</summary>
-    public static readonly DependencyProperty ViewModelProperty = DependencyProperty.Register(
-        nameof(ViewModel),
-        typeof(TViewModel),
+    /// <summary>Property for <see cref="NavigationFrame"/>.</summary>
+    public static readonly DependencyProperty NavigationFrameProperty = DependencyProperty.Register(
+        nameof(NavigationFrame),
+        typeof(ViewModelRoutedViewHost),
         typeof(NavigationUserControl<TViewModel>),
         new(null));
 
-    /// <summary>Initializes a new instance of the <see cref="NavigationUserControl{TViewModel}"/> class.</summary>
-    public NavigationUserControl() =>
-        this.WhenActivated(
-            (ActivationDisposable _) => ViewModel ??= AppLocator.Current.GetService<TViewModel>() ?? new());
+    /// <summary>Property for <see cref="Transition"/>.</summary>
+    public static readonly DependencyProperty TransitionProperty = DependencyProperty.Register(
+        nameof(Transition),
+        typeof(TransitionType),
+        typeof(NavigationUserControl<TViewModel>),
+        new(TransitionType.Fade));
 
-    /// <summary>Gets the binding root view model.</summary>
-    public TViewModel? BindingRoot => ViewModel;
+    /// <summary>Property for <see cref="NavigateBackIsEnabled"/>.</summary>
+    public static readonly DependencyProperty NavigateBackIsEnabledProperty = DependencyProperty.Register(
+        nameof(NavigateBackIsEnabled),
+        typeof(bool?),
+        typeof(NavigationUserControl<TViewModel>),
+        NavigationUserControls.NavigateBackIsEnabledMetadata());
 
-    /// <inheritdoc/>
-    public TViewModel? ViewModel
+    /// <summary>Gets the stream that reports whether the host can navigate back. Read this property after the control loads.</summary>
+    public IObservable<bool?> CanNavigateBack => NavigationFrame.CanNavigateBackObservable;
+
+    /// <summary>Gets or sets the host's back navigation setting. The default is true.</summary>
+    public bool? NavigateBackIsEnabled
     {
-        get => (TViewModel)GetValue(ViewModelProperty);
-        set => SetValue(ViewModelProperty, value);
+        get => (bool?)GetValue(NavigateBackIsEnabledProperty);
+        set => SetValue(NavigateBackIsEnabledProperty, value);
+    }
+
+    /// <summary>Gets the host created when the control loads.</summary>
+    public ViewModelRoutedViewHost NavigationFrame
+    {
+        get => (ViewModelRoutedViewHost)GetValue(NavigationFrameProperty);
+        private set => SetValue(NavigationFrameProperty, value);
+    }
+
+    /// <summary>Gets or sets the transition used when switching views. The default is a fade.</summary>
+    public TransitionType Transition
+    {
+        get => (TransitionType)GetValue(TransitionProperty);
+        set => SetValue(TransitionProperty, value);
     }
 
     /// <inheritdoc/>
-    object? IViewFor.ViewModel
+    ViewModelRoutedViewHost? INavigationUserControlHost.NavigationFrame
     {
-        get => ViewModel;
-        set => ViewModel = (TViewModel?)value;
+        get => NavigationFrame;
+        set => NavigationFrame = value!;
     }
 }

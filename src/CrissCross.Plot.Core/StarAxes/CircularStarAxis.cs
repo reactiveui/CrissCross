@@ -3,31 +3,10 @@
 // See the LICENSE file in the project root for full license information.
 namespace CrissCross.Plot.StarAxes;
 
-/// <summary>Renders a star axis with concentric circular guides.</summary>
-public class CircularStarAxis : SpokedStarAxis
+/// <summary>A star axis with circular rings.</summary>
+[System.Diagnostics.DebuggerDisplay("CircularStarAxis: {LineStyle}")]
+public partial class CircularStarAxis : ISpokedStarAxis
 {
-    /// <summary>Gets or sets the style used to render the circles and spokes.</summary>
-    public override LineStyle LineStyle { get; set; } = new() { Color = Colors.DarkGray, Width = 1, };
-
-    /// <inheritdoc/>
-    public override void Render(RenderPack rp, IAxes axes, double maxSpokeLength, int numSpokes, float rotationDegrees = 0)
-    {
-        var ticks = new[] { 0.25F, 0.5F, 1 };
-        var origin = axes.GetPixel(Coordinates.Origin);
-
-        var minX = Math.Abs(axes.GetPixelX(1) - origin.X);
-        var minY = Math.Abs(axes.GetPixelY(1) - origin.Y);
-        var maxRadius = Math.Min(minX, minY) * maxSpokeLength;
-
-        RenderSpokes(rp, axes, maxRadius, numSpokes, rotationDegrees);
-
-        using SKAutoCanvasRestore _ = new(rp.Canvas);
-        rp.Canvas.Translate(origin.X, origin.Y);
-        rp.Canvas.RotateDegrees(rotationDegrees); // Won't matter for the circles, but will if and when we add spokes
-
-        foreach (var tick in ticks)
-        {
-            Drawing.DrawCircle(rp.Canvas, Pixel.Zero, (float)(tick * maxRadius), LineStyle, rp.Paint);
-        }
-    }
+    /// <summary>The radius of each ring as a share of the outer ring.</summary>
+    private static readonly float[] RingShares = [0.25F, 0.5F, 1];
 }

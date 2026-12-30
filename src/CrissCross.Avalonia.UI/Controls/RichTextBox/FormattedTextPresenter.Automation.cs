@@ -16,9 +16,9 @@ public partial class FormattedTextPresenter
 {
     /// <summary>Gets formatted line ranges, including independently wrapped table cells.</summary>
     /// <returns>The document positions of measured lines.</returns>
-    internal List<(int Start, int End)> GetAutomationLineRanges()
+    internal List<DocumentRange> GetAutomationLineRanges()
     {
-        var result = new List<(int Start, int End)>();
+        var result = new List<DocumentRange>();
         foreach (var line in TextLayout.TextLines)
         {
             var range = FindParagraphRange(line.FirstTextSourceIndex, line.Length);
@@ -27,7 +27,7 @@ public partial class FormattedTextPresenter
                 AppendAutomationLines(result, paragraph, paragraphRange.DocumentStart);
                 if (result.Count > 0)
                 {
-                    result[^1] = (result[^1].Start, GetDocumentOffset(line.FirstTextSourceIndex + line.Length));
+                    result[^1] = result[^1] with { End = GetDocumentOffset(line.FirstTextSourceIndex + line.Length) };
                 }
             }
             else if (range is { Child: Grid grid, Table: { } table } tableRange)
@@ -42,7 +42,7 @@ public partial class FormattedTextPresenter
             }
             else
             {
-                result.Add((GetDocumentOffset(line.FirstTextSourceIndex), GetDocumentOffset(line.FirstTextSourceIndex + line.Length)));
+                result.Add(new(GetDocumentOffset(line.FirstTextSourceIndex), GetDocumentOffset(line.FirstTextSourceIndex + line.Length)));
             }
         }
 
@@ -53,11 +53,11 @@ public partial class FormattedTextPresenter
     /// <param name="result">The destination ranges.</param>
     /// <param name="presenter">The nested formatter.</param>
     /// <param name="offset">Its document start.</param>
-    private static void AppendAutomationLines(List<(int Start, int End)> result, FormattedTextPresenter presenter, int offset)
+    private static void AppendAutomationLines(List<DocumentRange> result, FormattedTextPresenter presenter, int offset)
     {
         foreach (var line in presenter.GetAutomationLineRanges())
         {
-            result.Add((offset + line.Start, offset + line.End));
+            result.Add(new(offset + line.Start, offset + line.End));
         }
     }
 }

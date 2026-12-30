@@ -13,7 +13,7 @@ namespace CrissCross.WinUI.UI.Tests;
 #endif
 
 /// <summary>Checks the row of a <see cref="StatusBarPanel"/>.</summary>
-public sealed class StatusBarPanelTests
+public sealed partial class StatusBarPanelTests
 {
     /// <summary>The width of the row.</summary>
     private const double Available = 100D;
@@ -39,14 +39,14 @@ public sealed class StatusBarPanelTests
     [Arguments(new[] { 70D, 60D }, "EE", new[] { 0D, 40D }, new[] { 40D, 60D })]
     public async Task Arrange_FillsTheRow(double[] widths, string ends, double[] starts, double[] lengths)
     {
-        var slots = new (double Start, double Length)[widths.Length];
+        var slots = new PanelSlot[widths.Length];
 
         StatusBarPanel.Arrange(widths, Array.ConvertAll(ends.ToCharArray(), static end => end == 'E'), Available, slots);
 
         await Assert.That(slots.Length).IsEqualTo(starts.Length);
         for (var index = 0; index < slots.Length; index++)
         {
-            await Assert.That(slots[index]).IsEqualTo((starts[index], lengths[index]));
+            await Assert.That(slots[index]).IsEqualTo(new(starts[index], lengths[index]));
         }
     }
 }

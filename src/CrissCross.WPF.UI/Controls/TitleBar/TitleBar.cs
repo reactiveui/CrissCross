@@ -30,79 +30,9 @@ namespace CrissCross.WPF.UI.Controls;
 [TemplatePart(Name = ElementMaximizeButton, Type = typeof(TitleBarButton))]
 [TemplatePart(Name = ElementRestoreButton, Type = typeof(TitleBarButton))]
 [TemplatePart(Name = ElementCloseButton, Type = typeof(TitleBarButton))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public partial class TitleBar : Control, IThemeControl
 {
-    /// <summary>Property for <see cref="Title"/>.</summary>
-    public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(
-        nameof(Title),
-        typeof(string),
-        typeof(TitleBar),
-        new(null));
-
-    /// <summary>The title content property.</summary>
-    public static readonly DependencyProperty TitleContentProperty = DependencyProperty.Register(
-        nameof(TitleContent),
-        typeof(object),
-        typeof(TitleBar),
-        new(null));
-
-    /// <summary>Property for <see cref="ButtonsForeground"/>.</summary>
-    public static readonly DependencyProperty ButtonsForegroundProperty = DependencyProperty.Register(
-        nameof(ButtonsForeground),
-        typeof(Brush),
-        typeof(TitleBar),
-        new FrameworkPropertyMetadata(SystemColors.ControlTextBrush, FrameworkPropertyMetadataOptions.Inherits));
-
-    /// <summary>Property for <see cref="ButtonsBackground"/>.</summary>
-    public static readonly DependencyProperty ButtonsBackgroundProperty = DependencyProperty.Register(
-        nameof(ButtonsBackground),
-        typeof(Brush),
-        typeof(TitleBar),
-        new FrameworkPropertyMetadata(SystemColors.ControlBrush, FrameworkPropertyMetadataOptions.Inherits));
-
-    /// <summary>Property for <see cref="IsMaximized"/>.</summary>
-    public static readonly DependencyProperty IsMaximizedProperty = DependencyProperty.Register(
-        nameof(IsMaximized),
-        typeof(bool),
-        typeof(TitleBar),
-        new(false));
-
-    /// <summary>Property for <see cref="ShowMaximize"/>.</summary>
-    public static readonly DependencyProperty ShowMaximizeProperty = DependencyProperty.Register(
-        nameof(ShowMaximize),
-        typeof(bool),
-        typeof(TitleBar),
-        new(true));
-
-    /// <summary>Property for <see cref="ShowMinimize"/>.</summary>
-    public static readonly DependencyProperty ShowMinimizeProperty = DependencyProperty.Register(
-        nameof(ShowMinimize),
-        typeof(bool),
-        typeof(TitleBar),
-        new(true));
-
-    /// <summary>Property for <see cref="ShowHelp"/>.</summary>
-    public static readonly DependencyProperty ShowHelpProperty = DependencyProperty.Register(
-        nameof(ShowHelp),
-        typeof(bool),
-        typeof(TitleBar),
-        new(false));
-
-    /// <summary>Property for <see cref="ShowClose"/>.</summary>
-    public static readonly DependencyProperty ShowCloseProperty = DependencyProperty.Register(
-        nameof(ShowClose),
-        typeof(bool),
-        typeof(TitleBar),
-        new(true));
-
-    /// <summary>Property for <see cref="Icon"/>.</summary>
-    public static readonly DependencyProperty IconProperty = DependencyProperty.Register(
-        nameof(Icon),
-        typeof(IconElement),
-        typeof(TitleBar),
-        new(null));
-
     /// <summary>The content property.</summary>
     public static readonly DependencyProperty ContentProperty = DependencyProperty.Register(
         nameof(Content),
@@ -137,23 +67,8 @@ public partial class TitleBar : Control, IThemeControl
         typeof(EventHandler<RoutedEventArgs>),
         typeof(TitleBar));
 
-    /// <summary>The template part name for the window icon.</summary>
-    private const string ElementIcon = "PART_Icon";
-
-    /// <summary>The template part name for the help button.</summary>
-    private const string ElementHelpButton = "PART_HelpButton";
-
-    /// <summary>The template part name for the minimize button.</summary>
-    private const string ElementMinimizeButton = "PART_MinimizeButton";
-
-    /// <summary>The template part name for the maximize button.</summary>
-    private const string ElementMaximizeButton = "PART_MaximizeButton";
-
     /// <summary>The template part name for the restore button.</summary>
     private const string ElementRestoreButton = "PART_RestoreButton";
-
-    /// <summary>The template part name for the close button.</summary>
-    private const string ElementCloseButton = "PART_CloseButton";
 
     /// <summary>Provides the number of title bar buttons tracked by the control.</summary>
     private const int TitleBarButtonCount = 4;
@@ -170,17 +85,14 @@ public partial class TitleBar : Control, IThemeControl
     /// <summary>Provides the help button index.</summary>
     private const int HelpButtonIndex = 3;
 
-    /// <summary>The cached DPI scale used to convert the system menu position from screen pixels.</summary>
-    private static DpiScale? _dpiScale;
+    /// <summary>The system display scale, read once for the process.</summary>
+    private static TitleBarDpiState _dpi;
 
     /// <summary>The title bar buttons that receive native mouse messages. Maximize and restore share a slot.</summary>
-    private readonly TitleBarButton[] _buttons = new TitleBarButton[TitleBarButtonCount];
+    private readonly TitleBarButton?[] _buttons = new TitleBarButton?[TitleBarButtonCount];
 
-    /// <summary>The window that hosts this title bar.</summary>
-    private System.Windows.Window _currentWindow = null!;
-
-    /// <summary>The template presenter for the window icon.</summary>
-    private ContentPresenter _icon = null!;
+    /// <summary>The values that change while the instance is in use.</summary>
+    private TitleBarState _state = new() { CurrentWindow = null!, Icon = null! };
 
     /// <summary>Initializes a new instance of the <see cref="TitleBar"/> class.</summary>
     public TitleBar() => Content = [];
@@ -213,18 +125,21 @@ public partial class TitleBar : Control, IThemeControl
         remove => RemoveHandler(HelpClickedEvent, value);
     }
 
-    /// <summary>Gets or sets the elements displayed after the title.</summary>
+    /// <summary>Gets or sets titlebar icon.</summary>
+    public IIconElement? Icon
+    {
+        get => (IIconElement)GetValue(IconProperty);
+        set => SetValue(IconProperty, value);
+    }
+
+    /// <summary>Gets or sets the content.</summary>
+    /// <value>
+    /// The content.
+    /// </value>
     public ObservableCollection<FrameworkElement> Content
     {
         get => (ObservableCollection<FrameworkElement>)GetValue(ContentProperty);
         set => SetValue(ContentProperty, value);
-    }
-
-    /// <summary>Gets or sets titlebar icon.</summary>
-    public IconElement? Icon
-    {
-        get => (IconElement)GetValue(IconProperty);
-        set => SetValue(IconProperty, value);
     }
 
     /// <summary>Gets or sets lets you override the behavior of the Maximize/Restore button with an Action.</summary>
@@ -232,10 +147,6 @@ public partial class TitleBar : Control, IThemeControl
 
     /// <summary>Gets or sets lets you override the behavior of the Minimize button with an Action.</summary>
     public Action<TitleBar, System.Windows.Window>? MinimizeActionOverride { get; set; }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <summary>
     /// Invoked whenever application code or an internal process,
@@ -245,19 +156,107 @@ public partial class TitleBar : Control, IThemeControl
     {
         base.OnApplyTemplate();
 
+        // The template can be applied more than once; the menu must still open only once per click.
+        MouseRightButtonUp -= TitleBar_MouseRightButtonUp;
         MouseRightButtonUp += TitleBar_MouseRightButtonUp;
-        _icon = GetTemplateChild<ContentPresenter>(ElementIcon);
+        var icon = FindPart<ContentPresenter>(ElementIcon);
+        _state = _state with { Icon = icon };
 
-        var helpButton = GetTemplateChild<TitleBarButton>(ElementHelpButton);
-        var minimizeButton = GetTemplateChild<TitleBarButton>(ElementMinimizeButton);
-        var maximizeButton = GetTemplateChild<TitleBarButton>(ElementMaximizeButton);
-        var closeButton = GetTemplateChild<TitleBarButton>(ElementCloseButton);
+        var helpButton = FindPart<TitleBarButton>(ElementHelpButton);
+        var minimizeButton = FindPart<TitleBarButton>(ElementMinimizeButton);
+        var maximizeButton = FindPart<TitleBarButton>(ElementMaximizeButton);
+        var closeButton = FindPart<TitleBarButton>(ElementCloseButton);
 
         _buttons[MaximizeButtonIndex] = maximizeButton;
         _buttons[MinimizeButtonIndex] = minimizeButton;
         _buttons[CloseButtonIndex] = closeButton;
         _buttons[HelpButtonIndex] = helpButton;
     }
+
+    /// <summary>Does what the close button asks.</summary>
+    /// <param name="force">Whether the whole application shuts down.</param>
+    /// <param name="shutDown">Shuts the application down.</param>
+    /// <param name="close">Closes the window.</param>
+    internal static void CloseOrShutDown(bool force, Action shutDown, Action close)
+    {
+        if (force)
+        {
+            shutDown();
+            return;
+        }
+
+        close();
+    }
+
+    /// <summary>Follows the window a loaded title bar is in.</summary>
+    /// <param name="titleBar">The title bar.</param>
+    /// <param name="window">The window, or null inside a designer.</param>
+    internal static void Attach(TitleBar titleBar, System.Windows.Window? window)
+    {
+        if (window is null)
+        {
+            return;
+        }
+
+        titleBar._state = titleBar._state with { CurrentWindow = window };
+        titleBar.AddWindowEvents(window);
+    }
+
+    /// <summary>Finds the window a title bar follows. Inside a designer there is none.</summary>
+    /// <param name="titleBar">The title bar.</param>
+    /// <param name="designing">Whether the bar is shown by a designer.</param>
+    /// <returns>The window, or null in a designer.</returns>
+    /// <exception cref="ArgumentNullException">The bar is in no window outside a designer.</exception>
+    internal static System.Windows.Window? HostWindow(DependencyObject titleBar, bool designing) =>
+        designing ? null : System.Windows.Window.GetWindow(titleBar) ?? throw new ArgumentNullException("Window is null");
+
+    /// <summary>Routes a native mouse message to the title bar's buttons and identifies the caption and system menu.</summary>
+    /// <param name="buttons">The bar's buttons; missing ones are null.</param>
+    /// <param name="parts">The parts that decide the caption and system menu.</param>
+    /// <param name="msg">The native window message identifier.</param>
+    /// <param name="longParameter">The native message parameter that carries the pointer position for hit tests.</param>
+    /// <param name="handled">Set to <see langword="true"/> when the title bar handles the message; otherwise unchanged.</param>
+    /// <returns>The native hit-test code, or zero when the message has no hit-test result.</returns>
+    internal static IntPtr HandleWindowMessage(TitleBarButton?[] buttons, in TitleBarFrameParts parts, int msg, IntPtr longParameter, ref bool handled)
+    {
+        var message = (User32.WindowMessage)msg;
+
+        if (
+            message
+            is not (User32.WindowMessage.NCHITTEST or User32.WindowMessage.NCMOUSELEAVE or User32.WindowMessage.NCLBUTTONDOWN or User32.WindowMessage.NCLBUTTONUP))
+        {
+            return IntPtr.Zero;
+        }
+
+        if (TryHandleButtonHook(buttons, message, longParameter, out var handledButtonResult))
+        {
+            handled = true;
+            return handledButtonResult;
+        }
+
+        if (message != User32.WindowMessage.NCHITTEST || FrameHit(parts, longParameter) is not { } hit)
+        {
+            return IntPtr.Zero;
+        }
+
+        handled = true;
+        return (IntPtr)hit;
+    }
+
+    /// <summary>Gets where to open the system menu, in device-independent units.</summary>
+    /// <param name="screen">The pointer position in screen pixels.</param>
+    /// <param name="scale">The display scale of the title bar.</param>
+    /// <returns>The position of the menu.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Point SystemMenuPoint(Point screen, DpiScale scale) =>
+        new(screen.X / scale.DpiScaleX, screen.Y / scale.DpiScaleY);
+
+    /// <summary>Determines whether the pointer is over content that takes the mouse itself.</summary>
+    /// <param name="content">The header or title content.</param>
+    /// <param name="longParameter">The packed screen position of the pointer.</param>
+    /// <returns><see langword="true"/> if the content is an element under the pointer; otherwise, <see langword="false"/>.</returns>
+    internal static bool IsOverContent(object? content, IntPtr longParameter) =>
+        content is UIElement element && element.IsMouseOverElement(longParameter);
 
     /// <inheritdoc />
     protected override void OnInitialized(EventArgs e)
@@ -267,24 +266,27 @@ public partial class TitleBar : Control, IThemeControl
         ApplicationTheme = ApplicationThemeManager.GetAppTheme();
         ApplicationThemeManager.Changed += OnThemeChanged;
         SetValue(TemplateButtonCommandProperty, ReactiveCommand.Create<TitleBarButtonType>(OnTemplateButtonClick));
-        _dpiScale ??= VisualTreeHelper.GetDpi(this);
-        Loaded += (_, args) => OnLoaded(args);
+        if (_dpi.Scale is null)
+        {
+            var scale = VisualTreeHelper.GetDpi(this);
+            _dpi = _dpi with { Scale = scale };
+        }
+
+        Loaded += (_, args) =>
+        {
+            // Unloading stops following the theme, so a reloaded title bar follows it again.
+            ApplicationThemeManager.Changed -= OnThemeChanged;
+            ApplicationThemeManager.Changed += OnThemeChanged;
+            ApplicationTheme = ApplicationThemeManager.GetAppTheme();
+            OnLoaded(args);
+        };
         Unloaded += (_, _) => OnUnloaded();
     }
 
     /// <summary>Called when [loaded].</summary>
     /// <param name="e">The <see cref="RoutedEventArgs"/> instance containing the event data.</param>
     /// <exception cref="ArgumentNullException">Window is null.</exception>
-    protected virtual void OnLoaded(RoutedEventArgs e)
-    {
-        if (DesignerHelper.IsInDesignMode)
-        {
-            return;
-        }
-
-        _currentWindow = System.Windows.Window.GetWindow(this) ?? throw new ArgumentNullException("Window is null");
-        AddWindowEvents(_currentWindow);
-    }
+    protected virtual void OnLoaded(RoutedEventArgs e) => Attach(this, HostWindow(this, DesignerHelper.IsInDesignMode));
 
     /// <summary>This virtual method is triggered when the app's theme changes.</summary>
     /// <param name="sender">The event sender.</param>
@@ -298,19 +300,115 @@ public partial class TitleBar : Control, IThemeControl
         ApplicationTheme = args.CurrentApplicationTheme;
     }
 
+    /// <summary>Ends the whole application, as the close button asks when shutdown is forced.</summary>
+    [ExcludeFromCodeCoverage]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void ShutDownApplication() => UiApplication.Current.Shutdown();
+
+    /// <summary>Removes hover state from all buttons except the active button.</summary>
+    /// <param name="buttons">The bar's buttons.</param>
+    /// <param name="activeButton">The active button.</param>
+    private static void RemoveHoverFromOtherButtons(TitleBarButton?[] buttons, TitleBarButton activeButton)
+    {
+        foreach (var button in buttons)
+        {
+            if (button is not null && !ReferenceEquals(button, activeButton) && button.IsHovered && activeButton.IsHovered)
+            {
+                button.RemoveHover();
+            }
+        }
+    }
+
+    /// <summary>Tries to handle a hook message with a title bar button.</summary>
+    /// <param name="buttons">The bar's buttons.</param>
+    /// <param name="message">The window message.</param>
+    /// <param name="longParameter">The message long parameter.</param>
+    /// <param name="result">The result pointer.</param>
+    /// <returns><c>true</c> if a button handled the hook; otherwise, <c>false</c>.</returns>
+    private static bool TryHandleButtonHook(TitleBarButton?[] buttons, User32.WindowMessage message, IntPtr longParameter, out IntPtr result)
+    {
+        foreach (var button in buttons)
+        {
+            if (button is null || !button.ReactToHwndHook(message, longParameter, out result))
+            {
+                continue;
+            }
+
+            RemoveHoverFromOtherButtons(buttons, button);
+            return true;
+        }
+
+        result = IntPtr.Zero;
+        return false;
+    }
+
+    /// <summary>Finds which part of the window frame the bar stands for at a position.</summary>
+    /// <param name="parts">The parts of the bar.</param>
+    /// <param name="longParameter">The packed screen position of the pointer.</param>
+    /// <returns>The system menu or the caption, or null where the bar leaves the message alone.</returns>
+    private static User32.HitTest? FrameHit(in TitleBarFrameParts parts, IntPtr longParameter)
+    {
+        if (parts.IconIsSystemMenu && parts.Icon?.IsMouseOverElement(longParameter) == true)
+        {
+            return User32.HitTest.HTSYSMENU;
+        }
+
+        return parts.Bar.IsMouseOverElement(longParameter)
+            && !IsOverContent(parts.Header, longParameter)
+            && !IsOverContent(parts.TitleContent, longParameter)
+            ? User32.HitTest.HTCAPTION
+            : null;
+    }
+
+    /// <summary>The default and the change callback of <see cref="Title"/>.</summary>
+    /// <returns>The metadata.</returns>
+    private static PropertyMetadata TitleMetadata() =>
+        new(null);
+
+    /// <summary>The default and the change callback of <see cref="TitleContent"/>.</summary>
+    /// <returns>The metadata.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static PropertyMetadata TitleContentMetadata() =>
+        TitleMetadata();
+
+    /// <summary>The default and the change callback of <see cref="ButtonsForeground"/>.</summary>
+    /// <returns>The metadata.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static FrameworkPropertyMetadata ButtonsForegroundMetadata() =>
+        new(SystemColors.ControlTextBrush, FrameworkPropertyMetadataOptions.Inherits);
+
+    /// <summary>The default and the change callback of <see cref="ButtonsBackground"/>.</summary>
+    /// <returns>The metadata.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static FrameworkPropertyMetadata ButtonsBackgroundMetadata() =>
+        new(SystemColors.ControlBrush, FrameworkPropertyMetadataOptions.Inherits);
+
+    /// <summary>The default and the change callback of <see cref="IsMaximized"/>.</summary>
+    /// <returns>The metadata.</returns>
+    private static PropertyMetadata IsMaximizedMetadata() =>
+        new(false);
+
+    /// <summary>The default and the change callback of <see cref="ShowMaximize"/>.</summary>
+    /// <returns>The metadata.</returns>
+    private static PropertyMetadata ShowMaximizeMetadata() =>
+        new(true);
+
     /// <summary>Show 'SystemMenu' on mouse right button up.</summary>
     /// <param name="sender">The event sender.</param>
     /// <param name="e">The event arguments.</param>
+    [ExcludeFromCodeCoverage]
     private void TitleBar_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {
         var point = PointToScreen(e.GetPosition(this));
-        SystemCommands.ShowSystemMenu(
-            _currentWindow,
-            new(point.X / _dpiScale!.Value.DpiScaleX, point.Y / _dpiScale.Value.DpiScaleY));
+        SystemCommands.ShowSystemMenu(_state.CurrentWindow, SystemMenuPoint(point, _dpi.Scale!.Value));
     }
 
     /// <summary>Stops listening for application theme changes when the title bar unloads.</summary>
-    private void OnUnloaded() => ApplicationThemeManager.Changed -= OnThemeChanged;
+    private void OnUnloaded()
+    {
+        ApplicationThemeManager.Changed -= OnThemeChanged;
+        RemoveWindowEvents();
+    }
 
     /// <summary>Closes the host window or shuts down the application when <see cref="ForceShutdown"/> is enabled.</summary>
     private void CloseWindow()
@@ -319,13 +417,7 @@ public partial class TitleBar : Control, IThemeControl
             $"INFO | {typeof(TitleBar)}.CloseWindow:ForceShutdown -  {ForceShutdown}",
             "CrissCross.WPF.UI.TitleBar");
 
-        if (ForceShutdown)
-        {
-            UiApplication.Current.Shutdown();
-            return;
-        }
-
-        _currentWindow.Close();
+        CloseOrShutDown(ForceShutdown, ShutDownApplication, _state.CurrentWindow.Close);
     }
 
     /// <summary>Minimizes the host window unless a custom minimize action replaces the default.</summary>
@@ -333,12 +425,12 @@ public partial class TitleBar : Control, IThemeControl
     {
         if (MinimizeActionOverride is not null)
         {
-            MinimizeActionOverride(this, _currentWindow);
+            MinimizeActionOverride(this, _state.CurrentWindow);
 
             return;
         }
 
-        _currentWindow.WindowState = WindowState.Minimized;
+        _state.CurrentWindow.WindowState = WindowState.Minimized;
     }
 
     /// <summary>Toggles the host window between normal and maximized when <see cref="CanMaximize"/> is enabled.</summary>
@@ -352,20 +444,20 @@ public partial class TitleBar : Control, IThemeControl
 
         if (MaximizeActionOverride is not null)
         {
-            MaximizeActionOverride(this, _currentWindow);
+            MaximizeActionOverride(this, _state.CurrentWindow);
 
             return;
         }
 
-        if (_currentWindow.WindowState == WindowState.Normal)
+        if (_state.CurrentWindow.WindowState == WindowState.Normal)
         {
             IsMaximized = true;
-            _currentWindow.WindowState = WindowState.Maximized;
+            _state.CurrentWindow.WindowState = WindowState.Maximized;
         }
         else
         {
             IsMaximized = false;
-            _currentWindow.WindowState = WindowState.Normal;
+            _state.CurrentWindow.WindowState = WindowState.Normal;
         }
     }
 
@@ -374,12 +466,12 @@ public partial class TitleBar : Control, IThemeControl
     /// <param name="e">The state change event data.</param>
     private void OnParentWindowStateChanged(object? sender, EventArgs e)
     {
-        if (IsMaximized == (_currentWindow.WindowState == WindowState.Maximized))
+        if (IsMaximized == (_state.CurrentWindow.WindowState == WindowState.Maximized))
         {
             return;
         }
 
-        IsMaximized = _currentWindow.WindowState == WindowState.Maximized;
+        IsMaximized = _state.CurrentWindow.WindowState == WindowState.Maximized;
     }
 
     /// <summary>Raises the event for the clicked title bar button and performs its window action, if any.</summary>
@@ -437,118 +529,36 @@ public partial class TitleBar : Control, IThemeControl
     /// <remarks>Attach the native hook after the window renders its content to support sizing to content.</remarks>
     private void AddWindowEvents(System.Windows.Window window)
     {
+        // The bar can be loaded again, in the same window or another, and listens to each only once.
+        RemoveWindowEvents();
         window.StateChanged += OnParentWindowStateChanged;
         var handle = new WindowInteropHelper(window).Handle;
-        var windowSource = HwndSource.FromHwnd(handle) ?? throw new ArgumentNullException("Window source is null");
-        windowSource.AddHook(
-            (IntPtr _, int msg, IntPtr _, IntPtr longParameter, ref bool handled) =>
-                HwndSourceHook(msg, longParameter, ref handled));
+        var windowSource = HwndSource.FromHwnd(handle)!;
+        HwndSourceHook hook = (IntPtr _, int msg, IntPtr _, IntPtr longParameter, ref bool handled) =>
+            HandleWindowMessage(_buttons, new(this, _state.Icon, CloseWindowByDoubleClickOnIcon, Header, TitleContent), msg, longParameter, ref handled);
+        _state = _state with { WindowSource = windowSource, WindowHook = hook };
+        windowSource.AddHook(hook);
+        _state = _state with { ListenedWindow = window };
     }
 
-    /// <summary>Routes native mouse messages to title bar buttons and identifies the caption and system menu.</summary>
-    /// <param name="msg">The native window message identifier.</param>
-    /// <param name="longParameter">The native message parameter that carries the pointer position for hit tests.</param>
-    /// <param name="handled">Set to <see langword="true"/> when the title bar handles the message; otherwise unchanged.</param>
-    /// <returns>The native hit-test code, or zero when the message has no hit-test result.</returns>
-    private IntPtr HwndSourceHook(int msg, IntPtr longParameter, ref bool handled)
+    /// <summary>Stops listening to the window the bar was last loaded in.</summary>
+    private void RemoveWindowEvents()
     {
-        var message = (User32.WM)msg;
-
-        if (
-            message
-            is not (User32.WM.NCHITTEST or User32.WM.NCMOUSELEAVE or User32.WM.NCLBUTTONDOWN or User32.WM.NCLBUTTONUP))
+        _state.ListenedWindow?.StateChanged -= OnParentWindowStateChanged;
+        _state = _state with { ListenedWindow = null };
+        if (_state.WindowSource is { IsDisposed: false })
         {
-            return IntPtr.Zero;
+            _state.WindowSource.RemoveHook(_state.WindowHook);
         }
 
-        if (TryHandleButtonHook(message, longParameter, out var handledButtonResult))
-        {
-            handled = true;
-            return handledButtonResult;
-        }
-
-        var isMouseOverHeaderContent = IsMouseOverHeaderContent(message, longParameter);
-
-        return message switch
-        {
-            User32.WM.NCHITTEST when CloseWindowByDoubleClickOnIcon && _icon.IsMouseOverElement(longParameter) =>
-                HandleTitleBarHitTest(ref handled, User32.WM_NCHITTEST.HTSYSMENU),
-            User32.WM.NCHITTEST when this.IsMouseOverElement(longParameter) && !isMouseOverHeaderContent =>
-                HandleTitleBarHitTest(ref handled, User32.WM_NCHITTEST.HTCAPTION),
-            _ => IntPtr.Zero,
-        };
+        _state = _state with { WindowSource = null, WindowHook = null };
     }
 
-    /// <summary>Marks a title bar hit test as handled and returns the native result.</summary>
-    /// <param name="handled">The handled flag.</param>
-    /// <param name="hitTestResult">The native hit test result.</param>
-    /// <returns>The native hit test result pointer.</returns>
-    private IntPtr HandleTitleBarHitTest(ref bool handled, User32.WM_NCHITTEST hitTestResult)
-    {
-        _ = _buttons;
-        handled = true;
-        return (IntPtr)hitTestResult;
-    }
-
-    /// <summary>Determines whether the mouse is over title/header content.</summary>
-    /// <param name="message">The window message.</param>
-    /// <param name="longParameter">The message long parameter.</param>
-    /// <returns><c>true</c> if the mouse is over header content; otherwise, <c>false</c>.</returns>
-    private bool IsMouseOverHeaderContent(User32.WM message, IntPtr longParameter)
-    {
-        var isHitTestMessage = message == User32.WM.NCHITTEST;
-        var isOverHeader = Header is UIElement headerUiElement && headerUiElement.IsMouseOverElement(longParameter);
-        var isOverTitleContent =
-            TitleContent is UIElement titleUiElement && titleUiElement.IsMouseOverElement(longParameter);
-        return isHitTestMessage && (isOverHeader || isOverTitleContent);
-    }
-
-    /// <summary>Removes hover state from all buttons except the active button.</summary>
-    /// <param name="activeButton">The active button.</param>
-    private void RemoveHoverFromOtherButtons(TitleBarButton activeButton)
-    {
-        foreach (var button in _buttons)
-        {
-            if (!ReferenceEquals(button, activeButton) && button.IsHovered && activeButton.IsHovered)
-            {
-                button.RemoveHover();
-            }
-        }
-    }
-
-    /// <summary>Tries to handle a hook message with a title bar button.</summary>
-    /// <param name="message">The window message.</param>
-    /// <param name="longParameter">The message long parameter.</param>
-    /// <param name="result">The result pointer.</param>
-    /// <returns><c>true</c> if a button handled the hook; otherwise, <c>false</c>.</returns>
-    private bool TryHandleButtonHook(User32.WM message, IntPtr longParameter, out IntPtr result)
-    {
-        foreach (var button in _buttons)
-        {
-            if (!button.ReactToHwndHook(message, longParameter, out result))
-            {
-                continue;
-            }
-
-            RemoveHoverFromOtherButtons(button);
-            return true;
-        }
-
-        result = IntPtr.Zero;
-        return false;
-    }
-
-    /// <summary>Finds a required part of the title bar template and casts it to the expected type.</summary>
-    /// <typeparam name="T">The expected type of the template part.</typeparam>
-    /// <param name="name">The name of the template part.</param>
-    /// <returns>The named template part.</returns>
-    /// <exception cref="ArgumentNullException">The template does not contain the named part.</exception>
-    /// <exception cref="InvalidCastException">The template part cannot be cast to <typeparamref name="T"/>.</exception>
-    private T GetTemplateChild<T>(string name)
-        where T : DependencyObject
-    {
-        var element = GetTemplateChild(name) ?? throw new ArgumentNullException($"{name} is null");
-
-        return (T)element;
-    }
+    /// <summary>Gets a part of the template.</summary>
+    /// <typeparam name="T">The type of the part.</typeparam>
+    /// <param name="name">The name of the part.</param>
+    /// <returns>The part, or null when the template has none of that name and type.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private T? FindPart<T>(string name)
+        where T : DependencyObject => GetTemplateChild(name) as T;
 }

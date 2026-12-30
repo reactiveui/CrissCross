@@ -63,10 +63,10 @@ public sealed class NumberExpressionPropertyTests
     /// <summary>Generates an expression together with its value.</summary>
     /// <param name="depth">The number of nested operators.</param>
     /// <returns>The generator.</returns>
-    private static Gen<(string Text, double Value)> CreateExpression(int depth)
+    private static Gen<TextAndValue> CreateExpression(int depth)
     {
         const double fraction = 8D;
-        var number = Gen.Int[0, MaximumNumber].Select(static value => ((value / fraction).ToString(CultureInfo.InvariantCulture), value / fraction));
+        var number = Gen.Int[0, MaximumNumber].Select(static value => new TextAndValue((value / fraction).ToString(CultureInfo.InvariantCulture), value / fraction));
         if (depth == 0)
         {
             return number;
@@ -77,8 +77,8 @@ public sealed class NumberExpressionPropertyTests
             operand,
             Gen.Char["+-*/^"],
             operand,
-            static (left, sign, right) => ($"({left.Text} {sign}{right.Text})", Calculate(left.Value, sign, right.Value)));
-        return Gen.OneOf(number, calculation, operand.Select(static value => ($"(-{value.Text})", -value.Value)));
+            static (left, sign, right) => new TextAndValue($"({left.Text} {sign}{right.Text})", Calculate(left.Value, sign, right.Value)));
+        return Gen.OneOf(number, calculation, operand.Select(static value => new TextAndValue($"(-{value.Text})", -value.Value)));
     }
 
     /// <summary>Calculates one operation.</summary>

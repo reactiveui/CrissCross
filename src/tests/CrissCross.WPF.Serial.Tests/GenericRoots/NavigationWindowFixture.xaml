@@ -1,0 +1,11 @@
+<rxNav:NavigationWindow
+  x:Class="CrissCross.WPF.Tests.GenericRoots.NavigationWindowFixture"
+  x:ClassModifier="internal"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:local="clr-namespace:CrissCross.WPF.Tests.GenericRoots"
+  xmlns:rxNav="https://github.com/reactivemarbles/CrissCross"
+  x:TypeArguments="local:MarkupViewModel"
+  HostName="markupHost"
+  NavigateBackIsEnabled="False"
+  Transition="Slide" />

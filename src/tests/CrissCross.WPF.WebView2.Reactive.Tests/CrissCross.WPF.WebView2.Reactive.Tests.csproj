@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\ReactiveShim.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsWindowsOnlyTestProject>true</IsWindowsOnlyTestProject>
+    <TargetFrameworks>$(CrissCrossWindowsTargets)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\CrissCross.WPF.WebView2.Tests\*.cs" Link="%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.Tests\BrowserTestSupport.cs" Link="BrowserTestSupport.cs" />
+    <Compile Include="..\CrissCross.WPF.Tests\WpfTestPump.cs" Link="WpfTestPump.cs" />
+    <ProjectReference Include="..\..\CrissCross.WPF.WebView2.Reactive\CrissCross.WPF.WebView2.Reactive.csproj" />
+    <Using Include="TUnit.Core" />
+    <Using Include="TUnit.Assertions" />
+    <Using Include="TUnit.Assertions.Extensions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\Drawn\*.cs" LinkBase="Drawn" />
+    <Compile Include="..\Shared\Generators\*.cs" LinkBase="Generators" />
+  </ItemGroup>
+</Project>

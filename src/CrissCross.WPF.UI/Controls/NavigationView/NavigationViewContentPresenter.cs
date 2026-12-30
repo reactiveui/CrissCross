@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Navigation;
@@ -19,7 +20,7 @@ namespace CrissCross.WPF.UI.Controls;
 
 /// <summary>Displays the active page and manages transitions and navigation notifications.</summary>
 /// <seealso cref="Frame" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class NavigationViewContentPresenter : Frame
 {
     /// <summary>Property for <see cref="TransitionDuration"/>.</summary>
@@ -71,7 +72,7 @@ public class NavigationViewContentPresenter : Frame
     {
         Navigating += static (sender, eventArgs) =>
         {
-            if (eventArgs?.Content is null)
+            if (eventArgs.Content is null)
             {
                 return;
             }
@@ -116,9 +117,28 @@ public class NavigationViewContentPresenter : Frame
         protected set => SetValue(IsDynamicScrollViewerEnabledProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <summary>Notifies the content, its view model and its data context, each when it listens for navigation.</summary>
+    /// <param name="content">The page. Null sends no notification.</param>
+    /// <param name="notify">Tells one listener what happened.</param>
+    internal static void NotifyContent(object? content, Action<INavigationAware> notify)
+    {
+        if (content is INavigationAware page)
+        {
+            notify(page);
+        }
+
+        if (content is INavigableView<object> { ViewModel: INavigationAware viewModel })
+        {
+            notify(viewModel);
+        }
+
+        if (content is not FrameworkElement { DataContext: INavigationAware context })
+        {
+            return;
+        }
+
+        notify(context);
+    }
 
     /// <summary>Registers a handler that notifies the current page when the presenter unloads.</summary>
     /// <param name="e">The initialization event data.</param>
@@ -127,15 +147,7 @@ public class NavigationViewContentPresenter : Frame
         base.OnInitialized(e);
 
         // I didn't understand something, but why is it necessary?
-        Unloaded += static (sender, _) =>
-        {
-            if (sender is not NavigationViewContentPresenter navigator)
-            {
-                return;
-            }
-
-            NotifyContentAboutNavigatingFrom(navigator.Content);
-        };
+        Unloaded += static (sender, _) => NotifyContentAboutNavigatingFrom(((NavigationViewContentPresenter)sender).Content);
     }
 
     /// <summary>Marks either side mouse button as handled before calling the frame's mouse handler.</summary>
@@ -178,49 +190,17 @@ public class NavigationViewContentPresenter : Frame
         IsDynamicScrollViewerEnabled = ScrollViewer.GetCanContentScroll(dependencyObject);
     }
 
-    /// <summary>Notifies the incoming content, view model and data context when each supports navigation events.</summary>
-    /// <param name="content">The page being opened. Null sends no notification.</param>
-    private static void NotifyContentAboutNavigatingTo(object? content)
-    {
-        if (content is INavigationAware navigationAwareNavigationContent)
-        {
-            navigationAwareNavigationContent.OnNavigatedTo();
-        }
+    /// <summary>Notifies the page being opened.</summary>
+    /// <param name="content">The page being opened.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void NotifyContentAboutNavigatingTo(object? content) =>
+        NotifyContent(content, static listener => listener.OnNavigatedTo());
 
-        if (content is INavigableView<object> { ViewModel: INavigationAware navigationAwareNavigableViewViewModel })
-        {
-            navigationAwareNavigableViewViewModel.OnNavigatedTo();
-        }
-
-        if (content is not FrameworkElement { DataContext: INavigationAware navigationAwareCurrentContent })
-        {
-            return;
-        }
-
-        navigationAwareCurrentContent.OnNavigatedTo();
-    }
-
-    /// <summary>Notifies the outgoing content, view model and data context when each supports navigation events.</summary>
+    /// <summary>Notifies the page being left.</summary>
     /// <param name="content">The page being left.</param>
-    private static void NotifyContentAboutNavigatingFrom(object content)
-    {
-        if (content is INavigationAware navigationAwareNavigationContent)
-        {
-            navigationAwareNavigationContent.OnNavigatedFrom();
-        }
-
-        if (content is INavigableView<object> { ViewModel: INavigationAware navigationAwareNavigableViewViewModel })
-        {
-            navigationAwareNavigableViewViewModel.OnNavigatedFrom();
-        }
-
-        if (content is not FrameworkElement { DataContext: INavigationAware navigationAwareCurrentContent })
-        {
-            return;
-        }
-
-        navigationAwareCurrentContent.OnNavigatedFrom();
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void NotifyContentAboutNavigatingFrom(object content) =>
+        NotifyContent(content, static listener => listener.OnNavigatedFrom());
 
     /// <summary>Starts the configured transition if the new page exists and the duration is at least one millisecond.</summary>
     /// <param name="content">The page to animate, or null to skip the transition.</param>

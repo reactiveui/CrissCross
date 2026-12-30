@@ -13,6 +13,9 @@ public class LogDecadeMinorTickGenerator : IMinorTickGenerator
     /// <summary>Gets or sets the number of tick positions in each decade.</summary>
     public int TicksPerDecade { get; set; } = DecimalBase;
 
+    /// <summary>Gets or sets the limits for the ticks. <see langword="null"/> follows <see cref="PlotResourceLimits.Default"/>.</summary>
+    public PlotResourceLimits? ResourceLimits { get; set; }
+
     /// <summary>Gets minor tick positions within the visible range.</summary>
     /// <param name="majorTicks">The major tick positions.</param>
     /// <param name="visibleRange">The visible coordinate range.</param>
@@ -35,6 +38,13 @@ public class LogDecadeMinorTickGenerator : IMinorTickGenerator
         }
 
         // Precalculate the log-distributed offset positions between decades.
+        // A view of very many decades would need more minor ticks than can be drawn, so it has none.
+        var decades = maxDecadeTick - minDecadeTick + 1;
+        if (!(decades * offsetCount <= (ResourceLimits ?? PlotResourceLimits.Default).MaximumMinorTicks))
+        {
+            return [];
+        }
+
         List<double> minorTickOffsets = [];
         for (int tick = 1; tick <= offsetCount; tick++)
         {
@@ -43,8 +53,11 @@ public class LogDecadeMinorTickGenerator : IMinorTickGenerator
 
         // Iterate decades and collect minor ticks with offsets.
         List<double> minorTicks = [];
-        for (double major = minDecadeTick; major <= maxDecadeTick; ++major)
+
+        // Counting with a whole number ends even where adding one to the decade no longer changes it.
+        for (var decade = 0; decade < decades; decade++)
         {
+            var major = minDecadeTick + decade;
             foreach (var offset in minorTickOffsets)
             {
                 minorTicks.Add(major + offset);

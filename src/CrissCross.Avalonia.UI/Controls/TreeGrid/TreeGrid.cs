@@ -36,4 +36,17 @@ public class TreeGrid : TemplatedControl
 
     /// <summary>Called when [content changed].</summary>
     protected virtual void OnContentChanged() { }
+
+    /// <inheritdoc/>
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        ArgumentExceptionHelper.ThrowIfNull(change);
+        base.OnPropertyChanged(change);
+        if (change.Property != HeadersProperty)
+        {
+            return;
+        }
+
+        OnHeadersChanged();
+    }
 }

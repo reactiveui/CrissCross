@@ -12,6 +12,15 @@ namespace CrissCross.Plot.Plottables;
 [System.Diagnostics.DebuggerDisplay("DataLogger: {Data}")]
 public class DataLogger(List<Coordinates>? coordinates = null) : IPlottable, IManagesAxisLimits, IHasLine, IHasMarker, IHasLegendText
 {
+    /// <summary>The max distance used when none is given.</summary>
+    private const float DefaultMaxDistance = 15;
+
+    /// <summary>The width used when none is given.</summary>
+    private const double DefaultWidth = 1000;
+
+    /// <summary>The padding fraction used when none is given.</summary>
+    private const double DefaultPaddingFraction = .5;
+
     /// <summary>The furthest distance to accept when the caller gives none, in pixels.</summary>
     private const float DefaultMaximumDistance = 15;
 
@@ -90,11 +99,6 @@ public class DataLogger(List<Coordinates>? coordinates = null) : IPlottable, IMa
     /// <summary>Gets or sets the default X increment when adding Y values.</summary>
     public double Period { get; set; } = 1.0;
 
-    /// <summary>Gets or sets the legacy legend label.</summary>
-    [Obsolete("use LegendText")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("RoslynCommonAnalyzers", "SST2310:Deprecated public API", Justification = "Retained to preserve the established public API.")]
-    public string Label { get => LegendText; set => LegendText = value; }
-
     /// <summary>Gets or sets the text displayed in the legend.</summary>
     public string LegendText { get; set; } = string.Empty;
 
@@ -108,13 +112,22 @@ public class DataLogger(List<Coordinates>? coordinates = null) : IPlottable, IMa
     /// <returns>The limits occupied by the data.</returns>
     public AxisLimits GetAxisLimits()
     {
-        var rangeX = Data.GetRangeX();
+        var rangeX = Data.CalculateRangeX();
         var rangeY = Data.GetRangeY(rangeX);
 
-        return Rotated
-            ? new AxisLimits(rangeY, rangeX)
-            : new AxisLimits(rangeX, rangeY);
+        // A rotated logger draws its X values up the vertical axis.
+        return new(Rotated ? rangeY : rangeX, Rotated ? rangeX : rangeY);
     }
+
+    /// <summary>Gets the data point nearest to the specified mouse location.</summary>
+    /// <param name="mouseLocation">The mouse location in data coordinates.</param>
+    /// <param name="dataRect">The data rectangle from the render details.</param>
+    /// <returns>
+    /// The nearest data point, or <see cref="DataPoint.None"/> when no point is within the maximum distance.
+    /// </returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public DataPoint GetNearest(Coordinates mouseLocation, PixelRect dataRect) =>
+        GetNearest(mouseLocation, dataRect, DefaultMaxDistance);
 
     /// <summary>Gets the data point nearest to the specified mouse location.</summary>
     /// <param name="mouseLocation">The mouse location in data coordinates.</param>
@@ -123,14 +136,10 @@ public class DataLogger(List<Coordinates>? coordinates = null) : IPlottable, IMa
     /// <returns>
     /// The nearest data point, or <see cref="DataPoint.None"/> when no point is within the maximum distance.
     /// </returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309:Optional public API parameters",
-        Justification = "The optional default preserves the established public call signature.")]
-    public DataPoint GetNearest(Coordinates mouseLocation, PixelRect dataRect, float maxDistance = 15)
+    public DataPoint GetNearest(Coordinates mouseLocation, PixelRect dataRect, float maxDistance)
     {
-        var pixelsPerUnitX = dataRect.Width / Axes.XAxis.GetRange().Span;
-        var pixelsPerUnitY = dataRect.Height / Axes.YAxis.GetRange().Span;
+        var pixelsPerUnitX = dataRect.Width / Axes.XAxis.ToRange().Span;
+        var pixelsPerUnitY = dataRect.Height / Axes.YAxis.ToRange().Span;
 
         double maxDistanceSquared = maxDistance * maxDistance;
         var closestDistanceSquared = double.PositiveInfinity;
@@ -141,13 +150,10 @@ public class DataLogger(List<Coordinates>? coordinates = null) : IPlottable, IMa
 
         for (int i = 0; i < Data.Coordinates.Count; i++)
         {
-            var x = Data.Coordinates[i].X + Data.XOffset;
-            var y = (Data.Coordinates[i].Y * Data.YScale) + Data.YOffset;
-
-            if (Rotated)
-            {
-                (x, y) = (y, x);
-            }
+            var point = new Coordinates(Data.Coordinates[i].X + Data.XOffset, (Data.Coordinates[i].Y * Data.YScale) + Data.YOffset);
+            var shown = Rotated ? point.Rotated : point;
+            var x = shown.X;
+            var y = shown.Y;
 
             var deltaX = (x - mouseLocation.X) * pixelsPerUnitX;
             var deltaY = (y - mouseLocation.Y) * pixelsPerUnitY;
@@ -189,9 +195,10 @@ public class DataLogger(List<Coordinates>? coordinates = null) : IPlottable, IMa
             return DataPoint.None;
         }
 
-        var (location, pixelsPerUnit) = Rotated
-            ? (mouseLocation.Y, dataRect.Height / Axes.YAxis.GetRange().Span)
-            : (mouseLocation.X, dataRect.Width / Axes.XAxis.GetRange().Span);
+        var location = Rotated ? mouseLocation.Y : mouseLocation.X;
+        var pixelsPerUnit = Rotated
+            ? dataRect.Height / Axes.YAxis.ToRange().Span
+            : dataRect.Width / Axes.XAxis.ToRange().Span;
 
         // The index is the first point at or after the location, so the one before it can be nearer.
         var index = Data.GetIndex(location);
@@ -313,15 +320,23 @@ public class DataLogger(List<Coordinates>? coordinates = null) : IPlottable, IMa
     /// <param name="plot">The plot whose axes are updated.</param>
     public void UpdateAxisLimits(Plot plot)
     {
+        // A hidden logger does not move the view, however much data it holds.
+        if (!IsVisible)
+        {
+            return;
+        }
+
+        // The view may be managed before the first render has given this item its axes.
+        plot.Axes.ReplaceNullAxesWithDefaults();
         var firstTimeRenderingData = !Data.WasRendered;
 
         IAxis horizontalAxis = Rotated ? Axes.YAxis : Axes.XAxis;
         IAxis verticalAxis = Rotated ? Axes.XAxis : Axes.YAxis;
 
-        var dataRangeX = Data.GetRangeX();
+        var dataRangeX = Data.CalculateRangeX();
         var viewRangeX = firstTimeRenderingData
             ? dataRangeX
-            : horizontalAxis.GetRange().Rectified();
+            : horizontalAxis.ToRange().Rectified();
 
         var newRangeX = AxisManager.GetRangeX(viewRangeX, dataRangeX);
 
@@ -329,7 +344,7 @@ public class DataLogger(List<Coordinates>? coordinates = null) : IPlottable, IMa
         var dataRangeY = Data.GetRangeY(newRangeX);
         var viewRangeY = firstTimeRenderingData
             ? dataRangeY
-            : verticalAxis.GetRange().Rectified();
+            : verticalAxis.ToRange().Rectified();
 
         var newRangeY = AxisManager.GetRangeY(viewRangeY, dataRangeY);
 
@@ -337,22 +352,20 @@ public class DataLogger(List<Coordinates>? coordinates = null) : IPlottable, IMa
         newRangeX = AutoScalers.FractionalAutoScaler.PadSingleValue(newRangeX);
         newRangeY = AutoScalers.FractionalAutoScaler.PadSingleValue(newRangeY);
 
-        if (Rotated)
-        {
-            (newRangeX, newRangeY) = (newRangeY, newRangeX);
-        }
+        var shownRangeX = Rotated ? newRangeY : newRangeX;
+        var shownRangeY = Rotated ? newRangeX : newRangeY;
 
         if (InvertX)
         {
-            newRangeX = new(newRangeX.Max, newRangeX.Min);
+            shownRangeX = new(shownRangeX.Max, shownRangeX.Min);
         }
 
         if (InvertY)
         {
-            newRangeY = new(newRangeY.Max, newRangeY.Min);
+            shownRangeY = new(shownRangeY.Max, shownRangeY.Min);
         }
 
-        AxisLimits newLimits = new(newRangeX, newRangeY);
+        AxisLimits newLimits = new(shownRangeX, shownRangeY);
 
         plot.Axes.SetLimits(newLimits, Axes.XAxis, Axes.YAxis);
     }
@@ -366,13 +379,20 @@ public class DataLogger(List<Coordinates>? coordinates = null) : IPlottable, IMa
     }
 
     /// <summary>Tracks incoming data by jumping the axis limits when it reaches the visible edge.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void ViewJump() =>
+        ViewJump(DefaultWidth, DefaultPaddingFraction);
+
+    /// <summary>Tracks incoming data by jumping the axis limits when it reaches the visible edge.</summary>
+    /// <param name="width">The visible horizontal range.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void ViewJump(double width) =>
+        ViewJump(width, DefaultPaddingFraction);
+
+    /// <summary>Tracks incoming data by jumping the axis limits when it reaches the visible edge.</summary>
     /// <param name="width">The visible horizontal range.</param>
     /// <param name="paddingFraction">The fraction of the range retained as padding before the jump.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309:Optional public API parameters",
-        Justification = "The optional defaults preserve the established public call signature.")]
-    public void ViewJump(double width = 1000, double paddingFraction = .5)
+    public void ViewJump(double width, double paddingFraction)
     {
         ManageAxisLimits = true;
         AxisManager = new Slide { Width = width, PaddingFractionX = paddingFraction };
@@ -380,12 +400,13 @@ public class DataLogger(List<Coordinates>? coordinates = null) : IPlottable, IMa
     }
 
     /// <summary>Tracks incoming data by sliding the axis limits continuously.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void ViewSlide() =>
+        ViewSlide(DefaultWidth);
+
+    /// <summary>Tracks incoming data by sliding the axis limits continuously.</summary>
     /// <param name="width">The visible horizontal range.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309:Optional public API parameters",
-        Justification = "The optional default preserves the established public call signature.")]
-    public void ViewSlide(double width = 1000)
+    public void ViewSlide(double width)
     {
         ManageAxisLimits = true;
         AxisManager = new Slide { Width = width, PaddingFractionX = 0 };

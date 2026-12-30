@@ -12,7 +12,7 @@ namespace CrissCross.WinUI.UI.Tests;
 #endif
 
 /// <summary>Checks how <see cref="HexTextEditor"/> reads and shows colors.</summary>
-public sealed class HexTextEditorTests
+public sealed partial class HexTextEditorTests
 {
     /// <summary>Only a full color is complete. Eight digits need the opacity, and other characters do not count.</summary>
     /// <param name="text">The typed text.</param>
@@ -42,13 +42,9 @@ public sealed class HexTextEditorTests
     [Arguments(false, "#01AB00")]
     public async Task Attach_ShowsTheColor(bool showAlpha, string expected)
     {
-        var text = await WinUiThread.Run(() =>
-        {
-            var textBox = new NativeTextBox();
-            new HexTextEditor(static _ => { }, isLive: true).Attach(textBox, Color.FromArgb(0x80, 1, 0xAB, 0), showAlpha);
-            return textBox.Text;
-        });
+        var textBox = new NativeTextBox();
+        new HexTextEditor(static _ => { }, isLive: true).Attach(textBox, Color.FromArgb(0x80, 1, 0xAB, 0), showAlpha);
 
-        await Assert.That(text).IsEqualTo(expected);
+        await Assert.That(textBox.Text).IsEqualTo(expected);
     }
 }

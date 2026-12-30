@@ -12,16 +12,12 @@ namespace CrissCross.Plot.TickGenerators;
 /// <param name="minorIntervalsPerTick">The number of minor time units between minor ticks.</param>
 /// <param name="getIntervalStartFunc">An optional function that chooses the first major tick from the axis start.</param>
 [System.Diagnostics.DebuggerDisplay("DateTimeFixedInterval: {Interval}")]
-[System.Diagnostics.CodeAnalysis.SuppressMessage(
-    "Style",
-    "SST2309",
-    Justification = "These optional arguments are part of the established public constructor API; removing their defaults would break existing source callers.")]
 public class DateTimeFixedInterval(
     ITimeUnit interval,
     int intervalsPerTick = 1,
     ITimeUnit? minorInterval = null,
     int minorIntervalsPerTick = 1,
-    Func<DateTime, DateTime>? getIntervalStartFunc = null) : IDateTimeTickGenerator
+    Func<DateTimeOffset, DateTimeOffset>? getIntervalStartFunc = null) : IDateTimeTickGenerator
 {
     /// <summary>Gets or sets the time unit used for major ticks.</summary>
     public ITimeUnit Interval { get; set; } = interval;
@@ -50,10 +46,10 @@ public class DateTimeFixedInterval(
     /// <see cref="Hour"/>, set <see cref="IntervalsPerTick"/> to 6, and provide:
     /// <c>dt =&gt; new DateTime(dt.Year, dt.Month, dt.Day);</c>
     /// </example>
-    public Func<DateTime, DateTime>? GetIntervalStartFunc { get; set; } = getIntervalStartFunc;
+    public Func<DateTimeOffset, DateTimeOffset>? GetIntervalStartFunc { get; set; } = getIntervalStartFunc;
 
     /// <summary>Gets or sets the function used to create tick labels, or <see langword="null"/> to use the interval format.</summary>
-    public Func<DateTime, string>? LabelFormatter { get; set; }
+    public Func<DateTimeOffset, string>? LabelFormatter { get; set; }
 
     /// <summary>Gets or sets the generated ticks.</summary>
     public Tick[] Ticks { get; set; } = Array.Empty<Tick>();
@@ -64,7 +60,7 @@ public class DateTimeFixedInterval(
     /// <summary>Converts date values to plot coordinate values.</summary>
     /// <param name="dates">The dates to convert.</param>
     /// <returns>The corresponding coordinate values.</returns>
-    public IEnumerable<double> ConvertToCoordinateSpace(IEnumerable<DateTime> dates)
+    public IEnumerable<double> ConvertToCoordinateSpace(IEnumerable<DateTimeOffset> dates)
     {
         foreach (var date in dates)
         {
@@ -81,7 +77,7 @@ public class DateTimeFixedInterval(
     public void Regenerate(CoordinateRange range, Edge edge, PixelLength size, Paint paint, LabelStyle labelStyle)
     {
         List<Tick> ticks = new();
-        HashSet<DateTime> timesWithTicks = new(); // Avoid having minor and major ticks at same time
+        HashSet<DateTimeOffset> timesWithTicks = new(); // Avoid having minor and major ticks at same time
 
         // Modify the start time of the ticks if a delegate was provided
         var rangeMin = NumericConversion.ToDateTime(range.Min);
@@ -112,12 +108,12 @@ public class DateTimeFixedInterval(
     /// <param name="majorTimes">Collects the times of the ticks.</param>
     /// <param name="start">The time of the first tick.</param>
     /// <param name="end">The last time that can have a tick.</param>
-    private void AddMajorTicks(List<Tick> ticks, HashSet<DateTime> majorTimes, DateTime start, DateTime end)
+    private void AddMajorTicks(List<Tick> ticks, HashSet<DateTimeOffset> majorTimes, DateTimeOffset start, DateTimeOffset end)
     {
-        for (DateTime? next = start; next is { } date && date <= end && ticks.Count < MaxTickCount; next = Interval.Advance(date, IntervalsPerTick))
+        for (DateTimeOffset? next = start; next is { } date && date <= end && ticks.Count < MaxTickCount; next = Interval.Advance(date, IntervalsPerTick))
         {
             var tickLabel = LabelFormatter is null
-                ? date.ToString(Interval.GetDateTimeFormatString())
+                ? DateLabels.Format(date, Interval.GetDateTimeFormatString())
                 : LabelFormatter(date);
 
             ticks.Add(new(NumericConversion.ToNumber(date), tickLabel, true));
@@ -131,13 +127,13 @@ public class DateTimeFixedInterval(
     /// <param name="unit">The time unit of the minor ticks.</param>
     /// <param name="start">The time of the first tick.</param>
     /// <param name="end">The last time that can have a tick.</param>
-    private void AddMinorTicks(List<Tick> ticks, HashSet<DateTime> majorTimes, ITimeUnit unit, DateTime start, DateTime end)
+    private void AddMinorTicks(List<Tick> ticks, HashSet<DateTimeOffset> majorTimes, ITimeUnit unit, DateTimeOffset start, DateTimeOffset end)
     {
-        for (DateTime? next = start; next is { } date && date <= end && ticks.Count < MaxTickCount; next = unit.Advance(date, MinorIntervalsPerTick))
+        for (DateTimeOffset? next = start; next is { } date && date <= end && ticks.Count < MaxTickCount; next = unit.Advance(date, MinorIntervalsPerTick))
         {
             if (!majorTimes.Contains(date))
             {
-                ticks.Add(new(NumericConversion.ToNumber(date), date.ToString(Interval.GetDateTimeFormatString()), false));
+                ticks.Add(new(NumericConversion.ToNumber(date), DateLabels.Format(date, Interval.GetDateTimeFormatString()), false));
             }
         }
     }

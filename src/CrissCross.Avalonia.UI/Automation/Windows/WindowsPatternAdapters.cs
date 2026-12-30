@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using System.Runtime.Versioning;
 using Avalonia.Automation.Provider;
 
@@ -14,8 +15,6 @@ namespace CrissCross.Avalonia.UI.Controls.Automation.Windows;
 
 /// <summary>Adapts public Avalonia patterns to native UI Automation.</summary>
 [SupportedOSPlatform("windows")]
-[RequiresDynamicCode("Native UI Automation uses runtime COM callable wrappers.")]
-[RequiresUnreferencedCode("Native COM callable wrappers require provider metadata.")]
 internal static partial class WindowsPatternAdapters
 {
     /// <summary>The native Invoke pattern identifier.</summary>
@@ -42,22 +41,51 @@ internal static partial class WindowsPatternAdapters
     /// <summary>The native Toggle pattern identifier.</summary>
     private const int TogglePatternId = 10_015;
 
+    /// <summary>The adapters of each node, kept only while the node lives. Used on the UI thread.</summary>
+    private static readonly ConditionalWeakTable<WindowsAutomationNode, Dictionary<int, WindowsCachedPattern>> Adapters = [];
+
     /// <summary>Gets the supported native pattern for an automation node.</summary>
     /// <param name="node">The node argument.</param>
     /// <param name="patternId">The patternId argument.</param>
     /// <returns>The native pattern result.</returns>
     internal static object? GetProvider(WindowsAutomationNode node, int patternId) => patternId switch
     {
-        InvokePatternId => node.Peer.GetProvider<IInvokeProvider>() is { } provider ? new InvokeAdapter(node, provider) : null,
-        SelectionPatternId => node.Peer.GetProvider<ISelectionProvider>() is { } provider ? new SelectionAdapter(node, provider) : null,
-        ValuePatternId => node.Peer.GetProvider<IValueProvider>() is { } provider ? new ValueAdapter(node, provider) : null,
-        RangeValuePatternId => node.Peer.GetProvider<IRangeValueProvider>() is { } provider ? new RangeValueAdapter(node, provider) : null,
-        ScrollPatternId => node.Peer.GetProvider<IScrollProvider>() is { } provider ? new ScrollAdapter(node, provider) : null,
-        ExpandCollapsePatternId => node.Peer.GetProvider<IExpandCollapseProvider>() is { } provider ? new ExpandCollapseAdapter(node, provider) : null,
-        SelectionItemPatternId => node.Peer.GetProvider<ISelectionItemProvider>() is { } provider ? new SelectionItemAdapter(node, provider) : null,
-        TogglePatternId => node.Peer.GetProvider<IToggleProvider>() is { } provider ? new ToggleAdapter(node, provider) : null,
+        InvokePatternId => Adapt(node, patternId, node.Peer.GetProvider<IInvokeProvider>(), static (n, p) => new InvokeAdapter(n, p)),
+        SelectionPatternId => Adapt(node, patternId, node.Peer.GetProvider<ISelectionProvider>(), static (n, p) => new SelectionAdapter(n, p)),
+        ValuePatternId => Adapt(node, patternId, node.Peer.GetProvider<IValueProvider>(), static (n, p) => new ValueAdapter(n, p)),
+        RangeValuePatternId => Adapt(node, patternId, node.Peer.GetProvider<IRangeValueProvider>(), static (n, p) => new RangeValueAdapter(n, p)),
+        ScrollPatternId => Adapt(node, patternId, node.Peer.GetProvider<IScrollProvider>(), static (n, p) => new ScrollAdapter(n, p)),
+        ExpandCollapsePatternId => Adapt(node, patternId, node.Peer.GetProvider<IExpandCollapseProvider>(), static (n, p) => new ExpandCollapseAdapter(n, p)),
+        SelectionItemPatternId => Adapt(node, patternId, node.Peer.GetProvider<ISelectionItemProvider>(), static (n, p) => new SelectionItemAdapter(n, p)),
+        TogglePatternId => Adapt(node, patternId, node.Peer.GetProvider<IToggleProvider>(), static (n, p) => new ToggleAdapter(n, p)),
         _ => GetDocumentProvider(node, patternId),
     };
+
+    /// <summary>Gets the one adapter of a node's pattern, so that native code sees the same object each time.</summary>
+    /// <typeparam name="TSource">What the adapter forwards to.</typeparam>
+    /// <param name="node">The node.</param>
+    /// <param name="patternId">The pattern.</param>
+    /// <param name="source">What the adapter forwards to, or <see langword="null"/> when the node has no such pattern.</param>
+    /// <param name="create">Makes the adapter.</param>
+    /// <returns>The adapter, or <see langword="null"/> when there is no source.</returns>
+    internal static object? Adapt<TSource>(WindowsAutomationNode node, int patternId, TSource? source, Func<WindowsAutomationNode, TSource, object> create)
+        where TSource : class
+    {
+        if (source is null)
+        {
+            return null;
+        }
+
+        var adapters = Adapters.GetValue(node, static _ => []);
+        if (adapters.TryGetValue(patternId, out var cached) && ReferenceEquals(cached.Source, source))
+        {
+            return cached.Adapter;
+        }
+
+        var adapter = create(node, source);
+        adapters[patternId] = new(source, adapter);
+        return adapter;
+    }
 
     /// <summary>Maps selected Avalonia peers to their stable native nodes.</summary>
     /// <param name="node">The node argument.</param>

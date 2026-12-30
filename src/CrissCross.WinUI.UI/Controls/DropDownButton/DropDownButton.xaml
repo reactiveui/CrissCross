@@ -5,12 +5,29 @@
 >
   <Thickness x:Key="ButtonChevronIconMargin">8,0,0,0</Thickness>
 
-  <Style x:Key="DefaultUiDropDownButtonStyle" BasedOn="{StaticResource DefaultUiButtonStyle}" TargetType="controls:DropDownButton">
+  <Style x:Key="DefaultUiDropDownButtonStyle" TargetType="controls:DropDownButton">
+    <Setter Property="Background" Value="{ThemeResource ButtonBackground}" />
+    <Setter Property="MouseOverBackground" Value="{ThemeResource ButtonBackgroundPointerOver}" />
+    <Setter Property="PressedBackground" Value="{ThemeResource ButtonBackgroundPressed}" />
+    <Setter Property="Foreground" Value="{ThemeResource ButtonForeground}" />
+    <Setter Property="PressedForeground" Value="{ThemeResource ButtonForegroundPressed}" />
+    <Setter Property="BorderBrush" Value="{ThemeResource ControlElevationBorderBrush}" />
+    <Setter Property="PressedBorderBrush" Value="{ThemeResource ButtonBorderBrushPressed}" />
+    <Setter Property="MouseOverBorderBrush" Value="{ThemeResource ControlElevationBorderBrush}" />
+    <Setter Property="BorderThickness" Value="{StaticResource ButtonBorderThemeThickness}" />
+    <Setter Property="Padding" Value="{StaticResource ButtonPadding}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+    <Setter Property="Appearance" Value="Secondary" />
     <Setter Property="IsDropDownOpen" Value="False" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="controls:DropDownButton">
-          <Border x:Name="ContentBorder" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
+          <Border x:DataType="controls:DropDownButton" x:Name="ContentBorder" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
             <VisualStateManager.VisualStateGroups>
               <VisualStateGroup x:Name="CommonStates">
                 <VisualState x:Name="Normal" />

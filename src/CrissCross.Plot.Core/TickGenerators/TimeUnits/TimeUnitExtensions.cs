@@ -14,7 +14,7 @@ internal static class TimeUnitExtensions
         /// <param name="date">The date to move.</param>
         /// <param name="increment">The number of units.</param>
         /// <returns>The later date, or <see langword="null"/> when the calendar has none.</returns>
-        internal DateTime? Advance(DateTime date, int increment)
+        internal DateTimeOffset? Advance(DateTimeOffset date, int increment)
         {
             try
             {

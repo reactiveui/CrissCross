@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Drawing;
+using System.Runtime.CompilerServices;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using Point = System.Windows.Point;
@@ -17,8 +18,8 @@ namespace CrissCross.WPF.UI.Controls;
 /// <summary>Extended base class for VirtualizingPanel.</summary>
 [ToolboxItem(true)]
 [ToolboxBitmap(typeof(VirtualizingWrapPanel), "VirtualizingWrapPanel.bmp")]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class VirtualizingWrapPanel : VirtualizingPanelBase
+[DebuggerDisplay("{ToString(),nq}")]
+public partial class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
 {
     /// <summary>Property for <see cref="SpacingMode"/>.</summary>
     public static readonly DependencyProperty SpacingModeProperty = DependencyProperty.Register(
@@ -51,26 +52,48 @@ public partial class VirtualizingWrapPanel : VirtualizingPanelBase
         typeof(VirtualizingWrapPanel),
         new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsArrange));
 
-    /// <summary>Provides the number of outer edges sharing start-and-end spacing.</summary>
-    private const int OuterEdgeCount = 2;
+    /// <summary>The values that change while the instance is in use.</summary>
+    private VirtualizingWrapPanelState _state;
+
+    /// <summary>Gets or sets the size of the single child element.</summary>
+    protected Size ChildSize
+    {
+        get => _state.ChildSize;
+        set => _state = _state with { ChildSize = value };
+    }
+
+    /// <summary>Gets or sets the amount of the displayed rows.</summary>
+    protected int RowCount
+    {
+        get => _state.RowCount;
+        set => _state = _state with { RowCount = value };
+    }
 
     /// <summary>Gets or sets the amount of displayed items per row.</summary>
-    protected int ItemsPerRowCount { get; set; }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    protected int ItemsPerRowCount
+    {
+        get => _state.ItemsPerRowCount;
+        set => _state = _state with { ItemsPerRowCount = value };
+    }
 
     /// <inheritdoc />
     protected override Size MeasureOverride(Size availableSize)
     {
         UpdateChildSize(availableSize);
 
-        return base.MeasureOverride(availableSize);
+        var desiredSize = MeasureRealized(availableSize);
+        if (ItemsOwner is IHierarchicalVirtualizationAndScrollInfo groupItem)
+        {
+            ReportRows(groupItem, desiredSize);
+        }
+
+        return desiredSize;
     }
 
-    /// <inheritdoc />
-    protected override Size CalculateExtent(Size availableSize)
+    /// <summary>Calculates the extent that would be needed to show all items.</summary>
+    /// <param name="availableSize">Size of the available.</param>
+    /// <returns>A Size.</returns>
+    protected virtual Size CalculateExtent(Size availableSize)
     {
         var extentWidth =
             SpacingMode != SpacingMode.None && !double.IsInfinity(GetWidth(availableSize))
@@ -98,18 +121,13 @@ public partial class VirtualizingWrapPanel : VirtualizingPanelBase
     {
         var childSize = CalculateChildArrangeSize(finalSize);
 
-        var finalWidth = GetWidth(finalSize);
-
-        var totalItemsWidth = Math.Min(GetWidth(childSize) * ItemsPerRowCount, finalWidth);
-        var unusedWidth = finalWidth - totalItemsWidth;
-
-        (innerSpacing, outerSpacing) = SpacingMode switch
-        {
-            SpacingMode.Uniform => (unusedWidth / (ItemsPerRowCount + 1), unusedWidth / (ItemsPerRowCount + 1)),
-            SpacingMode.BetweenItemsOnly => (unusedWidth / Math.Max(ItemsPerRowCount - 1, 1), 0),
-            SpacingMode.StartAndEndOnly => (0, unusedWidth / OuterEdgeCount),
-            _ => (0, 0),
-        };
+        var spacing = VirtualizingLayout.Spacing(
+            SpacingMode,
+            GetWidth(finalSize),
+            GetWidth(childSize),
+            ItemsPerRowCount);
+        innerSpacing = spacing.Inner;
+        outerSpacing = spacing.Outer;
     }
 
     /// <inheritdoc />
@@ -121,7 +139,9 @@ public partial class VirtualizingWrapPanel : VirtualizingPanelBase
         /* When the items owner is a group item offset is handled by the parent panel. */
         if (ItemsOwner is IHierarchicalVirtualizationAndScrollInfo groupItem)
         {
-            offsetY = 0;
+            /* Scrolling by item, the parent moves the group a whole item at a time and leaves the rows already passed
+             * to this panel. The first item passed is the group's heading. */
+            offsetY = ScrollUnit == ScrollUnit.Item ? Math.Max(Math.Floor(offsetY) - 1, 0) * GetHeight(ChildSize) : 0;
         }
 
         var childSize = CalculateChildArrangeSize(finalSize);
@@ -181,8 +201,9 @@ public partial class VirtualizingWrapPanel : VirtualizingPanelBase
         return new(ChildSize.Width, childHeight);
     }
 
-    /// <inheritdoc />
-    protected override ItemRange UpdateItemRange()
+    /// <summary>Calculates the item range that is visible in the viewport or cached.</summary>
+    /// <returns>ItemRange.</returns>
+    protected virtual ItemRange UpdateItemRange()
     {
         if (!IsVirtualizing)
         {
@@ -224,75 +245,34 @@ public partial class VirtualizingWrapPanel : VirtualizingPanelBase
     /// <summary>Notifies the panel when its orientation changes so it can update the mouse-wheel scroll direction.</summary>
     /// <param name="d">The panel whose orientation changed.</param>
     /// <param name="_">Unused event arguments required by the dependency property callback.</param>
-    private static void OnOrientationChanged(DependencyObject d, DependencyPropertyChangedEventArgs _)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void OnOrientationChanged(DependencyObject d, DependencyPropertyChangedEventArgs _) =>
+        ((VirtualizingWrapPanel)d).OnOrientationChanged();
+
+    /// <summary>Tells a group how many rows it holds and which are in view, so that the list can scroll row by row.</summary>
+    /// <param name="groupItem">The group this panel lays out.</param>
+    /// <param name="desiredSize">The size of all of the group's rows.</param>
+    private void ReportRows(IHierarchicalVirtualizationAndScrollInfo groupItem, Size desiredSize)
     {
-        if (d is not VirtualizingWrapPanel panel)
+        var rowHeight = GetHeight(ChildSize);
+        if (ScrollUnit != ScrollUnit.Item || rowHeight <= 0)
         {
             return;
         }
 
-        panel.OnOrientationChanged();
-    }
+        var view = groupItem.Constraints.Viewport;
+        var rows = VirtualizingLayout.VisibleRows(GetY(view.Location) - 1, GetHeight(view.Size) / rowHeight, RowCount);
+        var width = GetWidth(desiredSize);
 
-    /// <summary>Applies item-based cache length to an item range.</summary>
-    /// <param name="startIndex">The start index.</param>
-    /// <param name="endIndex">The end index.</param>
-    /// <returns>The adjusted item range.</returns>
-    private ItemRange ApplyItemCache(int startIndex, int endIndex) =>
-        new(
-            Math.Max(startIndex - (int)CacheLength.CacheBeforeViewport, 0),
-            Math.Min(endIndex + (int)CacheLength.CacheAfterViewport, Items.Count - 1));
-
-    /// <summary>Applies flat-panel cache length to an item range.</summary>
-    /// <param name="startIndex">The start index.</param>
-    /// <param name="endIndex">The end index.</param>
-    /// <returns>The adjusted item range.</returns>
-    private ItemRange ApplyFlatCache(int startIndex, int endIndex)
-    {
-        if (CacheLengthUnit == VirtualizationCacheLengthUnit.Page)
-        {
-            var itemsPerPage = endIndex - startIndex + 1;
-            return new(
-                Math.Max(startIndex - ((int)CacheLength.CacheBeforeViewport * itemsPerPage), 0),
-                Math.Min(endIndex + ((int)CacheLength.CacheAfterViewport * itemsPerPage), Items.Count - 1));
-        }
-
-        return CacheLengthUnit == VirtualizationCacheLengthUnit.Item
-            ? ApplyItemCache(startIndex, endIndex)
-            : new(startIndex, endIndex);
-    }
-
-    /// <summary>Applies grouped-panel cache length to an item range.</summary>
-    /// <param name="startIndex">The start index.</param>
-    /// <param name="endIndex">The end index.</param>
-    /// <param name="offsetInPixel">The offset in pixels.</param>
-    /// <param name="viewportHeight">The viewport height.</param>
-    /// <returns>The adjusted item range.</returns>
-    private ItemRange ApplyGroupedCache(int startIndex, int endIndex, double offsetInPixel, double viewportHeight)
-    {
-        if (CacheLengthUnit == VirtualizationCacheLengthUnit.Item)
-        {
-            return ApplyItemCache(startIndex, endIndex);
-        }
-
-        if (CacheLengthUnit != VirtualizationCacheLengthUnit.Pixel)
-        {
-            return new(startIndex, endIndex);
-        }
-
-        var cacheBeforeInPixel = Math.Min(CacheLength.CacheBeforeViewport, offsetInPixel);
-        var cacheAfterInPixel = Math.Min(
-            CacheLength.CacheAfterViewport,
-            GetHeight(Extent) - viewportHeight - offsetInPixel);
-
-        var rowCountInCacheBefore = (int)(cacheBeforeInPixel / GetHeight(ChildSize));
-        var rowCountInCacheAfter =
-            ((int)Math.Ceiling((offsetInPixel + viewportHeight + cacheAfterInPixel) / GetHeight(ChildSize)))
-            - (int)Math.Ceiling((offsetInPixel + viewportHeight) / GetHeight(ChildSize));
-
-        return new(
-            Math.Max(startIndex - (rowCountInCacheBefore * ItemsPerRowCount), 0),
-            Math.Min(endIndex + (rowCountInCacheAfter * ItemsPerRowCount), Items.Count - 1));
+        groupItem.ItemDesiredSizes = new(
+            CreateSize(width, RowCount),
+            CreateSize(width, rows.InView),
+            CreateSize(width, rows.Before),
+            CreateSize(width, rows.After),
+            desiredSize,
+            CreateSize(width, rows.InView * rowHeight),
+            CreateSize(width, rows.Before * rowHeight),
+            CreateSize(width, rows.After * rowHeight));
     }
 
     /// <summary>Gets the full item range.</summary>
@@ -301,23 +281,14 @@ public partial class VirtualizingWrapPanel : VirtualizingPanelBase
 
     /// <summary>Gets the item range for a non-grouped panel.</summary>
     /// <returns>The item range.</returns>
-    private ItemRange GetFlatItemRange()
-    {
-        var viewportStartPosition = GetY(Offset);
-        var viewportEndPosition = GetY(Offset) + GetHeight(Viewport);
-
-        if (CacheLengthUnit == VirtualizationCacheLengthUnit.Pixel)
-        {
-            viewportStartPosition = Math.Max(viewportStartPosition - CacheLength.CacheBeforeViewport, 0);
-            viewportEndPosition = Math.Min(viewportEndPosition + CacheLength.CacheAfterViewport, GetHeight(Extent));
-        }
-
-        var startIndex = GetRowIndex(viewportStartPosition) * ItemsPerRowCount;
-        var endRowIndex = GetRowIndex(viewportEndPosition);
-        var endIndex = Math.Min((endRowIndex * ItemsPerRowCount) + (ItemsPerRowCount - 1), Items.Count - 1);
-
-        return ApplyFlatCache(startIndex, endIndex);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private ItemRange GetFlatItemRange() =>
+        VirtualizingLayout.FlatRange(
+            GetY(Offset),
+            GetHeight(Viewport),
+            GetHeight(Extent),
+            new(GetHeight(ChildSize), ItemsPerRowCount, Items.Count),
+            new(CacheLength, CacheLengthUnit));
 
     /// <summary>Gets the item range for a grouped panel.</summary>
     /// <param name="groupItem">The grouped item.</param>
@@ -338,27 +309,33 @@ public partial class VirtualizingWrapPanel : VirtualizingPanelBase
         var startIndex = offsetRowIndex * ItemsPerRowCount;
         var endIndex = Math.Min(((offsetRowIndex + rowCountInViewport) * ItemsPerRowCount) - 1, Items.Count - 1);
 
-        return ApplyGroupedCache(startIndex, endIndex, offsetInPixel, viewportHeight);
+        return VirtualizingLayout.GroupedRange(
+            new(startIndex, endIndex),
+            offsetInPixel,
+            viewportHeight,
+            GetHeight(Extent),
+            new(GetHeight(ChildSize), ItemsPerRowCount, Items.Count),
+            new(CacheLength, CacheLengthUnit));
     }
 
     /// <summary>Gets the grouped offset row and pixel value.</summary>
     /// <param name="groupItem">The grouped item.</param>
     /// <param name="offset">The offset.</param>
     /// <returns>The offset row index and pixel offset.</returns>
-    private (int OffsetRowIndex, double OffsetInPixel) GetGroupedOffset(
+    private GroupOffset GetGroupedOffset(
         IHierarchicalVirtualizationAndScrollInfo groupItem,
         Point offset)
     {
         if (ScrollUnit == ScrollUnit.Item)
         {
             var offsetRowIndex = GetY(offset) >= 1 ? (int)GetY(offset) - 1 : 0;
-            return (offsetRowIndex, offsetRowIndex * GetHeight(ChildSize));
+            return new(offsetRowIndex, offsetRowIndex * GetHeight(ChildSize));
         }
 
         var offsetInPixel = Math.Min(
             Math.Max(GetY(offset) - GetHeight(groupItem.HeaderDesiredSizes.PixelSize), 0),
             GetHeight(Extent));
-        return (GetRowIndex(offsetInPixel), offsetInPixel);
+        return new(VirtualizingLayout.RowIndex(offsetInPixel, GetHeight(ChildSize), Items.Count, ItemsPerRowCount), offsetInPixel);
     }
 
     /// <summary>Reads the first matching setter from the item container style.</summary>
@@ -385,17 +362,6 @@ public partial class VirtualizingWrapPanel : VirtualizingPanelBase
         }
 
         return (T)(value ?? fallbackValue);
-    }
-
-    /// <summary>Converts a distance along the scroll axis to a zero-based row index.</summary>
-    /// <param name="location">The distance from the panel's start along the scroll axis, in device-independent pixels.</param>
-    /// <returns>The row index, clamped between zero and the row count, inclusive.</returns>
-    private int GetRowIndex(double location)
-    {
-        var calculatedRowIndex = (int)Math.Floor(location / GetHeight(ChildSize));
-        var maxRowIndex = (int)Math.Ceiling((double)Items.Count / (double)ItemsPerRowCount);
-
-        return Math.Max(Math.Min(calculatedRowIndex, maxRowIndex), 0);
     }
 
     /// <summary>Updates the child size and row counts for the available space.</summary>
@@ -431,11 +397,10 @@ public partial class VirtualizingWrapPanel : VirtualizingPanelBase
             ChildSize = CalculateChildSize();
         }
 
-        ItemsPerRowCount = double.IsInfinity(GetWidth(availableSize))
-            ? Items.Count
-            : Math.Max(1, (int)Math.Floor(GetWidth(availableSize) / GetWidth(ChildSize)));
+        ItemsPerRowCount = VirtualizingLayout.ItemsPerRow(GetWidth(availableSize), GetWidth(ChildSize), Items.Count);
 
-        RowCount = (int)Math.Ceiling((double)Items.Count / ItemsPerRowCount);
+        // With no items and unlimited room there are none per row, and dividing would give no number.
+        RowCount = ItemsPerRowCount == 0 ? 0 : (int)Math.Ceiling((double)Items.Count / ItemsPerRowCount);
     }
 
     /// <summary>Creates and measures the first item container without size constraints.</summary>

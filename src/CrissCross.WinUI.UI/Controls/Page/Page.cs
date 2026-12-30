@@ -13,5 +13,5 @@ namespace CrissCross.WinUI.UI.Controls;
 public partial class Page : Microsoft.UI.Xaml.Controls.Page
 {
     /// <summary>Initializes a new instance of the <see cref="Page"/> class.</summary>
-    public Page() => DefaultStyleKey = typeof(Page);
+    public Page() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(Page));
 }

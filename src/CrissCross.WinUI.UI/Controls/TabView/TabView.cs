@@ -9,10 +9,15 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Displays a set of tabs and the content of the selected tab. Users can rearrange, open and close tabs.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{GetType().Name,nq}, {TabItems.Count,nq} tabs")]
 public partial class TabView : Microsoft.UI.Xaml.Controls.TabView
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => $"{GetType().Name}, {TabItems.Count} tabs";
+    /// <summary>Initializes a new instance of the <see cref="TabView"/> class.</summary>
+    public TabView()
+    {
+        if (DerivedControlStyles.IsSubclass(GetType(), typeof(TabView)))
+        {
+            Loading += static (sender, _) => DerivedControlStyles.Apply(sender, typeof(TabView));
+        }
+    }
 }

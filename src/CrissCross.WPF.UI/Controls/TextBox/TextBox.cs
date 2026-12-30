@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using System.Windows.Controls;
 using ReactiveUI;
 
@@ -12,15 +13,15 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Extended TextBox with additional parameters like PlaceholderText.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class TextBox : System.Windows.Controls.TextBox
+[DebuggerDisplay("{ToString(),nq}")]
+public partial class TextBox : System.Windows.Controls.TextBox, ITextInputHost
 {
     /// <summary>Identifies the <see cref="Icon"/> dependency property.</summary>
     public static readonly DependencyProperty IconProperty = DependencyProperty.Register(
         nameof(Icon),
-        typeof(IconElement),
+        typeof(IIconElement),
         typeof(TextBox),
-        new(null, null, IconElement.Coerce));
+        TextInputs.IconMetadata());
 
     /// <summary>Identifies the <see cref="IconPlacement"/> dependency property.</summary>
     public static readonly DependencyProperty IconPlacementProperty = DependencyProperty.Register(
@@ -41,7 +42,7 @@ public partial class TextBox : System.Windows.Controls.TextBox
         nameof(PlaceholderEnabled),
         typeof(bool),
         typeof(TextBox),
-        new(true, OnPlaceholderEnabledChanged));
+        TextInputs.PlaceholderEnabledMetadata());
 
     /// <summary>Identifies the <see cref="CurrentPlaceholderEnabled"/> dependency property.</summary>
     public static readonly DependencyProperty CurrentPlaceholderEnabledProperty = DependencyProperty.Register(
@@ -102,26 +103,13 @@ public partial class TextBox : System.Windows.Controls.TextBox
         RevealClearButton();
     }
 
-    /// <summary>Sets the placeholder text visibility.</summary>
-    protected void SetPlaceholderTextVisibility()
-    {
-        if (PlaceholderEnabled)
-        {
-            if (CurrentPlaceholderEnabled && Text.Length > 0)
-            {
-                SetCurrentValue(CurrentPlaceholderEnabledProperty, false);
-            }
+    /// <inheritdoc />
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    void ITextInputHost.PlaceholderEnabledChanged() => OnPlaceholderEnabledChanged();
 
-            if (!CurrentPlaceholderEnabled && Text.Length < 1)
-            {
-                SetCurrentValue(CurrentPlaceholderEnabledProperty, true);
-            }
-        }
-        else if (CurrentPlaceholderEnabled)
-        {
-            SetCurrentValue(CurrentPlaceholderEnabledProperty, false);
-        }
-    }
+    /// <summary>Shows the placeholder while the box is empty.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    protected void SetPlaceholderTextVisibility() => TextInputs.UpdatePlaceholder(this);
 
     /// <inheritdoc />
     protected override void OnGotFocus(RoutedEventArgs e)
@@ -133,58 +121,23 @@ public partial class TextBox : System.Windows.Controls.TextBox
         RevealClearButton();
     }
 
-    /// <summary>Reveals the clear button by <see cref="ShowClearButton"/> property.</summary>
-    protected void RevealClearButton()
-    {
-        if (!ClearButtonEnabled || !IsKeyboardFocusWithin)
-        {
-            return;
-        }
+    /// <summary>Shows the clear button while the box has the keyboard and some text.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    protected void RevealClearButton() => TextInputs.RevealClearButton(this);
 
-        SetCurrentValue(ShowClearButtonProperty, Text.Length > 0);
-    }
+    /// <summary>Hides the clear button once the box loses the keyboard.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    protected void HideClearButton() => TextInputs.HideClearButton(this);
 
-    /// <summary>Hides the clear button by <see cref="ShowClearButton"/> property.</summary>
-    protected void HideClearButton()
-    {
-        if (!ClearButtonEnabled || IsKeyboardFocusWithin || !ShowClearButton)
-        {
-            return;
-        }
+    /// <summary>Empties the box.</summary>
+    protected virtual void OnClearButtonClick() => TextInputs.Clear(this);
 
-        SetCurrentValue(ShowClearButtonProperty, false);
-    }
-
-    /// <summary>Triggered when the user clicks the clear text button.</summary>
-    protected virtual void OnClearButtonClick()
-    {
-        if (Text.Length == 0)
-        {
-            return;
-        }
-
-        SetCurrentValue(TextProperty, string.Empty);
-    }
-
-    /// <summary>Triggered by clicking a button in the control template.</summary>
+    /// <summary>Runs when a button of the template is clicked.</summary>
     /// <param name="parameter">The parameter.</param>
     protected virtual void OnTemplateButtonClick(string? parameter)
     {
         Debug.WriteLine($"INFO: {typeof(TextBox)} button clicked", "Wpf.Ui.TextBox");
 
         OnClearButtonClick();
-    }
-
-    /// <summary>Notifies a text box that its placeholder setting changed.</summary>
-    /// <param name="d">The object that received the change. The callback acts only on text boxes.</param>
-    /// <param name="_">Unused event arguments required by the dependency property callback.</param>
-    private static void OnPlaceholderEnabledChanged(DependencyObject d, DependencyPropertyChangedEventArgs _)
-    {
-        if (d is not TextBox control)
-        {
-            return;
-        }
-
-        control.OnPlaceholderEnabledChanged();
     }
 }

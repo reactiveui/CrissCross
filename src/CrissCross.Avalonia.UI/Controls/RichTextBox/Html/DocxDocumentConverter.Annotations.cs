@@ -49,10 +49,10 @@ internal static partial class DocxDocumentConverter
                 continue;
             }
 
-            var notePath = ResolvePart(path, relation.Target);
+            var notePath = ResolvePart(path, relation.Value.Target);
             if (parts.TryGetValue(notePath, out var bytes))
             {
-                ReadNoteStory(ReadXml(bytes), kind, output, parts, notePath, styles);
+                ReadNoteStory(ReadXml(bytes, parts), kind, output, parts, notePath, styles);
             }
         }
     }
@@ -72,7 +72,7 @@ internal static partial class DocxDocumentConverter
         string path,
         Dictionary<string, XElement> styles)
     {
-        foreach (var note in document.Root?.Elements(Word + kind) ?? [])
+        foreach (var note in document.Root!.Elements(Word + kind))
         {
             var identifier = Value(note, AnnotationIdentifier);
             if (!int.TryParse(identifier, NumberStyles.Integer, CultureInfo.InvariantCulture, out var numeric) || numeric <= 0)
@@ -125,8 +125,9 @@ internal static partial class DocxDocumentConverter
         Dictionary<string, PackageRelationship> rels,
         Dictionary<string, XElement> styles)
     {
-        var complete = FindCompleteAnnotationRanges(FindAnnotationStory(paragraph));
-        var active = FindActiveAnnotationRanges(paragraph, complete);
+        var story = GetAnnotationStory(paragraph, parts);
+        var complete = story.Complete;
+        var active = story.ActiveAt(paragraph);
         HashSet<XElement> consumed = [];
         foreach (var child in paragraph.Elements())
         {
@@ -165,12 +166,19 @@ internal static partial class DocxDocumentConverter
         _ = output.Append("<mark");
         Attribute(output, "data-comment-id", identifier);
         var relation = FindReaderRelationship(rels, "/comments");
-        if (relation is null || !parts.TryGetValue(ResolvePart(path, relation.Target), out var bytes))
+        if (relation is null)
         {
             return;
         }
 
-        var comment = FindReaderElement(ReadXml(bytes).Root, Word + "comment", AnnotationIdentifier, identifier);
+        var package = (DocxPackage)parts;
+        var commentsPath = ResolvePart(path, relation.Value.Target);
+        if (!package.ContainsKey(commentsPath))
+        {
+            return;
+        }
+
+        var comment = package.Find(package.Root(commentsPath), Word + "comment", AnnotationIdentifier, identifier);
         Attribute(output, "data-author", Value(comment, "author"));
         Attribute(output, "data-docx-date", Value(comment, "date"));
         var text = new StringBuilder();

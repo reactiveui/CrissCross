@@ -137,7 +137,7 @@ public partial class InputPageView : ReactiveUserControl<InputPageViewModel>
         + "below.</p><ul><li>Drop plain text, HTML, image files, or data:image URIs.</li>"
         + "<li>Copy/cut preserves selected rich HTML and plain-text fallback.</li>"
         + "<li>Save/load supports HTML, Markdown, and plain-text streams.</li></ul>"
-        + "<p><a href='https://www.reactiveui.net'>ReactiveUI documentation</a> — links retain their destination through editing and clipboard transfer.</p>"
+        + "<p><a href='https://www.reactiveui.net'>ReactiveUI documentation</a> \u2014 links retain their destination through editing and clipboard transfer.</p>" // em dash
         + "<p><img src='" + DemoImageDataUri + "' width='96' height='96' /></p>"
         + "<h2 style='break-before:page;color:#17365D'>Quarterly project review</h2>"
         + "<p style='font-family:Georgia;font-size:18px'>A second sheet demonstrates measured pagination, editable tables, images, and styled document content.</p>"

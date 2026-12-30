@@ -34,76 +34,6 @@ namespace CrissCross.WinUI.UI.Controls;
 [DebuggerDisplay("TitleBar: {Title}")]
 public partial class TitleBar : Control, IThemeControl
 {
-    /// <summary>Property for <see cref="Title"/>.</summary>
-    public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(
-        nameof(Title),
-        typeof(string),
-        typeof(TitleBar),
-        new(null, static (d, _) => ((TitleBar)d).UpdateParts()));
-
-    /// <summary>Property for <see cref="TitleContent"/>.</summary>
-    public static readonly DependencyProperty TitleContentProperty = DependencyProperty.Register(
-        nameof(TitleContent),
-        typeof(object),
-        typeof(TitleBar),
-        new(null, static (d, _) => ((TitleBar)d).UpdateParts()));
-
-    /// <summary>Property for <see cref="ButtonsForeground"/>.</summary>
-    public static readonly DependencyProperty ButtonsForegroundProperty = DependencyProperty.Register(
-        nameof(ButtonsForeground),
-        typeof(Brush),
-        typeof(TitleBar),
-        new(null));
-
-    /// <summary>Property for <see cref="ButtonsBackground"/>.</summary>
-    public static readonly DependencyProperty ButtonsBackgroundProperty = DependencyProperty.Register(
-        nameof(ButtonsBackground),
-        typeof(Brush),
-        typeof(TitleBar),
-        new(null));
-
-    /// <summary>Property for <see cref="IsMaximized"/>.</summary>
-    public static readonly DependencyProperty IsMaximizedProperty = DependencyProperty.Register(
-        nameof(IsMaximized),
-        typeof(bool),
-        typeof(TitleBar),
-        new(false, static (d, _) => ((TitleBar)d).UpdateParts()));
-
-    /// <summary>Property for <see cref="ShowMaximize"/>.</summary>
-    public static readonly DependencyProperty ShowMaximizeProperty = DependencyProperty.Register(
-        nameof(ShowMaximize),
-        typeof(bool),
-        typeof(TitleBar),
-        new(true, static (d, _) => ((TitleBar)d).UpdateParts()));
-
-    /// <summary>Property for <see cref="ShowMinimize"/>.</summary>
-    public static readonly DependencyProperty ShowMinimizeProperty = DependencyProperty.Register(
-        nameof(ShowMinimize),
-        typeof(bool),
-        typeof(TitleBar),
-        new(true, static (d, _) => ((TitleBar)d).UpdateParts()));
-
-    /// <summary>Property for <see cref="ShowHelp"/>.</summary>
-    public static readonly DependencyProperty ShowHelpProperty = DependencyProperty.Register(
-        nameof(ShowHelp),
-        typeof(bool),
-        typeof(TitleBar),
-        new(false, static (d, _) => ((TitleBar)d).UpdateParts()));
-
-    /// <summary>Property for <see cref="ShowClose"/>.</summary>
-    public static readonly DependencyProperty ShowCloseProperty = DependencyProperty.Register(
-        nameof(ShowClose),
-        typeof(bool),
-        typeof(TitleBar),
-        new(true, static (d, _) => ((TitleBar)d).UpdateParts()));
-
-    /// <summary>Property for <see cref="Icon"/>.</summary>
-    public static readonly DependencyProperty IconProperty = DependencyProperty.Register(
-        nameof(Icon),
-        typeof(IconElement),
-        typeof(TitleBar),
-        new(null, static (d, _) => ((TitleBar)d).UpdateParts()));
-
     /// <summary>Property for <see cref="Content"/>.</summary>
     public static readonly DependencyProperty ContentProperty = DependencyProperty.Register(
         nameof(Content),
@@ -111,52 +41,16 @@ public partial class TitleBar : Control, IThemeControl
         typeof(TitleBar),
         new(null));
 
-    /// <summary>The template part that shows the icon.</summary>
-    private const string ElementIcon = "PART_Icon";
-
     /// <summary>The template part around the icon and the title.</summary>
     private const string ElementTitleStackPanel = "TitleStackPanel";
 
-    /// <summary>The template part of the help button.</summary>
-    private const string ElementHelpButton = "PART_HelpButton";
-
-    /// <summary>The template part of the minimize button.</summary>
-    private const string ElementMinimizeButton = "PART_MinimizeButton";
-
-    /// <summary>The template part of the button that maximizes and restores.</summary>
-    private const string ElementMaximizeButton = "PART_MaximizeButton";
-
-    /// <summary>The template part of the close button.</summary>
-    private const string ElementCloseButton = "PART_CloseButton";
-
-    /// <summary>The window that shows this title bar.</summary>
-    private Microsoft.UI.Xaml.Window? _window;
-
-    /// <summary>The frame of the window.</summary>
-    private AppWindow? _appWindow;
-
-    /// <summary>Shows the icon.</summary>
-    private FrameworkElement? _icon;
-
-    /// <summary>Holds the icon and the title.</summary>
-    private FrameworkElement? _titlePanel;
-
-    /// <summary>The help button.</summary>
-    private TitleBarButton? _helpButton;
-
-    /// <summary>The minimize button.</summary>
-    private TitleBarButton? _minimizeButton;
-
-    /// <summary>The button that maximizes and restores.</summary>
-    private TitleBarButton? _maximizeButton;
-
-    /// <summary>The close button.</summary>
-    private TitleBarButton? _closeButton;
+    /// <summary>The values that change.</summary>
+    private TitleBarState _state;
 
     /// <summary>Initializes a new instance of the <see cref="TitleBar"/> class.</summary>
     public TitleBar()
     {
-        DefaultStyleKey = typeof(TitleBar);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(TitleBar));
         Content = [];
         ApplicationTheme = ApplicationThemeManager.GetAppTheme();
         SetValue(TemplateButtonCommandProperty, ReactiveCommand.Create<TitleBarButtonType>(OnTemplateButtonClick));
@@ -178,18 +72,18 @@ public partial class TitleBar : Control, IThemeControl
     /// <summary>Occurs when the help button is clicked.</summary>
     public event EventHandler<RoutedEventArgs>? HelpClicked;
 
-    /// <summary>Gets or sets the elements displayed after the title.</summary>
-    public ObservableCollection<FrameworkElement> Content
-    {
-        get => (ObservableCollection<FrameworkElement>)GetValue(ContentProperty);
-        set => SetValue(ContentProperty, value);
-    }
-
     /// <summary>Gets or sets the icon displayed on the left.</summary>
     public IconElement? Icon
     {
         get => (IconElement?)GetValue(IconProperty);
         set => SetValue(IconProperty, value);
+    }
+
+    /// <summary>Gets or sets the elements displayed after the title.</summary>
+    public ObservableCollection<FrameworkElement> Content
+    {
+        get => (ObservableCollection<FrameworkElement>)GetValue(ContentProperty);
+        set => SetValue(ContentProperty, value);
     }
 
     /// <summary>Gets or sets the action that replaces maximizing and restoring the window.</summary>
@@ -198,31 +92,70 @@ public partial class TitleBar : Control, IThemeControl
     /// <summary>Gets or sets the action that replaces minimizing the window.</summary>
     public Action<TitleBar, Microsoft.UI.Xaml.Window>? MinimizeActionOverride { get; set; }
 
+    /// <summary>Gets or sets what exits the application when <see cref="ForceShutdown"/> is set.</summary>
+    internal Action Shutdown { get; set; } = UiApplication.Current.Shutdown;
+
     /// <summary>Gets the areas of the title bar that Windows handles.</summary>
     private TitleBarRegions Regions => field ??= new(this, OnMaximizeRegionClick);
 
     /// <summary>Gets a value indicating whether Windows may handle the maximize button, which then offers snap layouts.</summary>
     private bool UsesNativeMaximize => ShowMaximize && CanMaximize && MaximizeActionOverride is null;
 
-    /// <inheritdoc />
-    protected override void OnApplyTemplate()
-    {
-        base.OnApplyTemplate();
+    /// <summary>Gets the window that an action replacing the default one works on.</summary>
+    /// <param name="window">The window that shows the title bar, if it is registered.</param>
+    /// <returns>The window.</returns>
+    /// <exception cref="InvalidOperationException">The window is not registered.</exception>
+    internal static Microsoft.UI.Xaml.Window RequireRegistered(Microsoft.UI.Xaml.Window? window) =>
+        window ?? throw new InvalidOperationException(
+            $"Register the window with {nameof(UiApplication)}.{nameof(UiApplication.RegisterWindow)} to use this action.");
 
-        _icon = GetTemplateChild(ElementIcon) as FrameworkElement;
-        _titlePanel = GetTemplateChild(ElementTitleStackPanel) as FrameworkElement;
-        ReplaceButton(ref _helpButton, ElementHelpButton);
-        ReplaceButton(ref _minimizeButton, ElementMinimizeButton);
-        ReplaceButton(ref _maximizeButton, ElementMaximizeButton);
-        ReplaceButton(ref _closeButton, ElementCloseButton);
-        UpdateParts();
+    /// <summary>Converts a position in a window to the screen and shows the system menu there.</summary>
+    /// <param name="windowHandle">The window.</param>
+    /// <param name="position">The position in effective pixels.</param>
+    /// <param name="scale">The display scale.</param>
+    /// <param name="isMaximized">Whether the window is maximized.</param>
+    /// <param name="show">Shows the menu at a screen position.</param>
+    internal static void OpenSystemMenu(
+        nint windowHandle,
+        Windows.Foundation.Point position,
+        double scale,
+        bool isMaximized,
+        Action<nint, int, int, bool> show)
+    {
+        var point = new ScreenPoint((int)(position.X * scale), (int)(position.Y * scale));
+        if (!NativeMethods.ClientToScreen(windowHandle, ref point))
+        {
+            return;
+        }
+
+        show(windowHandle, point.X, point.Y, isMaximized);
     }
 
-    /// <summary>Connects the title bar to its window.</summary>
-    /// <param name="e">The event data.</param>
-    protected virtual void OnLoaded(RoutedEventArgs e)
+    /// <summary>Shows the system menu of the window at a position in it.</summary>
+    /// <param name="position">The position in effective pixels.</param>
+    /// <param name="show">Shows the menu at a screen position.</param>
+    /// <returns><see langword="true"/> if the title bar is connected to a window.</returns>
+    internal bool ShowSystemMenuAt(Windows.Foundation.Point position, Action<nint, int, int, bool> show)
     {
-        if (DesignerHelper.IsInDesignMode)
+        if (_state.AppWindow is null)
+        {
+            return false;
+        }
+
+        OpenSystemMenu(
+            Microsoft.UI.Win32Interop.GetWindowFromWindowId(_state.AppWindow.Id),
+            position,
+            WindowPlacement.GetRootScale(XamlRoot),
+            IsMaximized,
+            show);
+        return true;
+    }
+
+    /// <summary>Connects the title bar to its window, unless a designer hosts it.</summary>
+    /// <param name="isInDesignMode">Whether a designer hosts the title bar.</param>
+    internal void Connect(bool isInDesignMode)
+    {
+        if (isInDesignMode)
         {
             return;
         }
@@ -231,29 +164,71 @@ public partial class TitleBar : Control, IThemeControl
         ApplicationTheme = ApplicationThemeManager.GetAppTheme();
         ApplicationThemeManager.Changed += OnThemeChanged;
 
-        _window = WindowLocator.GetWindow(this);
-        _appWindow = WindowLocator.GetAppWindow(this);
-        if (_appWindow is null)
+        var window = WindowLocator.GetWindow(this);
+        _state = _state with { Window = window };
+        var appWindow = WindowLocator.GetAppWindow(this);
+        _state = _state with { AppWindow = appWindow };
+        if (_state.AppWindow is null)
         {
             return;
         }
 
-        if (_window is not null)
+        if (_state.Window is not null)
         {
-            _window.ExtendsContentIntoTitleBar = true;
-            _window.SetTitleBar(this);
+            _state.Window.ExtendsContentIntoTitleBar = true;
+            _state.Window.SetTitleBar(this);
         }
         else
         {
-            _appWindow.TitleBar.ExtendsContentIntoTitleBar = true;
+            _state.AppWindow.TitleBar.ExtendsContentIntoTitleBar = true;
         }
 
-        _appWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Collapsed;
-        _appWindow.Changed += OnWindowChanged;
-        IsMaximized = WindowLocator.IsMaximized(_appWindow);
-        Regions.Attach(_appWindow);
+        _state.AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Collapsed;
+        _state.AppWindow.Changed += OnWindowChanged;
+        IsMaximized = WindowLocator.IsMaximized(_state.AppWindow);
+        Regions.Attach(_state.AppWindow);
         UpdateRegions();
     }
+
+    /// <summary>Reports a click on the maximize button that Windows delivered.</summary>
+    /// <param name="wasMaximized">Whether the window was maximized when the button went down.</param>
+    internal void OnMaximizeRegionClick(bool wasMaximized)
+    {
+        // Windows may already have changed the window for this click.
+        if (WindowLocator.IsMaximized(_state.AppWindow) != wasMaximized)
+        {
+            MaximizeClicked?.Invoke(this, new());
+            return;
+        }
+
+        _state.MaximizeButton?.InvokeClick();
+    }
+
+    /// <inheritdoc />
+    protected override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+
+        _state = _state with
+        {
+            Icon = GetTemplateChild(ElementIcon) as FrameworkElement,
+            TitlePanel = GetTemplateChild(ElementTitleStackPanel) as FrameworkElement,
+        };
+        var helpButton = ReplaceButton(_state.HelpButton, ElementHelpButton);
+        _state = _state with { HelpButton = helpButton };
+        var minimizeButton = ReplaceButton(_state.MinimizeButton, ElementMinimizeButton);
+        _state = _state with { MinimizeButton = minimizeButton };
+        var maximizeButton = ReplaceButton(_state.MaximizeButton, ElementMaximizeButton);
+        _state = _state with { MaximizeButton = maximizeButton };
+        var closeButton = ReplaceButton(_state.CloseButton, ElementCloseButton);
+        _state = _state with { CloseButton = closeButton };
+        UpdateParts();
+    }
+
+    /// <summary>Connects the title bar to its window.</summary>
+    /// <param name="e">The event data.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    protected virtual void OnLoaded(RoutedEventArgs e) => Connect(DesignerHelper.IsInDesignMode);
 
     /// <summary>Runs when the application theme changes.</summary>
     /// <param name="sender">The source of the change.</param>
@@ -274,69 +249,101 @@ public partial class TitleBar : Control, IThemeControl
         part.Visibility = isVisible ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    /// <summary>The default and the change callback of <see cref="Title"/>.</summary>
+    /// <returns>The metadata.</returns>
+    private static PropertyMetadata TitleMetadata() =>
+        new(null, static (d, _) => ((TitleBar)d).UpdateParts());
+
+    /// <summary>The default and the change callback of <see cref="TitleContent"/>.</summary>
+    /// <returns>The metadata.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static PropertyMetadata TitleContentMetadata() =>
+        TitleMetadata();
+
+    /// <summary>The default and the change callback of <see cref="ButtonsForeground"/>.</summary>
+    /// <returns>The metadata.</returns>
+    private static PropertyMetadata ButtonsForegroundMetadata() =>
+        new(null);
+
+    /// <summary>The default and the change callback of <see cref="ButtonsBackground"/>.</summary>
+    /// <returns>The metadata.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static PropertyMetadata ButtonsBackgroundMetadata() =>
+        ButtonsForegroundMetadata();
+
+    /// <summary>The default and the change callback of <see cref="IsMaximized"/>.</summary>
+    /// <returns>The metadata.</returns>
+    private static PropertyMetadata IsMaximizedMetadata() =>
+        new(false, static (d, _) => ((TitleBar)d).UpdateParts());
+
+    /// <summary>The default and the change callback of <see cref="ShowMaximize"/>.</summary>
+    /// <returns>The metadata.</returns>
+    private static PropertyMetadata ShowMaximizeMetadata() =>
+        new(true, static (d, _) => ((TitleBar)d).UpdateParts());
+
     /// <summary>Stops following the window and the theme.</summary>
     private void Detach()
     {
         ApplicationThemeManager.Changed -= OnThemeChanged;
         Regions.Detach();
-        if (_appWindow is null)
+        if (_state.AppWindow is null)
         {
             return;
         }
 
-        _appWindow.Changed -= OnWindowChanged;
-        _appWindow = null;
-        _window = null;
+        _state.AppWindow.Changed -= OnWindowChanged;
+        _state = _state with { AppWindow = null, Window = null };
     }
 
     /// <summary>Gets a button from the template and listens for its clicks.</summary>
-    /// <param name="button">The button of the earlier template. It is replaced by the new one.</param>
+    /// <param name="previous">The button of the earlier template, which is no longer listened to.</param>
     /// <param name="name">The name of the part.</param>
-    private void ReplaceButton(ref TitleBarButton? button, string name)
+    /// <returns>The button of the new template, or null when it has none.</returns>
+    private TitleBarButton? ReplaceButton(TitleBarButton? previous, string name)
     {
-        if (button is not null)
+        if (previous is not null)
         {
-            button.Click -= OnButtonClick;
+            previous.Click -= OnButtonClick;
         }
 
-        button = GetTemplateChild(name) as TitleBarButton;
-        if (button is null)
+        if (GetTemplateChild(name) is not TitleBarButton button)
         {
-            return;
+            return null;
         }
 
         button.Click += OnButtonClick;
+        return button;
     }
 
     /// <summary>Applies the properties to the parts.</summary>
     private void UpdateParts()
     {
-        SetVisible(_icon, Icon is not null);
-        SetVisible(_titlePanel, Icon is not null || Title is not null || TitleContent is not null);
-        SetVisible(_helpButton, ShowHelp);
-        SetVisible(_minimizeButton, ShowMinimize);
-        SetVisible(_maximizeButton, ShowMaximize);
-        SetVisible(_closeButton, ShowClose);
-        if (_maximizeButton is null)
+        SetVisible(_state.Icon, Icon is not null);
+        SetVisible(_state.TitlePanel, Icon is not null || Title is not null || TitleContent is not null);
+        SetVisible(_state.HelpButton, ShowHelp);
+        SetVisible(_state.MinimizeButton, ShowMinimize);
+        SetVisible(_state.MaximizeButton, ShowMaximize);
+        SetVisible(_state.CloseButton, ShowClose);
+        if (_state.MaximizeButton is null)
         {
             return;
         }
 
-        _maximizeButton.ButtonType = IsMaximized ? TitleBarButtonType.Restore : TitleBarButtonType.Maximize;
+        _state.MaximizeButton.ButtonType = IsMaximized ? TitleBarButtonType.Restore : TitleBarButtonType.Maximize;
     }
 
     /// <summary>Tells Windows which areas are buttons and which take part in dragging.</summary>
     private void UpdateRegions()
     {
-        if (_appWindow is null)
+        if (_state.AppWindow is null)
         {
             return;
         }
 
         Regions.Begin();
-        Regions.AddInteractive(_helpButton);
-        Regions.AddInteractive(_minimizeButton);
-        Regions.AddInteractive(_closeButton);
+        Regions.AddInteractive(_state.HelpButton);
+        Regions.AddInteractive(_state.MinimizeButton);
+        Regions.AddInteractive(_state.CloseButton);
         Regions.AddInteractive(Header as FrameworkElement);
         Regions.AddInteractive(TitleContent as FrameworkElement);
         for (var index = 0; index < Content?.Count; index++)
@@ -346,40 +353,24 @@ public partial class TitleBar : Control, IThemeControl
 
         if (UsesNativeMaximize)
         {
-            Regions.SetMaximize(_maximizeButton);
+            Regions.SetMaximize(_state.MaximizeButton);
         }
         else
         {
-            Regions.AddInteractive(_maximizeButton);
+            Regions.AddInteractive(_state.MaximizeButton);
         }
 
-        Regions.SetIcon(CloseWindowByDoubleClickOnIcon ? _icon : null);
-        Regions.Commit(_window is null);
+        Regions.SetIcon(CloseWindowByDoubleClickOnIcon ? _state.Icon : null);
+        Regions.Commit(_state.Window is null);
     }
 
     /// <summary>Shows the system menu when an element in the title bar is right-clicked.</summary>
     /// <param name="sender">The title bar.</param>
     /// <param name="e">The position of the pointer.</param>
     /// <remarks>Windows shows the menu itself for the empty parts of the title bar.</remarks>
-    private void OnRightTapped(object sender, RightTappedRoutedEventArgs e)
-    {
-        if (_appWindow is null)
-        {
-            return;
-        }
-
-        e.Handled = true;
-        var handle = Microsoft.UI.Win32Interop.GetWindowFromWindowId(_appWindow.Id);
-        var scale = XamlRoot?.RasterizationScale ?? 1;
-        var position = e.GetPosition(null);
-        var point = new ScreenPoint((int)(position.X * scale), (int)(position.Y * scale));
-        if (!NativeMethods.ClientToScreen(handle, ref point))
-        {
-            return;
-        }
-
-        NativeMethods.ShowSystemMenu(handle, point.X, point.Y, IsMaximized);
-    }
+    [ExcludeFromCodeCoverage]
+    private void OnRightTapped(object sender, RightTappedRoutedEventArgs e) =>
+        e.Handled = ShowSystemMenuAt(e.GetPosition(null), NativeMethods.ShowSystemMenu);
 
     /// <summary>Runs the command with the type of the clicked button.</summary>
     /// <param name="sender">The clicked button.</param>
@@ -392,20 +383,6 @@ public partial class TitleBar : Control, IThemeControl
         }
 
         command.Execute(((TitleBarButton)sender).ButtonType);
-    }
-
-    /// <summary>Reports a click on the maximize button that Windows delivered.</summary>
-    /// <param name="wasMaximized">Whether the window was maximized when the button went down.</param>
-    private void OnMaximizeRegionClick(bool wasMaximized)
-    {
-        // Windows may already have changed the window for this click.
-        if (WindowLocator.IsMaximized(_appWindow) != wasMaximized)
-        {
-            MaximizeClicked?.Invoke(this, new());
-            return;
-        }
-
-        _maximizeButton?.InvokeClick();
     }
 
     /// <summary>Follows the state of the window.</summary>
@@ -459,16 +436,16 @@ public partial class TitleBar : Control, IThemeControl
     {
         if (ForceShutdown)
         {
-            UiApplication.Current.Shutdown();
+            Shutdown();
             return;
         }
 
-        if (_appWindow is null)
+        if (_state.AppWindow is null)
         {
             return;
         }
 
-        _ = NativeMethods.RequestClose(Microsoft.UI.Win32Interop.GetWindowFromWindowId(_appWindow.Id));
+        _ = NativeMethods.RequestClose(Microsoft.UI.Win32Interop.GetWindowFromWindowId(_state.AppWindow.Id));
     }
 
     /// <summary>Minimizes the window, or runs the action that replaces it.</summary>
@@ -476,11 +453,11 @@ public partial class TitleBar : Control, IThemeControl
     {
         if (MinimizeActionOverride is { } action)
         {
-            action(this, GetRegisteredWindow());
+            action(this, RequireRegistered(_state.Window));
             return;
         }
 
-        if (_appWindow?.Presenter is not OverlappedPresenter presenter)
+        if (_state.AppWindow?.Presenter is not OverlappedPresenter presenter)
         {
             return;
         }
@@ -498,16 +475,16 @@ public partial class TitleBar : Control, IThemeControl
 
         if (MaximizeActionOverride is { } action)
         {
-            action(this, GetRegisteredWindow());
+            action(this, RequireRegistered(_state.Window));
             return;
         }
 
-        if (_appWindow?.Presenter is not OverlappedPresenter presenter)
+        if (_state.AppWindow?.Presenter is not OverlappedPresenter presenter)
         {
             return;
         }
 
-        if (WindowLocator.IsMaximized(_appWindow))
+        if (WindowLocator.IsMaximized(_state.AppWindow))
         {
             presenter.Restore();
         }
@@ -516,11 +493,4 @@ public partial class TitleBar : Control, IThemeControl
             presenter.Maximize();
         }
     }
-
-    /// <summary>Gets the window for an action that replaces the default one.</summary>
-    /// <returns>The window.</returns>
-    /// <exception cref="InvalidOperationException">The window is not registered.</exception>
-    private Microsoft.UI.Xaml.Window GetRegisteredWindow() =>
-        _window ?? throw new InvalidOperationException(
-            $"Register the window with {nameof(UiApplication)}.{nameof(UiApplication.RegisterWindow)} to use this action.");
 }

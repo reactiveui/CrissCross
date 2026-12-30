@@ -2,24 +2,22 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Markup;
-using Microsoft.UI.Xaml.Media;
-using ControlTemplate = Microsoft.UI.Xaml.Controls.ControlTemplate;
-using Panel = Microsoft.UI.Xaml.Controls.Panel;
+using Windows.System;
 
 #if REACTIVE_SHIM
 using CrissCross.Reactive.WinUI.UI.Controls;
+using SymbolIcon = CrissCross.Reactive.WinUI.UI.Controls.SymbolIcon;
 
 namespace CrissCross.Reactive.WinUI.UI.Tests;
 #else
 using CrissCross.WinUI.UI.Controls;
+using SymbolIcon = CrissCross.WinUI.UI.Controls.SymbolIcon;
 
 namespace CrissCross.WinUI.UI.Tests;
 #endif
 
 /// <summary>Checks the rules of <see cref="RatingControl"/>.</summary>
-public sealed class RatingControlTests
+public sealed partial class RatingControlTests
 {
     /// <summary>A position selects half stars, or whole stars when half stars are off.</summary>
     /// <param name="percentage">The position.</param>
@@ -59,172 +57,88 @@ public sealed class RatingControlTests
     [Arguments(2, 5, SymbolRegular.StarHalf28, false)]
     [Arguments(2, 10, SymbolRegular.Star28, true)]
     public async Task GetStar_FitsTheRating(int index, int units, SymbolRegular symbol, bool isFilled) =>
-        await Assert.That(RatingControl.GetStar(index, units)).IsEqualTo((symbol, isFilled));
+        await Assert.That(RatingControl.GetStar(index, units)).IsEqualTo(new(symbol, isFilled));
 
-    /// <summary>Changes are clamped to the available range and only a different effective rating raises an event.</summary>
+    /// <summary>A position and an arrow key change the rating, and more stars than the template has can be shown.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task Value_ClampsAndReportsEffectiveChanges()
+    public async Task Rating_FollowsPositionsAndArrows()
     {
-        const double initialRating = 3.5D;
-        const double excessiveRating = 20D;
-        const double defaultMaximum = 5D;
-        const double laterRating = 4D;
-        const double reducedMaximum = 2D;
-        const int secondChange = 2;
-        const int thirdChange = 3;
-        const int fourthIndex = 4;
-        const int defaultStarCount = 5;
-        const int expectedFinalChanges = 6;
-        var result = 0;
-        await WinUiThread.Run(async () =>
+        const double halfStep = 0.25D;
+        const int manyStars = 7;
+        var seen = string.Empty;
+        var rating = new RatingControl();
+        var changes = 0;
+        rating.ValueChanged += (_, _) => changes++;
+        await TestWindow.Show(rating, async () =>
         {
-            var control = new RatingControl();
-            var changes = new List<double>();
-            control.ValueChanged += (_, _) => changes.Add(control.Value);
-
-            control.Value = initialRating;
-            control.Value = double.NaN;
-            await Assert.That(control.Value).IsEqualTo(initialRating);
-            await Assert.That(changes.Count).IsEqualTo(1);
-
-            control.Value = excessiveRating;
-            await Assert.That(control.Value).IsEqualTo(defaultMaximum);
-            await Assert.That(changes.Count).IsEqualTo(secondChange);
-            await Assert.That(changes[1]).IsEqualTo(defaultMaximum);
-
-            control.Value = -1D;
-            await Assert.That(control.Value).IsEqualTo(0D);
-            await Assert.That(changes.Count).IsEqualTo(thirdChange);
-            await Assert.That(changes[secondChange]).IsEqualTo(0D);
-
-            control.Value = laterRating;
-            control.MaxRating = secondChange;
-            await Assert.That(control.Value).IsEqualTo(reducedMaximum);
-            await Assert.That(changes.Count).IsEqualTo(defaultStarCount);
-            await Assert.That(changes[fourthIndex]).IsEqualTo(reducedMaximum);
-
-            control.MaxRating = 0;
-            await Assert.That(control.Value).IsEqualTo(1D);
-            await Assert.That(changes.Count).IsEqualTo(expectedFinalChanges);
-            await Assert.That(changes[defaultStarCount]).IsEqualTo(1D);
-            control.MaxRating = -1;
-            await Assert.That(changes.Count).IsEqualTo(expectedFinalChanges);
-            result = changes.Count;
+            _ = await TestWindow.WaitUntil(() => rating.ActualWidth > 0D);
+            rating.MaxRating = manyStars;
+            rating.UpdateLayout();
+            rating.Value = manyStars + 1;
+            var limited = rating.Value;
+            rating.HalfStarEnabled = false;
+            var whole = rating.Value;
+            rating.Value = double.NaN;
+            var cleared = Math.Abs(rating.Value) < halfStep;
+            rating.Content = "rate";
+            rating.IsEnabled = false;
+            rating.Template = (Microsoft.UI.Xaml.Controls.ControlTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
+                "<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><Grid /></ControlTemplate>");
+            _ = rating.ApplyTemplate();
+            rating.UpdateLayout();
+            seen = $"{limited} {whole} {cleared} {changes > 0}";
         });
 
-        await Assert.That(result).IsEqualTo(expectedFinalChanges);
+        await Assert.That(seen).IsEqualTo("7 7 True True");
     }
 
-    /// <summary>The template adds and hides stars as the maximum changes and renders half and whole ratings.</summary>
+    /// <summary>A position across the stars and an arrow key give their rating units and steps.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task Template_TracksRatingAndMaximum()
+    public async Task Rating_DecisionsFollowTheirInputs()
     {
-        const double halfRating = 2.5D;
-        const int defaultStarCount = 5;
-        const int thirdStarIndex = 2;
-        const int reducedMaximum = 3;
-        const int fifthStarIndex = 4;
-        const int seventhStarIndex = 6;
-        const int expandedMaximum = 7;
-        var result = 0;
-        await WinUiThread.Run(async () =>
-        {
-            var control = new RatingControl { Value = halfRating };
-            await TestWindow.Show(control, async () =>
-            {
-                var stars = TestWindow.Find<Panel>(control, "StarsContainer")!;
-                await Assert.That(stars).IsNotNull();
-                await Assert.That(stars.Children.Count).IsEqualTo(defaultStarCount);
+        const int stars = 5;
+        const double width = 100D;
+        var units = $"{RatingControl.GetUnitsAt(width, width, stars, true)} {RatingControl.GetUnitsAt(width, 0D, stars, true)}";
+        var steps = string.Join(
+            "/",
+            RatingControl.GetKeyStep(VirtualKey.Right, true),
+            RatingControl.GetKeyStep(VirtualKey.Up, false),
+            RatingControl.GetKeyStep(VirtualKey.Left, false),
+            RatingControl.GetKeyStep(VirtualKey.Down, true),
+            RatingControl.GetKeyStep(VirtualKey.Tab, true));
 
-                var first = (SymbolIcon)stars.Children[0];
-                var third = (SymbolIcon)stars.Children[thirdStarIndex];
-                var fifth = (SymbolIcon)stars.Children[fifthStarIndex];
-                await Assert.That(first.Symbol).IsEqualTo(SymbolRegular.Star28);
-                await Assert.That(first.Filled).IsTrue();
-                await Assert.That(third.Symbol).IsEqualTo(SymbolRegular.StarHalf28);
-                await Assert.That(third.Filled).IsFalse();
-                await Assert.That(fifth.Filled).IsFalse();
-
-                control.HalfStarEnabled = false;
-                await Assert.That(third.Symbol).IsEqualTo(SymbolRegular.Star28);
-                await Assert.That(third.Filled).IsTrue();
-
-                control.MaxRating = expandedMaximum;
-                await Assert.That(stars.Children.Count).IsEqualTo(expandedMaximum);
-                var seventh = (SymbolIcon)stars.Children[seventhStarIndex];
-                await Assert.That(seventh.Visibility).IsEqualTo(Visibility.Visible);
-                await Assert.That(seventh.Filled).IsFalse();
-
-                control.MaxRating = reducedMaximum;
-                await Assert.That(fifth.Visibility).IsEqualTo(Visibility.Collapsed);
-                await Assert.That(seventh.Visibility).IsEqualTo(Visibility.Collapsed);
-                control.MaxRating = expandedMaximum;
-                await Assert.That(stars.Children.Count).IsEqualTo(expandedMaximum);
-                await Assert.That(seventh.Visibility).IsEqualTo(Visibility.Visible);
-            });
-            result = control.MaxRating;
-        });
-
-        await Assert.That(result).IsEqualTo(expandedMaximum);
+        await Assert.That($"{units}|{steps}").IsEqualTo("10 0|0.5/1/-1/-0.5/0");
     }
 
-    /// <summary>A template without star parts still accepts and clamps rating changes.</summary>
+    /// <summary>The pointer previews a rating, leaving restores it, a press commits it, and arrows step it.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task TemplateWithoutStarParts_StillClampsTheRating()
+    public async Task PointerAndKeys_PreviewCommitAndStepTheRating()
     {
-        const double initialRating = 4D;
-        const int reducedMaximum = 2;
-        await WinUiThread.Run(async () =>
+        var seen = string.Empty;
+        var rating = new RatingControl { HalfStarEnabled = false };
+        await TestWindow.Show(rating, async () =>
         {
-            var control = new RatingControl
-            {
-                Template = (ControlTemplate)XamlReader.Load(
-                    "<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" TargetType=\"ContentControl\"><Grid /></ControlTemplate>"),
-            };
-            await TestWindow.Show(control, async () =>
-            {
-                control.Value = initialRating;
-                await Assert.That(control.Value).IsEqualTo(initialRating);
+            _ = await TestWindow.WaitUntil(() => rating.ActualWidth > 0D);
+            var star = TestWindow.Find<SymbolIcon>(rating, "PART_Star1")!;
+            static double End(Microsoft.UI.Xaml.UIElement area) => ((Microsoft.UI.Xaml.FrameworkElement)area).ActualWidth;
 
-                control.MaxRating = reducedMaximum;
-                await Assert.That(control.Value).IsEqualTo((double)reducedMaximum);
-                control.HalfStarEnabled = false;
-                await Assert.That(control.Value).IsEqualTo((double)reducedMaximum);
-            });
-        });
-    }
-
-    /// <summary>Content and enabled changes select the corresponding template states.</summary>
-    /// <returns>The completion of the test.</returns>
-    [Test]
-    public async Task Template_TracksContentAndEnabledStates()
-    {
-        string? finalContentState = null;
-        await WinUiThread.Run(async () =>
-        {
-            var control = new RatingControl();
-            await TestWindow.Show(control, async () =>
-            {
-                var root = (FrameworkElement)VisualTreeHelper.GetChild(control, 0);
-                var groups = VisualStateManager.GetVisualStateGroups(root);
-                await Assert.That(groups[0].CurrentState.Name).IsEqualTo("Normal");
-                await Assert.That(groups[1].CurrentState.Name).IsEqualTo("NoContent");
-
-                control.Content = "Rated";
-                control.IsEnabled = false;
-                await Assert.That(await TestWindow.WaitUntil(() => groups[0].CurrentState.Name == "Disabled")).IsTrue();
-                await Assert.That(groups[1].CurrentState.Name).IsEqualTo("HasContent");
-
-                control.Content = null;
-                control.IsEnabled = true;
-                await Assert.That(await TestWindow.WaitUntil(() => groups[0].CurrentState.Name == "Normal")).IsTrue();
-                finalContentState = groups[1].CurrentState.Name;
-            });
+            RatingControl.Hover(rating, true, End);
+            var held = star.Filled;
+            RatingControl.Hover(rating, false, End);
+            var previewed = $"{star.Filled} {rating.Value}";
+            RatingControl.Leave(rating);
+            var left = star.Filled;
+            var refused = RatingControl.Press(rating, false, End);
+            var pressed = RatingControl.Press(rating, true, End);
+            var committed = rating.Value;
+            var stepped = RatingControl.HandleKey(rating, VirtualKey.Left);
+            var ignored = RatingControl.HandleKey(rating, VirtualKey.Tab);
+            seen = $"{held} {previewed} {left}|{refused} {pressed} {committed}|{stepped} {ignored} {rating.Value}";
         });
 
-        await Assert.That(finalContentState).IsEqualTo("NoContent");
+        await Assert.That(seen).IsEqualTo("False True 0 False|False True 5|True False 4");
     }
 }

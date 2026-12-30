@@ -39,8 +39,9 @@ public sealed class PropertyDescriptorGroup(string name, IReadOnlyList<PropertyD
     /// <returns><c>true</c> when a descriptor meets the condition; otherwise, <c>false</c>.</returns>
     private bool HasDescriptor(System.Func<PropertyDescriptorModel, bool> predicate)
     {
-        foreach (var descriptor in Descriptors)
+        for (var index = 0; index < Descriptors.Count; index++)
         {
+            var descriptor = Descriptors[index];
             if (predicate(descriptor))
             {
                 return true;

@@ -36,7 +36,7 @@ public class Striped(StripeDirection stripeDirection) : IHatch
     private const float VerticalAngle = 90;
 
     /// <summary>The reusable stripe bitmap.</summary>
-    private static readonly SKBitmap _bmp = CreateBitmap();
+    private static readonly SKBitmap _bmp = HatchTile.CreateRectangleMask(BitmapWidth, BitmapHeight, [new(0, 0, BitmapWidth, StripeHeight)]);
 
     /// <summary>Initializes a new instance of the <see cref="Striped"/> class with diagonal-up stripes.</summary>
     public Striped()
@@ -64,27 +64,7 @@ public class Striped(StripeDirection stripeDirection) : IHatch
             _ => throw new ArgumentOutOfRangeException(nameof(StripeDirection), StripeDirection, "Unsupported stripe direction.")
         };
 
-        return SKShader.CreateBitmap(
-            _bmp,
-            SKShaderTileMode.Repeat,
-            SKShaderTileMode.Repeat,
-            SKMatrix.CreateScale(HorizontalScale, VerticalScale)
-                .PostConcat(rotationMatrix))
-                .WithColorFilter(Drawing.GetMaskColorFilter(hatchColor, backgroundColor));
-    }
-
-    /// <summary>Creates the bitmap containing the stripe pattern.</summary>
-    /// <returns>The stripe bitmap.</returns>
-    private static SKBitmap CreateBitmap()
-    {
-        var bitmap = new SKBitmap(BitmapWidth, BitmapHeight);
-
-        using var paint = new SKPaint { Color = Colors.White.ToSKColor() };
-        using var canvas = new SKCanvas(bitmap);
-
-        canvas.Clear(Colors.Black.ToSKColor());
-        canvas.DrawRect(new(0, 0, BitmapWidth, StripeHeight), paint);
-
-        return bitmap;
+        var localMatrix = SKMatrix.CreateScale(HorizontalScale, VerticalScale).PostConcat(rotationMatrix);
+        return HatchTile.CreateShader(_bmp, localMatrix, hatchColor, backgroundColor);
     }
 }

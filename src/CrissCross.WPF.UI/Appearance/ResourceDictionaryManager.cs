@@ -21,11 +21,6 @@ internal sealed class ResourceDictionaryManager(string searchNamespace)
     /// <summary>Gets the assembly name fragment used to filter resource dictionaries.</summary>
     internal string SearchNamespace { get; } = searchNamespace;
 
-    /// <summary>Checks the app's merged dictionaries and their immediate children for a match.</summary>
-    /// <param name="resourceLookup">The fragment to find in the dictionary URI. The search ignores case and surrounding spaces.</param>
-    /// <returns><c>true</c> if the search finds a matching dictionary; otherwise, <c>false</c>.</returns>
-    internal bool HasDictionary(string resourceLookup) => GetDictionary(resourceLookup) is not null;
-
     /// <summary>Searches the app's merged dictionaries and their immediate children.</summary>
     /// <param name="resourceLookup">The fragment to find in the dictionary URI. The search ignores case and surrounding spaces.</param>
     /// <returns>The first matching dictionary, or <see langword="null"/> if none match.</returns>
@@ -38,7 +33,7 @@ internal sealed class ResourceDictionaryManager(string searchNamespace)
             return null;
         }
 
-        resourceLookup = resourceLookup.ToLower().Trim();
+        resourceLookup = resourceLookup.Trim();
 
         foreach (var dictionary in applicationDictionaries)
         {
@@ -81,7 +76,7 @@ internal sealed class ResourceDictionaryManager(string searchNamespace)
             return false;
         }
 
-        resourceLookup = resourceLookup.ToLower().Trim();
+        resourceLookup = resourceLookup.Trim();
 
         return TryUpdateDictionary(applicationDictionaries, resourceLookup, newResourceUri);
     }
@@ -96,10 +91,12 @@ internal sealed class ResourceDictionaryManager(string searchNamespace)
     /// <param name="dictionary">The resource dictionary.</param>
     /// <param name="resourceLookup">The resource lookup text.</param>
     /// <returns><c>true</c> if the dictionary matches; otherwise, <c>false</c>.</returns>
-    private bool IsMatchingDictionary(ResourceDictionary? dictionary, string resourceLookup)
+    private bool IsMatchingDictionary(ResourceDictionary dictionary, string resourceLookup)
     {
-        var sourceUri = dictionary?.Source?.ToString().ToLower().Trim();
-        return sourceUri?.Contains(SearchNamespace) == true && sourceUri.Contains(resourceLookup);
+        // A resource URI is an identifier, so it is compared without the culture's casing rules.
+        var sourceUri = dictionary.Source?.ToString().Trim();
+        return sourceUri?.Contains(SearchNamespace, StringComparison.OrdinalIgnoreCase) == true
+            && sourceUri.Contains(resourceLookup, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Updates the first matching dictionary in the collection.</summary>

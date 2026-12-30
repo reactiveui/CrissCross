@@ -9,8 +9,8 @@ namespace CrissCross.Plot.Plottables;
 [System.Diagnostics.DebuggerDisplay("TickModifierLabel: {IsVisible}")]
 public class TickModifierLabel : IPlottable
 {
-    /// <summary>The exponent applied to tick values.</summary>
-    private int _exponent;
+    /// <summary>What was worked out from the last tick labels.</summary>
+    private TickModifierLabelState _state;
 
     /// <summary>Initializes a new instance of the <see cref="TickModifierLabel"/> class.</summary>
     /// <param name="axis">The axis whose tick labels are modified.</param>
@@ -78,8 +78,8 @@ public class TickModifierLabel : IPlottable
             maximumPosition = Math.Max(maximumPosition, ticks[i].Position);
         }
 
-        _exponent = (int)Math.Log10(maximumPosition - minimumPosition);
-        var multiplier = Math.Pow(Constants.DecimalBase, _exponent);
+        _state = new((int)Math.Log10(maximumPosition - minimumPosition));
+        var multiplier = Math.Pow(Constants.DecimalBase, _state.Exponent);
         for (int i = 0; i < ticks.Length; i++)
         {
             if (!ticks[i].IsMajor)
@@ -98,7 +98,7 @@ public class TickModifierLabel : IPlottable
     public virtual void Render(RenderPack rp)
     {
         var pixel = GetTextPixel.Invoke(rp.DataRect);
-        var label = LabelFormatter.Invoke(_exponent);
+        var label = LabelFormatter.Invoke(_state.Exponent);
         rp.CanvasState.DisableClipping();
         LabelStyle.Render(rp.Canvas, pixel, rp.Paint, label);
     }

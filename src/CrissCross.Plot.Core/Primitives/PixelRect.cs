@@ -102,15 +102,14 @@ public readonly struct PixelRect : IEquatable<PixelRect>
     }
 
     /// <summary>Initializes a new instance of the <see cref="PixelRect"/> struct.</summary>
-    /// <param name="xRange">The horizontal range.</param>
-    /// <param name="yRange">The vertical range.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp.Naming", "SST1305", Justification = "Public parameter names preserve named-argument source compatibility.")]
-    public PixelRect(PixelRangeX xRange, PixelRangeY yRange)
+    /// <param name="rangeX">The horizontal range.</param>
+    /// <param name="rangeY">The vertical range.</param>
+    public PixelRect(PixelRangeX rangeX, PixelRangeY rangeY)
     {
-        Left = xRange.Left;
-        Right = xRange.Right;
-        Bottom = yRange.Bottom;
-        Top = yRange.Top;
+        Left = rangeX.Left;
+        Right = rangeX.Right;
+        Bottom = rangeY.Bottom;
+        Top = rangeY.Top;
     }
 
     /// <summary>Initializes a new instance of the <see cref="PixelRect"/> struct.</summary>
@@ -352,12 +351,25 @@ public readonly struct PixelRect : IEquatable<PixelRect>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public PixelRect WithDelta(float x, float y) => WithPan(x, y);
 
-    /// <summary>Returns a copy translated by the specified distances.</summary>
-    /// <param name="x">The horizontal translation.</param>
-    /// <param name="y">The vertical translation.</param>
-    /// <param name="alignment">The alignment associated with the translation.</param>
-    /// <returns>The translated rectangle. The alignment value does not change the translation.</returns>
-    public PixelRect WithDelta(float x, float y, Alignment alignment) => new(Left + x, Right + x, Bottom + y, Top + y);
+    /// <summary>Returns a copy moved inwards from the side or corner it is aligned to.</summary>
+    /// <param name="x">The horizontal distance away from a left or right alignment. A centered alignment does not move across.</param>
+    /// <param name="y">The vertical distance away from an upper or lower alignment. A middle alignment does not move up or down.</param>
+    /// <param name="alignment">The side or corner the rectangle is aligned to.</param>
+    /// <returns>The moved rectangle.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The alignment is not one of the defined values.</exception>
+    public PixelRect WithDelta(float x, float y, Alignment alignment) => alignment switch
+    {
+        Alignment.UpperLeft => WithPan(x, y),
+        Alignment.UpperCenter => WithPan(0, y),
+        Alignment.UpperRight => WithPan(-x, y),
+        Alignment.MiddleLeft => WithPan(x, 0),
+        Alignment.MiddleCenter => this,
+        Alignment.MiddleRight => WithPan(-x, 0),
+        Alignment.LowerLeft => WithPan(x, -y),
+        Alignment.LowerCenter => WithPan(0, -y),
+        Alignment.LowerRight => WithPan(-x, -y),
+        _ => throw new ArgumentOutOfRangeException(nameof(alignment), alignment, "Unknown alignment."),
+    };
 
     /// <summary>Determines whether this rectangle has the same edges as another rectangle.</summary>
     /// <param name="other">The rectangle to compare.</param>

@@ -7,6 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <UseAvalonia>true</UseAvalonia>
+    <DefineConstants>$(DefineConstants);CRISSCROSS_AVALONIA</DefineConstants>
     <Deterministic>true</Deterministic>
     <EnablePackageValidation>true</EnablePackageValidation>
     <ReactiveMarkupKind>Avalonia</ReactiveMarkupKind>
@@ -16,17 +17,27 @@
 
   <ItemGroup>
     <Compile Include="..\CrissCross.Avalonia.UI\**\*.cs" Exclude="..\CrissCross.Avalonia.UI\bin\**;..\CrissCross.Avalonia.UI\obj\**" LinkBase="CrissCross.Avalonia.UI" />
+    <Compile Include="..\Shared\SettingsStore\NumbersJsonConverter.cs" Link="SettingsStore\NumbersJsonConverter.cs" />
+    <Compile Include="..\Shared\SettingsStore\SettingsFile.cs" Link="SettingsStore\SettingsFile.cs" />
+    <Compile Include="..\Shared\SettingsStore\IPAddressJsonConverter.cs" Link="SettingsStore\IPAddressJsonConverter.cs" />
+    <Compile Include="..\Shared\Rules\*.cs" Link="Shared\Rules\%(Filename).cs" />
+    <Compile Include="..\Shared\Gauges\*.cs" LinkBase="Controls\Gauges\Shared" />
+    <Compile Include="..\Shared\Ui\Controls\CheckBoxModern\Icons.cs" Link="Controls\Icons.cs" />
+    <Compile Include="..\Shared\Ui\Controls\BBCodeBlock\Core\BbCodeNode.cs;..\Shared\Ui\Controls\BBCodeBlock\Core\BbCodeParser.Shared.cs" LinkBase="Controls\BBCodeBlock\Core" />
+    <Compile Include="..\Shared\Ui\Extensions\SnackbarServiceExtensions.cs" Link="Extensions\SnackbarServiceExtensions.cs" />
+    <Compile Include="..\Shared\Common\InitialsGeneratorExtensions.cs;..\Shared\Common\CharacterType.cs;..\Shared\Common\CodePointRange.cs" LinkBase="Shared\Initials" />
+    <Compile Include="..\Shared\Ui\NavigationService.Shared.cs" Link="Services\NavigationService.Shared.cs" />
     <_ReactiveMarkupSource Include="..\CrissCross.Avalonia.UI\**\*.axaml" Exclude="..\CrissCross.Avalonia.UI\bin\**;..\CrissCross.Avalonia.UI\obj\**" Link="%(RecursiveDir)%(Filename)%(Extension)" />
     <AvaloniaResource Include="@(_ReactiveMarkupSource->'$(IntermediateOutputPath)$(_ReactiveMarkupOutputSubdirectory)\%(Link)')" />
   </ItemGroup>
 
   <ItemGroup>
+    <Using Include="CrissCross.Reactive" />
     <Using Include="ReactiveUI.Reactive" />
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="ReactiveUI.Reactive" />
     <PackageReference Include="Microsoft.Extensions.Logging.Debug" />
-    <PackageReference Include="AngleSharp" />
     <PackageReference Include="Markdig" />
   </ItemGroup>
 
@@ -39,6 +50,24 @@
     <Resource Include="..\CrissCross.Avalonia.UI\Images\*.png" Link="Images\%(Filename)%(Extension)" />
     <Resource Include="..\CrissCross.Avalonia.UI\Resources\Fonts\*.ttf" Link="Resources\Fonts\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\CrissCross.Avalonia.UI\Controls\**\*.bmp" Link="Controls\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CrissCross.Avalonia.UI.Reactive.Tests" />
+    <InternalsVisibleTo Include="CrissCross.Avalonia.UI.Reactive.Serial.Tests" />
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.DisableRuntimeMarshallingAttribute" />
+    <AssemblyAttribute Include="Avalonia.Metadata.XmlnsDefinitionAttribute">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.Avalonia.UI</_Parameter1>
+      <_Parameter2>CrissCross.Reactive.Avalonia.UI</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="Avalonia.Metadata.XmlnsDefinitionAttribute">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.Avalonia.UI</_Parameter1>
+      <_Parameter2>CrissCross.Reactive.Avalonia.UI.Controls</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="Avalonia.Metadata.XmlnsDefinitionAttribute">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.Avalonia.UI</_Parameter1>
+      <_Parameter2>CrissCross.Reactive.Avalonia.UI.Appearance</_Parameter2>
+    </AssemblyAttribute>
   </ItemGroup>
 
   <Import Project="..\ReactiveMarkup.targets" />

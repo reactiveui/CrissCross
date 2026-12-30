@@ -17,15 +17,15 @@ public class InfoBar : TemplatedControl
 {
     /// <summary>Property for <see cref="Title"/>.</summary>
     public static readonly StyledProperty<string?> TitleProperty =
-        AvaloniaProperty.Register<InfoBar, string?>(nameof(Title));
+        AvaloniaProperty.Register<InfoBar, string?>(nameof(Title), string.Empty);
 
     /// <summary>Property for <see cref="Message"/>.</summary>
     public static readonly StyledProperty<string?> MessageProperty =
-        AvaloniaProperty.Register<InfoBar, string?>(nameof(Message));
+        AvaloniaProperty.Register<InfoBar, string?>(nameof(Message), string.Empty);
 
     /// <summary>Property for <see cref="IsOpen"/>.</summary>
     public static readonly StyledProperty<bool> IsOpenProperty =
-        AvaloniaProperty.Register<InfoBar, bool>(nameof(IsOpen), true);
+        AvaloniaProperty.Register<InfoBar, bool>(nameof(IsOpen), false);
 
     /// <summary>Property for <see cref="IsClosable"/>.</summary>
     public static readonly StyledProperty<bool> IsClosableProperty =
@@ -53,7 +53,7 @@ public class InfoBar : TemplatedControl
         set => SetValue(MessageProperty, value);
     }
 
-    /// <summary>Gets or sets a value indicating whether the info bar is open.</summary>
+    /// <summary>Gets or sets a value indicating whether the info bar is open. The default is <see langword="false"/>.</summary>
     public bool IsOpen
     {
         get => GetValue(IsOpenProperty);

@@ -5,6 +5,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using System.Runtime.Versioning;
 using Avalonia.Automation.Provider;
 
@@ -21,11 +22,8 @@ internal static partial class WindowsPatternAdapters
     /// <param name="node">The associated node.</param>
     /// <param name="provider">The associated provider.</param>
     [SupportedOSPlatform("windows")]
-    [RequiresDynamicCode("Native UI Automation uses runtime COM callable wrappers.")]
-    [RequiresUnreferencedCode("Native COM callable wrappers require provider metadata.")]
-    [ComVisible(true)]
-    [ClassInterface(ClassInterfaceType.None)]
-    private sealed class SelectionItemAdapter(WindowsAutomationNode node, ISelectionItemProvider provider) : IWindowsSelectionItemProvider
+    [GeneratedComClass]
+    private sealed partial class SelectionItemAdapter(WindowsAutomationNode node, ISelectionItemProvider provider) : IWindowsSelectionItemProvider
     {
         /// <summary>The associated native node.</summary>
         private readonly WindowsAutomationNode _node = node;

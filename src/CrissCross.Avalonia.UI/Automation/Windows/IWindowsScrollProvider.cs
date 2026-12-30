@@ -2,18 +2,13 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Runtime.InteropServices;
-
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls.Automation.Windows;
 #else
 namespace CrissCross.Avalonia.UI.Controls.Automation.Windows;
 #endif
 
-/// <summary>Declares the native UI Automation ScrollProvider ABI.</summary>
-[ComVisible(true)]
-[Guid("b38b8077-1fc3-42a5-8cae-d40c2215055a")]
-[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+/// <summary>The managed contract of the UI Automation ScrollProvider pattern.</summary>
 public interface IWindowsScrollProvider
 {
     /// <summary>Exposes the corresponding native UI Automation operation.</summary>
@@ -44,11 +39,9 @@ public interface IWindowsScrollProvider
 
     /// <summary>Exposes the corresponding native UI Automation operation.</summary>
     /// <returns>The native automation result.</returns>
-    [return: MarshalAs(UnmanagedType.Bool)]
     bool ReadHorizontallyScrollable();
 
     /// <summary>Exposes the corresponding native UI Automation operation.</summary>
     /// <returns>The native automation result.</returns>
-    [return: MarshalAs(UnmanagedType.Bool)]
     bool ReadVerticallyScrollable();
 }

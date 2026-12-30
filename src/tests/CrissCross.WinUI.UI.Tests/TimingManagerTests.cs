@@ -120,7 +120,7 @@ public sealed class TimingManagerTests
     [Test]
     public async Task GetDelays_UsesADefault()
     {
-        await using var stream = new GifBuilder(".")
+        await using var stream = new GifDrawingBuilder(".")
             .Frame("1")
             .Control(GifFrameDisposalMethod.None)
             .Frame("2")

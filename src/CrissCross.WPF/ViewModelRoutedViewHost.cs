@@ -46,6 +46,13 @@ public class ViewModelRoutedViewHost : TransitioningContentControl, IResolvedVie
         typeof(ViewModelRoutedViewHost),
         new(true));
 
+    /// <summary>The dependency property for <see cref="MaximumHistoryDepth"/>.</summary>
+    public static readonly DependencyProperty MaximumHistoryDepthProperty = DependencyProperty.Register(
+        nameof(MaximumHistoryDepth),
+        typeof(int?),
+        typeof(ViewModelRoutedViewHost),
+        new(null, static (host, args) => ((ViewModelRoutedViewHost)host).Engine.MaximumHistoryDepth = (int?)args.NewValue));
+
     /// <summary>Records whether disposal has started so cleanup runs only once.</summary>
     private int _disposedValue;
 
@@ -94,6 +101,15 @@ public class ViewModelRoutedViewHost : TransitioningContentControl, IResolvedVie
         set => SetValue(NavigateBackIsEnabledProperty, value);
     }
 
+    /// <summary>Gets or sets the most entries this host keeps in its history, the one on screen included.</summary>
+    /// <value>The limit, or null, the default, to follow <see cref="RoutedNavigationEngine.DefaultMaximumHistoryDepth"/>.
+    /// Zero or less keeps every entry. A new limit applies from the next navigation.</value>
+    public int? MaximumHistoryDepth
+    {
+        get => (int?)GetValue(MaximumHistoryDepthProperty);
+        set => SetValue(MaximumHistoryDepthProperty, value);
+    }
+
     /// <summary>Gets the observable collection of view model types in the navigation history.</summary>
     public ObservableCollection<Type?> NavigationStack => Engine.NavigationStack;
 
@@ -103,6 +119,23 @@ public class ViewModelRoutedViewHost : TransitioningContentControl, IResolvedVie
 
     /// <inheritdoc/>
     bool IRoutedNavigationSurface.HasContent => Content is not null;
+
+    /// <inheritdoc/>
+    string IViewModelRoutedViewHost.Name
+    {
+        // A lookup by name reads every registered host, and WPF forbids reading one that lives on another UI thread.
+        get => CheckAccess() ? Name : string.Empty;
+        set
+        {
+            // WPF accepts only identifier-style element names. A route name it refuses stays in HostName alone.
+            if (!NameProperty.IsValidValue(value))
+            {
+                return;
+            }
+
+            Name = value;
+        }
+    }
 
     /// <summary>Gets the engine that runs navigation for this host.</summary>
     private RoutedNavigationEngine Engine => field ??= new(this, this);
@@ -116,21 +149,16 @@ public class ViewModelRoutedViewHost : TransitioningContentControl, IResolvedVie
     /// <param name="request">The typed navigation request.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Navigate<T>(NavigationKeyRequest<T> request)
-        where T : class, IRxObject
-    {
-        ArgumentExceptionHelper.ThrowIfNull(request);
-        var options = request.Options;
-        var viewModel = AppLocator.Current.GetService<T>(options.Contract);
-        var view = viewModel is null ? ViewLocator?.ResolveView<T>(options.Contract) : ViewLocator?.ResolveView<T>(viewModel, options.Contract);
-        Engine.Navigate(viewModel, view, options.Parameter, resetHistory: false);
-    }
+        where T : class, IRxObject =>
+        HostViewResolver.Navigate(Engine, ViewLocator, request, resetHistory: false);
 
     /// <summary>Navigates a view model instance whose type is known at compile time.</summary>
     /// <typeparam name="T">The view model type.</typeparam>
     /// <param name="viewModel">The view model.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Navigate<T>(T viewModel)
-        where T : class, IRxObject => Navigate((IRxObject)viewModel);
+        where T : class, IRxObject =>
+        Navigate(viewModel, null, null);
 
     /// <summary>Navigates a view model instance with request options.</summary>
     /// <typeparam name="T">The view model type.</typeparam>
@@ -138,40 +166,37 @@ public class ViewModelRoutedViewHost : TransitioningContentControl, IResolvedVie
     /// <param name="options">The navigation options.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Navigate<T>(T viewModel, NavigationRequestOptions options)
-        where T : class, IRxObject => Navigate((IRxObject)viewModel, options);
+        where T : class, IRxObject
+    {
+        ArgumentExceptionHelper.ThrowIfNull(options);
+        Navigate(viewModel, options.Contract, options.Parameter);
+    }
 
     /// <inheritdoc />
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Navigate<T>(T viewModel, string? contract, object? parameter)
-        where T : class, IRxObject => Navigate((IRxObject)viewModel, contract, parameter);
+        where T : class, IRxObject =>
+        Engine.Navigate(viewModel, HostViewResolver.Resolve(ViewLocator, viewModel, contract), parameter, resetHistory: false);
 
     /// <summary>Navigates the ViewModel contract.</summary>
     /// <param name="viewModel">The view model.</param>
-    [System.Diagnostics.CodeAnalysis.RequiresDynamicCode(
-        "Resolving a view from a runtime view model instance requires ReactiveUI runtime type inspection.")]
-    [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode(
-        "Resolving a view from a runtime view model instance may require members removed by trimming.")]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Navigate(IRxObject viewModel) => Navigate(viewModel, null, null);
 
     /// <summary>Navigates the supplied view model with request options.</summary>
     /// <param name="viewModel">The view model.</param>
     /// <param name="options">The navigation options.</param>
-    [System.Diagnostics.CodeAnalysis.RequiresDynamicCode(
-        "Resolving a view from a runtime view model instance requires ReactiveUI runtime type inspection.")]
-    [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode(
-        "Resolving a view from a runtime view model instance may require members removed by trimming.")]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Navigate(IRxObject viewModel, NavigationRequestOptions options) =>
+    public void Navigate(IRxObject viewModel, NavigationRequestOptions options)
+    {
+        ArgumentExceptionHelper.ThrowIfNull(options);
         Navigate(viewModel, options.Contract, options.Parameter);
+    }
 
     /// <inheritdoc />
-    [System.Diagnostics.CodeAnalysis.RequiresDynamicCode(
-        "Resolving a view from a runtime view model instance requires ReactiveUI runtime type inspection.")]
-    [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode(
-        "Resolving a view from a runtime view model instance may require members removed by trimming.")]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Navigate(IRxObject viewModel, string? contract, object? parameter) => Engine.Navigate(viewModel, ViewLocator?.ResolveViewUnsafe(viewModel, contract), parameter, resetHistory: false);
+    public void Navigate(IRxObject viewModel, string? contract, object? parameter) =>
+        Engine.Navigate(viewModel, HostViewResolver.ResolveRuntime(ViewLocator, viewModel, contract), parameter, resetHistory: false);
 
     /// <summary>Navigates the resolved ViewModel/View pair.</summary>
     /// <param name="resolution">The resolved navigation pair.</param>
@@ -184,22 +209,18 @@ public class ViewModelRoutedViewHost : TransitioningContentControl, IResolvedVie
     /// <summary>Navigates to a view model resolved by type and clears the history when navigation completes.</summary>
     /// <typeparam name="T">The view model type to resolve.</typeparam>
     /// <param name="request">The typed navigation request.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void NavigateAndReset<T>(NavigationKeyRequest<T> request)
-        where T : class, IRxObject
-    {
-        ArgumentExceptionHelper.ThrowIfNull(request);
-        var options = request.Options;
-        var viewModel = AppLocator.Current.GetService<T>(options.Contract);
-        var view = viewModel is null ? ViewLocator?.ResolveView<T>(options.Contract) : ViewLocator?.ResolveView<T>(viewModel, options.Contract);
-        Engine.Navigate(viewModel, view, options.Parameter, resetHistory: true);
-    }
+        where T : class, IRxObject =>
+        HostViewResolver.Navigate(Engine, ViewLocator, request, resetHistory: true);
 
     /// <summary>Navigates a view model instance whose type is known at compile time and resets history.</summary>
     /// <typeparam name="T">The view model type.</typeparam>
     /// <param name="viewModel">The view model.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void NavigateAndReset<T>(T viewModel)
-        where T : class, IRxObject => NavigateAndReset((IRxObject)viewModel);
+        where T : class, IRxObject =>
+        NavigateAndReset(viewModel, null, null);
 
     /// <summary>Navigates a view model instance with request options and resets history.</summary>
     /// <typeparam name="T">The view model type.</typeparam>
@@ -207,41 +228,37 @@ public class ViewModelRoutedViewHost : TransitioningContentControl, IResolvedVie
     /// <param name="options">The navigation options.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void NavigateAndReset<T>(T viewModel, NavigationRequestOptions options)
-        where T : class, IRxObject => NavigateAndReset((IRxObject)viewModel, options);
+        where T : class, IRxObject
+    {
+        ArgumentExceptionHelper.ThrowIfNull(options);
+        NavigateAndReset(viewModel, options.Contract, options.Parameter);
+    }
 
     /// <inheritdoc />
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void NavigateAndReset<T>(T viewModel, string? contract, object? parameter)
-        where T : class, IRxObject => NavigateAndReset((IRxObject)viewModel, contract, parameter);
+        where T : class, IRxObject =>
+        Engine.Navigate(viewModel, HostViewResolver.Resolve(ViewLocator, viewModel, contract), parameter, resetHistory: true);
 
     /// <summary>Navigates to the supplied view model using its default view and clears the history.</summary>
     /// <param name="viewModel">The view model.</param>
-    [System.Diagnostics.CodeAnalysis.RequiresDynamicCode(
-        "Resolving a view from a runtime view model instance requires ReactiveUI runtime type inspection.")]
-    [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode(
-        "Resolving a view from a runtime view model instance may require members removed by trimming.")]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void NavigateAndReset(IRxObject viewModel) => NavigateAndReset(viewModel, null, null);
 
     /// <summary>Navigates the supplied view model with request options and resets history.</summary>
     /// <param name="viewModel">The view model.</param>
     /// <param name="options">The navigation options.</param>
-    [System.Diagnostics.CodeAnalysis.RequiresDynamicCode(
-        "Resolving a view from a runtime view model instance requires ReactiveUI runtime type inspection.")]
-    [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode(
-        "Resolving a view from a runtime view model instance may require members removed by trimming.")]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void NavigateAndReset(IRxObject viewModel, NavigationRequestOptions options) =>
+    public void NavigateAndReset(IRxObject viewModel, NavigationRequestOptions options)
+    {
+        ArgumentExceptionHelper.ThrowIfNull(options);
         NavigateAndReset(viewModel, options.Contract, options.Parameter);
+    }
 
     /// <inheritdoc />
-    [System.Diagnostics.CodeAnalysis.RequiresDynamicCode(
-        "Resolving a view from a runtime view model instance requires ReactiveUI runtime type inspection.")]
-    [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode(
-        "Resolving a view from a runtime view model instance may require members removed by trimming.")]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void NavigateAndReset(IRxObject viewModel, string? contract, object? parameter) =>
-        Engine.Navigate(viewModel, ViewLocator?.ResolveViewUnsafe(viewModel, contract), parameter, resetHistory: true);
+        Engine.Navigate(viewModel, HostViewResolver.ResolveRuntime(ViewLocator, viewModel, contract), parameter, resetHistory: true);
 
     /// <summary>Navigates the resolved ViewModel/View pair and resets history.</summary>
     /// <param name="resolution">The resolved navigation pair.</param>
@@ -264,9 +281,18 @@ public class ViewModelRoutedViewHost : TransitioningContentControl, IResolvedVie
         base.OnApplyTemplate();
     }
 
-    /// <summary>Refreshes this instance.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Refresh() => Engine.Refresh();
+    /// <summary>Refreshes this instance. Called from another thread, it runs later on the host's own thread.</summary>
+    public void Refresh()
+    {
+        // A back navigation refreshes every registered host, and another window can run on another UI thread.
+        if (!CheckAccess())
+        {
+            _ = Dispatcher.InvokeAsync(Refresh);
+            return;
+        }
+
+        Engine.Refresh();
+    }
 
     /// <summary>Setups this instance.</summary>
     /// <exception cref="ArgumentNullException">Navigation Host Name not set.</exception>
@@ -288,7 +314,8 @@ public class ViewModelRoutedViewHost : TransitioningContentControl, IResolvedVie
         AppLocator.Current.GetService(viewModelType) as IRxObject ?? recorded;
 
     /// <inheritdoc/>
-    IViewFor? IRoutedNavigationSurface.ResolveBackView(IRxObject viewModel, IViewFor? recorded) => ViewLocator?.ResolveView(viewModel) ?? recorded;
+    IViewFor? IRoutedNavigationSurface.ResolveBackView(IRxObject viewModel, IViewFor? recorded) =>
+        HostViewResolver.Resolve(ViewLocator, viewModel, null) ?? recorded;
 
     /// <summary>Unregisters the host and releases its navigation subscriptions and signals.</summary>
     public void Dispose()
@@ -301,7 +328,8 @@ public class ViewModelRoutedViewHost : TransitioningContentControl, IResolvedVie
     /// <param name="disposing">True to unregister the host and release its navigation resources; otherwise, false.</param>
     protected virtual void Dispose(bool disposing)
     {
-        if (Interlocked.Exchange(ref _disposedValue, 1) != 0 || !disposing)
+        // A call without managed resources must leave the flag free for a later Dispose().
+        if (!disposing || Interlocked.Exchange(ref _disposedValue, 1) != 0)
         {
             return;
         }

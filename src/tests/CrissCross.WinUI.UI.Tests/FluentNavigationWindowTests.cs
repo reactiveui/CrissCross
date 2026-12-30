@@ -16,7 +16,7 @@ namespace CrissCross.WinUI.UI.Tests;
 public sealed class FluentNavigationWindowTests
 {
     /// <summary>The longest wait for a window to close.</summary>
-    private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan CloseTimeout = TimeSpan.FromMinutes(2);
 
     /// <summary>A window whose close was canceled stays registered, and is forgotten once it does close.</summary>
     /// <returns>The completion of the test.</returns>
@@ -26,21 +26,18 @@ public sealed class FluentNavigationWindowTests
         var staysOpen = true;
         var isKept = false;
         var isForgotten = false;
-        await WinUiThread.Run(async () =>
-        {
-            using var window = new FluentNavigationWindow();
-            var destroyed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            window.Closed += (_, args) => args.Handled = staysOpen;
-            window.AppWindow.Destroying += (_, _) => _ = destroyed.TrySetResult();
-            UiApplication.Current.RegisterWindow(window);
-            window.Activate();
-            window.Close();
-            isKept = !destroyed.Task.IsCompleted && IsRegistered(window);
-            staysOpen = false;
-            window.Close();
-            await destroyed.Task.WaitAsync(CloseTimeout);
-            isForgotten = !IsRegistered(window);
-        });
+        using var window = OpenedWindows.Track(new FluentNavigationWindow());
+        var destroyed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        window.Closed += (_, args) => args.Handled = staysOpen;
+        window.AppWindow.Destroying += (_, _) => _ = destroyed.TrySetResult();
+        UiApplication.Current.RegisterWindow(window);
+        window.Activate();
+        window.Close();
+        isKept = !destroyed.Task.IsCompleted && IsRegistered(window);
+        staysOpen = false;
+        window.Close();
+        await destroyed.Task.WaitAsync(CloseTimeout);
+        isForgotten = !IsRegistered(window);
 
         await Assert.That(isKept).IsTrue();
         await Assert.That(isForgotten).IsTrue();

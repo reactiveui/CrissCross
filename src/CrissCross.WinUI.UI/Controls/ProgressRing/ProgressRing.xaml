@@ -15,7 +15,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="controls:ProgressRing">
-          <Grid>
+          <Grid x:DataType="controls:ProgressRing">
             <VisualStateManager.VisualStateGroups>
               <VisualStateGroup x:Name="ProgressStates">
                 <VisualState x:Name="Determinate" />

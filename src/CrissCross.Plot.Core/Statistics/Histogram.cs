@@ -12,6 +12,9 @@ public sealed class Histogram
     /// <summary>The exception message used when a histogram receives no values.</summary>
     private const string EmptySequenceMessage = "Sequence contains no elements";
 
+    /// <summary>The distance from a whole number of bins that is put down to rounding.</summary>
+    private const double WholeBinTolerance = 1e-9;
+
     /// <summary>Initializes a new instance of the <see cref="Histogram"/> class.</summary>
     /// <param name="edges">The evenly spaced bin edges.</param>
     private Histogram(IEnumerable<double> edges)
@@ -44,22 +47,43 @@ public sealed class Histogram
     /// <summary>Creates bins of the specified size between the first and last bin edges.</summary>
     /// <param name="binSize">The size of each bin.</param>
     /// <param name="firstBin">The left edge of the first bin.</param>
-    /// <param name="lastBin">The left edge of the last bin.</param>
+    /// <param name="lastBin">The end of the range the bins must reach.</param>
     /// <returns>The histogram with evenly spaced bins.</returns>
     /// <exception cref="ArgumentException">Thrown when <c>lastBin &lt;= firstBin</c>.</exception>
-    public static Histogram WithBinSize(double binSize, double firstBin, double lastBin)
+    /// <exception cref="ArgumentOutOfRangeException">The bin size is not positive, or there would be too many bins.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Histogram WithBinSize(double binSize, double firstBin, double lastBin) => WithBinSize(binSize, firstBin, lastBin, null);
+
+    /// <summary>Creates a histogram of bins of one size over a range, within limits of its own.</summary>
+    /// <param name="binSize">The width of each bin.</param>
+    /// <param name="firstBin">The lower edge of the first bin.</param>
+    /// <param name="lastBin">The end of the range.</param>
+    /// <param name="limits">The limits, or <see langword="null"/> to follow <see cref="PlotResourceLimits.Default"/>.</param>
+    /// <returns>The histogram.</returns>
+    /// <exception cref="ArgumentException">The range does not go upwards.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The bin size is not positive, or there would be too many bins.</exception>
+    public static Histogram WithBinSize(double binSize, double firstBin, double lastBin, PlotResourceLimits? limits)
     {
         if (lastBin <= firstBin)
         {
             throw new ArgumentException($"{lastBin} must be greater than {nameof(firstBin)}");
         }
 
-        var edges = new double[((int)((lastBin - firstBin) / binSize)) + 1];
+        ArgumentOutOfRangeExceptionHelper.ThrowIfNegativeOrZero(binSize);
+
+        // A range that is not a whole number of bins gets a full last bin, so nothing inside the range is left out.
+        var ratio = (lastBin - firstBin) / binSize;
+        var nearest = Math.Round(ratio);
+        var bins = Math.Abs(ratio - nearest) <= WholeBinTolerance ? nearest : Math.Ceiling(ratio);
+        ThrowIfTooManyBins(bins, (limits ?? PlotResourceLimits.Default).MaximumHistogramBins, nameof(binSize));
+        var edges = new double[Math.Max((int)bins, 1) + 1];
         for (int i = 0; i < edges.Length; i++)
         {
             edges[i] = firstBin + (i * binSize);
         }
 
+        // Rounding can leave the last edge a fraction below the end of the range.
+        edges[^1] = Math.Max(edges[^1], lastBin);
         return new(edges);
     }
 
@@ -69,29 +93,27 @@ public sealed class Histogram
     /// <returns>The populated histogram.</returns>
     /// <exception cref="InvalidOperationException">Thrown when <paramref name="values"/> is empty.</exception>
     /// <exception cref="ArgumentException">Thrown when every value is the same.</exception>
-    public static Histogram WithBinSize(double binSize, IEnumerable<double> values)
+    /// <exception cref="ArgumentOutOfRangeException">The bin size is not positive, or there would be too many bins.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Histogram WithBinSize(double binSize, IEnumerable<double> values) => WithBinSize(binSize, values, null);
+
+    /// <summary>Creates a histogram of bins of one size covering the values, within limits of its own.</summary>
+    /// <param name="binSize">The width of each bin.</param>
+    /// <param name="values">The values to count.</param>
+    /// <param name="limits">The limits, or <see langword="null"/> to follow <see cref="PlotResourceLimits.Default"/>.</param>
+    /// <returns>The histogram.</returns>
+    /// <exception cref="InvalidOperationException">There are no values.</exception>
+    /// <exception cref="ArgumentException">Every value is the same.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The bin size is not positive, or there would be too many bins.</exception>
+    public static Histogram WithBinSize(double binSize, IEnumerable<double> values, PlotResourceLimits? limits)
     {
-        ArgumentExceptionHelper.ThrowIfNull(values);
-        double[] valueArray = [.. values];
-        if (valueArray.Length == 0)
-        {
-            throw new InvalidOperationException(EmptySequenceMessage);
-        }
-
-        var min = valueArray[0];
-        var max = valueArray[0];
-        for (int i = 1; i < valueArray.Length; i++)
-        {
-            min = Math.Min(min, valueArray[i]);
-            max = Math.Max(max, valueArray[i]);
-        }
-
+        var (valueArray, min, max) = MeasureValues(values);
         if (max <= min)
         {
             throw new ArgumentException($"{nameof(values)} must contain at least two different values");
         }
 
-        Histogram hist = new(CreateCoveringEdges(binSize, min, max));
+        Histogram hist = new(CreateCoveringEdges(binSize, min, max, (limits ?? PlotResourceLimits.Default).MaximumHistogramBins));
         hist.AddRange(valueArray);
         return hist;
     }
@@ -102,13 +124,27 @@ public sealed class Histogram
     /// <param name="maxValue">The lower edge of the last bin.</param>
     /// <returns>The histogram with evenly spaced bins.</returns>
     /// <exception cref="ArgumentException">Thrown when <c>maxValue &lt;= minValue</c>.</exception>
-    public static Histogram WithBinCount(int count, double minValue, double maxValue)
+    /// <exception cref="ArgumentOutOfRangeException">There would be too many bins.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Histogram WithBinCount(int count, double minValue, double maxValue) => WithBinCount(count, minValue, maxValue, null);
+
+    /// <summary>Creates a histogram of a number of bins over a range, within limits of its own.</summary>
+    /// <param name="count">The number of bins.</param>
+    /// <param name="minValue">The lower edge of the first bin.</param>
+    /// <param name="maxValue">The upper edge of the last bin.</param>
+    /// <param name="limits">The limits, or <see langword="null"/> to follow <see cref="PlotResourceLimits.Default"/>.</param>
+    /// <returns>The histogram.</returns>
+    /// <exception cref="ArgumentException">The range does not go upwards.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The count is not positive, or there would be too many bins.</exception>
+    public static Histogram WithBinCount(int count, double minValue, double maxValue, PlotResourceLimits? limits)
     {
+        ArgumentOutOfRangeExceptionHelper.ThrowIfNegativeOrZero(count);
         if (maxValue <= minValue)
         {
             throw new ArgumentException($"{maxValue} must be greater than {nameof(minValue)}");
         }
 
+        ThrowIfTooManyBins(count, (limits ?? PlotResourceLimits.Default).MaximumHistogramBins, nameof(count));
         var edges = new double[count + 1];
 
         for (int i = 0; i < count; i++)
@@ -126,24 +162,21 @@ public sealed class Histogram
     /// <param name="values">The values whose range determines the histogram bounds.</param>
     /// <returns>The populated histogram.</returns>
     /// <exception cref="InvalidOperationException">Thrown when <c>valueArray.Length == 0</c>.</exception>
-    public static Histogram WithBinCount(int count, IEnumerable<double> values)
+    /// <exception cref="ArgumentOutOfRangeException">There would be too many bins.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Histogram WithBinCount(int count, IEnumerable<double> values) => WithBinCount(count, values, null);
+
+    /// <summary>Creates a histogram of a number of bins covering the values, within limits of its own.</summary>
+    /// <param name="count">The number of bins.</param>
+    /// <param name="values">The values to count.</param>
+    /// <param name="limits">The limits, or <see langword="null"/> to follow <see cref="PlotResourceLimits.Default"/>.</param>
+    /// <returns>The histogram.</returns>
+    /// <exception cref="InvalidOperationException">There are no values.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">There would be too many bins.</exception>
+    public static Histogram WithBinCount(int count, IEnumerable<double> values, PlotResourceLimits? limits)
     {
-        ArgumentExceptionHelper.ThrowIfNull(values);
-        double[] valueArray = [.. values];
-        if (valueArray.Length == 0)
-        {
-            throw new InvalidOperationException(EmptySequenceMessage);
-        }
-
-        var min = valueArray[0];
-        var max = valueArray[0];
-        for (int i = 1; i < valueArray.Length; i++)
-        {
-            min = Math.Min(min, valueArray[i]);
-            max = Math.Max(max, valueArray[i]);
-        }
-
-        var hist = WithBinCount(count, min, max);
+        var (valueArray, min, max) = MeasureValues(values);
+        var hist = WithBinCount(count, min, max, limits);
         hist.AddRange(valueArray);
         return hist;
     }
@@ -224,7 +257,7 @@ public sealed class Histogram
         var probabilities = new double[Counts.Length];
         for (int i = 0; i < Counts.Length; i++)
         {
-            probabilities[i] = scale * Counts[i] / valuesCounted;
+            probabilities[i] = valuesCounted == 0 ? 0 : scale * Counts[i] / valuesCounted;
         }
 
         return probabilities;
@@ -238,21 +271,15 @@ public sealed class Histogram
     /// <summary>Returns each bin count scaled so the peak equals the specified value.</summary>
     /// <param name="maxValue">The value of the largest returned bin.</param>
     /// <returns>The normalized bin counts.</returns>
-    /// <exception cref="InvalidOperationException">Thrown when <c>Counts.Length == 0</c>.</exception>
     public double[] GetNormalized(double maxValue)
     {
-        if (Counts.Length == 0)
-        {
-            throw new InvalidOperationException(EmptySequenceMessage);
-        }
-
         var maximumCount = Counts[0];
         for (int i = 1; i < Counts.Length; i++)
         {
             maximumCount = Math.Max(maximumCount, Counts[i]);
         }
 
-        var scale = maxValue / maximumCount;
+        var scale = maximumCount == 0 ? 0 : maxValue / maximumCount;
         var normalized = new double[Counts.Length];
         for (int i = 0; i < Counts.Length; i++)
         {
@@ -287,29 +314,68 @@ public sealed class Histogram
     public double[] GetCumulativeProbability(double scale)
     {
         var cumulative = GetCumulativeCounts();
-        double final = cumulative[^1];
+        var final = cumulative[^1];
         var probabilities = new double[cumulative.Length];
         for (int i = 0; i < cumulative.Length; i++)
         {
-            probabilities[i] = scale * cumulative[i] / final;
+            probabilities[i] = final == 0 ? 0 : scale * cumulative[i] / final;
         }
 
         return probabilities;
+    }
+
+    /// <summary>Copies the values and finds the lowest and highest.</summary>
+    /// <param name="values">The values.</param>
+    /// <returns>The copy and its range.</returns>
+    /// <exception cref="ArgumentNullException">The values are <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">There are no values.</exception>
+    internal static MeasuredValues MeasureValues(IEnumerable<double> values)
+    {
+        ArgumentExceptionHelper.ThrowIfNull(values);
+        double[] valueArray = [.. values];
+        if (valueArray.Length == 0)
+        {
+            throw new InvalidOperationException(EmptySequenceMessage);
+        }
+
+        var min = valueArray[0];
+        var max = valueArray[0];
+        for (int i = 1; i < valueArray.Length; i++)
+        {
+            min = Math.Min(min, valueArray[i]);
+            max = Math.Max(max, valueArray[i]);
+        }
+
+        return new(valueArray, min, max);
     }
 
     /// <summary>Creates bin edges that reach the highest value, so the last bin can extend past it.</summary>
     /// <param name="binSize">The size of each bin.</param>
     /// <param name="lowest">The lower edge of the first bin.</param>
     /// <param name="highest">The value the last bin must include.</param>
+    /// <param name="limit">The most bins allowed.</param>
     /// <returns>The edges.</returns>
-    private static double[] CreateCoveringEdges(double binSize, double lowest, double highest)
+    /// <exception cref="ArgumentOutOfRangeException">The bin size is not positive and finite, or there would be too many bins.</exception>
+    private static double[] CreateCoveringEdges(double binSize, double lowest, double highest, int limit)
     {
-        var bins = (int)Math.Ceiling((highest - lowest) / binSize);
+        ArgumentOutOfRangeExceptionHelper.ThrowIfNegativeOrZero(binSize);
+        if (double.IsPositiveInfinity(binSize))
+        {
+            // No number of endless bins reaches the highest value.
+            throw new ArgumentOutOfRangeException(nameof(binSize), binSize, "The bin size must be finite.");
+        }
+
+        // The count is checked before it is converted, which a huge range would overflow.
+        // Only whole bins are counted here: a bin is added below when they fall short, so an exact fit gets no empty one.
+        var wanted = Math.Floor((highest - lowest) / binSize);
+        ThrowIfTooManyBins(wanted, limit, nameof(binSize));
+        var bins = (int)wanted;
 
         // Rounding can leave the last edge a fraction below the highest value.
         if (lowest + (bins * binSize) < highest)
         {
             bins++;
+            ThrowIfTooManyBins(bins, limit, nameof(binSize));
         }
 
         var edges = new double[bins + 1];
@@ -320,4 +386,13 @@ public sealed class Histogram
 
         return edges;
     }
+
+    /// <summary>Refuses more bins than may be held.</summary>
+    /// <param name="bins">The number of bins wanted.</param>
+    /// <param name="limit">The most bins allowed.</param>
+    /// <param name="parameterName">The argument the number came from.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The histogram would have too many bins.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void ThrowIfTooManyBins(double bins, int limit, string parameterName) =>
+        PlotResourceLimits.ThrowIfOver(bins, limit, nameof(PlotResourceLimits.MaximumHistogramBins), parameterName, "Use a larger bin size or fewer bins");
 }

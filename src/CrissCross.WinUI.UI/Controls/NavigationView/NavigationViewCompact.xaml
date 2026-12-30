@@ -328,7 +328,7 @@
   </ControlTemplate>
 
   <ControlTemplate x:Key="LeftNavigationViewTemplate" TargetType="controls:NavigationView">
-    <Grid Background="{TemplateBinding Background}">
+    <Grid x:DataType="controls:NavigationView" Background="{TemplateBinding Background}">
       <VisualStateManager.VisualStateGroups>
         <VisualStateGroup x:Name="PaneStates">
           <VisualState x:Name="PaneOpen" />

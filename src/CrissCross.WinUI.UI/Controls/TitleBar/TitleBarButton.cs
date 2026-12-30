@@ -21,44 +21,13 @@ namespace CrissCross.WinUI.UI.Controls;
 [TemplateVisualState(Name = nameof(TitleBarButtonType.Restore), GroupName = ButtonTypeStates)]
 [TemplateVisualState(Name = nameof(TitleBarButtonType.Help), GroupName = ButtonTypeStates)]
 [DebuggerDisplay("TitleBarButton: {ButtonType}")]
-public partial class TitleBarButton : Button
+public partial class TitleBarButton : Microsoft.UI.Xaml.Controls.Button
 {
-    /// <summary>Property for <see cref="ButtonType"/>.</summary>
-    public static readonly DependencyProperty ButtonTypeProperty = DependencyProperty.Register(
-        nameof(ButtonType),
-        typeof(TitleBarButtonType),
-        typeof(TitleBarButton),
-        new(TitleBarButtonType.Unknown, static (d, _) => ((TitleBarButton)d).UpdateButtonType()));
-
-    /// <summary>Property for <see cref="ButtonsForeground"/>.</summary>
-    public static readonly DependencyProperty ButtonsForegroundProperty = DependencyProperty.Register(
-        nameof(ButtonsForeground),
-        typeof(Brush),
-        typeof(TitleBarButton),
-        new(null, static (d, _) => ((TitleBarButton)d).UpdateForeground()));
-
-    /// <summary>Property for <see cref="MouseOverButtonsForeground"/>.</summary>
-    public static readonly DependencyProperty MouseOverButtonsForegroundProperty = DependencyProperty.Register(
-        nameof(MouseOverButtonsForeground),
-        typeof(Brush),
-        typeof(TitleBarButton),
-        new(null, static (d, _) => ((TitleBarButton)d).UpdateForeground()));
-
-    /// <summary>Property for <see cref="RenderButtonsForeground"/>.</summary>
-    public static readonly DependencyProperty RenderButtonsForegroundProperty = DependencyProperty.Register(
-        nameof(RenderButtonsForeground),
-        typeof(Brush),
-        typeof(TitleBarButton),
-        new(null));
-
     /// <summary>The visual states for the picture on the button.</summary>
     private const string ButtonTypeStates = "ButtonTypeStates";
 
-    /// <summary>The background to show again when the pointer leaves.</summary>
-    private object? _normalBackground;
-
     /// <summary>Initializes a new instance of the <see cref="TitleBarButton"/> class.</summary>
-    public TitleBarButton() => DefaultStyleKey = typeof(TitleBarButton);
+    public TitleBarButton() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(TitleBarButton));
 
     /// <summary>Shows the hover colors.</summary>
     public void Hover()
@@ -69,7 +38,8 @@ public partial class TitleBarButton : Button
         }
 
         IsHovered = true;
-        _normalBackground = ReadLocalValue(BackgroundProperty);
+        var normalBackground = ReadLocalValue(BackgroundProperty);
+        _state = _state with { NormalBackground = normalBackground };
         Background = MouseOverBackground;
         UpdateForeground();
     }
@@ -83,7 +53,7 @@ public partial class TitleBarButton : Button
         }
 
         IsHovered = false;
-        if (_normalBackground is Brush brush)
+        if (_state.NormalBackground is Brush brush)
         {
             Background = brush;
         }
@@ -92,7 +62,7 @@ public partial class TitleBarButton : Button
             ClearValue(BackgroundProperty);
         }
 
-        _normalBackground = null;
+        _state = _state with { NormalBackground = null };
         UpdateForeground();
     }
 
@@ -112,6 +82,7 @@ public partial class TitleBarButton : Button
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
+        UpdateIconState();
         UpdateButtonType();
         UpdateForeground();
     }
@@ -131,11 +102,33 @@ public partial class TitleBarButton : Button
     }
 
     /// <inheritdoc />
+    [ExcludeFromCodeCoverage]
     protected override void OnPointerCanceled(PointerRoutedEventArgs e)
     {
         base.OnPointerCanceled(e);
         RemoveHover();
     }
+
+    /// <summary>The default and the change callback of <see cref="ButtonType"/>.</summary>
+    /// <returns>The metadata.</returns>
+    private static PropertyMetadata ButtonTypeMetadata() =>
+        new(TitleBarButtonType.Unknown, static (d, _) => ((TitleBarButton)d).UpdateButtonType());
+
+    /// <summary>The default and the change callback of <see cref="ButtonsForeground"/>.</summary>
+    /// <returns>The metadata.</returns>
+    private static PropertyMetadata ButtonsForegroundMetadata() =>
+        new(null, static (d, _) => ((TitleBarButton)d).UpdateForeground());
+
+    /// <summary>The default and the change callback of <see cref="MouseOverButtonsForeground"/>.</summary>
+    /// <returns>The metadata.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static PropertyMetadata MouseOverButtonsForegroundMetadata() =>
+        ButtonsForegroundMetadata();
+
+    /// <summary>The default and the change callback of <see cref="RenderButtonsForeground"/>.</summary>
+    /// <returns>The metadata.</returns>
+    private static PropertyMetadata RenderButtonsForegroundMetadata() =>
+        new(null);
 
     /// <summary>Shows the picture of the role.</summary>
     private void UpdateButtonType()
@@ -146,5 +139,5 @@ public partial class TitleBarButton : Button
 
     /// <summary>Selects the color of the picture.</summary>
     private void UpdateForeground() =>
-        RenderButtonsForeground = IsHovered && MouseOverButtonsForeground is { } hover ? hover : ButtonsForeground;
+        RenderButtonsForeground = ForegroundFor(IsHovered, MouseOverButtonsForeground, ButtonsForeground);
 }

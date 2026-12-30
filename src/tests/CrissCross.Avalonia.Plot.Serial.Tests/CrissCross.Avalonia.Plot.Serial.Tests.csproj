@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>$(CrissCrossModernTargets)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <DefineConstants>$(DefineConstants);PLOT_AVALONIA</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- These tests change state that the whole process shares, so only one runs at a time. -->
+    <AssemblyAttribute Include="TUnit.Core.NotInParallelAttribute" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\CrissCross.Plot.Shared.Serial.Tests\*.cs" Link="Shared\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.Plot.Tests\ControlSamples.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.Plot.Tests\ManualPumpScheduler.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.Plot.Tests\PlotTestApp.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.Plot.Tests\ReactivePlotBinderPropertyTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.Plot.Tests\ReactivePlotSeriesSettingsTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.Plot.Tests\Sequences.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.Plot.Tests\SettingsPanel.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\AxisDatesTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\ChartAxesTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\ChartControlExtensions.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\ColorNamesPropertyTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\ColorNamesTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\QueuedWork.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\ReactivePlotBinderTests.Batching.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\ReactivePlotBinderTests.SeriesLimit.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\ReactivePlotConnectionTests.ErrorHistory.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\CrissCross.Avalonia.Plot\CrissCross.Avalonia.Plot.csproj" />
+    <ProjectReference Include="..\..\examples\CrissCross.Avalonia.Plot.Example\CrissCross.Avalonia.Plot.Example.csproj" />
+    <PackageReference Include="Avalonia.Headless" />
+    <Using Include="CrissCross.Avalonia.Plot" />
+    <Using Include="CrissCross.Avalonia.Plot.Tests" />
+    <Using Include="CrissCross.Avalonia.Plot.AvaPlot" Alias="PlotControl" />
+    <Using Include="TUnit.Core" />
+    <Using Include="TUnit.Assertions" />
+    <Using Include="TUnit.Assertions.Extensions" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\CrissCross.Avalonia.Plot.Tests\NameXAndY.cs" Link="Observations\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.Plot.Tests\XAndY.cs" Link="Observations\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\TextAndExpected.cs" Link="Observations\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\Weighted.cs" Link="Observations\%(Filename)%(Extension)" />
+
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\WeightedGenerator.cs" Link="Observations\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+
+  <ItemGroup>
+    <Compile Include="..\CrissCross.Avalonia.Plot.Tests\ChartUiTestExecutor.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.Plot.Tests\ChartDispatcherTestExecutor.cs" Link="Helpers\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\Drawn\*.cs" LinkBase="Drawn" />
+  </ItemGroup>
+</Project>

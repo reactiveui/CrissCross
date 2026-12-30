@@ -4,6 +4,8 @@
 
 using System.Collections;
 
+using CrissCross.ControlRules;
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WinUI.UI.Controls;
 #else
@@ -16,8 +18,20 @@ public partial class NavigationView
     /// <summary>The label of each menu destination.</summary>
     private readonly List<string> _suggestions = [];
 
-    /// <summary>The search box whose events this view handles.</summary>
-    private AutoSuggestBox? _connectedSearchBox;
+    /// <summary>Copies the icon of the search box for the button of the compact pane.</summary>
+    /// <param name="icon">The icon of the search box. An element cannot appear in two places.</param>
+    /// <returns>A copy of a symbol or font icon, or a magnifying glass for any other icon.</returns>
+    internal static IconElement CopySearchIcon(IconElement? icon) => icon switch
+    {
+        SymbolIcon symbolIcon => new SymbolIcon(symbolIcon.Symbol, symbolIcon.FontSize, symbolIcon.Filled),
+        Microsoft.UI.Xaml.Controls.FontIcon fontIcon => CopyGlyph(fontIcon),
+        Microsoft.UI.Xaml.Controls.SymbolIcon systemIcon => new Microsoft.UI.Xaml.Controls.SymbolIcon(systemIcon.Symbol),
+        _ => new SymbolIcon(SymbolRegular.Search24),
+    };
+
+    /// <summary>Gives the search box the labels that the menus have now.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal void RefreshSuggestions() => UpdateAutoSuggestBoxSuggestions();
 
     /// <summary>Adds nonblank labels for menu items with destinations, including descendants.</summary>
     /// <param name="list">The menu items to search for labels.</param>
@@ -42,13 +56,6 @@ public partial class NavigationView
 
             AddItemsToAutoSuggestBoxItems(item.MenuItems);
         }
-    }
-
-    /// <summary>Adds search suggestions from both the main and footer menus.</summary>
-    protected virtual void AddItemsToAutoSuggestBoxItems()
-    {
-        AddItemsToAutoSuggestBoxItems(MenuItems);
-        AddItemsToAutoSuggestBoxItems(FooterMenuItems);
     }
 
     /// <summary>Finds the first menu item with the selected label, tries to open its page and focuses the item.</summary>
@@ -95,17 +102,6 @@ public partial class NavigationView
         _ = AutoSuggestBox?.Focus();
     }
 
-    /// <summary>Copies the icon of the search box for the button of the compact pane.</summary>
-    /// <param name="icon">The icon of the search box. An element cannot appear in two places.</param>
-    /// <returns>A copy of a symbol or font icon, or a magnifying glass for any other icon.</returns>
-    private static IconElement CopySearchIcon(IconElement? icon) => icon switch
-    {
-        SymbolIcon symbolIcon => new SymbolIcon(symbolIcon.Symbol, symbolIcon.FontSize, symbolIcon.Filled),
-        Microsoft.UI.Xaml.Controls.FontIcon fontIcon => CopyGlyph(fontIcon),
-        Microsoft.UI.Xaml.Controls.SymbolIcon systemIcon => new Microsoft.UI.Xaml.Controls.SymbolIcon(systemIcon.Symbol),
-        _ => new SymbolIcon(SymbolRegular.Search24),
-    };
-
     /// <summary>Copies a font icon.</summary>
     /// <param name="icon">The icon.</param>
     /// <returns>The copy.</returns>
@@ -117,7 +113,11 @@ public partial class NavigationView
     /// <param name="e">The old and new search boxes, either of which may be null.</param>
     private static void OnAutoSuggestBoxPropertyChangedCallback(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        var navigationView = (NavigationView)d;
+        if (d is not NavigationView navigationView)
+        {
+            return;
+        }
+
         navigationView.ConnectSearchBox();
         navigationView.UpdateSearchButtonIcon();
         UpdateVisualState(navigationView);
@@ -139,7 +139,7 @@ public partial class NavigationView
             return;
         }
 
-        _connectedSearchBox = searchBox;
+        _state = _state with { ConnectedSearchBox = searchBox };
         searchBox.SuggestionChosen += AutoSuggestBoxOnSuggestionChosen;
         searchBox.QuerySubmitted += AutoSuggestBoxOnQuerySubmitted;
         UpdateAutoSuggestBoxSuggestions();
@@ -148,12 +148,12 @@ public partial class NavigationView
     /// <summary>Stops handling the events of the search box.</summary>
     private void DisconnectSearchBox()
     {
-        if (_connectedSearchBox is not { } searchBox)
+        if (_state.ConnectedSearchBox is not { } searchBox)
         {
             return;
         }
 
-        _connectedSearchBox = null;
+        _state = _state with { ConnectedSearchBox = null };
         searchBox.SuggestionChosen -= AutoSuggestBoxOnSuggestionChosen;
         searchBox.QuerySubmitted -= AutoSuggestBoxOnQuerySubmitted;
     }

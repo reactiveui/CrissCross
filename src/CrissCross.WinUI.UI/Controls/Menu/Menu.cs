@@ -9,10 +9,15 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Shows a row of menus. Its items are <see cref="MenuBarItem"/> elements.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{GetType().Name,nq}, {Items.Count,nq} menus")]
 public partial class Menu : Microsoft.UI.Xaml.Controls.MenuBar
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => $"{GetType().Name}, {Items.Count} menus";
+    /// <summary>Initializes a new instance of the <see cref="Menu"/> class.</summary>
+    public Menu()
+    {
+        if (DerivedControlStyles.IsSubclass(GetType(), typeof(Menu)))
+        {
+            Loading += static (sender, _) => DerivedControlStyles.Apply(sender, typeof(Menu));
+        }
+    }
 }

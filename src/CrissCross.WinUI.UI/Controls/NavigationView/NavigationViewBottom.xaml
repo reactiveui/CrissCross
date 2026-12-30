@@ -4,7 +4,7 @@
   xmlns:controls="using:CrissCross.WinUI.UI.Controls"
 >
   <ControlTemplate x:Key="BottomNavigationViewTemplate" TargetType="controls:NavigationView">
-    <Grid Background="{TemplateBinding Background}">
+    <Grid x:DataType="controls:NavigationView" Background="{TemplateBinding Background}">
       <Grid.RowDefinitions>
         <RowDefinition Height="*" />
         <RowDefinition Height="Auto" />

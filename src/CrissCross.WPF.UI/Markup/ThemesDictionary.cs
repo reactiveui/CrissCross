@@ -28,7 +28,7 @@ namespace CrissCross.WPF.UI.Markup;
 [Localizability(LocalizationCategory.Ignore)]
 [Ambient]
 [UsableDuringInitialization(true)]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class ThemesDictionary : ResourceDictionary
 {
     /// <summary>Initializes a new instance of the <see cref="ThemesDictionary"/> class.</summary>
@@ -42,42 +42,20 @@ public class ThemesDictionary : ResourceDictionary
         set => SetSourceBasedOnSelectedTheme(value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Maps the current Windows theme to a packaged application theme.</summary>
     /// <returns>The dark or high-contrast theme when Windows uses one; otherwise, the light theme.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ApplicationTheme GetSystemApplicationTheme() =>
-        ApplicationThemeManager.GetSystemTheme() switch
-        {
-            SystemTheme.Dark or SystemTheme.Glow or SystemTheme.CapturedMotion => ApplicationTheme.Dark,
-            SystemTheme.HCBlack or SystemTheme.HC1 or SystemTheme.HC2 or SystemTheme.HCWhite =>
-                ApplicationTheme.HighContrast,
-            _ => ApplicationTheme.Light,
-        };
-
-    /// <summary>Resolves the closest packaged high-contrast palette for the current system theme.</summary>
-    /// <returns>The packaged high-contrast resource name without its extension.</returns>
-    private static string GetHighContrastThemeName() =>
-        SystemThemeManager.GetCachedSystemTheme() switch
-        {
-            SystemTheme.HC1 => "HC1",
-            SystemTheme.HC2 => "HC2",
-            SystemTheme.HCWhite => "HCWhite",
-            _ => "HCBlack",
-        };
+        ThemeRules.ToApplicationTheme(ApplicationThemeManager.GetSystemTheme());
 
     /// <summary>Sets the resource dictionary source to the requested packaged theme.</summary>
     /// <param name="selectedApplicationTheme">The requested theme, or <see langword="null"/> to use the light theme.</param>
     private void SetSourceBasedOnSelectedTheme(ApplicationTheme? selectedApplicationTheme)
     {
-        var themeName = selectedApplicationTheme switch
-        {
-            ApplicationTheme.Dark => "Dark",
-            ApplicationTheme.HighContrast => GetHighContrastThemeName(),
-            _ => "Light",
-        };
+        var themeName = ThemeRules.ThemeName(
+            selectedApplicationTheme,
+            SystemThemeManager.GetCachedSystemTheme(),
+            "HCBlack");
 
         Source = new($"{ApplicationThemeManager.ThemesDictionaryPath}{themeName}.xaml", UriKind.Absolute);
     }

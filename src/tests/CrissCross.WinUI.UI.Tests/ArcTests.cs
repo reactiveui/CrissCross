@@ -62,7 +62,7 @@ public sealed class ArcTests
     {
         var direction = counterclockwise ? SweepDirection.Counterclockwise : SweepDirection.Clockwise;
 
-        var point = Arc.GetPoint(angle, (Horizontal, Vertical), direction);
+        var point = Arc.GetPoint(angle, new(Horizontal, Vertical), direction);
 
         await Assert.That(point.X).IsEqualTo(x).Within(Tolerance);
         await Assert.That(point.Y).IsEqualTo(y).Within(Tolerance);

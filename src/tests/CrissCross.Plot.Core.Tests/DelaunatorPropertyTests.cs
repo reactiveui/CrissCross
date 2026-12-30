@@ -21,6 +21,12 @@ public sealed class DelaunatorPropertyTests
     /// <summary>The number of corners in a triangle.</summary>
     private const int Corners = 3;
 
+    /// <summary>Makes steps along a line that do not divide exactly.</summary>
+    private const double Tenths = 10;
+
+    /// <summary>Makes starting places that do not divide exactly.</summary>
+    private const double Sevenths = 7;
+
     /// <summary>The largest rounding error allowed in a measured length or area.</summary>
     private const double Tolerance = 1e-6;
 
@@ -29,10 +35,10 @@ public sealed class DelaunatorPropertyTests
     /// the hull is known, and the tests can use exact arithmetic.
     /// </summary>
     private static readonly Gen<Coordinates3d[]> _points =
-        Gen.Select(Gen.Int[0, Side], Gen.Int[0, Side]).Array[0, MaximumPoints].Select(static drawn =>
+        Gen.Select(Gen.Int[0, Side], Gen.Int[0, Side], Drawn.Of).Array[0, MaximumPoints].Select(static drawn =>
         {
-            HashSet<(int X, int Y)> distinct = [(0, 0), (Side, 0), (Side, Side), (0, Side), .. drawn];
-            return Array.ConvertAll([.. distinct], static point => new Coordinates3d(point.X, point.Y, 0));
+            HashSet<Drawn<int, int>> distinct = [new(0, 0), new(Side, 0), new(Side, Side), new(0, Side), .. drawn];
+            return Array.ConvertAll([.. distinct], static point => new Coordinates3d(point.First, point.Second, 0));
         });
 
     /// <summary>Checks no point lies inside the circle through the corners of any triangle.</summary>
@@ -45,7 +51,7 @@ public sealed class DelaunatorPropertyTests
             foreach (var triangle in new Delaunator(points).GetTriangles())
             {
                 Coordinates3d[] corners = [.. triangle.Points];
-                if (Array.Exists(points, point => IsInsideCircle(corners, point)))
+                if (Array.Exists([.. points], point => IsInsideCircle(corners, point)))
                 {
                     return false;
                 }
@@ -138,37 +144,6 @@ public sealed class DelaunatorPropertyTests
         await Assert.That(checks).IsGreaterThan(0);
     }
 
-    /// <summary>Checks each point gets one cell, whose corners are all as far from the point as from the corners of their triangle.</summary>
-    /// <returns>A task representing the asynchronous test.</returns>
-    [Test]
-    public async Task VoronoiCells_SurroundEachPoint()
-    {
-        var checks = PropertyCheck.Holds(_points, static points =>
-        {
-            var mesh = new Delaunator(points);
-            var cells = new List<VoronoiCell>(mesh.GetVoronoiCellsBasedOnCircumcenters());
-            var circumcenters = new List<Coordinates3d>();
-            for (var triangle = 0; triangle < mesh.Triangles.Length / Corners; triangle++)
-            {
-                var center = mesh.GetTriangleCircumcenter(triangle);
-                var corners = mesh.GetTrianglePoints(triangle);
-                if (!Array.TrueForAll(corners, corner => Math.Abs(DistanceBetween(corner, center) - DistanceBetween(corners[0], center)) < Tolerance))
-                {
-                    return false;
-                }
-
-                circumcenters.Add(center);
-            }
-
-            return cells.Count == points.Length
-                && new List<VoronoiCell>(mesh.GetVoronoiCellsBasedOnCentroids()).Count == points.Length
-                && mesh.GetRelaxedPoints().Length == points.Length
-                && cells.TrueForAll(cell => Array.TrueForAll(cell.Points, circumcenters.Contains));
-        });
-
-        await Assert.That(checks).IsGreaterThan(0);
-    }
-
     /// <summary>Checks inputs that hold no triangle are refused.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
@@ -176,9 +151,37 @@ public sealed class DelaunatorPropertyTests
     {
         await Assert.That(static () => new Delaunator(null!)).Throws<ArgumentNullException>();
         await Assert.That(static () => new Delaunator(new Coordinates3d[Corners - 1])).Throws<ArgumentException>();
-        await Assert.That(static () => new Delaunator([new(0, 0, 0), new(1, 1, 0), new(Corners, Corners, 0)])).Throws<Exception>();
+        await Assert.That(static () => new Delaunator([new(0, 0, 0), new(1, 1, 0), new(Corners, Corners, 0)])).Throws<ArgumentException>();
+        await Assert.That(static () => new Delaunator([new(0, 0, 0), new(0, double.Epsilon, 0), new(0, Side, 0)])).Throws<ArgumentException>();
+        await Assert.That(static () => new Delaunator([new(0, 0, 0), new(double.MaxValue, 0, 0), new(0, double.MaxValue, 0)])).Throws<ArgumentException>();
         await Assert.That(static () => Delaunator.CreateHull(null!)).Throws<ArgumentNullException>();
         await Assert.That(Delaunator.CreateHull([])).IsEmpty();
+    }
+
+    /// <summary>
+    /// Checks points in a flat, upright or sloped line, or all in one place, are refused by the triangulation and the network.
+    /// Points worked out along a slope are only in line to within rounding.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task PointsInALine_AreRefused()
+    {
+        var start = Gen.Int[-Side, Side];
+        var step = Gen.Int[-Side, Side];
+        var inputs = Gen.Select(Gen.Select(start, start, step, step, Drawn.Of), Gen.Int[0, Side].Array[Corners, MaximumPoints], Gen.Select(Gen.Bool, Gen.Bool, Drawn.Of), Drawn.Of);
+
+        var checks = PropertyCheck.Holds(inputs, static input =>
+        {
+            var ((x, y, alongX, alongY), places, (across, up)) = input;
+
+            // Neither direction puts every point in one place.
+            var dx = across ? alongX / Tenths : 0D;
+            var dy = up ? alongY / Tenths : 0D;
+            var points = Array.ConvertAll(places, place => new Coordinates3d((x / Sevenths) + (place * dx), (y / Sevenths) + (place * dy), place));
+            return Refuses(() => new Delaunator(points)) && Refuses(() => new TriangulatedIrregularNetwork(points));
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
     }
 
     /// <summary>Checks the balance point of a rectangle is its middle, and a flat shape has none.</summary>
@@ -186,7 +189,7 @@ public sealed class DelaunatorPropertyTests
     [Test]
     public async Task GetCentroid_FindsTheMiddle()
     {
-        var inputs = Gen.Select(Gen.Int[-Side, Side], Gen.Int[-Side, Side], Gen.Int[1, Side], Gen.Int[1, Side]);
+        var inputs = Gen.Select(Gen.Int[-Side, Side], Gen.Int[-Side, Side], Gen.Int[1, Side], Gen.Int[1, Side], Drawn.Of);
 
         var checks = PropertyCheck.Holds(inputs, static input =>
         {
@@ -206,7 +209,7 @@ public sealed class DelaunatorPropertyTests
     [Test]
     public async Task ContourLines_FollowTheirHeight()
     {
-        var inputs = Gen.Select(_points, Gen.Int[-1, 1], Gen.Int[-1, 1], Gen.Int[-Side, Side]);
+        var inputs = Gen.Select(_points, Gen.Int[-1, 1], Gen.Int[-1, 1], Gen.Int[-Side, Side], Drawn.Of);
 
         var checks = PropertyCheck.Holds(inputs, static input =>
         {
@@ -215,7 +218,7 @@ public sealed class DelaunatorPropertyTests
             var lines = network.GetContourLines([z]);
             return lines.Length > 0 == (z >= network.MinZ && z <= network.MaxZ)
                 && network.GetCells().Length == points.Length
-                && Array.TrueForAll(lines, line => Array.TrueForAll(line.Path.Points, point => Math.Abs((point.X * slopeX) + (point.Y * slopeY) - z) < Tolerance));
+                && Array.TrueForAll(lines, line => Array.TrueForAll([.. line.Path.Points], point => Math.Abs((point.X * slopeX) + (point.Y * slopeY) - z) < Tolerance));
         });
 
         await Assert.That(checks).IsGreaterThan(0);
@@ -234,13 +237,116 @@ public sealed class DelaunatorPropertyTests
         await Assert.That(() => network.Update([])).Throws<InvalidOperationException>();
     }
 
+    /// <summary>Checks the triangles fill the hull, neighbors point back at each other and the edge numbers run round each triangle.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Triangles_FillTheHull()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(TriangulationCases.Points, Gen.Int[0, TriangulationCases.Count - 1], Drawn.Of), static input =>
+        {
+            var (points, chosen) = input;
+            var mesh = new Delaunator(points);
+            var triangles = mesh.Triangles.Length / TriangulationCases.Corners;
+            var ok = mesh.Points.Length == TriangulationCases.Count && triangles == TriangulationCases.Count + TriangulationCases.Count - 1 - 1 - mesh.Hull.Length
+                && mesh.GetHullPoints().Length == mesh.Hull.Length && mesh.GetHullPoints()[0].Equals(points[mesh.Hull[0]]);
+            for (var edge = 0; edge < mesh.Triangles.Length; edge++)
+            {
+                var pair = mesh.HalfEdges[edge];
+                ok &= (pair < 0 || mesh.HalfEdges[pair] == edge)
+                    && Delaunator.PreviousHalfedge(Delaunator.NextHalfedge(edge)) == edge
+                    && Delaunator.TriangleOfEdge(edge) == edge / TriangulationCases.Corners
+                    && Array.IndexOf(Delaunator.EdgesOfTriangle(Delaunator.TriangleOfEdge(edge)), edge) >= 0;
+            }
+
+            var triangle = chosen % triangles;
+            int[] corners = [.. mesh.PointsOfTriangle(triangle)];
+            var held = mesh.GetTrianglePoints(triangle);
+            int[] around = [.. mesh.EdgesAroundPoint(Delaunator.EdgesOfTriangle(triangle)[0])];
+            int[] adjacent = [.. mesh.TrianglesAdjacentToTriangle(triangle)];
+            return ok && corners.Length == TriangulationCases.Corners && held.Length == TriangulationCases.Corners && held[0].Equals(points[corners[0]])
+                && around.Length > 0 && adjacent.Length is > 0 and <= TriangulationCases.Corners
+                && TriangulationCases.CountOf(mesh.GetEdgesOfTriangle(triangle)) == TriangulationCases.Corners;
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks the circle round a triangle is centred the same distance from each corner, and the centroid is the average.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Centres_AreBetweenTheCorners()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(TriangulationCases.Points, Gen.Int[0, TriangulationCases.Side], Drawn.Of), static input =>
+        {
+            var (points, triangle) = input;
+            var mesh = new Delaunator(points);
+            var corners = mesh.GetTrianglePoints(triangle);
+            var circle = mesh.GetTriangleCircumcenter(triangle);
+            var same = Delaunator.GetCircumcenter(corners[0], corners[1], corners[TriangulationCases.Corners - 1]);
+            var middle = mesh.GetCentroid(triangle);
+            var average = Delaunator.GetCentroid(corners);
+            var first = TriangulationCases.Distance(circle, corners[0]);
+            return TriangulationCases.Near(TriangulationCases.Distance(circle, corners[1]), first)
+                && TriangulationCases.Near(TriangulationCases.Distance(circle, corners[TriangulationCases.Corners - 1]), first)
+                && TriangulationCases.Near(same.X, circle.X) && TriangulationCases.Near(same.Y, circle.Y)
+                && TriangulationCases.Near(average.X, middle.X)
+                && TriangulationCases.Near(average.X, (corners[0].X + corners[1].X + corners[TriangulationCases.Corners - 1].X) / TriangulationCases.Corners);
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks the edges, cells and hull drawn from a triangulation agree with its counts.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task EdgesAndCells_FollowTheTriangles()
+    {
+        var checks = PropertyCheck.Holds(TriangulationCases.Points, static points =>
+        {
+            var mesh = new Delaunator(points);
+            var triangles = mesh.Triangles.Length / TriangulationCases.Corners;
+            var edges = (mesh.Triangles.Length + mesh.Hull.Length) / (1 + 1);
+            var inner = edges - mesh.Hull.Length;
+            return TriangulationCases.CountOf(mesh.GetTriangles()) == triangles
+                && TriangulationCases.CountOf(mesh.GetEdges()) == edges
+                && TriangulationCases.CountOf(mesh.GetHullEdges()) == mesh.Hull.Length
+                && TriangulationCases.CountOf(Delaunator.CreateHull(points)) == TriangulationCases.Count
+                && TriangulationCases.CountOf(mesh.GetVoronoEdges()) == inner
+                && TriangulationCases.CountOf(mesh.GetVoronoEdgesBasedOnCircumCenter()) <= inner
+                && TriangulationCases.CountOf(mesh.GetVoronoEdgesBasedOnCentroids()) == inner
+                && TriangulationCases.CountOf(mesh.GetVoronoiCells()) == TriangulationCases.CountOf(mesh.GetVoronoiCellsBasedOnCircumcenters())
+                && TriangulationCases.CountOf(mesh.GetVoronoiCellsBasedOnCentroids()) == TriangulationCases.CountOf(mesh.GetVoronoiCells())
+                && mesh.GetRelaxedPoints().Length > 0;
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks whether building something is refused with an argument error.</summary>
+    /// <param name="build">The builder.</param>
+    /// <returns>Whether it was refused.</returns>
+    private static bool Refuses(Func<object> build)
+    {
+        try
+        {
+            _ = build();
+            return false;
+        }
+        catch (ArgumentException)
+        {
+            return true;
+        }
+    }
+
     /// <summary>Checks whether a point is strictly inside the circle through three corners. Exact for whole numbers.</summary>
     /// <param name="corners">The corners.</param>
     /// <param name="point">The point.</param>
     /// <returns>Whether the point is inside.</returns>
     private static bool IsInsideCircle(Coordinates3d[] corners, Coordinates3d point)
     {
-        var (a, b, c) = (corners[0], corners[1], corners[Corners - 1]);
+        var a = corners[0];
+        var b = corners[1];
+        var c = corners[Corners - 1];
         var determinant = (SquaredDistance(a, point) * Cross(point, b, c))
             + (SquaredDistance(b, point) * Cross(point, c, a))
             + (SquaredDistance(c, point) * Cross(point, a, b));

@@ -18,6 +18,10 @@ namespace CrissCross.Maui.Plot;
 namespace CrissCross.Reactive.Avalonia.Plot;
 #elif PLOT_AVALONIA
 namespace CrissCross.Avalonia.Plot;
+#elif PLOT_WINUI && REACTIVELIST_REACTIVE
+namespace CrissCross.Reactive.WinUI.Plot;
+#elif PLOT_WINUI
+namespace CrissCross.WinUI.Plot;
 #elif REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.Plot;
 #else
@@ -30,8 +34,8 @@ internal sealed class ReactivePlotConnection : IReactivePlotConnection
     /// <summary>Publishes state changes. It starts in the connecting state.</summary>
     private readonly StateSignal<ReactivePlotConnectionState> _state = new(ReactivePlotConnectionState.Connecting);
 
-    /// <summary>Publishes errors and replays them to later subscribers.</summary>
-    private readonly ExceptionReplaySignal _errors = new();
+    /// <summary>Publishes errors and replays the newest ones to later subscribers.</summary>
+    private readonly ExceptionReplaySignal _errors;
 
     /// <summary>The source subscriptions, or <see langword="null"/> before they are attached.</summary>
     private CompositeDisposable? _subscriptions;
@@ -41,6 +45,11 @@ internal sealed class ReactivePlotConnection : IReactivePlotConnection
 
     /// <summary>Set to 1 once the connection is disposed; otherwise 0.</summary>
     private int _disposed;
+
+    /// <summary>Initializes a new instance of the <see cref="ReactivePlotConnection"/> class.</summary>
+    /// <param name="maximumRetainedErrors">The most errors kept for later subscribers, so a source that keeps failing
+    /// cannot grow the history without end.</param>
+    internal ReactivePlotConnection(int maximumRetainedErrors) => _errors = new(Math.Max(0, maximumRetainedErrors));
 
     /// <summary>Gets a stream of the connection's state changes.</summary>
     internal IObservable<ReactivePlotConnectionState> State => _state.AsObservable();

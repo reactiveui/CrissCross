@@ -7,19 +7,6 @@ namespace CrissCross.Plot.Plottables.Interactive;
 [System.Diagnostics.DebuggerDisplay("InteractiveHorizontalLineSegment: {IsVisible}")]
 public class InteractiveHorizontalLineSegment : IPlottable, IHasInteractiveHandles
 {
-    /// <summary>Identifies the part of the line selected by an interactive handle.</summary>
-    private enum Handle
-    {
-        /// <summary>The first endpoint of the segment.</summary>
-        Edge1 = 0,
-
-        /// <summary>The body of the segment.</summary>
-        Body = 1,
-
-        /// <summary>The second endpoint of the segment.</summary>
-        Edge2 = 2,
-    }
-
     /// <summary>Gets or sets whether the line segment is visible.</summary>
     public bool IsVisible { get; set; } = true;
 
@@ -57,44 +44,15 @@ public class InteractiveHorizontalLineSegment : IPlottable, IHasInteractiveHandl
     /// <summary>Gets an interactive handle when the specified coordinate rectangle intersects the segment.</summary>
     /// <param name="rect">The coordinate rectangle to test.</param>
     /// <returns>The matching handle, or <see langword="null"/> when no handle is hit.</returns>
-    public InteractiveHandle? GetHandle(CoordinateRect rect)
-    {
-        if (!IsVisible || !rect.ContainsY(Y))
-        {
-            return null;
-        }
-
-        if (rect.ContainsX(X1))
-        {
-            return new(this, Cursor.SizeWestEast);
-        }
-
-        if (rect.ContainsX(X2))
-        {
-            return new(this, Cursor.SizeWestEast, (int)Handle.Edge2);
-        }
-
-        return rect.Center.X >= XMin && rect.Center.X <= XMax ? new InteractiveHandle(this, Cursor.SizeNorthSouth, (int)Handle.Body) : null;
-    }
+    public InteractiveHandle? GetHandle(CoordinateRect rect) => IsVisible && rect.ContainsY(Y)
+        ? IntervalHandles.Find(this, new(rect.ContainsX(X1), rect.ContainsX(X2), rect.Center.X), new(X1, X2), Cursor.SizeWestEast, Cursor.SizeNorthSouth)
+        : null;
 
     /// <summary>Moves the selected line handle to the specified coordinate.</summary>
     /// <param name="handle">The handle being moved.</param>
     /// <param name="point">The new coordinate of the handle.</param>
-    public virtual void MoveHandle(InteractiveHandle handle, Coordinates point)
-    {
-        if (handle.Index == (int)Handle.Edge1)
-        {
-            X1 = point.X;
-        }
-        else if (handle.Index == (int)Handle.Edge2)
-        {
-            X2 = point.X;
-        }
-        else if (handle.Index == (int)Handle.Body)
-        {
-            Y = point.Y;
-        }
-    }
+    public virtual void MoveHandle(InteractiveHandle handle, Coordinates point) =>
+        (X1, X2, Y) = IntervalHandles.MoveSegment(handle.Index, new(X1, X2, Y), point.X, point.Y);
 
     /// <summary>Performs any required work when a line handle is pressed.</summary>
     /// <param name="handle">The pressed handle.</param>

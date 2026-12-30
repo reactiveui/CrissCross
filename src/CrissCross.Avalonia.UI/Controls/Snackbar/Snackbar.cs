@@ -8,6 +8,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Media;
 using Avalonia.VisualTree;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -36,16 +37,17 @@ public class Snackbar : ContentControl
     /// <summary>Identifies the <see cref="Timeout"/> styled property. The default is 2 seconds.</summary>
     public static readonly StyledProperty<TimeSpan> TimeoutProperty = AvaloniaProperty.Register<Snackbar, TimeSpan>(
         nameof(Timeout),
-        TimeSpan.FromSeconds(2));
+        TimeSpan.FromSeconds(2),
+        coerce: static (_, value) => SnackbarTimeout.Check(value));
 
     /// <summary>Identifies the <see cref="Title"/> styled property. The default is <see langword="null"/>.</summary>
     public static readonly StyledProperty<object?> TitleProperty = AvaloniaProperty.Register<Snackbar, object?>(
         nameof(Title));
 
     /// <summary>Identifies the <see cref="Icon"/> styled property. The default is <see langword="null"/>.</summary>
-    public static readonly StyledProperty<IconElement?> IconProperty = AvaloniaProperty.Register<
+    public static readonly StyledProperty<IIconElement?> IconProperty = AvaloniaProperty.Register<
         Snackbar,
-        IconElement?
+        IIconElement?
     >(nameof(Icon));
 
     /// <summary>Identifies the <see cref="Appearance"/> styled property. The default is <see cref="ControlAppearance.Secondary"/>.</summary>
@@ -99,7 +101,7 @@ public class Snackbar : ContentControl
     }
 
     /// <summary>Gets or sets the icon of the snackbar. <see langword="null"/> means no icon is set.</summary>
-    public IconElement? Icon
+    public IIconElement? Icon
     {
         get => GetValue(IconProperty);
         set => SetValue(IconProperty, value);

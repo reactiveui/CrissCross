@@ -22,7 +22,7 @@ namespace CrissCross.WPF.UI.Controls;
 /// &lt;/ListView&gt;
 /// </code>
 /// </example>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class GridView : System.Windows.Controls.GridView
 {
 #if REACTIVE_SHIM
@@ -47,8 +47,4 @@ public class GridView : System.Windows.Controls.GridView
             typeof(GridView),
             new FrameworkPropertyMetadata(defaultStyle));
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

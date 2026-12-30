@@ -113,7 +113,7 @@ public sealed partial class MainPage
     /// <param name="plot">The actual native plot model.</param>
     /// <returns>The diagnostics and whether a nonzero native render has occurred.</returns>
     /// <exception cref="InvalidOperationException">The chart dimensions or axis limits are not finite, or an axis has an empty or reversed range.</exception>
-    private static (string Render, bool HasRender) GetResponsivenessRender(CrissCross.Plot.Plot plot)
+    private static ResponsivenessRender GetResponsivenessRender(CrissCross.Plot.Plot plot)
     {
         var limits = plot.Axes.GetLimits();
         var rect = plot.LastRender.DataRect;
@@ -124,7 +124,7 @@ public sealed partial class MainPage
             throw new InvalidOperationException($"Native render geometry or axis limits are invalid: {nativeRender}");
         }
 
-        return (nativeRender, rect.Width > 0 && rect.Height > 0);
+        return new(nativeRender, rect.Width > 0 && rect.Height > 0);
     }
 
     /// <summary>Monitors and writes results independently of a potentially blocked native dispatcher.</summary>
@@ -232,7 +232,7 @@ public sealed partial class MainPage
     {
         var plot = _chart.ViewModel.MauiPlot1vm?.Plot ?? throw new InvalidOperationException("The native plot host is unavailable.");
         double? liveX = null;
-        foreach (var plottable in plot.GetPlottables())
+        foreach (var plottable in plot.PlottableList)
         {
             if (plottable is not DataLogger logger || logger.Data.Coordinates.Count <= 0)
             {

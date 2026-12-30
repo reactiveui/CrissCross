@@ -1,0 +1,33 @@
+// Copyright (c) ReactiveUI and Contributors. All rights reserved.
+// ReactiveUI and Contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using Splat;
+
+namespace CrissCross.Maui.Test;
+
+/// <summary>Hosts the ControlsGallery view model using native MAUI bindings.</summary>
+[System.Diagnostics.DebuggerDisplay("ControlsGalleryView: {ViewModel}")]
+public partial class ControlsGalleryView : ContentPage, IViewFor<ControlsGalleryViewModel>
+{
+    /// <summary>Initializes a new instance of the <see cref="ControlsGalleryView"/> class.</summary>
+    public ControlsGalleryView()
+    {
+        InitializeComponent();
+        ViewModel = AppLocator.Current.GetService<ControlsGalleryViewModel>();
+    }
+
+    /// <summary>Gets or sets the view model and native binding context.</summary>
+    public ControlsGalleryViewModel? ViewModel
+    {
+        get => BindingContext as ControlsGalleryViewModel;
+        set => BindingContext = value;
+    }
+
+    /// <inheritdoc />
+    object? IViewFor.ViewModel
+    {
+        get => ViewModel;
+        set => ViewModel = (ControlsGalleryViewModel?)value;
+    }
+}

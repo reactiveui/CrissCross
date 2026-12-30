@@ -12,7 +12,7 @@ namespace CrissCross.WPF.UI.Behaviors;
 #endif
 
 /// <summary>Adds text selection and focus shortcuts to a text box.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public sealed class TextBoxFocusBehavior : Behavior<TextBox>
 {
     /// <summary>Property for <see cref="SelectOnMouseClick"/>.</summary>
@@ -57,10 +57,6 @@ public sealed class TextBoxFocusBehavior : Behavior<TextBox>
         get => (bool)GetValue(DeselectOnFocusLossProperty);
         set => SetValue(DeselectOnFocusLossProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <inheritdoc />
     protected override void OnAttached()

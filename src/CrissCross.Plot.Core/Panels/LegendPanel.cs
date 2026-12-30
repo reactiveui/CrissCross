@@ -1,15 +1,32 @@
 // Copyright (c) ReactiveUI and Contributors. All rights reserved.
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
+using CrissCross.Plot.LayoutEngines;
+
 namespace CrissCross.Plot.Panels;
 
 /// <summary>Provides the panel used to arrange and render a plot legend.</summary>
 /// <param name="legend">The legend rendered by this panel.</param>
 [System.Diagnostics.DebuggerDisplay("LegendPanel: {Legend}")]
-public class LegendPanel(Legend legend) : PanelBase
+public class LegendPanel(Legend legend) : IPanel
 {
     /// <summary>The default padding around the legend.</summary>
     private const float DefaultPadding = 20;
+
+    /// <summary>Gets or sets whether the panel is visible.</summary>
+    public bool IsVisible { get; set; } = true;
+
+    /// <summary>Gets or sets the plot edge containing the panel.</summary>
+    public Edge Edge { get; set; }
+
+    /// <summary>Gets or sets whether debug information is displayed.</summary>
+    public bool ShowDebugInformation { get; set; }
+
+    /// <summary>Gets or sets the minimum permitted panel size.</summary>
+    public float MinimumSize { get; set; }
+
+    /// <summary>Gets or sets the maximum permitted panel size.</summary>
+    public float MaximumSize { get; set; } = float.MaxValue;
 
     /// <summary>Gets the legend rendered by this panel.</summary>
     public Legend Legend { get; } = legend;
@@ -20,10 +37,19 @@ public class LegendPanel(Legend legend) : PanelBase
     /// <summary>Gets or sets the padding around the legend.</summary>
     public PixelPadding Padding { get; set; } = new(DefaultPadding, DefaultPadding);
 
+    /// <summary>Gets the rectangle occupied by the panel.</summary>
+    /// <param name="dataRect">The plot data rectangle.</param>
+    /// <param name="size">The size allocated for the panel.</param>
+    /// <param name="offset">The distance from the data rectangle.</param>
+    /// <param name="paint">The paint object used to measure panel contents.</param>
+    /// <returns>The rectangle for the panel.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public PixelRect GetPanelRect(PixelRect dataRect, float size, float offset, Paint paint) => LayoutPanels.GetRect(Edge, dataRect, size, offset);
+
     /// <summary>Measures the legend panel.</summary>
     /// <param name="paint">The paint object used to render the legend.</param>
     /// <returns>The panel size in pixels.</returns>
-    public override float Measure(Paint paint)
+    public virtual float Measure(Paint paint)
     {
         if (Legend.LastRenderSize == PixelSize.NaN)
         {
@@ -40,7 +66,7 @@ public class LegendPanel(Legend legend) : PanelBase
     /// <param name="rp">The render pack to draw into.</param>
     /// <param name="size">The size allocated for the panel.</param>
     /// <param name="offset">The distance from the data rectangle.</param>
-    public override void Render(RenderPack rp, float size, float offset)
+    public virtual void Render(RenderPack rp, float size, float offset)
     {
         var rect = GetPanelRect(rp.DataRect, size, offset, rp.Paint);
         var originalVisibility = Legend.IsVisible;

@@ -14,7 +14,7 @@ namespace CrissCross.WPF.UI.Controls;
 /// <remarks>
 /// Initializes a new instance of the <see cref="AutoSuggestBoxSuggestionChosenEventArgs"/> class.
 /// </remarks>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public sealed class AutoSuggestBoxSuggestionChosenEventArgs(RoutedEvent eventArgs, object sender) : RoutedEventArgs(eventArgs, sender)
 {
     /// <summary>Gets the selected item.</summary>
@@ -22,8 +22,4 @@ public sealed class AutoSuggestBoxSuggestionChosenEventArgs(RoutedEvent eventArg
     /// The selected item.
     /// </value>
     public required object SelectedItem { get; init; }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

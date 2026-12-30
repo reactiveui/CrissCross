@@ -2,8 +2,6 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using AngleSharp.Dom;
-
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
 #else
@@ -19,7 +17,7 @@ internal sealed class RtfTableCell
     /// <param name="column">The starting column.</param>
     /// <param name="rowSpan">The occupied row count.</param>
     /// <param name="columnSpan">The occupied column count.</param>
-    internal RtfTableCell(IElement element, int row, int column, int rowSpan, int columnSpan)
+    internal RtfTableCell(HtmlNode element, int row, int column, int rowSpan, int columnSpan)
     {
         Element = element;
         Row = row;
@@ -29,7 +27,7 @@ internal sealed class RtfTableCell
     }
 
     /// <summary>Gets the source element.</summary>
-    internal IElement Element { get; }
+    internal HtmlNode Element { get; }
 
     /// <summary>Gets the starting row.</summary>
     internal int Row { get; }

@@ -11,8 +11,8 @@ namespace CrissCross.WPF.UI;
 /// <summary>Represents AlphaSlider.</summary>
 /// <seealso cref="PickerControlBase" />
 /// <seealso cref="System.Windows.Markup.IComponentConnector" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class AlphaSlider : PickerControlBase
+[DebuggerDisplay("{ToString(),nq}")]
+public partial class AlphaSlider : System.Windows.Controls.UserControl, IColorPicker
 {
     /// <summary>The small change property.</summary>
     public static readonly DependencyProperty SmallChangeProperty = DependencyProperty.Register(
@@ -33,8 +33,4 @@ public partial class AlphaSlider : PickerControlBase
         get => (double)GetValue(SmallChangeProperty);
         set => SetValue(SmallChangeProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

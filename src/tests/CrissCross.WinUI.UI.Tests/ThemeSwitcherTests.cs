@@ -15,7 +15,7 @@ namespace CrissCross.WinUI.UI.Tests;
 #endif
 
 /// <summary>Checks how <see cref="ThemeSwitcher"/> reads and maps themes.</summary>
-public sealed class ThemeSwitcherTests
+public sealed partial class ThemeSwitcherTests
 {
     /// <summary>A choice can be a value or text, and anything else means the system theme.</summary>
     /// <param name="value">The request.</param>
@@ -62,11 +62,8 @@ public sealed class ThemeSwitcherTests
     public async Task SystemChoice_IsReadWhenTheSwitcherLoads()
     {
         var choice = ThemeChoice.System;
-        await WinUiThread.Run(async () =>
-        {
-            var switcher = new ThemeSwitcher { ThemeService = new TestThemeService() };
-            await TestWindow.Show(switcher, () => choice = switcher.SystemChoice);
-        });
+        var switcher = new ThemeSwitcher { ThemeService = new TestThemeService() };
+        await TestWindow.Show(switcher, () => choice = switcher.SystemChoice);
 
         await Assert.That(choice).IsEqualTo(ThemeChoice.Dark);
     }
@@ -77,11 +74,8 @@ public sealed class ThemeSwitcherTests
     public async Task SystemChoice_KeepsTheValueOfTheApplication()
     {
         var choice = ThemeChoice.System;
-        await WinUiThread.Run(async () =>
-        {
-            var switcher = new ThemeSwitcher { ThemeService = new TestThemeService(), SystemChoice = ThemeChoice.HighContrast };
-            await TestWindow.Show(switcher, () => choice = switcher.SystemChoice);
-        });
+        var switcher = new ThemeSwitcher { ThemeService = new TestThemeService(), SystemChoice = ThemeChoice.HighContrast };
+        await TestWindow.Show(switcher, () => choice = switcher.SystemChoice);
 
         await Assert.That(choice).IsEqualTo(ThemeChoice.HighContrast);
     }

@@ -5,12 +5,14 @@
 using CrissCross.Plot.AutoScalers;
 using CrissCross.Plot.AxisPanels;
 using CrissCross.Plot.AxisRules;
+using CrissCross.Plot.Plottables;
 using CrissCross.Plot.Testing;
+using static CrissCross.Plot.Core.Tests.SharedShortFormCases;
 
 namespace CrissCross.Plot.Core.Tests;
 
 /// <summary>Checks adding, replacing, styling and linking the axes of a plot.</summary>
-public sealed class AxisManagerTests
+public sealed partial class AxisManagerTests
 {
     /// <summary>The longest a drawing may take.</summary>
     private static readonly TimeSpan _drawingTimeout = TimeSpan.FromSeconds(30);
@@ -120,6 +122,7 @@ public sealed class AxisManagerTests
     /// <summary>Checks multiplier notation is set up once for each axis, and draws from the first render.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
+    [Cultures]
     public async Task SetupMultiplierNotation_IsDoneOnce()
     {
         using var plot = new Plot();
@@ -133,7 +136,9 @@ public sealed class AxisManagerTests
         await Assert.That(plot.Axes.SetupMultiplierNotation(plot.Axes.Bottom)).IsSameReferenceAs(bottom);
         await Assert.That(plot.Axes.SetupMultiplierNotation(plot.Axes.Left)).IsSameReferenceAs(left);
         await Assert.That(() => plot.Axes.SetupMultiplierNotation(plot.Axes.Right)).Throws<NotSupportedException>();
-        await Assert.That(Array.Exists(plot.Axes.Bottom.TickGenerator.Ticks, static tick => tick is { IsMajor: true, Label: "5.00" })).IsTrue();
+        const double Mantissa = 5D;
+        var five = Mantissa.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture);
+        await Assert.That(Array.Exists(plot.Axes.Bottom.TickGenerator.Ticks, tick => tick.IsMajor && tick.Label == five)).IsTrue();
     }
 
     /// <summary>Checks styles reach every axis.</summary>
@@ -153,7 +158,7 @@ public sealed class AxisManagerTests
 
         foreach (var candidate in plot.Axes.GetAxes())
         {
-            var axis = (AxisBase)candidate;
+            var axis = (IStandardAxis)candidate;
             var isLeft = candidate == plot.Axes.Left;
             await Assert.That(axis.TickLabelStyle.ForeColor).IsEqualTo(isLeft ? Colors.Blue : Colors.Red);
             await Assert.That(axis.FrameLineStyle.Color).IsEqualTo(isLeft ? Colors.Blue : Colors.Green);
@@ -192,7 +197,7 @@ public sealed class AxisManagerTests
         plot.Axes.SquareUnits(true);
         await Assert.That(plot.Axes.Rules[0]).IsTypeOf<SquareZoomOut>();
 
-        var control = new MockPlotControl();
+        var control = MockPlotControl.Create();
         control.Plot.Axes.SquareUnits();
         await Assert.That(control.Plot.Axes.Rules[0]).IsTypeOf<SquarePreserveX>();
 
@@ -300,7 +305,7 @@ public sealed class AxisManagerTests
         plot.Axes.AutoScaleY();
         await Assert.That(plot.Axes.GetLimits()).IsEqualTo(new(0, 1, 0, 1));
         plot.Axes.SetLimits(wide);
-        plot.Axes.AutoScale(plot.Axes.Bottom, plot.Axes.Left, vertical: false);
+        plot.Axes.AutoScale(plot.Axes.Bottom, plot.Axes.Left, true, false);
         await Assert.That(plot.Axes.GetLimits()).IsEqualTo(new(0, 1, -Far, Far));
         plot.Axes.SetLimits(wide);
         plot.Axes.AutoScale(plot.Axes.Bottom, plot.Axes.Left, horizontal: false);
@@ -364,7 +369,7 @@ public sealed class AxisManagerTests
     public async Task Link_RedrawsTheControl()
     {
         using var plot = new Plot();
-        var control = new MockPlotControl();
+        var control = MockPlotControl.Create();
         plot.Axes.Link(control);
         plot.Axes.SetLimits(0, 1, 0, 1);
         var before = control.RefreshCount;
@@ -380,5 +385,74 @@ public sealed class AxisManagerTests
         plot.RenderInMemory();
         await Assert.That(control.Plot.Axes.GetLimits()).IsEqualTo(new(0, 1, 0, 1));
         await Assert.That(() => plot.Axes.Link(control.Plot.Axes.Left, plot.Axes.Left, plot)).Throws<InvalidOperationException>();
+    }
+
+    /// <summary>Each setting is applied to every frame, tick mark and default grid line.</summary>
+    /// <param name="value">The value of the setting.</param>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task SetOnAxisAndGridLines_ChangesEveryLine(bool value)
+    {
+        using var plot = new Plot();
+        var grid = plot.Grid;
+
+        AxisManager.SetOnAxisAndGridLines(
+            plot.Axes.GetAxes(),
+            grid,
+            value,
+            static (line, on) => line.Hairline = on,
+            static (tick, on) => tick.Hairline = on);
+
+        using (Assert.Multiple())
+        {
+            foreach (var candidate in plot.Axes.GetAxes())
+            {
+                var axis = (IStandardAxis)candidate;
+                await Assert.That(axis.FrameLineStyle.Hairline).IsEqualTo(value);
+                await Assert.That(axis.MajorTickStyle.Hairline).IsEqualTo(value);
+                await Assert.That(axis.MinorTickStyle.Hairline).IsEqualTo(value);
+            }
+
+            await Assert.That(grid.XAxisStyle.MajorLineStyle.Hairline).IsEqualTo(value);
+            await Assert.That(grid.XAxisStyle.MinorLineStyle.Hairline).IsEqualTo(value);
+            await Assert.That(grid.YAxisStyle.MajorLineStyle.Hairline).IsEqualTo(value);
+            await Assert.That(grid.YAxisStyle.MinorLineStyle.Hairline).IsEqualTo(value);
+        }
+    }
+
+    /// <summary>Checks the axis manager fills in the limits, zoom and margins left out.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task AxisManager_ShortFormsLeaveTheRest()
+    {
+        using var plot = new Plot();
+        using var other = new Plot();
+        plot.Axes.SetLimits(1, SharedShortFormCases.Value, Higher, SharedShortFormCases.Size);
+        plot.Axes.SetLimits();
+        plot.Axes.SetLimits(SharedShortFormCases.Count, Higher);
+        var across = plot.Axes.GetLimits();
+        plot.Axes.SetLimits(1, SharedShortFormCases.Value, SharedShortFormCases.Count);
+        var three = plot.Axes.GetLimits();
+
+        await Assert.That(across).IsEqualTo(new(SharedShortFormCases.Count, Higher, Higher, SharedShortFormCases.Size));
+        await Assert.That(three).IsEqualTo(new(1, SharedShortFormCases.Value, SharedShortFormCases.Count, SharedShortFormCases.Size));
+
+        plot.Axes.Zoom();
+        plot.Axes.ZoomIn();
+        plot.Axes.ZoomOut();
+        plot.Axes.ZoomOutX();
+        plot.Axes.ZoomOutY();
+        await Assert.That(plot.Axes.GetLimits().Rect.Width).IsGreaterThan(0);
+
+        _ = plot.Add.Signal(SharedShortFormCases.SampleValues);
+        plot.Axes.AutoScale(false);
+        plot.Axes.Margins(0, 0, 0);
+        await Assert.That(plot.Axes.GetLimits().Left).IsEqualTo(0);
+        plot.Axes.MarginsX();
+        plot.Axes.MarginsY();
+        plot.Axes.Link(other, true);
+        await Assert.That(plot.Axes.GetLimits().Rect.Width).IsGreaterThan(SharedShortFormCases.Count - 1);
     }
 }

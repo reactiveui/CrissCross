@@ -1,7 +1,6 @@
 // Copyright (c) ReactiveUI and Contributors. All rights reserved.
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace CrissCross.Plot;
@@ -10,18 +9,8 @@ namespace CrissCross.Plot;
 /// Converts values between generic types and <see cref="double"/>, which plots use for coordinates.
 /// It also provides arithmetic functions for generic types, range limiting, finite number checks and date conversion.
 /// </summary>
-[SuppressMessage("RoslynCommonAnalyzers", "SST1704", Justification = "NumericConversion is a public API name and must remain for compatibility.")]
-public static class NumericConversion
+public static partial class NumericConversion
 {
-    /// <summary>Gets the method implementation options used by numeric conversion methods.</summary>
-    internal const MethodImplOptions ImplOptions =
-#if NETCOREAPP
-        MethodImplOptions.AggressiveOptimization
-        | MethodImplOptions.AggressiveInlining;
-#else
-        MethodImplOptions.AggressiveInlining;
-#endif
-
     /// <summary>The earliest year supported by plot date conversions.</summary>
     private const int MinimumDateTimeYear = 100;
 
@@ -69,7 +58,7 @@ public static class NumericConversion
     }
 
     /// <summary>
-    /// Converts one value to a <see cref="double"/>. A <see cref="DateTime"/> is converted with <see cref="ToNumber(DateTime)"/>.
+    /// Converts one value to a <see cref="double"/>. A <see cref="DateTime"/> is converted with <see cref="ToNumber(DateTimeOffset)"/>.
     /// Other types are converted with <see cref="Convert"/>.
     /// </summary>
     /// <typeparam name="T">The type of value to convert.</typeparam>
@@ -90,7 +79,15 @@ public static class NumericConversion
         ushort vUint16 => Convert.ToDouble(vUint16),
         decimal vDecimal => Convert.ToDouble(vDecimal),
         byte vByte => Convert.ToDouble(vByte),
-        DateTime vDateTime => ToNumber(vDateTime),
+        DateTime vDateTime => NumberOfClockTime(vDateTime),
+        DateTimeOffset vDateTimeOffset => ToNumber(vDateTimeOffset),
+#if NET
+        DateOnly vDateOnly => ToNumber(vDateOnly),
+        TimeOnly vTimeOnly => ToNumber(vTimeOnly),
+        Half vHalf => (double)vHalf,
+        Int128 vInt128 => (double)vInt128,
+        UInt128 vUInt128 => (double)vUInt128,
+#endif
         _ => Convert.ToDouble(value),
     };
 
@@ -178,62 +175,16 @@ public static class NumericConversion
             TypeCode.Decimal => (T)(object)Convert.ToDecimal(value),
             TypeCode.Byte => (T)(object)Convert.ToByte(value),
             TypeCode.DateTime => (T)(object)DateTime.FromOADate(value),
+            _ when typeof(T) == typeof(DateTimeOffset) => (T)(object)new DateTimeOffset(DateTime.FromOADate(value), TimeSpan.Zero),
+#if NET
+            _ when typeof(T) == typeof(DateOnly) => (T)(object)ToDateOnly(value),
+            _ when typeof(T) == typeof(TimeOnly) => (T)(object)ToTimeOnly(value),
+            _ when typeof(T) == typeof(Half) => (T)(object)(Half)value,
+            _ when typeof(T) == typeof(Int128) => (T)(object)checked((Int128)Math.Round(value, MidpointRounding.ToEven)),
+            _ when typeof(T) == typeof(UInt128) => (T)(object)checked((UInt128)Math.Round(value, MidpointRounding.ToEven)),
+#endif
                 _ => (T)Convert.ChangeType(value, typeof(T)),
             };
-
-            /// <summary>Converts a <see cref="double"/> to type <typeparamref name="T"/> and returns the result.</summary>
-    /// <typeparam name="T">The type of value to create.</typeparam>
-    /// <param name="value">The value to convert.</param>
-    /// <returns>The converted value.</returns>
-    /// <exception cref="OverflowException">The value is outside the range of the target type.</exception>
-    /// <exception cref="InvalidCastException">The target type does not support conversion from a <see cref="double"/>.</exception>
-    /// <exception cref="ArgumentException">The target is a <see cref="DateTime"/> and the value is not a valid OLE Automation date.</exception>
-    [SuppressMessage("RoslynCommonAnalyzers", "SST2307", Justification = "The caller selects the target type through the required generic type argument.")]
-    [MethodImpl(ImplOptions)]
-    public static T DoubleToGeneric<T>(double value)
-    {
-        DoubleToGeneric(value, out T converted);
-        return converted;
-    }
-
-    /// <summary>Adds methods that convert a <see cref="double"/> array to an array of another type.</summary>
-    /// <param name="input">The array to convert.</param>
-    extension(double[] input)
-    {
-        /// <summary>Converts every value in the array to type <typeparamref name="T"/>.</summary>
-        /// <typeparam name="T">The target element type.</typeparam>
-        /// <returns>A new array of the same length that holds the converted values.</returns>
-        /// <exception cref="OverflowException">A value is outside the range of the target type.</exception>
-        /// <exception cref="InvalidCastException">The target type does not support conversion from a <see cref="double"/>.</exception>
-        [SuppressMessage("RoslynCommonAnalyzers", "SST2307", Justification = "The caller selects the target type through the required generic type argument.")]
-        public T[] DoubleToGeneric<T>()
-        {
-            var result = new T[input.Length];
-            for (int i = 0; i < input.Length; i++)
-            {
-                DoubleToGeneric(input[i], out result[i]);
-            }
-
-            return result;
-        }
-
-        /// <summary>Creates an array of type <typeparamref name="T"/> from the array. It gives the same result as <c>DoubleToGeneric</c> on the array.</summary>
-        /// <typeparam name="T">The target element type.</typeparam>
-        /// <returns>A new array of the same length that holds the converted values.</returns>
-        /// <exception cref="OverflowException">A value is outside the range of the target type.</exception>
-        /// <exception cref="InvalidCastException">The target type does not support conversion from a <see cref="double"/>.</exception>
-        [SuppressMessage("RoslynCommonAnalyzers", "SST2307", Justification = "The caller selects the target type through the required generic type argument.")]
-        public T[] ToGenericArray<T>()
-        {
-            var result = new T[input.Length];
-            for (int i = 0; i < input.Length; i++)
-            {
-                DoubleToGeneric(input[i], out result[i]);
-            }
-
-            return result;
-        }
-    }
 
     /// <summary>Adds two byte values.</summary>
     /// <param name="a">The first value.</param>
@@ -261,184 +212,40 @@ public static class NumericConversion
 
     /// <summary>
     /// Creates a function that adds two values of type <typeparamref name="T"/>. <see cref="int"/> and <see cref="byte"/> results wrap around on overflow.
-    /// Types without a built-in version are compiled from an expression at run time.
+    /// Only the built-in number types are supported. For a type of your own, use <c>AddValues</c> on .NET 10 or later, or pass your own delegate.
     /// </summary>
     /// <typeparam name="T">The value type.</typeparam>
-    /// <returns>A function that returns the sum of its two arguments.</returns>
+    /// <param name="add">Receives a function that adds two values.</param>
     /// <exception cref="InvalidOperationException">The type has no addition operator.</exception>
-    [SuppressMessage("RoslynCommonAnalyzers", "SST2307", Justification = "The caller selects the operator value type through the required generic type argument.")]
-    public static Func<T, T, T> CreateAddFunction<T>()
-    {
-        if (typeof(T) == typeof(double))
-        {
-            return (Func<T, T, T>)(object)(Func<double, double, double>)(static (a, b) => a + b);
-        }
-
-        if (typeof(T) == typeof(float))
-        {
-            return (Func<T, T, T>)(object)(Func<float, float, float>)(static (a, b) => a + b);
-        }
-
-        if (typeof(T) == typeof(int))
-        {
-            return (Func<T, T, T>)(object)(Func<int, int, int>)(static (a, b) => unchecked(a + b));
-        }
-
-        if (typeof(T) == typeof(byte))
-        {
-            return (Func<T, T, T>)(object)(Func<byte, byte, byte>)AddBytes;
-        }
-
-        if (typeof(T) == typeof(decimal))
-        {
-            return (Func<T, T, T>)(object)(Func<decimal, decimal, decimal>)(static (a, b) => a + b);
-        }
-
-        if (typeof(T) == typeof(decimal?))
-        {
-            return (Func<T, T, T>)(object)(Func<decimal?, decimal?, decimal?>)(static (a, b) => a + b);
-        }
-
-        var paramA = Expression.Parameter(typeof(T), "a");
-        var paramB = Expression.Parameter(typeof(T), "b");
-        var body = Expression.Add(paramA, paramB);
-        return Expression.Lambda<Func<T, T, T>>(body, paramA, paramB).Compile();
-    }
+    [MethodImpl(ImplOptions)]
+    public static void CreateAddFunction<T>(out Func<T, T, T> add) => add = AddFunction<T>();
 
     /// <summary>
     /// Creates a function that multiplies two values of type <typeparamref name="T"/>. <see cref="int"/> and <see cref="byte"/> results wrap around on overflow.
-    /// Types without a built-in version are compiled from an expression at run time.
+    /// Only the built-in number types are supported.
     /// </summary>
     /// <typeparam name="T">The value type.</typeparam>
-    /// <returns>A function that returns the product of its two arguments.</returns>
+    /// <param name="multiply">Receives a function that multiplies two values.</param>
     /// <exception cref="InvalidOperationException">The type has no multiplication operator.</exception>
-    [SuppressMessage("RoslynCommonAnalyzers", "SST2307", Justification = "The caller selects the operator value type through the required generic type argument.")]
-    public static Func<T, T, T> CreateMultFunction<T>()
-    {
-        if (typeof(T) == typeof(double))
-        {
-            return (Func<T, T, T>)(object)(Func<double, double, double>)(static (a, b) => a * b);
-        }
-
-        if (typeof(T) == typeof(float))
-        {
-            return (Func<T, T, T>)(object)(Func<float, float, float>)(static (a, b) => a * b);
-        }
-
-        if (typeof(T) == typeof(int))
-        {
-            return (Func<T, T, T>)(object)(Func<int, int, int>)(static (a, b) => unchecked(a * b));
-        }
-
-        if (typeof(T) == typeof(byte))
-        {
-            return (Func<T, T, T>)(object)(Func<byte, byte, byte>)Multiply;
-        }
-
-        if (typeof(T) == typeof(decimal))
-        {
-            return (Func<T, T, T>)(object)(Func<decimal, decimal, decimal>)(static (a, b) => a * b);
-        }
-
-        if (typeof(T) == typeof(decimal?))
-        {
-            return (Func<T, T, T>)(object)(Func<decimal?, decimal?, decimal?>)(static (a, b) => a * b);
-        }
-
-        var paramA = Expression.Parameter(typeof(T), "a");
-        var paramB = Expression.Parameter(typeof(T), "b");
-        var body = Expression.Multiply(paramA, paramB);
-        return Expression.Lambda<Func<T, T, T>>(body, paramA, paramB).Compile();
-    }
+    [MethodImpl(ImplOptions)]
+    public static void CreateMultFunction<T>(out Func<T, T, T> multiply) => multiply = MultFunction<T>();
 
     /// <summary>
     /// Creates a function that subtracts one value of type <typeparamref name="T"/> from another. <see cref="int"/> and <see cref="byte"/> results wrap around on overflow.
-    /// Types without a built-in version are compiled from an expression at run time.
+    /// Only the built-in number types are supported.
     /// </summary>
     /// <typeparam name="T">The value type.</typeparam>
-    /// <returns>A function that returns its first argument minus its second argument.</returns>
+    /// <param name="subtract">Receives a function that subtracts the second value from the first.</param>
     /// <exception cref="InvalidOperationException">The type has no subtraction operator.</exception>
-    [SuppressMessage("RoslynCommonAnalyzers", "SST2307", Justification = "The caller selects the operator value type through the required generic type argument.")]
-    public static Func<T, T, T> CreateSubtractFunction<T>()
-    {
-        if (typeof(T) == typeof(double))
-        {
-            return (Func<T, T, T>)(object)(Func<double, double, double>)(static (a, b) => a - b);
-        }
-
-        if (typeof(T) == typeof(float))
-        {
-            return (Func<T, T, T>)(object)(Func<float, float, float>)(static (a, b) => a - b);
-        }
-
-        if (typeof(T) == typeof(int))
-        {
-            return (Func<T, T, T>)(object)(Func<int, int, int>)(static (a, b) => unchecked(a - b));
-        }
-
-        if (typeof(T) == typeof(byte))
-        {
-            return (Func<T, T, T>)(object)(Func<byte, byte, byte>)SubtractBytes;
-        }
-
-        if (typeof(T) == typeof(decimal))
-        {
-            return (Func<T, T, T>)(object)(Func<decimal, decimal, decimal>)(static (a, b) => a - b);
-        }
-
-        if (typeof(T) == typeof(decimal?))
-        {
-            return (Func<T, T, T>)(object)(Func<decimal?, decimal?, decimal?>)(static (a, b) => a - b);
-        }
-
-        var paramA = Expression.Parameter(typeof(T), "a");
-        var paramB = Expression.Parameter(typeof(T), "b");
-        var body = Expression.Subtract(paramA, paramB);
-        return Expression.Lambda<Func<T, T, T>>(body, paramA, paramB).Compile();
-    }
+    [MethodImpl(ImplOptions)]
+    public static void CreateSubtractFunction<T>(out Func<T, T, T> subtract) => subtract = SubtractFunction<T>();
 
     /// <summary>Creates a function that compares two values of type <typeparamref name="T"/>.</summary>
     /// <typeparam name="T">The value type.</typeparam>
-    /// <returns>A function that returns <see langword="true"/> when its first argument is less than or equal to its second.</returns>
+    /// <param name="isAtMost">Receives a function that tells whether the first value is at most the second.</param>
     /// <exception cref="InvalidOperationException">The type has no less than or equal operator.</exception>
-    [SuppressMessage("RoslynCommonAnalyzers", "SST2307", Justification = "The caller selects the operator value type through the required generic type argument.")]
-    public static Func<T, T, bool> CreateLessThanOrEqualFunction<T>()
-    {
-        if (typeof(T) == typeof(double))
-        {
-            return (Func<T, T, bool>)(object)(Func<double, double, bool>)(static (a, b) => a <= b);
-        }
-
-        if (typeof(T) == typeof(float))
-        {
-            return (Func<T, T, bool>)(object)(Func<float, float, bool>)(static (a, b) => a <= b);
-        }
-
-        if (typeof(T) == typeof(int))
-        {
-            return (Func<T, T, bool>)(object)(Func<int, int, bool>)(static (a, b) => a <= b);
-        }
-
-        if (typeof(T) == typeof(byte))
-        {
-            return (Func<T, T, bool>)(object)(Func<byte, byte, bool>)LessThanOrEqualBytes;
-        }
-
-        if (typeof(T) == typeof(decimal))
-        {
-            return (Func<T, T, bool>)(object)(Func<decimal, decimal, bool>)(static (a, b) => a <= b);
-        }
-
-        if (typeof(T) == typeof(decimal?))
-        {
-            return (Func<T, T, bool>)(object)(Func<decimal?, decimal?, bool>)(static (a, b) => a <= b);
-        }
-
-        var paramA = Expression.Parameter(typeof(T), "a");
-        var paramB = Expression.Parameter(typeof(T), "b");
-        var body = Expression.LessThanOrEqual(paramA, paramB);
-        return Expression.Lambda<Func<T, T, bool>>(body, paramA, paramB).Compile();
-    }
+    [MethodImpl(ImplOptions)]
+    public static void CreateLessThanOrEqualFunction<T>(out Func<T, T, bool> isAtMost) => isAtMost = LessThanOrEqualFunction<T>();
 
     /// <summary>
     /// Limits a comparable value to a range. To clamp a value is to replace it with the nearest end of the range when it is outside.
@@ -674,26 +481,23 @@ public static class NumericConversion
     /// Converting between doubles and OLE Automation dates has limitations, including a restricted range.
     /// Keeping this conversion centralized allows its implementation to change without updating every call site.
     /// </remarks>
-    [SuppressMessage("RoslynCommonAnalyzers", "SST2016", Justification = "DateTime is part of the public API and conversion behavior must remain compatible.")]
-    public static DateTime ToDateTime(double value)
+    public static DateTimeOffset ToDateTime(double value)
     {
         if (value <= MinimumOADate)
         {
-            return new(MinimumDateTimeYear, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
+            return new(MinimumDateTimeYear, 1, 1, 0, 0, 0, TimeSpan.Zero);
         }
 
         return value >= MaximumOADate
-            ? new(9_999, 1, 1, 0, 0, 0, DateTimeKind.Unspecified)
-            : DateTime.FromOADate(value);
+            ? new(9_999, 1, 1, 0, 0, 0, TimeSpan.Zero)
+            : new DateTimeOffset(DateTime.FromOADate(value), TimeSpan.Zero);
     }
 
     /// <summary>Converts a DateTime into a number that can be plotted on a numeric axis.</summary>
     /// <param name="value">The date and time to convert.</param>
     /// <returns>The OLE Automation date, which counts days from 30 December 1899. Dates before year 100 are returned as 1 January of year 100.</returns>
-    [SuppressMessage("RoslynCommonAnalyzers", "SST2016", Justification = "DateTime is part of the public API and conversion behavior must remain compatible.")]
-    public static double ToNumber(DateTime value) => value.Year < MinimumDateTimeYear
-        ? new DateTime(MinimumDateTimeYear, 1, 1, 0, 0, 0, DateTimeKind.Unspecified).ToOADate()
-        : value.ToOADate();
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double ToNumber(DateTimeOffset value) => NumberOfClockTime(value.DateTime);
 
     /// <summary>Moves a finite <see cref="double"/> up to its closest neighbour.</summary>
     /// <param name="value">The starting value.</param>
@@ -710,4 +514,207 @@ public static class NumericConversion
     /// <returns>The next smaller value.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static double DecrementLargeDouble(double value) => -IncrementLargeDouble(-value);
+
+    /// <summary>Converts a <see cref="double"/> to type <typeparamref name="T"/> and returns the result.</summary>
+    /// <typeparam name="T">The type of value to create.</typeparam>
+    /// <param name="value">The value to convert.</param>
+    /// <returns>The converted value.</returns>
+    /// <exception cref="OverflowException">The value is outside the range of the target type.</exception>
+    /// <exception cref="InvalidCastException">The target type does not support conversion from a <see cref="double"/>.</exception>
+    /// <exception cref="ArgumentException">The target is a <see cref="DateTime"/> and the value is not a valid OLE Automation date.</exception>
+    [MethodImpl(ImplOptions)]
+    internal static T DoubleToGeneric<T>(double value)
+    {
+        DoubleToGeneric(value, out T converted);
+        return converted;
+    }
+
+    /// <summary>Picks the function that adds two values.</summary>
+    /// <typeparam name="T">The value type.</typeparam>
+    /// <returns>The function.</returns>
+    /// <exception cref="InvalidOperationException">The type is not supported.</exception>
+    private static Func<T, T, T> AddFunction<T>()
+    {
+        if (typeof(T) == typeof(double))
+        {
+            return (Func<T, T, T>)(object)(Func<double, double, double>)(static (a, b) => a + b);
+        }
+
+        if (typeof(T) == typeof(float))
+        {
+            return (Func<T, T, T>)(object)(Func<float, float, float>)(static (a, b) => a + b);
+        }
+
+        if (typeof(T) == typeof(int))
+        {
+            return (Func<T, T, T>)(object)(Func<int, int, int>)(static (a, b) => unchecked(a + b));
+        }
+
+        if (typeof(T) == typeof(byte))
+        {
+            return (Func<T, T, T>)(object)(Func<byte, byte, byte>)AddBytes;
+        }
+
+        if (typeof(T) == typeof(decimal))
+        {
+            return (Func<T, T, T>)(object)(Func<decimal, decimal, decimal>)(static (a, b) => a + b);
+        }
+
+        if (typeof(T) == typeof(decimal?))
+        {
+            return (Func<T, T, T>)(object)(Func<decimal?, decimal?, decimal?>)(static (a, b) => a + b);
+        }
+
+        if (BuiltInArithmetic.Add<T>() is { } builtIn)
+        {
+            return builtIn;
+        }
+
+        throw Unsupported<T>();
+    }
+
+    /// <summary>Picks the function that multiplies two values.</summary>
+    /// <typeparam name="T">The value type.</typeparam>
+    /// <returns>The function.</returns>
+    /// <exception cref="InvalidOperationException">The type is not supported.</exception>
+    private static Func<T, T, T> MultFunction<T>()
+    {
+        if (typeof(T) == typeof(double))
+        {
+            return (Func<T, T, T>)(object)(Func<double, double, double>)(static (a, b) => a * b);
+        }
+
+        if (typeof(T) == typeof(float))
+        {
+            return (Func<T, T, T>)(object)(Func<float, float, float>)(static (a, b) => a * b);
+        }
+
+        if (typeof(T) == typeof(int))
+        {
+            return (Func<T, T, T>)(object)(Func<int, int, int>)(static (a, b) => unchecked(a * b));
+        }
+
+        if (typeof(T) == typeof(byte))
+        {
+            return (Func<T, T, T>)(object)(Func<byte, byte, byte>)Multiply;
+        }
+
+        if (typeof(T) == typeof(decimal))
+        {
+            return (Func<T, T, T>)(object)(Func<decimal, decimal, decimal>)(static (a, b) => a * b);
+        }
+
+        if (typeof(T) == typeof(decimal?))
+        {
+            return (Func<T, T, T>)(object)(Func<decimal?, decimal?, decimal?>)(static (a, b) => a * b);
+        }
+
+        if (BuiltInArithmetic.Multiply<T>() is { } builtIn)
+        {
+            return builtIn;
+        }
+
+        throw Unsupported<T>();
+    }
+
+    /// <summary>Picks the function that subtracts the second value from the first.</summary>
+    /// <typeparam name="T">The value type.</typeparam>
+    /// <returns>The function.</returns>
+    /// <exception cref="InvalidOperationException">The type is not supported.</exception>
+    private static Func<T, T, T> SubtractFunction<T>()
+    {
+        if (typeof(T) == typeof(double))
+        {
+            return (Func<T, T, T>)(object)(Func<double, double, double>)(static (a, b) => a - b);
+        }
+
+        if (typeof(T) == typeof(float))
+        {
+            return (Func<T, T, T>)(object)(Func<float, float, float>)(static (a, b) => a - b);
+        }
+
+        if (typeof(T) == typeof(int))
+        {
+            return (Func<T, T, T>)(object)(Func<int, int, int>)(static (a, b) => unchecked(a - b));
+        }
+
+        if (typeof(T) == typeof(byte))
+        {
+            return (Func<T, T, T>)(object)(Func<byte, byte, byte>)SubtractBytes;
+        }
+
+        if (typeof(T) == typeof(decimal))
+        {
+            return (Func<T, T, T>)(object)(Func<decimal, decimal, decimal>)(static (a, b) => a - b);
+        }
+
+        if (typeof(T) == typeof(decimal?))
+        {
+            return (Func<T, T, T>)(object)(Func<decimal?, decimal?, decimal?>)(static (a, b) => a - b);
+        }
+
+        if (BuiltInArithmetic.Subtract<T>() is { } builtIn)
+        {
+            return builtIn;
+        }
+
+        throw Unsupported<T>();
+    }
+
+    /// <summary>Picks the function that tells whether the first value is at most the second.</summary>
+    /// <typeparam name="T">The value type.</typeparam>
+    /// <returns>The function.</returns>
+    /// <exception cref="InvalidOperationException">The type is not supported.</exception>
+    private static Func<T, T, bool> LessThanOrEqualFunction<T>()
+    {
+        if (typeof(T) == typeof(double))
+        {
+            return (Func<T, T, bool>)(object)(Func<double, double, bool>)(static (a, b) => a <= b);
+        }
+
+        if (typeof(T) == typeof(float))
+        {
+            return (Func<T, T, bool>)(object)(Func<float, float, bool>)(static (a, b) => a <= b);
+        }
+
+        if (typeof(T) == typeof(int))
+        {
+            return (Func<T, T, bool>)(object)(Func<int, int, bool>)(static (a, b) => a <= b);
+        }
+
+        if (typeof(T) == typeof(byte))
+        {
+            return (Func<T, T, bool>)(object)(Func<byte, byte, bool>)LessThanOrEqualBytes;
+        }
+
+        if (typeof(T) == typeof(decimal))
+        {
+            return (Func<T, T, bool>)(object)(Func<decimal, decimal, bool>)(static (a, b) => a <= b);
+        }
+
+        if (typeof(T) == typeof(decimal?))
+        {
+            return (Func<T, T, bool>)(object)(Func<decimal?, decimal?, bool>)(static (a, b) => a <= b);
+        }
+
+        if (BuiltInArithmetic.LessThanOrEqual<T>() is { } builtIn)
+        {
+            return builtIn;
+        }
+
+        throw Unsupported<T>();
+    }
+
+    /// <summary>Gets the plot number of a clock time.</summary>
+    /// <param name="value">The clock time.</param>
+    /// <returns>The OLE Automation date, no earlier than year 100.</returns>
+    private static double NumberOfClockTime(DateTime value) => value.Year < MinimumDateTimeYear
+        ? new DateTime(MinimumDateTimeYear, 1, 1, 0, 0, 0, DateTimeKind.Unspecified).ToOADate()
+        : value.ToOADate();
+
+    /// <summary>Makes the error for a type with no built-in operator.</summary>
+    /// <typeparam name="T">The value type.</typeparam>
+    /// <returns>The exception to throw.</returns>
+    private static InvalidOperationException Unsupported<T>() =>
+        new($"No built-in operator for {typeof(T)}. Pass your own delegate, or use generic math on .NET 10 or later.");
 }

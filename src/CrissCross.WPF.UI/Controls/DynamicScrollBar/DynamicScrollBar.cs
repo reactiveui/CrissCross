@@ -14,7 +14,7 @@ namespace CrissCross.WPF.UI.Controls;
 /// <summary>Keeps a scroll bar active during scrolling or while the pointer is over it.</summary>
 [ToolboxItem(true)]
 [ToolboxBitmap(typeof(DynamicScrollBar), "DynamicScrollBar.bmp")]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class DynamicScrollBar : System.Windows.Controls.Primitives.ScrollBar
 {
     /// <summary>Property for <see cref="IsScrolling"/>.</summary>
@@ -41,11 +41,8 @@ public class DynamicScrollBar : System.Windows.Controls.Primitives.ScrollBar
     /// <summary>Identifies which interaction check should publish its result.</summary>
     private readonly EventIdentifier _interactiveIdentifier = new();
 
-    /// <summary>The last observed scrolling state.</summary>
-    private bool _isScrolling;
-
-    /// <summary>The last observed interaction state.</summary>
-    private bool _isInteracted;
+    /// <summary>The values that change while the instance is in use.</summary>
+    private DynamicScrollBarState _state;
 
     /// <summary>Gets or sets a value indicating whether scrolling should keep the bar active.</summary>
     public bool IsScrolling
@@ -77,9 +74,12 @@ public class DynamicScrollBar : System.Windows.Controls.Primitives.ScrollBar
         set => SetValue(TimeoutProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <summary>Decides whether the bar should be shown large.</summary>
+    /// <param name="pointerOver">Whether the pointer is over the bar.</param>
+    /// <param name="scrolling">Whether the content is being scrolled.</param>
+    /// <returns><see langword="true"/> while either is so.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool ShouldShow(bool pointerOver, bool scrolling) => pointerOver || scrolling;
 
     /// <summary>Rechecks whether the bar should be active when the pointer enters.</summary>
     /// <param name="e">The pointer enter event data.</param>
@@ -105,17 +105,9 @@ public class DynamicScrollBar : System.Windows.Controls.Primitives.ScrollBar
     private static void IsScrollingProperty_OnChange(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         _ = e;
-        if (d is not DynamicScrollBar bar)
-        {
-            return;
-        }
+        var bar = (DynamicScrollBar)d;
 
-        if (bar._isScrolling == bar.IsScrolling)
-        {
-            return;
-        }
-
-        bar._isScrolling = !bar._isScrolling;
+        bar._state = bar._state with { IsScrolling = bar.IsScrolling };
 
         _ = bar.UpdateScroll().GetAwaiter();
     }
@@ -126,17 +118,9 @@ public class DynamicScrollBar : System.Windows.Controls.Primitives.ScrollBar
     private static void IsInteractedProperty_OnChange(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         _ = e;
-        if (d is not DynamicScrollBar bar)
-        {
-            return;
-        }
+        var bar = (DynamicScrollBar)d;
 
-        if (bar._isInteracted == bar.IsInteracted)
-        {
-            return;
-        }
-
-        bar._isInteracted = !bar._isInteracted;
+        bar._state = bar._state with { IsInteracted = bar.IsInteracted };
 
         _ = bar.UpdateScroll().GetAwaiter();
     }
@@ -146,9 +130,9 @@ public class DynamicScrollBar : System.Windows.Controls.Primitives.ScrollBar
     private async Task UpdateScroll()
     {
         var currentEvent = _interactiveIdentifier.GetNext();
-        var shouldScroll = IsMouseOver || _isScrolling;
+        var shouldScroll = ShouldShow(IsMouseOver, _state.IsScrolling);
 
-        if (shouldScroll == _isInteracted)
+        if (shouldScroll == _state.IsInteracted)
         {
             return;
         }

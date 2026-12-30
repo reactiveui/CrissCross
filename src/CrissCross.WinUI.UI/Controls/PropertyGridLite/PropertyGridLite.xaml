@@ -10,30 +10,30 @@
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
-      <TextBlock VerticalAlignment="Center" Text="{Binding DisplayName}" />
+      <TextBlock VerticalAlignment="Center" Text="{Binding Converter={StaticResource ModelMemberConverter}, ConverterParameter=DisplayName}" />
       <TextBlock
         Grid.Column="1"
         VerticalAlignment="Center"
         Opacity="0.86"
-        Text="{Binding ValueDisplayText}"
+        Text="{Binding Converter={StaticResource ModelMemberConverter}, ConverterParameter=ValueDisplayText}"
       />
       <Button
         Grid.Column="2"
         Margin="8,0,0,0"
-        Command="{Binding ResetCommand}"
+        Command="{Binding Converter={StaticResource ModelMemberConverter}, ConverterParameter=ResetCommand}"
         Content="Reset"
-        IsEnabled="{Binding CanReset}"
+        IsEnabled="{Binding Converter={StaticResource ModelMemberConverter}, ConverterParameter=CanReset}"
       />
     </Grid>
   </DataTemplate>
 
   <DataTemplate x:Key="PropertyGridLiteCategoryTemplate">
     <StackPanel Margin="0,0,0,12">
-      <TextBlock Margin="0,0,0,6" FontWeight="SemiBold" Text="{Binding Name}" />
+      <TextBlock Margin="0,0,0,6" FontWeight="SemiBold" Text="{Binding Converter={StaticResource ModelMemberConverter}, ConverterParameter=Name}" />
       <ItemsControl
         IsTabStop="False"
         ItemTemplate="{StaticResource PropertyGridLiteDescriptorTemplate}"
-        ItemsSource="{Binding Descriptors}"
+        ItemsSource="{Binding Converter={StaticResource ModelMemberConverter}, ConverterParameter=Descriptors}"
       />
     </StackPanel>
   </DataTemplate>
@@ -44,7 +44,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="controls:PropertyGridLite">
-          <Border
+          <Border x:DataType="controls:PropertyGridLite"
             Padding="12"
             BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
             BorderThickness="1"
@@ -68,7 +68,7 @@
                   Grid.Column="2"
                   VerticalAlignment="Center"
                   Opacity="0.72"
-                  Text="{Binding InspectorState.SummaryText, RelativeSource={RelativeSource TemplatedParent}}"
+                  Text="{Binding InspectorState, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ModelMemberConverter}, ConverterParameter=SummaryText}"
                 />
               </Grid>
 
@@ -84,14 +84,14 @@
                   Margin="0,0,8,0"
                   Command="{Binding ResetCommand, RelativeSource={RelativeSource TemplatedParent}}"
                   Content="Reset"
-                  IsEnabled="{Binding InspectorState.CanReset, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}"
+                  IsEnabled="{Binding InspectorState, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ModelMemberConverter}, ConverterParameter=CanReset, FallbackValue=False}"
                 />
                 <Button
                   MinWidth="72"
                   Margin="0"
                   Command="{Binding CommitCommand, RelativeSource={RelativeSource TemplatedParent}}"
                   Content="Commit"
-                  IsEnabled="{Binding InspectorState.CanCommit, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}"
+                  IsEnabled="{Binding InspectorState, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ModelMemberConverter}, ConverterParameter=CanCommit, FallbackValue=False}"
                 />
               </StackPanel>
             </StackPanel>

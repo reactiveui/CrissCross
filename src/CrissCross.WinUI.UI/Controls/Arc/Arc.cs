@@ -2,6 +2,9 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WinUI.UI.Controls;
 #else
@@ -19,6 +22,7 @@ namespace CrissCross.WinUI.UI.Controls;
 ///     Visibility="Visible" /&gt;
 /// </code>
 /// </example>
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public partial class Arc : Microsoft.UI.Xaml.Shapes.Path
 {
     /// <summary>The curve of the current geometry.</summary>
@@ -48,20 +52,18 @@ public partial class Arc : Microsoft.UI.Xaml.Shapes.Path
     /// <param name="startAngle">The first angle in degrees.</param>
     /// <param name="endAngle">The second angle in degrees.</param>
     /// <returns><see langword="true"/> when the larger arc connects the angles.</returns>
-    internal static bool IsLarge(double startAngle, double endAngle) => Math.Abs(endAngle - startAngle) > DegreesInHalfCircle;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool IsLarge(double startAngle, double endAngle) => ArcPoints.IsLarge(startAngle, endAngle);
 
     /// <summary>Calculates a point on an ellipse. Zero degrees is the top.</summary>
     /// <param name="angle">The angle in degrees. A full turn is 360 degrees.</param>
     /// <param name="radii">The horizontal and vertical radius.</param>
     /// <param name="direction">The direction in which angles grow.</param>
     /// <returns>The point, measured from the top left corner of the ellipse.</returns>
-    internal static (double X, double Y) GetPoint(double angle, (double Horizontal, double Vertical) radii, SweepDirection direction)
+    internal static PlanePoint GetPoint(double angle, EllipseRadii radii, SweepDirection direction)
     {
-        var degrees = direction == SweepDirection.Counterclockwise ? angle + DegreesInRightAngle : DegreesInRightAngle - angle;
-        var radians = degrees % DegreesInFullCircle * (Math.PI / DegreesInHalfCircle);
-        return (
-            radii.Horizontal + (radii.Horizontal * Math.Cos(radians)),
-            radii.Vertical - (radii.Vertical * Math.Sin(radians)));
+        var (x, y) = ArcPoints.At(angle, direction == SweepDirection.Counterclockwise, radii.Horizontal, radii.Vertical);
+        return new(x, y);
     }
 
     /// <summary>Recalculates the sweep size and the drawing after an arc property changes.</summary>
@@ -84,7 +86,7 @@ public partial class Arc : Microsoft.UI.Xaml.Shapes.Path
     protected Point PointAtAngle(double angle)
     {
         var radii = GetRadii();
-        var (x, y) = GetPoint(angle, (radii.Width, radii.Height), SweepDirection);
+        var (x, y) = GetPoint(angle, new(radii.Width, radii.Height), SweepDirection);
         return new(x, y);
     }
 

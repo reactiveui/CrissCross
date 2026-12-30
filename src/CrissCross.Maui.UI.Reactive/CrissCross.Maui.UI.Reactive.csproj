@@ -4,6 +4,7 @@
   <PropertyGroup>
     <TargetFrameworks>$(MauiLibraryTargetFrameworks)</TargetFrameworks>
     <RootNamespace>CrissCross.Reactive.Maui.UI</RootNamespace>
+    <DefineConstants>$(DefineConstants);CRISSCROSS_MAUI</DefineConstants>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <EnableDefaultXamlItems>false</EnableDefaultXamlItems>
     <ReactiveMarkupBeforeTargets>_MauiXamlComputeInflator;_MauiInjectXamlCssAdditionalFiles;PrepareResourceNames</ReactiveMarkupBeforeTargets>
@@ -33,11 +34,19 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\CrissCross.MAUI.Reactive\CrissCross.MAUI.Reactive.csproj" />
+    <ProjectReference Include="..\CrissCross.Maui.Reactive\CrissCross.Maui.Reactive.csproj" />
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="CrissCross.Maui.UI.Reactive.Tests" />
+    <InternalsVisibleTo Include="CrissCross.Maui.UI.Reactive.Serial.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="CrissCross.Reactive" />
     <Using Include="ReactiveUI.Reactive" />
+    <Compile Include="..\Shared\Rules\*.cs" LinkBase="Shared\Rules" />
+    <Compile Include="..\Shared\Common\InitialsGeneratorExtensions.cs;..\Shared\Common\CharacterType.cs;..\Shared\Common\CodePointRange.cs" LinkBase="Shared\Initials" />
     <Compile Include="..\CrissCross.Maui.UI\**\*.cs"
              Exclude="..\CrissCross.Maui.UI\bin\**;..\CrissCross.Maui.UI\obj\**"
              LinkBase="CrissCross.Maui.UI" />

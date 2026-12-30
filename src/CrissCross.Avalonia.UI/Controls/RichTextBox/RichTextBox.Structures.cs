@@ -4,9 +4,6 @@
 
 using System.Net;
 using System.Runtime.CompilerServices;
-using AngleSharp.Dom;
-using AngleSharp.Html.Dom;
-using AngleSharp.Html.Parser;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -20,6 +17,9 @@ public partial class RichTextBox
     /// <summary>The section identifier attribute.</summary>
     private const string SectionIdentifierAttribute = "data-section-id";
 
+    /// <summary>The attribute that names a bookmark.</summary>
+    private const string BookmarkAttribute = "data-bookmark";
+
     /// <summary>The note marker punctuation length.</summary>
     private const int NoteMarkerPunctuationLength = 2;
 
@@ -28,12 +28,12 @@ public partial class RichTextBox
     public void AddBookmark(string name)
     {
         ArgumentExceptionHelper.ThrowIfNullOrWhiteSpace(name);
-        EnsureUniqueStructure("data-bookmark", name);
+        EnsureUniqueStructure(BookmarkAttribute, name);
         if (!HasSelection && IsFormattingEnabled && !IsReadOnlyInternal)
         {
             var before = CaptureHistory();
             var offset = Math.Min(SelectionStart, SelectionEnd);
-            var sourceOffset = HtmlTextProjection.Create(Document.Text).GetSourceInsertionOffset(offset);
+            var sourceOffset = HtmlTextProjection.Create(Document.Text, Limits).GetSourceInsertionOffset(offset);
             SetHtmlCore(Document.Text.Insert(sourceOffset, $"<span data-bookmark=\"{WebUtility.HtmlEncode(name)}\"></span>"), resetUndo: false);
             Select(offset, 0);
             CommitHistory(before);
@@ -50,19 +50,20 @@ public partial class RichTextBox
     {
         ArgumentExceptionHelper.ThrowIfNullOrWhiteSpace(name);
         var parsed = ParseStructures();
+        var projection = HtmlTextProjection.Create(Document.Text, Limits);
         var first = int.MaxValue;
         var last = 0;
-        foreach (var bookmark in parsed.QuerySelectorAll("[data-bookmark]"))
+        foreach (var bookmark in parsed.FindAll(new HtmlMatch(null, BookmarkAttribute)))
         {
-            if (bookmark.GetAttribute("data-bookmark") != name || bookmark.SourceReference is not { } reference)
+            if (bookmark.GetAttribute(BookmarkAttribute) != name || bookmark.SourceIndex < 0)
             {
                 continue;
             }
 
-            var sourceStart = Document.Text.IndexOf('>', reference.Position.Index) + 1;
-            var offset = HtmlTextProjection.Create(Document.Text[..sourceStart]).Length;
+            var sourceStart = HtmlMarkup.FindTagEnd(Document.Text, bookmark.SourceIndex) + 1;
+            var offset = projection.GetTextOffset(sourceStart);
             first = Math.Min(first, offset);
-            last = Math.Max(last, offset + HtmlTextProjection.Create(bookmark.InnerHtml).Length);
+            last = Math.Max(last, offset + HtmlTextProjection.Create(bookmark.InnerHtml, Limits).Length);
         }
 
         if (first == int.MaxValue)
@@ -157,9 +158,9 @@ public partial class RichTextBox
         MutateStructures(document =>
         {
             var note = FindStructure(document, "id", $"note-{id}") ?? throw new ArgumentException("The note does not exist.", nameof(id));
-            if (note is IHtmlTemplateElement template)
+            if (note is { TemplateContent: not null } template)
             {
-                template.Content.TextContent = string.Empty;
+                template.TemplateContent!.TextContent = string.Empty;
             }
 
             note.InnerHtml = $"<p>[{WebUtility.HtmlEncode(id)}] {WebUtility.HtmlEncode(text)}</p>";

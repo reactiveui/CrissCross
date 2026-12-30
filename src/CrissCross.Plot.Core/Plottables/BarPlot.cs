@@ -4,17 +4,12 @@
 namespace CrissCross.Plot.Plottables;
 
 /// <summary>Holds a collection of individually styled bars.</summary>
-[System.Diagnostics.DebuggerDisplay("BarPlot: {Label}")]
+[System.Diagnostics.DebuggerDisplay("BarPlot: {LegendText}")]
 public class BarPlot : IPlottable, IHasLegendText, IRenderLast
 {
     /// <summary>Initializes a new instance of the <see cref="BarPlot"/> class.</summary>
     /// <param name="bars">The bars to plot.</param>
     public BarPlot(List<Bar> bars) => Bars = bars;
-
-    /// <summary>Gets or sets the legacy legend label.</summary>
-    [Obsolete("use LegendText")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2310", Justification = "Retained obsolete alias for source compatibility.")]
-    public string Label { get => LegendText; set => LegendText = value; }
 
     /// <summary>Gets or sets the text shown for this plot in the legend.</summary>
     public string LegendText { get; set; } = string.Empty;
@@ -100,7 +95,7 @@ public class BarPlot : IPlottable, IHasLegendText, IRenderLast
 
         foreach (var bar in Bars)
         {
-            limits.Expand(bar.AxisLimits);
+            limits = limits.Including(bar.AxisLimits);
         }
 
         return limits.AxisLimits;

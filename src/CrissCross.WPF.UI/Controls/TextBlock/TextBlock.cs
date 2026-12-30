@@ -2,7 +2,6 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Runtime.CompilerServices;
 #if REACTIVELIST_REACTIVE
 using CrissCross.Reactive.WPF.UI.Extensions;
 #else
@@ -16,26 +15,22 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Displays text using the typography and color styles from the active theme.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public class TextBlock : System.Windows.Controls.TextBlock
+[DebuggerDisplay("{ToString(),nq}")]
+public class TextBlock : System.Windows.Controls.TextBlock, ITypographyText
 {
     /// <summary>Property for <see cref="FontTypography"/>.</summary>
     public static readonly DependencyProperty FontTypographyProperty = DependencyProperty.Register(
         nameof(FontTypography),
         typeof(FontTypography),
         typeof(TextBlock),
-        new(
-            FontTypography.Body,
-            static (o, args) => ((TextBlock)o).OnFontTypographyChanged((FontTypography)args.NewValue)));
+        TypographyText.FontTypographyMetadata());
 
     /// <summary>Property for <see cref="Appearance"/>.</summary>
     public static readonly DependencyProperty AppearanceProperty = DependencyProperty.Register(
         nameof(Appearance),
         typeof(TextColor),
         typeof(TextBlock),
-        new(
-            TextColor.Primary,
-            static (o, args) => ((TextBlock)o).OnAppearanceChanged((TextColor)args.NewValue)));
+        TypographyText.AppearanceMetadata());
 
     /// <summary>Gets or sets the theme's text style. The default is the body style.</summary>
     public FontTypography FontTypography
@@ -50,20 +45,4 @@ public class TextBlock : System.Windows.Controls.TextBlock
         get => (TextColor)GetValue(AppearanceProperty);
         set => SetValue(AppearanceProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
-    /// <summary>Sets a dynamic style reference for the selected typography.</summary>
-    /// <param name="newTypography">The text style to look up in the theme.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void OnFontTypographyChanged(FontTypography newTypography) =>
-        SetResourceReference(StyleProperty, newTypography.ToResourceValue());
-
-    /// <summary>Sets a dynamic foreground reference for the selected color role.</summary>
-    /// <param name="textColor">The text color role to look up in the theme.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void OnAppearanceChanged(TextColor textColor) =>
-        SetResourceReference(ForegroundProperty, textColor.ToResourceValue());
 }

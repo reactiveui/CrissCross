@@ -38,20 +38,26 @@ internal static class RichTextEditingShim
             return true;
         }
 
-        for (var index = removedLength - 1; index >= 0;)
+        document.EditContent(source =>
         {
-            var previousLength = document.Length;
-            document.Delete(prefixLength + index, 1);
-            var projectedCharactersRemoved = Math.Max(1, previousLength - document.Length);
-            index -= projectedCharactersRemoved;
-        }
+            for (var index = removedLength - 1; index >= 0;)
+            {
+                var previousLength = source.Length;
+                ArgumentOutOfRangeExceptionHelper.ThrowIfGreaterThanOrEqual(prefixLength + index, previousLength);
+                source.Delete(prefixLength + index, 1);
+                var projectedCharactersRemoved = Math.Max(1, previousLength - source.Length);
+                index -= projectedCharactersRemoved;
+            }
 
-        if (insertedText.Length == 0)
-        {
-            return true;
-        }
+            if (insertedText.Length == 0)
+            {
+                return;
+            }
 
-        document.Insert(prefixLength, EncodeInsertion(insertedText, prefixLength, encodeText));
+            var encoded = EncodeInsertion(insertedText, prefixLength, encodeText);
+            ArgumentOutOfRangeExceptionHelper.ThrowIfGreaterThan(prefixLength, source.Length);
+            source.Insert(prefixLength, encoded);
+        });
         return true;
     }
 
@@ -59,12 +65,30 @@ internal static class RichTextEditingShim
     /// <param name="oldText">The committed text.</param>
     /// <param name="newText">The replacement text.</param>
     /// <returns>The changed range and inserted characters.</returns>
-    internal static (int Start, int Length, string Text) CalculateReplacement(string oldText, string newText)
+    internal static TextReplacement CalculateReplacement(string oldText, string newText)
     {
+        // A line break of two characters is one thing in the document, so a change takes all of it or none of it.
         var prefix = GetCommonPrefixLength(oldText, newText);
+        while (SplitsLineBreak(oldText, prefix) || SplitsLineBreak(newText, prefix))
+        {
+            prefix--;
+        }
+
         var suffix = GetCommonSuffixLength(oldText, newText, prefix);
-        return (prefix, oldText.Length - prefix - suffix, newText[prefix..(newText.Length - suffix)]);
+        while (SplitsLineBreak(oldText, oldText.Length - suffix) || SplitsLineBreak(newText, newText.Length - suffix))
+        {
+            suffix--;
+        }
+
+        return new(prefix, oldText.Length - prefix - suffix, newText[prefix..(newText.Length - suffix)]);
     }
+
+    /// <summary>Determines whether a position falls between the two characters of a Windows line break.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="position">The position.</param>
+    /// <returns><see langword="true"/> when it does.</returns>
+    private static bool SplitsLineBreak(string text, int position) =>
+        position > 0 && position < text.Length && text[position - 1] == '\r' && text[position] == '\n';
 
     /// <summary>Encodes replacement characters using the editor's insertion styles.</summary>
     /// <param name="text">Inserted characters.</param>

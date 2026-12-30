@@ -11,7 +11,7 @@ namespace CrissCross.WinUI.UI.Controls.Gauges.Converters;
 #endif
 
 /// <summary>Scaling factor for drawing the glass effect.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public sealed partial class GlassEffectWidthConverter : IValueConverter
 {
     /// <summary>Provides the diameter multiplier.</summary>
@@ -19,10 +19,6 @@ public sealed partial class GlassEffectWidthConverter : IValueConverter
 
     /// <summary>Provides the glass width scale factor.</summary>
     private const double GlassWidthScaleFactor = 0.94;
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <summary>Converts a value.</summary>
     /// <param name="value">The value produced by the binding source.</param>

@@ -13,7 +13,7 @@ namespace CrissCross;
 
 /// <summary>Describes one platform-neutral workflow step for steppers and wizard progress controls.</summary>
 [System.Diagnostics.DebuggerDisplay("StepDescriptor: {Key}")]
-public sealed class StepDescriptor
+public sealed class StepDescriptor : IKeyedItem
 {
     /// <inheritdoc />
     public StepDescriptor(string key, string title)
@@ -98,8 +98,9 @@ public sealed class StepDescriptor
     /// <returns><c>true</c> when a validation message blocks the step; otherwise, <c>false</c>.</returns>
     private bool HasBlockingValidationMessage()
     {
-        foreach (var validationMessage in ValidationMessages)
+        for (var index = 0; index < ValidationMessages.Count; index++)
         {
+            var validationMessage = ValidationMessages[index];
             if (validationMessage.IsBlocking)
             {
                 return true;

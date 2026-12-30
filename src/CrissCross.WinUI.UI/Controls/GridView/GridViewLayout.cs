@@ -55,12 +55,15 @@ internal static class GridViewLayout
 
     /// <summary>Gets the left edge of a gap between columns.</summary>
     /// <param name="widths">The column widths in display order.</param>
-    /// <param name="gapIndex">The gap index, from zero to the number of columns.</param>
+    /// <param name="gapIndex">The gap index. An index past the last column means the gap after it.</param>
     /// <returns>The distance from the first column.</returns>
     internal static double GetGapOffset(ReadOnlySpan<double> widths, int gapIndex)
     {
         var left = 0D;
-        for (var i = 0; i < gapIndex; i++)
+
+        // The index is kept from the last drag, and columns can be removed after it.
+        var count = Math.Min(gapIndex, widths.Length);
+        for (var i = 0; i < count; i++)
         {
             left += widths[i];
         }

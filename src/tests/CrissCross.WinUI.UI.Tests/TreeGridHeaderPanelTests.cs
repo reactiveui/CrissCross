@@ -13,7 +13,7 @@ namespace CrissCross.WinUI.UI.Tests;
 #endif
 
 /// <summary>Checks the shared widths of <see cref="TreeGridHeaderPanel"/>.</summary>
-public sealed class TreeGridHeaderPanelTests
+public sealed partial class TreeGridHeaderPanelTests
 {
     /// <summary>Headers of one group get the width of the widest one. Names are case-sensitive, and headers without a group are left alone.</summary>
     /// <param name="groups">The groups of the headers.</param>

@@ -12,6 +12,10 @@ namespace CrissCross.Maui.Plot;
 namespace CrissCross.Reactive.Avalonia.Plot;
 #elif PLOT_AVALONIA
 namespace CrissCross.Avalonia.Plot;
+#elif PLOT_WINUI && REACTIVELIST_REACTIVE
+namespace CrissCross.Reactive.WinUI.Plot;
+#elif PLOT_WINUI
+namespace CrissCross.WinUI.Plot;
 #elif REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.Plot;
 #else
@@ -150,7 +154,7 @@ public sealed partial record ReactivePlotSource
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static IReactivePlotSource FromDateTimeLive(
         PlotSeriesKey key,
-        IObservable<(DateTime Timestamp, double Value)> points) =>
+        IObservable<TimestampedValue> points) =>
         FromDateTimeLive(key, points, PlotType.Signal, null, null);
 
     /// <summary>Creates a timestamped signal source with retention and styling.</summary>
@@ -162,7 +166,7 @@ public sealed partial record ReactivePlotSource
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static IReactivePlotSource FromDateTimeLive(
         PlotSeriesKey key,
-        IObservable<(DateTime Timestamp, double Value)> points,
+        IObservable<TimestampedValue> points,
         int? maxPoints,
         ReactivePlotSeriesStyle? style) => FromDateTimeLive(key, points, PlotType.Signal, maxPoints, style);
 
@@ -174,7 +178,7 @@ public sealed partial record ReactivePlotSource
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static IReactivePlotSource FromDateTimeLive(
         PlotSeriesKey key,
-        IObservable<(DateTime Timestamp, double Value)> points,
+        IObservable<TimestampedValue> points,
         PlotType plotType) => FromDateTimeLive(key, points, plotType, null, null);
 
     /// <summary>Creates an append source from timestamped live values.</summary>
@@ -186,7 +190,7 @@ public sealed partial record ReactivePlotSource
     /// <returns>The live date-time plot source.</returns>
     public static IReactivePlotSource FromDateTimeLive(
         PlotSeriesKey key,
-        IObservable<(DateTime Timestamp, double Value)> points,
+        IObservable<TimestampedValue> points,
         PlotType plotType,
         int? maxPoints,
         ReactivePlotSeriesStyle? style)
@@ -195,7 +199,7 @@ public sealed partial record ReactivePlotSource
 
         return FromLive(
             key,
-            points.Select(static point => new PlotDataPoint(point.Timestamp.ToOADate(), point.Value)),
+            points.Select(static point => new PlotDataPoint(point.Timestamp.DateTime.ToOADate(), point.Value)),
             plotType,
             PlotXAxisKind.OADate,
             maxPoints,

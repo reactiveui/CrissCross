@@ -131,16 +131,16 @@ public class PopulationSymbol(Population population) : IPlottable
     private CoordinateRange GetItemRange(HorizontalAlignment alignment, double fraction)
     {
         var rect = GetRect();
-        (double left, double right) = alignment switch
+        CoordinateRange side = alignment switch
         {
-            HorizontalAlignment.Left => (rect.Left, rect.HorizontalCenter),
-            HorizontalAlignment.Center => (rect.Left, rect.Right),
-            HorizontalAlignment.Right => (rect.HorizontalCenter, rect.Right),
+            HorizontalAlignment.Left => new(rect.Left, rect.HorizontalCenter),
+            HorizontalAlignment.Center => new(rect.Left, rect.Right),
+            HorizontalAlignment.Right => new(rect.HorizontalCenter, rect.Right),
             _ => throw new ArgumentOutOfRangeException(nameof(alignment), alignment, "The alignment is not supported."),
         };
 
-        var padding = (right - left) * (1 - fraction) / Constants.HalfWidthDivisor;
-        return new(left + padding, right - padding);
+        var padding = (side.Value2 - side.Value1) * (1 - fraction) / Constants.HalfWidthDivisor;
+        return new(side.Value1 + padding, side.Value2 - padding);
     }
 
     /// <summary>Renders the individual population markers.</summary>

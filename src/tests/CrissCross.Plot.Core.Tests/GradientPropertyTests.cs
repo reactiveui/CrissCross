@@ -3,14 +3,16 @@
 // See the LICENSE file in the project root for full license information.
 
 using CrissCross.Plot.Panels;
+using CrissCross.Plot.Plottables;
 using CrissCross.Tests;
 using CsCheck;
 using SkiaSharp;
+using static CrissCross.Plot.Core.Tests.ValueCases;
 
 namespace CrissCross.Plot.Core.Tests;
 
 /// <summary>Checks gradients show the right color at each axis position, and color bars take the room they need.</summary>
-public sealed class GradientPropertyTests
+public sealed partial class GradientPropertyTests
 {
     /// <summary>The largest axis value.</summary>
     private const int Maximum = 20;
@@ -34,13 +36,13 @@ public sealed class GradientPropertyTests
     private static readonly double[] _flat = [1, 1];
 
     /// <summary>Makes a view, half of them reversed, and the colors on an axis.</summary>
-    private static readonly Gen<(int Start, int End, AxisGradientDirection Direction, (int Position, byte Shade)[] Stops)> _gradients =
+    private static readonly Gen<Drawn<int, int, AxisGradientDirection, Drawn<int, byte>[]>> _gradients =
         from start in Gen.Int[-Maximum, Maximum]
         from length in Gen.Int[1, Maximum]
         from reversed in Gen.Bool
         from direction in Gen.Enum<AxisGradientDirection>()
-        from stops in Gen.Select(Gen.Int[-Maximum, Maximum + Maximum], Gen.Byte).Array[0, MaximumColors]
-        select reversed ? (start + length, start, direction, stops) : (start, start + length, direction, stops);
+        from stops in Gen.Select(Gen.Int[-Maximum, Maximum + Maximum], Gen.Byte, Drawn.Of).Array[0, MaximumColors]
+        select reversed ? Drawn.Of(start + length, start, direction, stops) : Drawn.Of(start, start + length, direction, stops);
 
     /// <summary>Checks a stop that rounding puts almost on the edge of the view does not give two stops at one place.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
@@ -50,9 +52,9 @@ public sealed class GradientPropertyTests
         const int start = -16;
         const int end = -1;
         const byte shade = 214;
-        var gradient = Create(start, end, AxisGradientDirection.Horizontal, [(end, shade)]);
+        var gradient = Create(start, end, AxisGradientDirection.Horizontal, [new(end, shade)]);
 
-        await Assert.That(gradient.ColorPositions.Length).IsEqualTo(gradient.Colors.Length);
+        await Assert.That(gradient.ColorPositions.Count).IsEqualTo(gradient.Colors.Count);
         await Assert.That(gradient.ColorPositions.SequenceEqual([0F, 1F])).IsTrue();
     }
 
@@ -61,14 +63,14 @@ public sealed class GradientPropertyTests
     [Test]
     public async Task AxisGradients_GiveEachPositionItsColor()
     {
-        var checks = PropertyCheck.Holds(_gradients, static input =>
+        var checks = PropertyCheck.HoldsForSlowRule(_gradients, static input =>
         {
-            var gradient = Create(input.Start, input.End, input.Direction, input.Stops);
-            for (int i = 0; i < gradient.Colors.Length; i++)
+            var gradient = Create(input.First, input.Second, input.Third, input.Fourth);
+            for (int i = 0; i < gradient.Colors.Count; i++)
             {
-                var position = input.Start + (gradient.ColorPositions[i] * (input.End - input.Start));
+                var position = input.First + (gradient.ColorPositions[i] * (input.Second - input.First));
                 if ((i > 0 && gradient.ColorPositions[i] <= gradient.ColorPositions[i - 1])
-                    || !IsShadeAt(gradient.Colors[i], position, input.Stops))
+                    || !IsShadeAt(gradient.Colors[i], position, input.Fourth))
                 {
                     return false;
                 }
@@ -94,25 +96,6 @@ public sealed class GradientPropertyTests
         plot.RenderInMemory();
 
         await Assert.That(plot.LastRender.Count).IsGreaterThan(0);
-    }
-
-    /// <summary>Checks every kind of gradient can be made with its own colors, with one color and with none.</summary>
-    /// <param name="type">The kind of gradient.</param>
-    /// <returns>A task representing the asynchronous test.</returns>
-    [Test]
-    [Arguments(GradientType.Linear)]
-    [Arguments(GradientType.Radial)]
-    [Arguments(GradientType.Sweep)]
-    [Arguments(GradientType.TwoPointConical)]
-    public async Task EveryKind_MakesAShader(GradientType type)
-    {
-        Color[][] lists = [[], [Colors.Red], [Colors.Red, Colors.Blue, Colors.Green]];
-        foreach (var colors in lists)
-        {
-            Gradient gradient = new(type) { Colors = colors, ColorPositions = [0, 1] };
-            using var shader = gradient.GetShader(Colors.White, Colors.Black, new(0, Size, Size, 0));
-            await Assert.That(shader).IsNotNull();
-        }
     }
 
     /// <summary>Checks a color bar takes room on its own side of the drawing, and none when it is hidden.</summary>
@@ -152,13 +135,91 @@ public sealed class GradientPropertyTests
         await Assert.That(() => new ColorBar(heatmap, bar.Edge)).Throws<ArgumentOutOfRangeException>();
     }
 
+    /// <summary>Checks gradients over ranges that are empty, unknown or ordinary.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Gradients_CopeWithEmptyAndUnknownRanges()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(Gen.Int[1, SharedTailContractCases.Most], Gen.Int[0, SharedTailContractCases.Half], Drawn.Of), static input =>
+        {
+            var (size, kind) = input;
+            using var plot = new Plot();
+            using var surface = Drawing.CreateSurface(SharedTailContractCases.Side, SharedTailContractCases.Side);
+            using RenderPack pack = new(plot, new(0, SharedTailContractCases.Side, SharedTailContractCases.Side, 0), surface.Canvas);
+            var top = kind switch
+            {
+                0 => double.NaN,
+                1 => size,
+                _ => size + size,
+            };
+            List<AxisGradientColorPosition> positions = [new(Colors.Red, size), new(Colors.Blue, size + 1)];
+            Axes axes = new() { XAxis = plot.Axes.Bottom, YAxis = plot.Axes.Left };
+            var gradient = Gradient.FromAxisLimits(pack, new(0, size, size, top), AxisGradientDirection.Vertical, axes, positions);
+            return gradient.Colors.Count == gradient.ColorPositions!.Count;
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks every kind of gradient keeps its settings and paints with its colors.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Gradients_PaintWithTheirColors()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(Gen.Enum<GradientType>(), Gen.Int[0, ValueCases.Most], Drawn.Of), static input =>
+        {
+            var (kind, angle) = input;
+            Gradient gradient = new(kind)
+            {
+                StartAngle = angle,
+                EndAngle = angle + ValueCases.Side,
+                TileMode = SKShaderTileMode.Mirror,
+                AlignmentStart = Alignment.MiddleLeft,
+                AlignmentEnd = Alignment.MiddleRight,
+                Colors = [Colors.Red, Colors.Red],
+            };
+            using SKBitmap bitmap = new(ValueCases.Side, ValueCases.Side);
+            bitmap.Erase(SKColors.Transparent);
+            using (SKCanvas canvas = new(bitmap))
+            {
+                using var shader = gradient.GetShader(Colors.Blue, Colors.Green, new(0, ValueCases.Side, ValueCases.Side, 0));
+                using SKPaint paint = new() { Shader = shader };
+                canvas.DrawRect(0, 0, ValueCases.Side, ValueCases.Side, paint);
+            }
+
+            return gradient.GradientType == kind && ValueCases.Near(gradient.StartAngle, angle) && ValueCases.Near(gradient.EndAngle, angle + ValueCases.Side)
+                && gradient.TileMode == SKShaderTileMode.Mirror
+                && gradient.AlignmentStart == Alignment.MiddleLeft && gradient.AlignmentEnd == Alignment.MiddleRight && new Gradient().GradientType == GradientType.Linear
+                && bitmap.GetPixel(ValueCases.Side / ValueCases.Half, ValueCases.Side / ValueCases.Half) == SKColors.Red;
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks every kind of gradient can be made with its own colors, with one color and with none.</summary>
+    /// <param name="type">The kind of gradient.</param>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [Arguments(GradientType.Linear)]
+    [Arguments(GradientType.Radial)]
+    [Arguments(GradientType.Sweep)]
+    [Arguments(GradientType.TwoPointConical)]
+    public async Task EveryKind_MakesAShader(GradientType type)
+    {
+        Color[][] lists = [[], [Colors.Red], [Colors.Red, Colors.Blue, Colors.Green]];
+        foreach (var colors in lists)
+        {
+            Gradient gradient = new(type) { Colors = colors, ColorPositions = [0, 1] };
+            using var shader = gradient.GetShader(Colors.White, Colors.Black, new(0, Size, Size, 0));
+            await Assert.That(shader).IsNotNull();
+        }
+    }
+
     /// <summary>Makes a gradient for a view.</summary>
     /// <param name="start">The value at the start of both axes.</param>
     /// <param name="end">The value at the end of both axes.</param>
     /// <param name="direction">The direction of the gradient.</param>
     /// <param name="stops">The shade at each axis position.</param>
     /// <returns>The gradient.</returns>
-    private static Gradient Create(int start, int end, AxisGradientDirection direction, (int Position, byte Shade)[] stops)
+    private static Gradient Create(int start, int end, AxisGradientDirection direction, Drawn<int, byte>[] stops)
     {
         using var plot = new Plot();
         plot.Axes.SetLimits(start, end, start, end);
@@ -167,7 +228,7 @@ public sealed class GradientPropertyTests
         using var pack = new RenderPack(plot, new(0, Size, Size, 0), canvas);
         pack.CalculateLayout();
         AxisLimits data = new(0, 0, Math.Min(start, end), Math.Max(start, end));
-        List<AxisGradientColorPosition> colors = new(Array.ConvertAll(stops, static stop => new AxisGradientColorPosition(Color.Gray(stop.Shade), stop.Position)));
+        List<AxisGradientColorPosition> colors = new(Array.ConvertAll(stops, static stop => new AxisGradientColorPosition(Color.Gray(stop.Second), stop.First)));
         return Gradient.FromAxisLimits(pack, data, direction, new Axes { XAxis = plot.Axes.Bottom, YAxis = plot.Axes.Left, DataRect = pack.DataRect }, colors);
     }
 
@@ -176,24 +237,24 @@ public sealed class GradientPropertyTests
     /// <param name="position">The axis position.</param>
     /// <param name="stops">The stops, in any order.</param>
     /// <returns>Whether the color is right. Two stops may share a position, and either is then right.</returns>
-    private static bool IsShadeAt(Color color, double position, (int Position, byte Shade)[] stops)
+    private static bool IsShadeAt(Color color, double position, Drawn<int, byte>[] stops)
     {
         if (stops.Length == 0)
         {
             return color == Colors.Black;
         }
 
-        var below = Array.FindAll(stops, stop => stop.Position <= position + Tolerance);
-        var above = Array.FindAll(stops, stop => stop.Position >= position - Tolerance);
+        var below = Array.FindAll(stops, stop => stop.First <= position + Tolerance);
+        var above = Array.FindAll(stops, stop => stop.First >= position - Tolerance);
         var lowest = below.Length == 0 ? Nearest(above, position) : Nearest(below, position);
         var highest = above.Length == 0 ? Nearest(below, position) : Nearest(above, position);
         foreach (var first in lowest)
         {
             foreach (var second in highest)
             {
-                double distance = second.Position - first.Position;
-                var fraction = distance > 0 ? (position - first.Position) / distance : 0;
-                if (Math.Abs(first.Shade + ((second.Shade - first.Shade) * fraction) - color.R) <= 1 + Tolerance)
+                double distance = second.First - first.First;
+                var fraction = distance > 0 ? (position - first.First) / distance : 0;
+                if (Math.Abs(first.Second + ((second.Second - first.Second) * fraction) - color.R) <= 1 + Tolerance)
                 {
                     return true;
                 }
@@ -207,14 +268,14 @@ public sealed class GradientPropertyTests
     /// <param name="stops">The stops.</param>
     /// <param name="position">The position.</param>
     /// <returns>The nearest stops, which all have the same position.</returns>
-    private static (int Position, byte Shade)[] Nearest((int Position, byte Shade)[] stops, double position)
+    private static Drawn<int, byte>[] Nearest(Drawn<int, byte>[] stops, double position)
     {
         var distance = double.PositiveInfinity;
         foreach (var stop in stops)
         {
-            distance = Math.Min(distance, Math.Abs(stop.Position - position));
+            distance = Math.Min(distance, Math.Abs(stop.First - position));
         }
 
-        return Array.FindAll(stops, stop => Math.Abs(stop.Position - position) <= distance + Tolerance);
+        return Array.FindAll(stops, stop => Math.Abs(stop.First - position) <= distance + Tolerance);
     }
 }

@@ -7,6 +7,9 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using ReactiveUI;
 using Splat;
@@ -28,7 +31,7 @@ namespace CrissCross.Avalonia;
 /// The host keeps a history of view model types for back navigation.
 /// </remarks>
 [System.Diagnostics.DebuggerDisplay("ViewModelRoutedViewHost: {ViewLocator}")]
-public class ViewModelRoutedViewHost : ReactiveTransitioningContentControl, IResolvedViewModelRoutedViewHost, IRoutedNavigationSurface
+public class ViewModelRoutedViewHost : ContentControl, IDisposable, IResolvedViewModelRoutedViewHost, IRoutedNavigationSurface
 {
     /// <summary>Identifies the <see cref="CanNavigateBack"/> styled property.</summary>
     public static readonly StyledProperty<bool?> CanNavigateBackProperty = AvaloniaProperty.Register<
@@ -47,6 +50,18 @@ public class ViewModelRoutedViewHost : ReactiveTransitioningContentControl, IRes
         ViewModelRoutedViewHost,
         bool?
     >(nameof(NavigateBackIsEnabled));
+
+    /// <summary>Identifies the <see cref="MaximumHistoryDepth"/> styled property.</summary>
+    public static readonly StyledProperty<int?> MaximumHistoryDepthProperty = AvaloniaProperty.Register<
+        ViewModelRoutedViewHost,
+        int?
+    >(nameof(MaximumHistoryDepth));
+
+    /// <summary>Owns the current transition and cancels it when newer content arrives.</summary>
+    private readonly SerialDisposable _animationSubscription = new();
+
+    /// <summary>The template presenters and which one is visible.</summary>
+    private PresenterState _presenters;
 
     /// <summary>Set to 1 after disposal starts, so that disposal runs only once.</summary>
     private int _disposedValue;
@@ -117,6 +132,15 @@ public class ViewModelRoutedViewHost : ReactiveTransitioningContentControl, IRes
         set => SetValue(NavigateBackIsEnabledProperty, value);
     }
 
+    /// <summary>Gets or sets the most entries this host keeps in its history, the one on screen included.</summary>
+    /// <value>The limit, or null, the default, to follow <see cref="RoutedNavigationEngine.DefaultMaximumHistoryDepth"/>.
+    /// Zero or less keeps every entry. A new limit applies from the next navigation.</value>
+    public int? MaximumHistoryDepth
+    {
+        get => GetValue(MaximumHistoryDepthProperty);
+        set => SetValue(MaximumHistoryDepthProperty, value);
+    }
+
     /// <summary>Gets the navigation stack, which is the history of visited view models.</summary>
     /// <value>
     /// The view model types in visit order. The last entry is the newest.
@@ -132,15 +156,11 @@ public class ViewModelRoutedViewHost : ReactiveTransitioningContentControl, IRes
     /// <inheritdoc/>
     bool IRoutedNavigationSurface.HasContent => Content is not null;
 
-    /// <summary>Gets the type by which the element is styled.</summary>
-    /// <remarks>
-    /// Usually controls are styled by their own type, but there are instances where you want
-    /// an element to be styled by its base type, e.g. creating SpecialButton that
-    /// derives from Button and adds extra functionality but is still styled as a regular
-    /// Button. Override this property to change the style for a control class, returning the
-    /// type that you wish the elements to be styled as.
-    /// </remarks>
-    protected override Type StyleKeyOverride => typeof(ReactiveTransitioningContentControl);
+    /// <summary>Gets a value indicating whether this control has been disposed.</summary>
+    public bool IsDisposed => _animationSubscription.IsDisposed;
+
+    /// <summary>Gets the type by which the element is styled, so that a derived host keeps the host's template.</summary>
+    protected override Type StyleKeyOverride => typeof(ViewModelRoutedViewHost);
 
     /// <summary>Gets the engine that runs navigation for this host.</summary>
     private RoutedNavigationEngine Engine => field ??= new(this, this);
@@ -151,27 +171,29 @@ public class ViewModelRoutedViewHost : ReactiveTransitioningContentControl, IRes
 
     /// <summary>Navigates a view model instance whose type is known at compile time.</summary>
     /// <typeparam name="T">The view model type.</typeparam>
-    /// <param name="viewModel">The view model to show.</param>
+    /// <param name="viewModel">
+    /// The view model to show. If it is <see langword="null"/>, the host shows the view model that the found view already has, and ignores
+    /// the request if the view has none.
+    /// </param>
     /// <param name="contract">The name that picks one of several views for the view model, or <see langword="null"/> for the default view.</param>
     /// <param name="parameter">Extra data passed with the navigation events. It may be <see langword="null"/>.</param>
     /// <exception cref="ArgumentException">Neither <see cref="HostName"/> nor <see cref="Name"/> is set.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Navigate<T>(T viewModel, string? contract, object? parameter)
         where T : class, IRxObject =>
-        NavigateCore(viewModel, ViewLocator?.ResolveView<T>(viewModel, contract), parameter, resetHistory: false);
+        NavigateCore(viewModel, ResolveTyped(viewModel, contract), parameter, resetHistory: false);
 
     /// <summary>Navigates to a view model instance, finding its view from its runtime type.</summary>
-    /// <param name="viewModel">The view model to show.</param>
+    /// <param name="viewModel">
+    /// The view model to show. If it is <see langword="null"/>, the host shows the view model that the found view already has, and ignores
+    /// the request if the view has none.
+    /// </param>
     /// <param name="contract">The name that picks one of several views for the view model, or <see langword="null"/> for the default view.</param>
     /// <param name="parameter">Extra data passed with the navigation events. It may be <see langword="null"/>.</param>
     /// <exception cref="ArgumentException">Neither <see cref="HostName"/> nor <see cref="Name"/> is set.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [RequiresDynamicCode(
-        "Resolving a view from a runtime view model instance requires ReactiveUI runtime type inspection.")]
-    [RequiresUnreferencedCode(
-        "Resolving a view from a runtime view model instance may require members removed by trimming.")]
     public void Navigate(IRxObject viewModel, string? contract, object? parameter) =>
-        NavigateCore(viewModel, ViewLocator?.ResolveViewUnsafe(viewModel, contract), parameter, resetHistory: false);
+        NavigateCore(viewModel, HostViewResolver.ResolveRuntime(ViewLocator, viewModel, contract), parameter, resetHistory: false);
 
     /// <summary>Navigates to a view model and view pair that has already been resolved.</summary>
     /// <param name="resolution">The resolved view model, view and navigation parameter.</param>
@@ -185,27 +207,29 @@ public class ViewModelRoutedViewHost : ReactiveTransitioningContentControl, IRes
 
     /// <summary>Navigates a view model instance whose type is known at compile time and resets history.</summary>
     /// <typeparam name="T">The view model type.</typeparam>
-    /// <param name="viewModel">The view model to show.</param>
+    /// <param name="viewModel">
+    /// The view model to show. If it is <see langword="null"/>, the host shows the view model that the found view already has, and ignores
+    /// the request if the view has none.
+    /// </param>
     /// <param name="contract">The name that picks one of several views for the view model, or <see langword="null"/> for the default view.</param>
     /// <param name="parameter">Extra data passed with the navigation events. It may be <see langword="null"/>.</param>
     /// <exception cref="ArgumentException">Neither <see cref="HostName"/> nor <see cref="Name"/> is set.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void NavigateAndReset<T>(T viewModel, string? contract, object? parameter)
         where T : class, IRxObject =>
-        NavigateCore(viewModel, ViewLocator?.ResolveView<T>(viewModel, contract), parameter, resetHistory: true);
+        NavigateCore(viewModel, ResolveTyped(viewModel, contract), parameter, resetHistory: true);
 
     /// <summary>Navigates to a view model instance by its runtime type and resets history.</summary>
-    /// <param name="viewModel">The view model to show.</param>
+    /// <param name="viewModel">
+    /// The view model to show. If it is <see langword="null"/>, the host shows the view model that the found view already has, and ignores
+    /// the request if the view has none.
+    /// </param>
     /// <param name="contract">The name that picks one of several views for the view model, or <see langword="null"/> for the default view.</param>
     /// <param name="parameter">Extra data passed with the navigation events. It may be <see langword="null"/>.</param>
     /// <exception cref="ArgumentException">Neither <see cref="HostName"/> nor <see cref="Name"/> is set.</exception>
-    [RequiresDynamicCode(
-        "Resolving a view from a runtime view model instance requires ReactiveUI runtime type inspection.")]
-    [RequiresUnreferencedCode(
-        "Resolving a view from a runtime view model instance may require members removed by trimming.")]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void NavigateAndReset(IRxObject viewModel, string? contract, object? parameter) =>
-        NavigateCore(viewModel, ViewLocator?.ResolveViewUnsafe(viewModel, contract), parameter, resetHistory: true);
+        NavigateCore(viewModel, HostViewResolver.ResolveRuntime(ViewLocator, viewModel, contract), parameter, resetHistory: true);
 
     /// <summary>Navigates to a view model and view pair that has already been resolved, and resets history.</summary>
     /// <param name="resolution">The resolved view model, view and navigation parameter.</param>
@@ -255,23 +279,75 @@ public class ViewModelRoutedViewHost : ReactiveTransitioningContentControl, IRes
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     IViewFor? IRoutedNavigationSurface.ResolveBackView(IRxObject viewModel, IViewFor? recorded) => recorded;
 
-    /// <summary>Releases unmanaged and - optionally - managed resources. It also unregisters this navigation host. Later calls do nothing.</summary>
-    /// <param name="disposing">Whether managed resources should also be released.</param>
-    protected override void Dispose(bool disposing)
+    /// <summary>Releases managed resources and unregisters this navigation host.</summary>
+    public void Dispose()
     {
-        if (Interlocked.Exchange(ref _disposedValue, 1) != 0)
+        Dispose(disposing: true);
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Releases managed resources and unregisters this navigation host. Later calls do nothing.</summary>
+    /// <param name="disposing">Whether managed resources should be released. The host holds no others, so <see langword="false"/> does nothing.</param>
+    protected virtual void Dispose(bool disposing)
+    {
+        if (!disposing || Interlocked.Exchange(ref _disposedValue, 1) != 0)
         {
             return;
         }
 
-        base.Dispose(disposing);
-        if (!disposing)
-        {
-            return;
-        }
-
+        _animationSubscription.Dispose();
         Engine.Dispose();
     }
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    protected override bool RegisterContentPresenter(ContentPresenter presenter) =>
+        ContentTransition.Register(ref _presenters, presenter, base.RegisterContentPresenter(presenter));
+
+    /// <inheritdoc/>
+    protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
+    {
+        base.OnApplyTemplate(e);
+        ContentTransition.Show(ref _presenters, _animationSubscription, Content, VisualRoot is not null, withTransition: false);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        ContentTransition.Show(ref _presenters, _animationSubscription, Content, VisualRoot is not null, withTransition: false);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        _animationSubscription.Disposable = null;
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == ContentProperty)
+        {
+            ContentTransition.Show(ref _presenters, _animationSubscription, Content, VisualRoot is not null, withTransition: true);
+        }
+        else if (change.Property == MaximumHistoryDepthProperty)
+        {
+            Engine.MaximumHistoryDepth = change.GetNewValue<int?>();
+        }
+    }
+
+    /// <summary>Finds the view for a typed request.</summary>
+    /// <typeparam name="T">The view model type.</typeparam>
+    /// <param name="viewModel">The view model, which may be <see langword="null"/>.</param>
+    /// <param name="contract">The view contract.</param>
+    /// <returns>The view, or <see langword="null"/>.</returns>
+    /// <remarks>This host passes a missing view model to the locator, which may answer with a view that has its own.</remarks>
+    private IViewFor? ResolveTyped<T>(T viewModel, string? contract)
+        where T : class =>
+        viewModel is null ? ViewLocator?.ResolveView<T>(viewModel!, contract) : HostViewResolver.Resolve(ViewLocator, viewModel, contract);
 
     /// <summary>Requests a forward navigation.</summary>
     /// <param name="viewModel">The target view model.</param>

@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Using Include="CrissCross.WPF.Plot.WpfPlot" Alias="PlotHost" />
     <PackageReference Include="ReactiveUI.SourceGenerators" PrivateAssets="all" />
     <PackageReference Include="ReactiveUI.Binding.Wpf" />
     <PackageReference Include="ReactiveList" />
@@ -29,7 +30,30 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="CrissCross.WPF.Plot.Tests" />
+    <InternalsVisibleTo Include="CrissCross.WPF.Plot.Serial.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Resource Include="Images\*.png" />
   </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsDefinitionAttribute">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.ui</_Parameter1>
+      <_Parameter2>CrissCross.WPF.Plot</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.Markup.XmlnsPrefixAttribute">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.ui</_Parameter1>
+      <_Parameter2>ccui</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Windows.ThemeInfoAttribute">
+      <_Parameter1>System.Windows.ResourceDictionaryLocation.SourceAssembly</_Parameter1>
+      <_Parameter1_IsLiteral>true</_Parameter1_IsLiteral>
+      <_Parameter2>System.Windows.ResourceDictionaryLocation.SourceAssembly</_Parameter2>
+      <_Parameter2_IsLiteral>true</_Parameter2_IsLiteral>
+    </AssemblyAttribute>
+  </ItemGroup>
+
   <Import Project="..\CrissCross.Plot.Shared\CrissCross.Plot.Shared.projitems" Label="Shared" />
 </Project>

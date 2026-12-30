@@ -103,7 +103,7 @@ public sealed class ProcessValueStateTests
         await Assert.That(state.StatusText).IsEqualTo("Bad quality");
         await Assert.That(state.HasValidValue).IsFalse();
         await Assert.That(state.IsAlarm).IsFalse();
-        await Assert.That(state.ValueText).IsEqualTo("—");
+        await Assert.That(state.ValueText).IsEqualTo("\u2014"); // em dash
         await Assert.That(state.NormalizedValue).IsEqualTo(0);
     }
 

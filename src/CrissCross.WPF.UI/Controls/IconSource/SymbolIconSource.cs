@@ -9,9 +9,12 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Represents an icon source that uses a glyph from the specified font.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public class SymbolIconSource : IconSource
+[DebuggerDisplay("{ToString(),nq}")]
+public class SymbolIconSource : DependencyObject, IIconSource
 {
+    /// <summary>Property for <see cref="Foreground"/>.</summary>
+    public static readonly DependencyProperty ForegroundProperty = IconSource.ForegroundProperty.AddOwner(typeof(SymbolIconSource));
+
     /// <summary>Property for <see cref="FontSize"/>.</summary>
     public static readonly DependencyProperty FontSizeProperty = DependencyProperty.Register(
         nameof(FontSize),
@@ -82,15 +85,18 @@ public class SymbolIconSource : IconSource
         set => SetValue(FilledProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <summary>Gets or sets the brush that colors the icon.</summary>
+    public Brush Foreground
+    {
+        get => (Brush)GetValue(ForegroundProperty);
+        set => SetValue(ForegroundProperty, value);
+    }
 
     /// <summary>Creates the icon element.</summary>
     /// <returns>
     /// A IconElement.
     /// </returns>
-    public override IconElement CreateIconElement()
+    public IIconElement CreateIconElement()
     {
         SymbolIcon symbolIcon = new(Symbol, FontSize, Filled);
 

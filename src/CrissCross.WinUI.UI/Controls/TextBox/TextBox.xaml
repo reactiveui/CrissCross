@@ -341,7 +341,7 @@
     </Grid>
   </ControlTemplate>
 
-  <ControlTemplate x:Key="DefaultUiTextBoxTextSelectionEnabledControlTemplate" TargetType="controls:TextBox">
+  <ControlTemplate x:Key="DefaultUiTextBoxTextSelectionEnabledControlTemplate" TargetType="TextBox">
     <Grid>
       <VisualStateManager.VisualStateGroups>
         <VisualStateGroup x:Name="IconPlacementStates">

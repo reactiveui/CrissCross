@@ -1,0 +1,12 @@
+<ui:ModernWindow
+  x:Class="CrissCross.WPF.UI.Tests.GenericRoots.ModernWindowFixture"
+  x:ClassModifier="internal"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:local="clr-namespace:CrissCross.WPF.UI.Tests.GenericRoots"
+  xmlns:rxNav="https://github.com/reactivemarbles/CrissCross"
+  xmlns:ui="https://github.com/reactivemarbles/CrissCross.ui"
+  x:TypeArguments="local:MarkupViewModel"
+  MainTitle="markupTitle"
+  HostName="markupHost"
+  BrowseBack="{x:Static ApplicationCommands.Close}" />

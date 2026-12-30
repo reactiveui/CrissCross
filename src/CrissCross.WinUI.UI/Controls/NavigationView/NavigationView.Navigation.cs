@@ -16,22 +16,19 @@ public partial class NavigationView
     /// <summary>The identifiers of visited items in journal order.</summary>
     private readonly List<string> _journal = [with(capacity: 50)];
 
-    /// <summary>The active path shown in the breadcrumb trail.</summary>
-    private readonly ObservableCollection<INavigationViewItem> _navigationStack = [];
-
-    /// <summary>Reuses page instances when no service creates them and the item permits caching.</summary>
-    private readonly NavigationCache _cache = new();
-
     /// <summary>Saves breadcrumb paths for destinations that may be revisited through the journal.</summary>
     private readonly Dictionary<INavigationViewItem, List<INavigationViewItem[]>> _complexNavigationStackHistory = [];
 
-    /// <summary>The zero-based position of the current journal entry, or -1 if the journal is empty.</summary>
-    private int _currentIndexInJournal = -1;
+    /// <inheritdoc />
+    public virtual bool GoForward() => NavigationJournal.TryMoveForward(_journal, _state.CurrentIndexInJournal, out var nextIndex, out var itemId)
+            && itemId is not null
+            && _pageIdOrTargetTagNavigationViewsDictionary.TryGetValue(itemId, out var navigationViewItem)
+            && NavigateInternal(navigationViewItem, null, false, false, true, nextIndex);
 
     /// <inheritdoc />
     public virtual bool GoBack()
     {
-        if (!NavigationJournal.TryMoveBack(_journal, _currentIndexInJournal, out var nextIndex, out var itemId)
+        if (!NavigationJournal.TryMoveBack(_journal, _state.CurrentIndexInJournal, out var nextIndex, out var itemId)
             || itemId is null
             || !_pageIdOrTargetTagNavigationViewsDictionary.TryGetValue(itemId, out var navigationViewItem))
         {
@@ -45,24 +42,11 @@ public partial class NavigationView
     /// <inheritdoc />
     public virtual void ClearJournal()
     {
-        NavigationJournal.Clear(_journal, ref _currentIndexInJournal);
+        var journalIndex = _state.CurrentIndexInJournal;
+        NavigationJournal.Clear(_journal, ref journalIndex);
+        _state = _state with { CurrentIndexInJournal = journalIndex };
         _complexNavigationStackHistory.Clear();
         IsBackEnabled = false;
-    }
-
-    /// <summary>Uses the page's attached header as the item's label if one is set.</summary>
-    /// <param name="viewItem">The navigation item to relabel.</param>
-    /// <param name="pageInstance">The page that may expose an attached header.</param>
-    private static void ApplyAttachedProperties(INavigationViewItem viewItem, object pageInstance)
-    {
-        if (
-            pageInstance is not FrameworkElement frameworkElement
-            || GetHeaderContent(frameworkElement) is not { } headerContent)
-        {
-            return;
-        }
-
-        viewItem.Content = headerContent;
     }
 
     /// <summary>Creates an item for a page that has no registered destination.</summary>
@@ -109,7 +93,8 @@ public partial class NavigationView
 
         if (viewItem.TargetPageType is not { } pageType)
         {
-            return viewItem is NavigationViewItem item && TryNavigateToViewModel(item);
+            // Only the items of this library are registered or created here.
+            return TryNavigateToViewModel((NavigationViewItem)viewItem);
         }
 
         var pageInstance = GetNavigationItemInstance(pageType, viewItem.NavigationCacheMode);
@@ -168,16 +153,23 @@ public partial class NavigationView
     {
         if (isJournalNavigation)
         {
-            _currentIndexInJournal = journalIndex;
+            _state = _state with { CurrentIndexInJournal = journalIndex };
         }
         else
         {
-            NavigationJournal.Record(_journal, ref _currentIndexInJournal, viewItem.Id);
+            var recorded = _state.CurrentIndexInJournal;
+            NavigationJournal.Record(_journal, ref recorded, viewItem.Id);
+            _state = _state with { CurrentIndexInJournal = recorded };
+            PruneJournal();
+
+            var trimmed = _state.CurrentIndexInJournal;
+            NavigationHistory.TrimJournal(_journal, ref trimmed, MaximumHistory);
+            _state = _state with { CurrentIndexInJournal = trimmed };
         }
 
         IsBackEnabled = CanGoBack;
 
-        Debug.WriteLineIf(EnableDebugMessages, $"JOURNAL INDEX {_currentIndexInJournal}");
+        Debug.WriteLineIf(EnableDebugMessages, $"JOURNAL INDEX {_state.CurrentIndexInJournal}");
         Debug.WriteLineIf(EnableDebugMessages && _journal.Count > 0, $"JOURNAL LAST ELEMENT {_journal[^1]}");
     }
 
@@ -188,7 +180,7 @@ public partial class NavigationView
     /// <exception cref="InvalidOperationException">The configured provider or page service returned no page, or no page could be created.</exception>
     private object GetNavigationItemInstance(Type pageType, NavigationCacheMode cacheMode)
     {
-        var page = _serviceProvider is { } serviceProvider
+        var page = _state.ServiceProvider is { } serviceProvider
             ? serviceProvider.GetService(pageType)
             : GetPageWithoutProvider(pageType, cacheMode);
 
@@ -199,9 +191,9 @@ public partial class NavigationView
     /// <param name="pageType">The page type.</param>
     /// <param name="cacheMode">The cache policy of the destination.</param>
     /// <returns>The page, or null if neither can supply it.</returns>
-    private object? GetPageWithoutProvider(Type pageType, NavigationCacheMode cacheMode) => _pageService is { } pageService
+    private object? GetPageWithoutProvider(Type pageType, NavigationCacheMode cacheMode) => _state.PageService is { } pageService
         ? pageService.GetPage(pageType)
-        : _cache.Remember(pageType, cacheMode, () => RuntimeTypeNavigation.CreatePage(pageType, null));
+        : _cache.Remember(pageType, cacheMode, () => NavigationViewActivator.CreateInstance(pageType));
 
     /// <summary>Sets any supplied data context and shows the page.</summary>
     /// <param name="content">The page or element to display, or null to clear the frame.</param>
@@ -216,8 +208,7 @@ public partial class NavigationView
 
         if (NavigationViewContentPresenter is null)
         {
-            _isPendingContentNew = true;
-            _pendingContent = content;
+            _state = _state with { IsPendingContentNew = true, PendingContent = content };
             return;
         }
 
@@ -307,7 +298,16 @@ public partial class NavigationView
             lastItem,
             out _);
         history ??= [];
-        history.Add(path);
+        NavigationHistory.Save(history, path, MaximumHistory);
+    }
+
+    /// <summary>Removes the journal entries that no longer lead to a destination.</summary>
+    private void PruneJournal()
+    {
+        var journalIndex = _state.CurrentIndexInJournal;
+        NavigationHistory.Prune(_journal, ref journalIndex, _pageIdOrTargetTagNavigationViewsDictionary.ContainsKey);
+        _state = _state with { CurrentIndexInJournal = journalIndex };
+        IsBackEnabled = CanGoBack;
     }
 
     /// <summary>Removes and deactivates the breadcrumb items from a position to the end.</summary>

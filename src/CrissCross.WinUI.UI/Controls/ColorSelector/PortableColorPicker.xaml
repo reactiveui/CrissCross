@@ -9,7 +9,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="pickers:PortableColorPicker">
-          <Grid>
+          <Grid x:DataType="pickers:PortableColorPicker">
             <Grid CornerRadius="{TemplateBinding CornerRadius}">
               <pickers:TransparencyPattern />
               <ToggleButton

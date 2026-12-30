@@ -4,6 +4,7 @@
 
 using System.Runtime.CompilerServices;
 using Avalonia.Media;
+using PercentChange = CrissCross.ControlRules.PercentChange;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Extensions;
@@ -17,15 +18,6 @@ namespace CrissCross.Avalonia.UI.Extensions;
 /// </remarks>
 public static class ColorExtensions
 {
-    /// <summary>The largest change factor, in percentage points, that the update methods accept.</summary>
-    private const float PercentFactorMaximum = 100F;
-
-    /// <summary>The smallest change factor, in percentage points, that the update methods accept.</summary>
-    private const float PercentFactorMinimum = -100F;
-
-    /// <summary>The number that turns a percentage into a fraction from -1 to 1.</summary>
-    private const double PercentDivisor = 100.0;
-
     /// <summary>Provides extension members for <see cref="Color"/>.</summary>
     /// <param name="color">The Color to extend.</param>
     extension(Color color)
@@ -77,12 +69,8 @@ public static class ColorExtensions
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="factor"/> is greater than 100 or less than -100.</exception>
         public Color UpdateLuminance(float factor)
         {
-            ArgumentOutOfRangeExceptionHelper.ThrowIfGreaterThan(factor, PercentFactorMaximum);
-            ArgumentOutOfRangeExceptionHelper.ThrowIfLessThan(factor, PercentFactorMinimum);
-
             var hsl = color.ToHsl();
-            var newL = Math.Clamp(hsl.L + (factor / PercentDivisor), 0.0, 1.0);
-            return HslColor.ToRgb(hsl.H, hsl.S, newL, hsl.A);
+            return HslColor.ToRgb(hsl.H, hsl.S, PercentChange.ApplyToUnit(hsl.L, factor), hsl.A);
         }
 
         /// <summary>Changes the saturation by a factor based on the HSL color space. The result stays within the valid range.</summary>
@@ -91,12 +79,8 @@ public static class ColorExtensions
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="factor"/> is greater than 100 or less than -100.</exception>
         public Color UpdateSaturation(float factor)
         {
-            ArgumentOutOfRangeExceptionHelper.ThrowIfGreaterThan(factor, PercentFactorMaximum);
-            ArgumentOutOfRangeExceptionHelper.ThrowIfLessThan(factor, PercentFactorMinimum);
-
             var hsl = color.ToHsl();
-            var newS = Math.Clamp(hsl.S + (factor / PercentDivisor), 0.0, 1.0);
-            return HslColor.ToRgb(hsl.H, newS, hsl.L, hsl.A);
+            return HslColor.ToRgb(hsl.H, PercentChange.ApplyToUnit(hsl.S, factor), hsl.L, hsl.A);
         }
 
         /// <summary>Changes the brightness by a factor based on the HSV color space. The result stays within the valid range.</summary>
@@ -105,12 +89,8 @@ public static class ColorExtensions
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="factor"/> is greater than 100 or less than -100.</exception>
         public Color UpdateBrightness(float factor)
         {
-            ArgumentOutOfRangeExceptionHelper.ThrowIfGreaterThan(factor, PercentFactorMaximum);
-            ArgumentOutOfRangeExceptionHelper.ThrowIfLessThan(factor, PercentFactorMinimum);
-
             var hsv = color.ToHsv();
-            var newV = Math.Clamp(hsv.V + (factor / PercentDivisor), 0.0, 1.0);
-            return HsvColor.ToRgb(hsv.H, hsv.S, newV, hsv.A);
+            return HsvColor.ToRgb(hsv.H, hsv.S, PercentChange.ApplyToUnit(hsv.V, factor), hsv.A);
         }
 
         /// <summary>Converts a Color to a hex string.</summary>

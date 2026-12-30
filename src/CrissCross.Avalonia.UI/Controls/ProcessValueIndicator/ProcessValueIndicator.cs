@@ -4,6 +4,7 @@
 
 using Avalonia;
 using Avalonia.Controls.Primitives;
+using CrissCross.ControlRules;
 #if REACTIVELIST_REACTIVE
 using ProcessValueState = global::CrissCross.Reactive.ProcessValueState;
 using ProcessValueStatus = global::CrissCross.Reactive.ProcessValueStatus;
@@ -74,9 +75,6 @@ public class ProcessValueIndicator : TemplatedControl
             nameof(Status),
             static x => x.Status);
 
-    /// <summary>The snapshot used when <see cref="State"/> is <see langword="null"/>. It has no value and a range of 0 to 100.</summary>
-    private static readonly ProcessValueState EmptyState = new("Process value", null, string.Empty, 0D, 100D);
-
     /// <summary>Initializes static members of the <see cref="ProcessValueIndicator"/> class.</summary>
     static ProcessValueIndicator() =>
         _ = StateProperty.Changed.AddClassHandler<ProcessValueIndicator>(static (x, _) => x.UpdateProjectedState());
@@ -96,56 +94,56 @@ public class ProcessValueIndicator : TemplatedControl
     {
         get;
         private set => SetAndRaise(LabelProperty, ref field, value);
-    } = EmptyState.Label;
+    } = ProcessValueSnapshots.Empty.Label;
 
     /// <summary>Gets the text that shows the value and its unit.</summary>
     public string DisplayText
     {
         get;
         private set => SetAndRaise(DisplayTextProperty, ref field, value);
-    } = EmptyState.DisplayText;
+    } = ProcessValueSnapshots.Empty.DisplayText;
 
     /// <summary>Gets the text that describes the status of the snapshot.</summary>
     public string StatusText
     {
         get;
         private set => SetAndRaise(StatusTextProperty, ref field, value);
-    } = EmptyState.StatusText;
+    } = ProcessValueSnapshots.Empty.StatusText;
 
     /// <summary>Gets the position of the value on the range bar, as a percentage from 0 to 100.</summary>
     public double Percentage
     {
         get;
         private set => SetAndRaise(PercentageProperty, ref field, value);
-    } = EmptyState.Percentage;
+    } = ProcessValueSnapshots.Empty.Percentage;
 
     /// <summary>Gets the position of the value within its range, from 0 to 1.</summary>
     public double NormalizedValue
     {
         get;
         private set => SetAndRaise(NormalizedValueProperty, ref field, value);
-    } = EmptyState.NormalizedValue;
+    } = ProcessValueSnapshots.Empty.NormalizedValue;
 
     /// <summary>Gets a value indicating whether the snapshot has a valid measurement value.</summary>
     public bool HasValidValue
     {
         get;
         private set => SetAndRaise(HasValidValueProperty, ref field, value);
-    } = EmptyState.HasValidValue;
+    } = ProcessValueSnapshots.Empty.HasValidValue;
 
     /// <summary>Gets a value indicating whether the snapshot is in a low or high alarm state.</summary>
     public bool IsAlarm
     {
         get;
         private set => SetAndRaise(IsAlarmProperty, ref field, value);
-    } = EmptyState.IsAlarm;
+    } = ProcessValueSnapshots.Empty.IsAlarm;
 
     /// <summary>Gets the status of the process value from the snapshot.</summary>
     public ProcessValueStatus Status
     {
         get;
         private set => SetAndRaise(StatusProperty, ref field, value);
-    } = EmptyState.Status;
+    } = ProcessValueSnapshots.Empty.Status;
 
     /// <inheritdoc/>
     protected override void OnInitialized()
@@ -157,7 +155,7 @@ public class ProcessValueIndicator : TemplatedControl
     /// <summary>Copies the values of the current snapshot to the read-only properties of the control.</summary>
     private void UpdateProjectedState()
     {
-        var state = State ?? EmptyState;
+        var state = State ?? ProcessValueSnapshots.Empty;
 
         Label = state.Label;
         DisplayText = state.DisplayText;

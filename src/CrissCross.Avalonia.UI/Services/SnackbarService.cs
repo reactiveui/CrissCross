@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
 #if REACTIVELIST_REACTIVE
 using CrissCross.Reactive.Avalonia.UI.Controls;
 #else
@@ -21,22 +22,23 @@ public class SnackbarService : ISnackbarService
     /// <summary>The initial default timeout, in seconds.</summary>
     private const int DefaultTimeoutSeconds = 5;
 
-    /// <summary>The presenter that displays snackbars, or <see langword="null"/> until one is set.</summary>
-    private SnackbarPresenter? _presenter;
-
-    /// <summary>The snackbar that every call reuses, or <see langword="null"/> before the first call.</summary>
-    private Snackbar? _snackbar;
+    /// <summary>The presenter and the snackbar made for it.</summary>
+    private SnackbarServiceState _state;
 
     /// <inheritdoc />
-    public TimeSpan DefaultTimeOut { get; set; } = TimeSpan.FromSeconds(DefaultTimeoutSeconds);
+    public TimeSpan DefaultTimeOut { get; set => field = SnackbarTimeout.Check(value); } = TimeSpan.FromSeconds(DefaultTimeoutSeconds);
 
     /// <inheritdoc />
-    public void SetSnackbarPresenter(SnackbarPresenter contentPresenter) => _presenter = contentPresenter;
+    public void SetSnackbarPresenter(SnackbarPresenter contentPresenter)
+    {
+        // A snackbar stays with the presenter it was created for.
+        _state = new(contentPresenter, ReferenceEquals(_state.Presenter, contentPresenter) ? _state.Snackbar : null);
+    }
 
     /// <inheritdoc />
     /// <exception cref="InvalidOperationException">No snackbar presenter has been set.</exception>
     public SnackbarPresenter GetSnackbarPresenter() =>
-        _presenter ?? throw new InvalidOperationException("The SnackbarPresenter has not been set.");
+        _state.Presenter ?? throw new InvalidOperationException("The SnackbarPresenter has not been set.");
 
     /// <inheritdoc />
     /// <exception cref="ArgumentNullException">No snackbar presenter has been set.</exception>
@@ -47,22 +49,26 @@ public class SnackbarService : ISnackbarService
         string title,
         string message,
         ControlAppearance appearance,
-        IconElement? icon,
+        IIconElement? icon,
         TimeSpan timeout)
     {
-        if (_presenter is null)
+        if (_state.Presenter is not { } presenter)
         {
             throw new ArgumentNullException("The SnackbarPresenter didn't set previously.");
         }
 
-        _snackbar ??= new Snackbar(_presenter);
+        if (_state.Snackbar is not { } snackbar)
+        {
+            snackbar = new(presenter);
+            _state = _state with { Snackbar = snackbar };
+        }
 
-        _snackbar.Title = title;
-        _snackbar.Content = message;
-        _snackbar.Appearance = appearance;
-        _snackbar.Icon = icon;
-        _snackbar.Timeout = timeout.TotalSeconds == 0 ? DefaultTimeOut : timeout;
+        snackbar.Title = title;
+        snackbar.Content = message;
+        snackbar.Appearance = appearance;
+        snackbar.Icon = icon;
+        snackbar.Timeout = timeout.TotalSeconds == 0 ? DefaultTimeOut : timeout;
 
-        _snackbar.Show(true);
+        snackbar.Show(true);
     }
 }

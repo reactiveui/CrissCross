@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive;
@@ -70,16 +71,6 @@ public sealed class ChipGroupState
     /// <summary>Gets the chip with the specified key.</summary>
     /// <param name="key">The stable chip key.</param>
     /// <returns>The matching chip, or <c>null</c> when no chip has the key.</returns>
-    public ChipModel? GetChip(string key)
-    {
-        foreach (var chip in Chips)
-        {
-            if (string.Equals(chip.Key, key, StringComparison.Ordinal))
-            {
-                return chip;
-            }
-        }
-
-        return null;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ChipModel? GetChip(string key) => KeyedItems.Find(Chips, key);
 }

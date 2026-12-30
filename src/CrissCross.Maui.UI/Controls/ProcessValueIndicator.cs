@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 
 #if REACTIVE_SHIM
 namespace CrissCross.Reactive.Maui.UI.Controls;
@@ -74,15 +75,6 @@ public class ProcessValueIndicator : ContentView
     /// <summary>The font size of the name and status text.</summary>
     private const double MetadataFontSize = 14;
 
-    /// <summary>The state shown when <see cref="State"/> is not set. It has no value and marks the quality as bad.</summary>
-    private static readonly ProcessValueState EmptyState = new(
-        "Process value",
-        null,
-        string.Empty,
-        0D,
-        MaximumPercentage,
-        new ProcessValueOptions { IsGoodQuality = false });
-
     /// <summary>Bindable property key for <see cref="Label"/>.</summary>
     private static readonly BindablePropertyKey LabelPropertyKey;
 
@@ -130,14 +122,14 @@ public class ProcessValueIndicator : ContentView
             typeof(ProcessValueState),
             typeof(ProcessValueIndicator),
             propertyChanged: static (view, _, _) => ((ProcessValueIndicator)view).Refresh());
-        LabelPropertyKey = CreateReadOnlyProperty(nameof(Label), EmptyState.Label);
-        DisplayTextPropertyKey = CreateReadOnlyProperty(nameof(DisplayText), EmptyState.DisplayText);
-        StatusTextPropertyKey = CreateReadOnlyProperty(nameof(StatusText), EmptyState.StatusText);
-        PercentagePropertyKey = CreateReadOnlyProperty(nameof(Percentage), EmptyState.Percentage);
-        NormalizedValuePropertyKey = CreateReadOnlyProperty(nameof(NormalizedValue), EmptyState.NormalizedValue);
-        HasValidValuePropertyKey = CreateReadOnlyProperty(nameof(HasValidValue), EmptyState.HasValidValue);
-        IsAlarmPropertyKey = CreateReadOnlyProperty(nameof(IsAlarm), EmptyState.IsAlarm);
-        StatusPropertyKey = CreateReadOnlyProperty(nameof(Status), EmptyState.Status);
+        LabelPropertyKey = CreateReadOnlyProperty(nameof(Label), ProcessValueSnapshots.Empty.Label);
+        DisplayTextPropertyKey = CreateReadOnlyProperty(nameof(DisplayText), ProcessValueSnapshots.Empty.DisplayText);
+        StatusTextPropertyKey = CreateReadOnlyProperty(nameof(StatusText), ProcessValueSnapshots.Empty.StatusText);
+        PercentagePropertyKey = CreateReadOnlyProperty(nameof(Percentage), ProcessValueSnapshots.Empty.Percentage);
+        NormalizedValuePropertyKey = CreateReadOnlyProperty(nameof(NormalizedValue), ProcessValueSnapshots.Empty.NormalizedValue);
+        HasValidValuePropertyKey = CreateReadOnlyProperty(nameof(HasValidValue), ProcessValueSnapshots.Empty.HasValidValue);
+        IsAlarmPropertyKey = CreateReadOnlyProperty(nameof(IsAlarm), ProcessValueSnapshots.Empty.IsAlarm);
+        StatusPropertyKey = CreateReadOnlyProperty(nameof(Status), ProcessValueSnapshots.Empty.Status);
         LabelProperty = LabelPropertyKey.BindableProperty;
         DisplayTextProperty = DisplayTextPropertyKey.BindableProperty;
         StatusTextProperty = StatusTextPropertyKey.BindableProperty;
@@ -261,6 +253,36 @@ public class ProcessValueIndicator : ContentView
         set => SetValue(RangeTrackColorProperty, value);
     }
 
+    /// <summary>Calculates the width of the filled part of the range bar.</summary>
+    /// <param name="barWidth">The width of the whole bar.</param>
+    /// <param name="percentage">The position of the reading within its range.</param>
+    /// <returns>The fill width, or <see langword="null"/> while the bar has no width.</returns>
+    internal static double? CalculateFillWidth(double barWidth, double percentage)
+    {
+        if (barWidth <= 0)
+        {
+            return null;
+        }
+
+        var fillWidth = barWidth * Math.Clamp(percentage, 0, MaximumPercentage) / MaximumPercentage;
+        return fillWidth <= 0 ? 0 : Math.Max(fillWidth, MinimumFilledBarWidth);
+    }
+
+    /// <summary>Selects the color that matches the condition of a reading.</summary>
+    /// <param name="status">The condition of the reading.</param>
+    /// <param name="normal">The color without an alarm or fault.</param>
+    /// <param name="alarm">The color for low and high alarms.</param>
+    /// <param name="badQuality">The color for bad quality.</param>
+    /// <param name="invalidConfiguration">The color for a wrong set-up.</param>
+    /// <returns>The selected color.</returns>
+    internal static Color? SelectStatusColor(ProcessValueStatus status, Color? normal, Color? alarm, Color? badQuality, Color? invalidConfiguration) => status switch
+    {
+        ProcessValueStatus.LowAlarm or ProcessValueStatus.HighAlarm => alarm,
+        ProcessValueStatus.BadQuality => badQuality,
+        ProcessValueStatus.InvalidConfiguration => invalidConfiguration,
+        _ => normal,
+    };
+
     /// <summary>Creates a read-only bindable property for a value taken from the state.</summary>
     /// <typeparam name="T">The property value type.</typeparam>
     /// <param name="name">The public property name.</param>
@@ -286,7 +308,7 @@ public class ProcessValueIndicator : ContentView
     /// <summary>Updates the properties, labels, colors, bar and accessibility description from the state.</summary>
     private void Refresh()
     {
-        var state = State ?? EmptyState;
+        var state = State ?? ProcessValueSnapshots.Empty;
         Label = state.Label;
         DisplayText = state.DisplayText;
         StatusText = state.StatusText;
@@ -308,14 +330,7 @@ public class ProcessValueIndicator : ContentView
     /// <summary>Applies the colors that match the condition of the reading.</summary>
     private void ApplyStatusTheme()
     {
-        var statusColor = Status switch
-        {
-            ProcessValueStatus.LowAlarm or ProcessValueStatus.HighAlarm => AlarmStatusColor,
-            ProcessValueStatus.BadQuality => BadQualityStatusColor,
-            ProcessValueStatus.InvalidConfiguration => InvalidConfigurationStatusColor,
-            _ => NormalStatusColor,
-        };
-
+        var statusColor = SelectStatusColor(Status, NormalStatusColor, AlarmStatusColor, BadQualityStatusColor, InvalidConfigurationStatusColor);
         _status.TextColor = statusColor;
         _barFill.Color = statusColor;
         _bar.BackgroundColor = RangeTrackColor;
@@ -324,13 +339,11 @@ public class ProcessValueIndicator : ContentView
     /// <summary>Sets the width of the bar fill from the percentage. It does nothing before the bar has a width.</summary>
     private void RefreshBarWidth()
     {
-        var width = _bar.Width;
-        if (width <= 0)
+        if (CalculateFillWidth(_bar.Width, Percentage) is not { } fillWidth)
         {
             return;
         }
 
-        var fillWidth = width * Math.Clamp(Percentage, 0, MaximumPercentage) / MaximumPercentage;
-        _barFill.WidthRequest = fillWidth <= 0 ? 0 : Math.Max(fillWidth, MinimumFilledBarWidth);
+        _barFill.WidthRequest = fillWidth;
     }
 }

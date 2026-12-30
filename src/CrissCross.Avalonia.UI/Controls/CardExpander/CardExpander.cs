@@ -28,7 +28,7 @@ public class CardExpander : global::Avalonia.Controls.Expander
     public static readonly StyledProperty<Thickness> ContentPaddingProperty = AvaloniaProperty.Register<
         CardExpander,
         Thickness
-    >(nameof(ContentPadding), default);
+    >(nameof(ContentPadding), new(CrissCross.ControlRules.ControlDefaults.CardExpanderPaddingX, CrissCross.ControlRules.ControlDefaults.CardExpanderPaddingY));
 
     /// <summary>Gets or sets displayed icon.</summary>
     public object? Icon

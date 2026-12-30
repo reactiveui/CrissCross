@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- The plain targets run the benchmarks without a UI platform, on any operating system. -->
+    <TargetFrameworks>$(CrissCrossModernTargets);$(CrissCrossWindowsTargets)</TargetFrameworks>
+    <IsPackable>false</IsPackable>
+    <UseMaui>true</UseMaui>
+    <OutputType>Exe</OutputType>
+    <!-- Added AnyCPU so solution configs like Debug|Any CPU / Release|Any CPU become valid -->
+    <Platforms>x64;arm64;AnyCPU</Platforms>
+    <!-- Keep default target when not explicitly selecting platform -->
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+    <WindowsPackageType>None</WindowsPackageType>
+    <EnablePreviewMsixTooling>false</EnablePreviewMsixTooling>
+    <SelfContained>false</SelfContained>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+  </PropertyGroup>
+
+  <!-- Explicit property groups for AnyCPU to satisfy solution configuration entries -->
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
+    <PlatformTarget>AnyCPU</PlatformTarget>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
+    <PlatformTarget>AnyCPU</PlatformTarget>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" />
+    <PackageReference Include="Microsoft.Maui.Controls" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\CrissCross.Maui\CrissCross.Maui.csproj" />
+    <ProjectReference Include="..\..\CrissCross\CrissCross.csproj" />
+  </ItemGroup>
+
+  <!-- The shell benchmark for Windows needs its partial classes there, which the plain targets reject. -->
+  <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'windows'">
+    <ProjectReference Include="..\..\CrissCross.Maui.UI\CrissCross.Maui.UI.csproj" />
+    <Compile Remove="NavigationShellBenchmark.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+    <Compile Remove="ShellStateBenchmark.cs;ThemedControlStateBenchmark.cs;ImmediateDispatcher.cs;Controls\*.cs" />
+  </ItemGroup>
+</Project>

@@ -4,6 +4,8 @@
 
 using System.Windows.Documents;
 
+using CrissCross.ControlRules;
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls.BBCode;
 #else
@@ -25,86 +27,47 @@ internal sealed partial class BbCodeRenderer
     /// <summary>The vertical table-cell padding.</summary>
     private const double TableCellVerticalPadding = 5D;
 
-    /// <summary>Tags supported by the renderer.</summary>
-    private static readonly HashSet<string> KnownTags =
-    [
-        with(StringComparer.OrdinalIgnoreCase),
-        "*",
-        "align",
-        "b",
-        "bbvideo",
-        "blur",
-        "br",
-        "c",
-        "center",
-        "code",
-        "color",
-        "del",
-        "email",
-        "em",
-        "font",
-        "gvideo",
-        "h1",
-        "h2",
-        "h3",
-        "h4",
-        "h5",
-        "h6",
-        "header",
-        "heading",
-        "hide",
-        "hr",
-        "i",
-        "image",
-        "img",
-        "ins",
-        "justify",
-        "left",
-        "li",
-        "line",
-        "link",
-        "list",
-        "mail",
-        "nfo",
-        "noparse",
-        "ol",
-        "p",
-        "paragraph",
-        "pipes",
-        "pre",
-        "q",
-        "quote",
-        "rate",
-        "rating",
-        "right",
-        "row",
-        "s",
-        "size",
-        "spoil",
-        "spoiler",
-        "strike",
-        "strong",
-        "style",
-        "sub",
-        "sup",
-        "table",
-        "td",
-        "th",
-        "tr",
-        "u",
-        "ul",
-        "url",
-        "video",
-        "youtube",
-    ];
+    /// <summary>How many spans are filled while inside one another before one is filled by itself.</summary>
+    private const int SpansPerRun = 32;
 
     /// <summary>The control that owns rendered inline content.</summary>
     private readonly BBCodeBlock _source;
 
+    /// <summary>The limits on this rendering.</summary>
+    private readonly ControlResourceLimits _limits;
+
+    /// <summary>Where the content being added stands in the document.</summary>
+    private BbCodeRendererState _state;
+
     /// <summary>Initializes a new instance of the <see cref="BbCodeRenderer"/> class.</summary>
     /// <param name="source">The owning control.</param>
+    /// <param name="limits">The limits on this rendering.</param>
     /// <exception cref="ArgumentNullException">Thrown when <c>source</c> is <see langword="null"/>.</exception>
-    internal BbCodeRenderer(BBCodeBlock source) => _source = source ?? throw new ArgumentNullException(nameof(source));
+    internal BbCodeRenderer(BBCodeBlock source, ControlResourceLimits limits)
+    {
+        _source = source ?? throw new ArgumentNullException(nameof(source));
+        _limits = limits;
+    }
+
+    /// <summary>Adds the words of nodes without their formatting, when there is no stack left to nest them.</summary>
+    /// <param name="target">The target inline collection.</param>
+    /// <param name="nodes">The nodes.</param>
+    /// <param name="hasRoom">Whether there is stack left to nest.</param>
+    /// <returns>True when the words were added.</returns>
+    internal static bool TryAddAsText(InlineCollection target, IEnumerable<BbCodeNode> nodes, bool hasRoom)
+    {
+        if (hasRoom)
+        {
+            return false;
+        }
+
+        foreach (var node in nodes)
+        {
+            target.Add(new Run(node.GetText()));
+        }
+
+        return true;
+    }
 
     /// <summary>Renders a parsed document.</summary>
     /// <param name="root">The document root.</param>
@@ -132,6 +95,12 @@ internal sealed partial class BbCodeRenderer
     /// <param name="nodes">The child nodes.</param>
     private void AddChildren(InlineCollection target, IEnumerable<BbCodeNode> nodes)
     {
+        // A raised depth limit must end in plain text, not in a stack overflow.
+        if (TryAddAsText(target, nodes, BbStack.HasRoom()))
+        {
+            return;
+        }
+
         foreach (var node in nodes)
         {
             AddNode(target, node);
@@ -145,7 +114,7 @@ internal sealed partial class BbCodeRenderer
     {
         if (node.IsText)
         {
-            target.Add(new Run(node.Text ?? string.Empty));
+            target.Add(new Run(node.Text!));
             return;
         }
 
@@ -350,8 +319,24 @@ internal sealed partial class BbCodeRenderer
     {
         var span = new Span();
         configure(span);
+
+        // WPF moves the whole content of an element that is added after it is filled, and walks up every parent of one that
+        // is added first. Adding first, in short runs that are each added filled, keeps both short.
+        var outside = _state;
+        _state = outside with { SpanDepth = outside.SpanDepth + 1 };
+        var startsRun = _state.SpanDepth % SpansPerRun == 0;
+        if (!startsRun)
+        {
+            target.Add(span);
+        }
+
         AddChildren(span.Inlines, node.Children);
-        target.Add(span);
+        if (startsRun)
+        {
+            target.Add(span);
+        }
+
+        _state = outside;
     }
 
     /// <summary>Renders a safe hyperlink.</summary>
@@ -359,13 +344,10 @@ internal sealed partial class BbCodeRenderer
     /// <param name="node">The link node.</param>
     private void AddHyperlink(InlineCollection target, BbCodeNode node)
     {
-        var address = node.Value ?? node.GetText();
-        if (node.Name is "email" or "mail" && !address.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase))
-        {
-            address = $"mailto:{address}";
-        }
+        var address = BbCodeTags.LinkAddress(node.Name, node.Value ?? node.GetText());
 
-        if (!BbCodeRenderHelpers.TryCreateAllowedUri(address, out var uri))
+        // WPF refuses a link inside a link, so the inner one shows as its content.
+        if (_state.IsInLink || !BbCodeTags.TryCreateAllowedUri(address, out var uri))
         {
             AddChildren(target, node.Children);
             return;
@@ -373,7 +355,10 @@ internal sealed partial class BbCodeRenderer
 
         Hyperlink hyperlink = new() { NavigateUri = uri };
         hyperlink.SetResourceReference(TextElement.ForegroundProperty, "HyperlinkButtonForeground");
+        var outside = _state;
+        _state = outside with { IsInLink = true };
         AddChildren(hyperlink.Inlines, node.Children);
+        _state = outside;
         if (hyperlink.Inlines.Count == 0)
         {
             hyperlink.Inlines.Add(address);
@@ -388,7 +373,12 @@ internal sealed partial class BbCodeRenderer
     private TextBlock CreateTextBlock(IEnumerable<BbCodeNode> nodes)
     {
         var textBlock = CreateThemedTextBlock();
+
+        // A text block of its own may hold links, also when it sits inside one.
+        var outside = _state;
+        _state = outside with { IsInLink = false };
         AddChildren(textBlock.Inlines, nodes);
+        _state = outside;
         return textBlock;
     }
 
@@ -480,17 +470,11 @@ internal sealed partial class BbCodeRenderer
         return border;
     }
 
-    /// <summary>Renders a known alias transparently or preserves an unknown tag literally.</summary>
+    /// <summary>Preserves an unknown tag literally.</summary>
     /// <param name="target">The target inline collection.</param>
     /// <param name="node">The unknown node.</param>
     private void AddUnknown(InlineCollection target, BbCodeNode node)
     {
-        if (KnownTags.Contains(node.Name))
-        {
-            AddChildren(target, node.Children);
-            return;
-        }
-
         target.Add(new Run(node.RawOpeningTag));
         AddChildren(target, node.Children);
         target.Add(new Run($"[/{node.Name}]"));

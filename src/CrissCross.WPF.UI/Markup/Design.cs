@@ -16,8 +16,8 @@ public static class Design
     /// <summary>The process name prefix used to detect Visual Studio.</summary>
     private const string DesignProcessName = "devenv";
 
-    /// <summary>The cached design mode result, or null before the first check.</summary>
-    private static bool? _inDesignMode;
+    /// <summary>The values that change after start up.</summary>
+    private static DesignState _state;
 
     /// <summary>Gets the attached property that holds a design-time background brush.</summary>
     public static DependencyProperty BackgroundProperty { get; } =
@@ -40,26 +40,18 @@ public static class Design
     {
         get
         {
-            if (_inDesignMode.HasValue)
+            if (_state.InDesignMode.HasValue)
             {
-                return _inDesignMode.Value;
+                return _state.InDesignMode.Value;
             }
 
-            var inDesignMode = (bool)
-                DependencyPropertyDescriptor
+            var inDesignMode = IsDesignerHost(
+                (bool)DependencyPropertyDescriptor
                     .FromProperty(DesignerProperties.IsInDesignModeProperty, typeof(FrameworkElement))
-                    .Metadata.DefaultValue;
+                    .Metadata.DefaultValue,
+                Process.GetCurrentProcess().ProcessName);
 
-            if (
-                !inDesignMode
-                && Process
-                    .GetCurrentProcess()
-                    .ProcessName.StartsWith(DesignProcessName, System.StringComparison.Ordinal))
-            {
-                inDesignMode = true;
-            }
-
-            _inDesignMode = inDesignMode;
+            _state = _state with { InDesignMode = inDesignMode };
             return inDesignMode;
         }
     }
@@ -90,29 +82,73 @@ public static class Design
     public static void SetForeground(DependencyObject dependencyObject, Brush? value) =>
         dependencyObject?.SetValue(ForegroundProperty, value);
 
-    /// <summary>Copies the attached brush to the object's background property in design mode.</summary>
-    /// <param name="d">The object whose attached background changed.</param>
-    /// <param name="e">The change that supplies the new brush.</param>
-    private static void OnBackgroundPropertyChanged(DependencyObject? d, DependencyPropertyChangedEventArgs e)
+    /// <summary>Decides whether the process is a designer.</summary>
+    /// <param name="designModeDefault">What WPF reports as the default of its design mode property.</param>
+    /// <param name="processName">The name of the process.</param>
+    /// <returns>True when WPF reports design mode or the name is that of the Visual Studio designer.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool IsDesignerHost(bool designModeDefault, string processName) =>
+        designModeDefault || processName.StartsWith(DesignProcessName, System.StringComparison.Ordinal);
+
+    /// <summary>Copies an attached brush to the element's own property while designing.</summary>
+    /// <param name="d">The element.</param>
+    /// <param name="property">The name of the property.</param>
+    /// <param name="value">The brush.</param>
+    /// <param name="designing">Whether a designer is showing the element.</param>
+    internal static void Mirror(DependencyObject? d, string property, object? value, bool designing)
     {
-        if (!InDesignMode)
+        if (!designing || d is null)
         {
             return;
         }
 
-        d?.GetType()?.GetProperty("Background")?.SetValue(d, e.NewValue, null);
+        if (KnownProperty(d, property) is { } known)
+        {
+            d.SetValue(known, value);
+            return;
+        }
+
+        // Other types can have a property of this name too.
+        (d as IDesignBrushTarget)?.ApplyDesignBrush(property, value as Brush);
     }
+
+    /// <summary>Finds the brush property of the WPF types that have one.</summary>
+    /// <param name="d">The element.</param>
+    /// <param name="property">The name of the property, "Background" or "Foreground".</param>
+    /// <returns>The dependency property, or <see langword="null"/> for other types.</returns>
+    internal static DependencyProperty? KnownProperty(DependencyObject d, string property) =>
+        property switch
+        {
+            "Background" => d switch
+            {
+                System.Windows.Controls.Control => System.Windows.Controls.Control.BackgroundProperty,
+                System.Windows.Controls.Panel => System.Windows.Controls.Panel.BackgroundProperty,
+                System.Windows.Controls.Border => System.Windows.Controls.Border.BackgroundProperty,
+                System.Windows.Controls.TextBlock => System.Windows.Controls.TextBlock.BackgroundProperty,
+                System.Windows.Documents.TextElement => System.Windows.Documents.TextElement.BackgroundProperty,
+                _ => null,
+            },
+            "Foreground" => d switch
+            {
+                System.Windows.Controls.Control => System.Windows.Controls.Control.ForegroundProperty,
+                System.Windows.Controls.TextBlock => System.Windows.Controls.TextBlock.ForegroundProperty,
+                System.Windows.Documents.TextElement => System.Windows.Documents.TextElement.ForegroundProperty,
+                _ => null,
+            },
+            _ => null,
+        };
+
+    /// <summary>Copies the attached brush to the object's background property in design mode.</summary>
+    /// <param name="d">The object whose attached background changed.</param>
+    /// <param name="e">The change that supplies the new brush.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void OnBackgroundPropertyChanged(DependencyObject? d, DependencyPropertyChangedEventArgs e) =>
+        Mirror(d, "Background", e.NewValue, InDesignMode);
 
     /// <summary>Copies the attached brush to the object's foreground property in design mode.</summary>
     /// <param name="d">The object whose attached foreground changed.</param>
     /// <param name="e">The change that supplies the new brush.</param>
-    private static void OnForegroundPropertyChanged(DependencyObject? d, DependencyPropertyChangedEventArgs e)
-    {
-        if (!InDesignMode)
-        {
-            return;
-        }
-
-        d?.GetType()?.GetProperty("Foreground")?.SetValue(d, e.NewValue, null);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void OnForegroundPropertyChanged(DependencyObject? d, DependencyPropertyChangedEventArgs e) =>
+        Mirror(d, "Foreground", e.NewValue, InDesignMode);
 }

@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\ReactiveShim.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsWindowsOnlyTestProject>true</IsWindowsOnlyTestProject>
+    <TargetFrameworks>$(CrissCrossWindowsTargets)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <Import Project="..\Shared\WpfUiThreadTests.props" />
+
+  <ItemGroup>
+    <Compile Include="..\CrissCross.WPF.UI.Tests\*.cs" Link="%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Tests\SettingCheck.cs" Link="SettingCheck.cs" />
+    <Compile Include="..\CrissCross.Tests\ValidValues.cs" Link="ValidValues.cs" />
+    <Compile Include="..\Shared\Generators\*.cs" Exclude="@(WpfUiThreadTest)" LinkBase="Generators" />
+    <Compile Include="..\Shared\Drawn\*.cs" Exclude="@(WpfUiThreadTest)" LinkBase="Drawn" />
+    <Compile Include="..\Shared\Gauges\GaugeGeometryTests.cs" Exclude="@(WpfUiThreadTest)" Link="GaugeGeometryTests.cs" />
+    <Compile Include="..\Shared\SettingsStore\*.cs" Exclude="@(WpfUiThreadTest)" LinkBase="Shared\SettingsStore" />
+    <Compile Include="..\Shared\Gif\*.cs" Exclude="@(WpfUiThreadTest)" Link="Shared\Gif\%(Filename).cs" />
+    <Compile Include="..\Shared\Color\*.cs" Exclude="@(WpfUiThreadTest)" Link="Shared\Color\%(Filename).cs" />
+    <Compile Include="..\Shared\Common\*.cs" Exclude="@(WpfUiThreadTest)" Link="Shared\Common\%(Filename).cs" />
+    <Compile Include="..\Shared\Collections\*.cs" Exclude="@(WpfUiThreadTest)" Link="Shared\Collections\%(Filename).cs" />
+    <Compile Include="..\Shared\Tracking\*.cs" Exclude="@(WpfUiThreadTest)" Link="Shared\Tracking\%(Filename).cs" />
+    <Compile Include="..\Shared\Controls\*.cs" Exclude="@(WpfUiThreadTest)" Link="Shared\Controls\%(Filename).cs" />
+    <ProjectReference Include="..\..\CrissCross.WPF.UI.Reactive\CrissCross.WPF.UI.Reactive.csproj" />
+    <Using Include="CrissCross.Reactive" />
+    <Using Include="TUnit.Core" />
+    <Using Include="TUnit.Assertions" />
+    <Using Include="TUnit.Assertions.Extensions" />
+  </ItemGroup>
+
+  <Target Name="DeduplicateBindingAnalyzers" BeforeTargets="CoreCompile" AfterTargets="ReactiveUIBindingSelectAnalyzerSlot">
+    <ItemGroup>
+      <Analyzer Remove="@(Analyzer)" Condition="$([System.String]::Copy('%(Analyzer.Identity)').Replace('\', '/').Contains('/reactiveui.binding.reactive/')) and ('%(Analyzer.Filename)' == 'ReactiveUI.Binding.SourceGenerators' or '%(Analyzer.Filename)' == 'ReactiveUI.Binding.Analyzer')" />
+    </ItemGroup>
+  </Target>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\CrissCross.SourceGenerators\CrissCross.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="CrissCross.Reactive.WPF.UI.Tests.WpfUiThreadShutdownAttribute" />
+  </ItemGroup>
+
+</Project>

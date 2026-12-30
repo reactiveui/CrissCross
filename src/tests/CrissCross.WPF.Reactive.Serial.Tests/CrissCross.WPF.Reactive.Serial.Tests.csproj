@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\ReactiveShim.props" />
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsWindowsOnlyTestProject>true</IsWindowsOnlyTestProject>
+    <TargetFrameworks>$(CrissCrossWindowsTargets)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- These tests change state that the whole process shares, so only one runs at a time. -->
+    <AssemblyAttribute Include="TUnit.Core.NotInParallelAttribute" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\CrissCross.WPF.Serial.Tests\*.cs" Link="%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.Serial.Tests\GenericRoots\*.cs" LinkBase="GenericRoots" />
+    <Page Include="..\CrissCross.WPF.Serial.Tests\GenericRoots\*.xaml" LinkBase="GenericRoots" />
+    <Compile Include="..\CrissCross.WPF.Tests\BrowserTestSupport.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.Tests\HostOwner.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.Tests\WpfNavigationTestExecutor.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.Tests\WpfTestPump.cs" Link="Helpers\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\CrissCross.WPF.Reactive\CrissCross.WPF.Reactive.csproj" />
+    <Using Include="TUnit.Core" />
+    <Using Include="TUnit.Assertions" />
+    <Using Include="TUnit.Assertions.Extensions" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\Drawn\*.cs" LinkBase="Drawn" />
+    <Compile Include="..\Shared\Generators\*.cs" LinkBase="Generators" />
+  </ItemGroup>
+</Project>

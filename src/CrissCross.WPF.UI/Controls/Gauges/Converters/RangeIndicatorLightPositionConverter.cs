@@ -12,26 +12,18 @@ namespace CrissCross.WPF.UI.Controls.Gauges.Converters;
 #endif
 
 /// <summary>Calculates the range indicator light position.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class RangeIndicatorLightPositionConverter : IValueConverter
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Converts a value.</summary>
     /// <param name="value">The value produced by the binding source.</param>
     /// <param name="targetType">The type of the binding target property.</param>
     /// <param name="parameter">The converter parameter to use.</param>
     /// <param name="culture">The culture to use in the converter.</param>
     /// <returns>A converted value. If the method returns null, the valid null value is used.</returns>
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-    {
-        var tg = new TransformGroup();
-        tg.Children.Add(new RotateTransform());
-        tg.Children.Add(new TranslateTransform { Y = (double)value });
-        return tg;
-    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        ConverterValues.Turnable(0D, (double)value);
 
     /// <summary>Converts a value.</summary>
     /// <param name="value">The value that is produced by the binding target.</param>

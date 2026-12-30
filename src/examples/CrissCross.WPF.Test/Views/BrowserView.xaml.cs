@@ -4,7 +4,6 @@
 
 using System;
 using System.Diagnostics;
-using System.Windows;
 using ReactiveUI;
 using Splat;
 
@@ -23,15 +22,8 @@ public partial class BrowserView : IUseHostedNavigation
     public BrowserView()
     {
         InitializeComponent();
-        Loaded += OnLoaded;
-    }
 
-    /// <summary>Binds the web address to the browser and opens the main view in the browser's navigation host when the view first loads.</summary>
-    /// <param name="sender">The event source.</param>
-    /// <param name="e">The event data.</param>
-    private void OnLoaded(object sender, RoutedEventArgs e)
-    {
-        Loaded -= OnLoaded;
+        // Activation follows the load event, so it has to be asked for before this loads.
         _ = this.WhenActivated(d =>
         {
             ViewModel ??= AppLocator.Current.GetService<BrowserViewModel>();

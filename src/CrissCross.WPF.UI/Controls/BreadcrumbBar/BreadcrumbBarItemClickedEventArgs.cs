@@ -17,7 +17,7 @@ namespace CrissCross.WPF.UI.Controls;
 /// Initializes a new instance of the <see cref="BreadcrumbBarItemClickedEventArgs"/> class.
 /// </remarks>
 /// <seealso cref="RoutedEventArgs" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public sealed class BreadcrumbBarItemClickedEventArgs(RoutedEvent routedEvent, object source, object item, int index) : RoutedEventArgs(routedEvent, source)
 {
     /// <summary>Gets the Content property value of the BreadcrumbBarItem that is clicked.</summary>
@@ -25,8 +25,4 @@ public sealed class BreadcrumbBarItemClickedEventArgs(RoutedEvent routedEvent, o
 
     /// <summary>Gets the index of the item that was clicked.</summary>
     public int Index { get; } = index;
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

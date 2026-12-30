@@ -4,14 +4,10 @@
 namespace CrissCross.Plot.Plottables;
 
 /// <summary>Renders data as a pie or donut chart.</summary>
+/// <param name="slices">The slices displayed by the plot.</param>
 [System.Diagnostics.DebuggerDisplay("Pie: {Radius}")]
-public class Pie : PieBase
+public partial class Pie(IList<PieSlice> slices) : IPie
 {
-    /// <summary>Initializes a new instance of the <see cref="Pie"/> class with the specified slices.</summary>
-    /// <param name="slices">The slices displayed by the plot.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2241", Justification = "Retained as an explicit public constructor for binary compatibility.")]
-    public Pie(IList<PieSlice> slices) => Slices = slices;
-
     /// <summary>Gets or sets the radius of the pie.</summary>
     public double Radius { get; set; } = 1.0;
 
@@ -21,9 +17,12 @@ public class Pie : PieBase
     /// <summary>Gets or sets the fraction of the pie removed to create a donut hole.</summary>
     public double DonutFraction { get; set; }
 
+    /// <summary>Gets or sets the axes used to render and measure this plot.</summary>
+    public IAxes Axes { get; set; } = new Axes();
+
     /// <summary>Gets the axis limits occupied by this plot.</summary>
     /// <returns>The axis limits of the pie and its labels.</returns>
-    public override AxisLimits GetAxisLimits()
+    public virtual AxisLimits GetAxisLimits()
     {
         var radius = Math.Max(SliceLabelDistance, Radius + ExplodeFraction) + Padding;
         return new(-radius, radius, -radius, radius);
@@ -31,7 +30,7 @@ public class Pie : PieBase
 
     /// <summary>Renders the pie or donut slices.</summary>
     /// <param name="rp">The render context.</param>
-    public override void Render(RenderPack rp)
+    public virtual void Render(RenderPack rp)
     {
         var origin = Axes.GetPixel(Coordinates.Origin);
         var minX = Math.Abs(Axes.GetPixelX(Radius) - origin.X);
@@ -63,7 +62,7 @@ public class Pie : PieBase
             }
 
             var textPolar = slicePolar.WithRadius(Radius * SliceLabelDistance).ToCartesian();
-            textPolar.Y = -textPolar.Y;
+            textPolar = textPolar with { Y = -textPolar.Y };
             var labelPixel = Axes.GetPixel(textPolar) - origin;
             slice.LabelStyle.Render(rp.Canvas, labelPixel, rp.Paint);
             totalAngle += sliceAngle;

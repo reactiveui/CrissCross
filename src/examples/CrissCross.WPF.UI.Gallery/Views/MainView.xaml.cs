@@ -27,7 +27,15 @@ public partial class MainView : IViewFor<MainViewModel>
     {
         InitializeComponent();
         ViewModel = AppLocator.Current.GetService<MainViewModel>()!;
-        Loaded += OnLoaded;
+
+        // Activation follows the load event, so it has to be asked for before this loads.
+        _ = this.WhenActivated(d =>
+        {
+            // Bind the view model
+            _ = this.Bind(ViewModel, static vm => vm.AppXamlSetup, static v => v.AppXamlSetup.Text).DisposeWith(d);
+            _ = this.Bind(ViewModel, static vm => vm.MainWindowXamlSetup, static v => v.MainWindowXamlSetup.Text).DisposeWith(d);
+            _ = this.Bind(ViewModel, static vm => vm.MainWindowXamlCsSetup, static v => v.MainWindowXamlCsSetup.Text).DisposeWith(d);
+        });
     }
 
     /// <summary>Gets the view model that supplies the setup snippets, or null when none is assigned.</summary>
@@ -45,20 +53,5 @@ public partial class MainView : IViewFor<MainViewModel>
     {
         get => ViewModel;
         set => ViewModel = (MainViewModel?)value;
-    }
-
-    /// <summary>Registers activation bindings for the sample code on first load.</summary>
-    /// <param name="sender">The view that raised the loaded event.</param>
-    /// <param name="e">The data sent with the loaded event.</param>
-    private void OnLoaded(object sender, RoutedEventArgs e)
-    {
-        Loaded -= OnLoaded;
-        _ = this.WhenActivated(d =>
-        {
-            // Bind the view model
-            _ = this.Bind(ViewModel, static vm => vm.AppXamlSetup, static v => v.AppXamlSetup.Text).DisposeWith(d);
-            _ = this.Bind(ViewModel, static vm => vm.MainWindowXamlSetup, static v => v.MainWindowXamlSetup.Text).DisposeWith(d);
-            _ = this.Bind(ViewModel, static vm => vm.MainWindowXamlCsSetup, static v => v.MainWindowXamlCsSetup.Text).DisposeWith(d);
-        });
     }
 }

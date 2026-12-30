@@ -11,9 +11,9 @@ public class Years : IFinancialTickGenerator
     /// <param name="minIndexInView">The first date index in view.</param>
     /// <param name="maxIndexInView">The last date index in view.</param>
     /// <returns>Tick positions paired with their labels.</returns>
-    public List<(int Index, string Label)> GetTicks(DateTime[] dateTimes, int minIndexInView, int maxIndexInView)
+    public List<FinancialTick> GetTicks(DateTimeOffset[] dateTimes, int minIndexInView, int maxIndexInView)
     {
-        List<(int Index, string Label)> ticks = [];
+        List<FinancialTick> ticks = [];
 
         var lastYear = dateTimes[0].Year;
         for (int i = minIndexInView; i <= maxIndexInView; i++)
@@ -24,7 +24,7 @@ public class Years : IFinancialTickGenerator
                 continue;
             }
 
-            ticks.Add((i, dt.Year.ToString()));
+            ticks.Add(new(i, dt.Year.ToString()));
             lastYear = dt.Year;
         }
 

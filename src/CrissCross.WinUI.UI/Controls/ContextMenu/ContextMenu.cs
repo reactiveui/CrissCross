@@ -9,10 +9,7 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Shows a menu for the element that it is attached to.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{GetType().Name,nq}, {Items.Count,nq} items")]
 public partial class ContextMenu : Microsoft.UI.Xaml.Controls.MenuFlyout
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => $"{GetType().Name}, {Items.Count} items";
 }

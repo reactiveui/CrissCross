@@ -5,6 +5,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.Versioning;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using AvaloniaWindow = Avalonia.Controls.Window;
 
@@ -28,29 +29,49 @@ public static class RichTextWindowsAutomation
     /// <param name="window">The Windows window containing rich editors.</param>
     /// <returns>The registration, which removes native hooks and peer subscriptions when disposed.</returns>
     /// <exception cref="PlatformNotSupportedException">The operating system or window backend is not Windows.</exception>
-    /// <exception cref="NotSupportedException">Native AOT is active or the window contains native control islands.</exception>
+    /// <exception cref="NotSupportedException">The window contains native control islands.</exception>
     /// <exception cref="InvalidOperationException">The window already has an active registration.</exception>
-    [RequiresDynamicCode("Native UI Automation uses the runtime COM callable wrapper for VARIANT and SAFEARRAY contracts. Native AOT is not supported.")]
-    [RequiresUnreferencedCode("Native UI Automation COM callable wrappers require the provider interfaces and members to be retained.")]
     public static IDisposable Enable(AvaloniaWindow window)
     {
         ArgumentExceptionHelper.ThrowIfNull(window);
         Dispatcher.UIThread.VerifyAccess();
-        if (!OperatingSystem.IsWindows())
+        return Enable(window, OperatingSystem.IsWindows(), window.TryGetPlatformHandle());
+    }
+
+    /// <summary>Registers a window on a platform that supports it.</summary>
+    /// <param name="window">The window.</param>
+    /// <param name="isWindows">Whether the platform is Windows.</param>
+    /// <param name="handle">The window's platform handle, if it has one.</param>
+    /// <returns>The registration.</returns>
+    internal static IDisposable Enable(AvaloniaWindow window, bool isWindows, IPlatformHandle? handle)
+    {
+        ThrowIfUnsupported(isWindows, handle?.HandleDescriptor);
+        return Register(window);
+    }
+
+    /// <summary>Checks the platform can carry the native automation tree.</summary>
+    /// <param name="isWindows">Whether the operating system is Windows.</param>
+    /// <param name="handleDescriptor">The kind of native handle the window has, if any.</param>
+    /// <exception cref="PlatformNotSupportedException">The operating system or window backend is not Windows.</exception>
+    internal static void ThrowIfUnsupported(bool isWindows, string? handleDescriptor)
+    {
+        if (!isWindows)
         {
             throw new PlatformNotSupportedException("Native rich text automation requires Windows.");
         }
 
-        if (!RuntimeFeature.IsDynamicCodeSupported)
-        {
-            throw new NotSupportedException("Native rich text automation requires runtime COM callable wrappers and cannot run under Native AOT.");
-        }
-
-        if (window.TryGetPlatformHandle() is not { HandleDescriptor: "HWND" })
+        if (handleDescriptor != "HWND")
         {
             throw new PlatformNotSupportedException("Native rich text automation requires an Avalonia Win32 window.");
         }
+    }
 
+    /// <summary>Creates the registration of a window that the platform supports.</summary>
+    /// <param name="window">The window.</param>
+    /// <returns>The registration.</returns>
+    /// <exception cref="InvalidOperationException">The window already has an active registration.</exception>
+    internal static IDisposable Register(AvaloniaWindow window)
+    {
         if (Registrations.TryGetValue(window, out var existing) && !existing.IsDisposed)
         {
             throw new InvalidOperationException("This window already has a rich text Windows automation registration.");

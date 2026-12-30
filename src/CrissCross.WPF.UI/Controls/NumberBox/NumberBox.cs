@@ -7,6 +7,9 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Windows.Data;
 using System.Windows.Input;
+using CrissCross.ControlRules;
+
+using ReactiveUI;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
@@ -17,8 +20,8 @@ namespace CrissCross.WPF.UI.Controls;
 /// <summary>Displays and edits a number using a culture-aware formatter and optional step buttons.</summary>
 [ToolboxItem(true)]
 [ToolboxBitmap(typeof(NumberBox), "NumberBox.bmp")]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class NumberBox : TextBox
+[DebuggerDisplay("{ToString(),nq}")]
+public partial class NumberBox : System.Windows.Controls.TextBox, ITextInputHost
 {
     /// <summary>Property for <see cref="Value"/>.</summary>
     public static readonly DependencyProperty ValueProperty = DependencyProperty.Register(
@@ -85,10 +88,19 @@ public partial class NumberBox : TextBox
         AcceptsReturnProperty.OverrideMetadata(typeof(NumberBox), new FrameworkPropertyMetadata(false));
         MaxLinesProperty.OverrideMetadata(typeof(NumberBox), new FrameworkPropertyMetadata(1));
         MinLinesProperty.OverrideMetadata(typeof(NumberBox), new FrameworkPropertyMetadata(1));
+        EventManager.RegisterClassHandler(
+            typeof(NumberBox),
+            DataObject.PastingEvent,
+            new DataObjectPastingEventHandler(OnPasting));
     }
 
     /// <summary>Initializes a new instance of the <see cref="NumberBox"/> class.</summary>
-    public NumberBox() => NumberFormatter ??= GetRegionalSettingsAwareDecimalFormatter();
+    public NumberBox()
+    {
+        SetValue(TemplateButtonCommandProperty, ReactiveCommand.Create<string?>(OnTemplateButtonClick));
+        CurrentPlaceholderEnabled = PlaceholderEnabled;
+        NumberFormatter ??= GetRegionalSettingsAwareDecimalFormatter();
+    }
 
     /// <summary>Occurs when the value changes, including when a user commits input or code assigns a different value.</summary>
     public event EventHandler<RoutedEventArgs> ValueChanged
@@ -107,11 +119,12 @@ public partial class NumberBox : TextBox
             return;
         }
 
-        _ = HandleKeyUp(e?.Key);
+        _ = HandleKeyUp(e.Key);
     }
 
-    /// <inheritdoc />
-    protected override void OnTemplateButtonClick(string? parameter)
+    /// <summary>Runs when a button of the template is clicked.</summary>
+    /// <param name="parameter">The button.</param>
+    protected virtual void OnTemplateButtonClick(string? parameter)
     {
 #if DEBUG
         System.Diagnostics.Debug.WriteLine(
@@ -140,7 +153,7 @@ public partial class NumberBox : TextBox
     protected override void OnLostFocus(RoutedEventArgs e)
     {
         base.OnLostFocus(e);
-
+        HideClearButton();
         ValidateInput();
     }
 
@@ -152,7 +165,7 @@ public partial class NumberBox : TextBox
         base.OnTemplateChanged(oldTemplate, newTemplate);
 
         // If Text has been set, but Value hasn't, update Value based on Text.
-        if (string.IsNullOrEmpty(Text) && Value is not null)
+        if (!string.IsNullOrEmpty(Text) && Value is null)
         {
             UpdateValueToText();
         }
@@ -172,40 +185,60 @@ public partial class NumberBox : TextBox
             return;
         }
 
-        var newValue = Value;
-
-        if (newValue > Maximum)
+        // A handler or formatter that throws must not leave the box ignoring every later value.
+        try
         {
-            SetCurrentValue(ValueProperty, Maximum);
-        }
+            var newValue = Value;
 
-        if (newValue < Minimum)
+            var limited = NumberLimits.Limit(newValue, Minimum, Maximum);
+            if (!Nullable.Equals(limited, newValue))
+            {
+                SetCurrentValue(ValueProperty, limited);
+            }
+
+            if (!Equals(newValue, oldValue))
+            {
+                RaiseEvent(new(ValueChangedEvent));
+            }
+
+            UpdateTextToValue();
+        }
+        finally
         {
-            SetCurrentValue(ValueProperty, Minimum);
+            Volatile.Write(ref _valueUpdating, 0);
         }
-
-        if (!Equals(newValue, oldValue))
-        {
-            RaiseEvent(new(ValueChangedEvent));
-        }
-
-        UpdateTextToValue();
-
-        Volatile.Write(ref _valueUpdating, 0);
     }
 
-    /// <summary>Is called when something is pasted in this <see cref="NumberBox" />.</summary>
+    /// <summary>Is called when something is about to be pasted into this <see cref="NumberBox" />.</summary>
     /// <param name="sender">The sender.</param>
     /// <param name="e">The <see cref="DataObjectPastingEventArgs"/> instance containing the event data.</param>
     protected virtual void OnClipboardPaste(object sender, DataObjectPastingEventArgs e)
     {
-        // TODO: Fix clipboard
-        if (sender is not NumberBox)
+        // The text does not hold the pasted data yet. Checking it now could rewrite a half-typed number and move
+        // the caret, so a paste is checked when focus leaves, like typed text.
+        if (sender is not NumberBox || _state.IsPasting)
         {
             return;
         }
 
         ValidateInput();
+    }
+
+    /// <summary>Passes a paste to the overridable method of the box.</summary>
+    /// <param name="sender">The box.</param>
+    /// <param name="e">The data about to be pasted.</param>
+    private static void OnPasting(object sender, DataObjectPastingEventArgs e)
+    {
+        var box = (NumberBox)sender;
+        box._state = box._state with { IsPasting = true };
+        try
+        {
+            box.OnClipboardPaste(box, e);
+        }
+        finally
+        {
+            box._state = box._state with { IsPasting = false };
+        }
     }
 
     /// <summary>Forwards a value change to the box so it can validate and update its text.</summary>
@@ -232,7 +265,7 @@ public partial class NumberBox : TextBox
     /// <summary>Handles keyboard shortcuts for value stepping and validation.</summary>
     /// <param name="key">The released key.</param>
     /// <returns><see langword="true"/> when the key was handled.</returns>
-    private bool HandleKeyUp(Key? key) =>
+    private bool HandleKeyUp(Key key) =>
         key switch
         {
             Key.PageUp => StepValueAndReturnTrue(LargeChange),
@@ -242,6 +275,29 @@ public partial class NumberBox : TextBox
             Key.Enter => ValidateInputAndReturnHandled(),
             _ => false,
         };
+
+    /// <summary>Steps the value and reports the key as handled.</summary>
+    /// <param name="change">The value change.</param>
+    /// <returns><see langword="true"/>.</returns>
+    private bool StepValueAndReturnTrue(double change)
+    {
+        StepValue(change);
+        return true;
+    }
+
+    /// <summary>Validates editable text when enter commits input.</summary>
+    /// <returns><see langword="true"/> when enter committed input.</returns>
+    private bool ValidateInputAndReturnHandled()
+    {
+        if (TextWrapping == TextWrapping.Wrap)
+        {
+            return false;
+        }
+
+        ValidateInput();
+        MoveCaretToTextEnd();
+        return true;
+    }
 
     /// <summary>Commits the typed text before stepping the value, then moves the caret to the end.</summary>
     /// <param name="change">The signed amount to add. The step starts from zero when the box is empty.</param>
@@ -273,7 +329,7 @@ public partial class NumberBox : TextBox
 
         if (Value is not null)
         {
-            newText = NumberFormatter.FormatDouble(Math.Round((double)Value, MaxDecimalPlaces));
+            newText = NumberFormatter.FormatDouble(NumberLimits.Round((double)Value, MaxDecimalPlaces));
         }
 
         SetCurrentValue(TextProperty, newText);
@@ -298,24 +354,15 @@ public partial class NumberBox : TextBox
         var numberParser = NumberFormatter as INumberParser;
         var value = numberParser!.ParseDouble(text);
 
-        if (value is null || Equals(Value, value))
+        // "NaN" parses, but no bound can hold it, so it is treated as text that is not a number.
+        if (value is null || double.IsNaN(value.Value) || Equals(Value, value))
         {
             UpdateTextToValue();
 
             return;
         }
 
-        if (value > Maximum)
-        {
-            value = Maximum;
-        }
-
-        if (value < Minimum)
-        {
-            value = Minimum;
-        }
-
-        SetCurrentValue(ValueProperty, value);
+        SetCurrentValue(ValueProperty, NumberLimits.Limit(value, Minimum, Maximum));
 
         UpdateTextToValue();
     }

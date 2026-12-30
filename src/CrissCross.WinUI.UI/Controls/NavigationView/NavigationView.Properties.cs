@@ -6,6 +6,7 @@ using System.Collections;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 #if REACTIVELIST_REACTIVE
 using CrissCross.Reactive.WinUI.UI.Animations;
@@ -104,7 +105,7 @@ public partial class NavigationView
         nameof(IsPaneToggleVisible),
         typeof(bool),
         typeof(NavigationView),
-        new(true, static (d, _) => ((NavigationView)d).UpdateToggleButton()));
+        new(true, static (d, _) => (d as NavigationView)?.UpdateToggleButton()));
 
     /// <summary>Property for <see cref="IsPaneOpen"/>.</summary>
     public static readonly DependencyProperty IsPaneOpenProperty = DependencyProperty.Register(
@@ -118,21 +119,21 @@ public partial class NavigationView
         nameof(IsPaneVisible),
         typeof(bool),
         typeof(NavigationView),
-        new(false));
+        new(true));
 
     /// <summary>Property for <see cref="OpenPaneLength"/>.</summary>
     public static readonly DependencyProperty OpenPaneLengthProperty = DependencyProperty.Register(
         nameof(OpenPaneLength),
         typeof(double),
         typeof(NavigationView),
-        new(0D, static (d, _) => ((NavigationView)d).UpdatePaneWidth(false)));
+        new(ControlDefaults.CompactPaneLength, static (d, _) => (d as NavigationView)?.UpdatePaneWidth(false)));
 
     /// <summary>Property for <see cref="CompactPaneLength"/>.</summary>
     public static readonly DependencyProperty CompactPaneLengthProperty = DependencyProperty.Register(
         nameof(CompactPaneLength),
         typeof(double),
         typeof(NavigationView),
-        new(0D, static (d, _) => ((NavigationView)d).UpdatePaneWidth(false)));
+        new(ControlDefaults.CompactPaneLength, static (d, _) => (d as NavigationView)?.UpdatePaneWidth(false)));
 
     /// <summary>Property for <see cref="PaneHeader"/>.</summary>
     public static readonly DependencyProperty PaneHeaderProperty = DependencyProperty.Register(
@@ -141,12 +142,19 @@ public partial class NavigationView
         typeof(NavigationView),
         new(null));
 
+    /// <summary>Property for <see cref="ResourceLimits"/>.</summary>
+    public static readonly DependencyProperty ResourceLimitsProperty = DependencyProperty.Register(
+        nameof(ResourceLimits),
+        typeof(ControlResourceLimits),
+        typeof(NavigationView),
+        new(null));
+
     /// <summary>Property for <see cref="PaneTitle"/>.</summary>
     public static readonly DependencyProperty PaneTitleProperty = DependencyProperty.Register(
         nameof(PaneTitle),
         typeof(string),
         typeof(NavigationView),
-        new(null, static (d, _) => ((NavigationView)d).UpdateToggleButton()));
+        new(null, static (d, _) => (d as NavigationView)?.UpdateToggleButton()));
 
     /// <summary>Property for <see cref="PaneFooter"/>.</summary>
     public static readonly DependencyProperty PaneFooterProperty = DependencyProperty.Register(
@@ -188,7 +196,7 @@ public partial class NavigationView
         nameof(ItemTemplate),
         typeof(ControlTemplate),
         typeof(NavigationView),
-        new(null, static (d, _) => ((NavigationView)d).OnItemTemplateChanged()));
+        new(null, static (d, _) => (d as NavigationView)?.OnItemTemplateChanged()));
 
     /// <summary>Property for <see cref="TransitionDuration"/>.</summary>
     public static readonly DependencyProperty TransitionDurationProperty = DependencyProperty.Register(
@@ -217,35 +225,50 @@ public partial class NavigationView
     /// <summary>The entries of the footer menu.</summary>
     private readonly ObservableCollection<object> _footerMenuItems = [];
 
-    /// <summary>The breadcrumb bar whose clicks this view handles.</summary>
-    private BreadcrumbBar? _connectedBreadcrumbBar;
-
     /// <inheritdoc/>
     public IList MenuItems => _menuItems;
 
     /// <inheritdoc/>
     public IList FooterMenuItems => _footerMenuItems;
 
+    /// <summary>Gets the most journal entries, and saved paths per destination, that the view keeps.</summary>
+    private int MaximumHistory => (ResourceLimits ?? ControlResourceLimits.Default).MaximumNavigationHistory;
+
     /// <summary>Replaces the main menu with entries from the changed source.</summary>
     /// <param name="d">The navigation view whose main menu source changed.</param>
     /// <param name="e">The change. The new source can be a collection, a single item or null.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void OnMenuItemsSourceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
-        ReplaceItems(((NavigationView)d).MenuItems, e.NewValue);
+    private static void OnMenuItemsSourceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not NavigationView navigationView)
+        {
+            return;
+        }
+
+        ReplaceItems(navigationView.MenuItems, e.NewValue);
+    }
 
     /// <summary>Replaces the footer menu with entries from the changed source.</summary>
     /// <param name="d">The navigation view whose footer source changed.</param>
     /// <param name="e">The change. The new source can be a collection, a single item or null.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void OnFooterMenuItemsSourceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
-        ReplaceItems(((NavigationView)d).FooterMenuItems, e.NewValue);
+    private static void OnFooterMenuItemsSourceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not NavigationView navigationView)
+        {
+            return;
+        }
+
+        ReplaceItems(navigationView.FooterMenuItems, e.NewValue);
+    }
 
     /// <summary>Applies the templates of the new pane layout and notifies the view.</summary>
     /// <param name="d">The navigation view whose layout changed.</param>
     /// <param name="e">The old and new layouts.</param>
     private static void OnPaneDisplayModePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        var navigationView = (NavigationView)d;
+        if (d is not NavigationView navigationView)
+        {
+            return;
+        }
 
         // The fluent layout fills the icon of the active item, and the other layouts do not.
         if (e.OldValue is NavigationViewPaneDisplayMode.LeftFluent)
@@ -271,7 +294,11 @@ public partial class NavigationView
     /// <param name="e">The old and new open states.</param>
     private static void IsPaneOpenChangedCallback(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        var navigationView = (NavigationView)d;
+        if (d is not NavigationView navigationView)
+        {
+            return;
+        }
+
         navigationView.UpdateItemPaneState();
         if (navigationView.IsPaneOpen)
         {
@@ -294,7 +321,11 @@ public partial class NavigationView
     /// <param name="e">The old and new title bars, either of which may be null.</param>
     private static void OnTitleBarPropertyChangedCallback(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        var navigationView = (NavigationView)d;
+        if (d is not NavigationView navigationView)
+        {
+            return;
+        }
+
         if (e.OldValue is TitleBar oldTitleBar)
         {
             oldTitleBar.Margin = default;
@@ -325,7 +356,7 @@ public partial class NavigationView
     /// <param name="e">The old and new breadcrumb bars, either of which may be null.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void OnBreadcrumbBarPropertyChangedCallback(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
-        ((NavigationView)d).ConnectBreadcrumbBar();
+        (d as NavigationView)?.ConnectBreadcrumbBar();
 
     /// <summary>Shows the active path in the current breadcrumb bar and handles its clicks.</summary>
     private void ConnectBreadcrumbBar()
@@ -336,7 +367,7 @@ public partial class NavigationView
             return;
         }
 
-        _connectedBreadcrumbBar = breadcrumbBar;
+        _state = _state with { ConnectedBreadcrumbBar = breadcrumbBar };
         breadcrumbBar.ItemsSource = _breadcrumbBarItems;
         breadcrumbBar.ItemTemplate ??= ThemeResources.Find(this, "NavigationViewItemDataTemplate") as DataTemplate;
         breadcrumbBar.ItemClicked += BreadcrumbBarOnItemClicked;
@@ -345,12 +376,12 @@ public partial class NavigationView
     /// <summary>Stops handling the clicks of the breadcrumb bar.</summary>
     private void DisconnectBreadcrumbBar()
     {
-        if (_connectedBreadcrumbBar is not { } breadcrumbBar)
+        if (_state.ConnectedBreadcrumbBar is not { } breadcrumbBar)
         {
             return;
         }
 
-        _connectedBreadcrumbBar = null;
+        _state = _state with { ConnectedBreadcrumbBar = null };
         breadcrumbBar.ItemClicked -= BreadcrumbBarOnItemClicked;
         if (ReferenceEquals(breadcrumbBar.ItemsSource, _breadcrumbBarItems))
         {

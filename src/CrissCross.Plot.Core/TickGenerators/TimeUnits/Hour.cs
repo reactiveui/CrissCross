@@ -7,14 +7,6 @@ namespace CrissCross.Plot.TickGenerators.TimeUnits;
 
 /// <summary>Represents an hour time unit.</summary>
 [System.Diagnostics.DebuggerDisplay("Hour: {Divisors}")]
-[System.Diagnostics.CodeAnalysis.SuppressMessage(
-    "StyleSharp",
-    "SST2016",
-    Justification = "This implementation must retain DateTime signatures defined by the public ITimeUnit API.")]
-[System.Diagnostics.CodeAnalysis.SuppressMessage(
-    "StyleSharp",
-    "SST2309",
-    Justification = "The default increment is part of the public ITimeUnit API contract.")]
 public class Hour : ITimeUnit
 {
     /// <inheritdoc/>
@@ -24,12 +16,12 @@ public class Hour : ITimeUnit
     public TimeSpan MinSize => TimeSpan.FromHours(1);
 
     /// <inheritdoc/>
-    public DateTime Snap(DateTime dateTime) => new(dateTime.Year, dateTime.Month, dateTime.Day, dateTime.Hour, 0, 0, DateTimeKind.Unspecified);
+    public DateTimeOffset Snap(DateTimeOffset dateTime) => new(dateTime.Year, dateTime.Month, dateTime.Day, dateTime.Hour, 0, 0, dateTime.Offset);
 
     /// <inheritdoc/>
     public string GetDateTimeFormatString() => $"{CultureInfo.CurrentCulture.DateTimeFormat.ShortDatePattern}\n{CultureInfo.CurrentCulture.DateTimeFormat.ShortTimePattern}";
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public DateTime Next(DateTime dateTime, int increment = 1) => dateTime.AddHours(increment);
+    public DateTimeOffset Next(DateTimeOffset dateTime, int increment) => dateTime.AddHours(increment);
 }

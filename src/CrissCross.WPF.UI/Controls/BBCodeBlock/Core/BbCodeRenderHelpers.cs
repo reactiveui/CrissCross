@@ -16,7 +16,7 @@ namespace CrissCross.WPF.UI.Controls.BBCode;
 #endif
 
 /// <summary>Converts BBCode attributes into text styles, images, links, lists and table rows.</summary>
-internal static class BbCodeRenderHelpers
+internal static partial class BbCodeRenderHelpers
 {
     /// <summary>The image width attribute name.</summary>
     private const string WidthAttribute = "width";
@@ -24,19 +24,15 @@ internal static class BbCodeRenderHelpers
     /// <summary>The image height attribute name.</summary>
     private const string HeightAttribute = "height";
 
-    /// <summary>Copies name and value pairs from the comma-separated image syntax.</summary>
-    /// <param name="node">The image node whose attributes receive the pairs.</param>
-    /// <param name="attributes">The fields from the image tag. A field without an equals sign is ignored.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static void AddLegacyImageAttributes(BbCodeNode node, IEnumerable<string> attributes) =>
-        BbCodeAlgorithms.AddImageAttributes(node.Attributes, attributes, false);
+    /// <summary>Turns author-written text into a brush.</summary>
+    private static readonly Func<string, object?> FromText = BrushFromText;
 
     /// <summary>Applies an author-selected foreground color to a span.</summary>
     /// <param name="span">The text span whose foreground changes.</param>
     /// <param name="value">A WPF brush string. Null, blank or invalid input leaves the foreground unchanged.</param>
     internal static void ApplyColor(Span span, string? value)
     {
-        if (!TryCreateBrush(value, out var brush))
+        if (!TryCreateBrush(value, FromText, out var brush))
         {
             return;
         }
@@ -62,7 +58,7 @@ internal static class BbCodeRenderHelpers
     /// <param name="value">A WPF brush string. Null, blank or invalid input leaves the foreground unchanged.</param>
     internal static void ApplyForeground(TextBlock textBlock, string? value)
     {
-        if (!TryCreateBrush(value, out var brush))
+        if (!TryCreateBrush(value, FromText, out var brush))
         {
             return;
         }
@@ -76,8 +72,16 @@ internal static class BbCodeRenderHelpers
     internal static void ApplyImageSize(Image image, BbCodeNode node)
     {
         AddShorthandDimensions(node);
-        ApplyImageDimension(node, WidthAttribute, value => image.Width = value);
-        ApplyImageDimension(node, HeightAttribute, value => image.Height = value);
+
+        if (CrissCross.ControlRules.BbCodeImageAttributes.TryGetDimension(node.Attributes, WidthAttribute, out var width))
+        {
+            image.Width = width;
+        }
+
+        if (CrissCross.ControlRules.BbCodeImageAttributes.TryGetDimension(node.Attributes, HeightAttribute, out var height))
+        {
+            image.Height = height;
+        }
     }
 
     /// <summary>Applies any size, foreground and font family attributes supplied by a style tag.</summary>
@@ -106,15 +110,7 @@ internal static class BbCodeRenderHelpers
         span.FontSize = size;
     }
 
-    /// <summary>Creates a marker for an ordered or unordered list item.</summary>
-    /// <param name="style">The format code: 1, a, A, i, I, circle or square. Other codes use a solid bullet.</param>
-    /// <param name="number">The one-based item number.</param>
-    /// <returns>The prefix to display before the item text.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static string CreateListMarker(string style, int number) =>
-        BbCodeAlgorithms.CreateListMarker(style, number);
-
-    /// <summary>Initializes a bitmap from a relative link or an HTTP, HTTPS or WPF pack URI.</summary>
+    /// <summary>Initializes a bitmap from one of the app's own resources, a relative link or a WPF pack URI.</summary>
     /// <param name="value">The image source text. An absolute file URI is not permitted.</param>
     /// <param name="bitmap">Receives the initialized bitmap, or null when initialization fails.</param>
     /// <returns><c>true</c> when initialization succeeds; otherwise, <c>false</c>.</returns>
@@ -123,7 +119,7 @@ internal static class BbCodeRenderHelpers
         bitmap = null;
         if (
             !Uri.TryCreate(value, UriKind.RelativeOrAbsolute, out var uri)
-            || (uri.IsAbsoluteUri && uri.Scheme is not ("http" or "https" or "pack")))
+            || (uri.IsAbsoluteUri && uri.Scheme != "pack"))
         {
             return false;
         }
@@ -141,20 +137,6 @@ internal static class BbCodeRenderHelpers
         }
     }
 
-    /// <summary>Groups list content at each asterisk marker and keeps explicit list-item tags separate.</summary>
-    /// <param name="list">The list node whose direct children are grouped.</param>
-    /// <returns>The item groups in source order.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static List<IReadOnlyList<BbCodeNode>> ExtractListItems(BbCodeNode list) =>
-        BbCodeAlgorithms.ExtractListItems(list);
-
-    /// <summary>Reads cells from each <c>tr</c> or <c>row</c> tag in a table.</summary>
-    /// <param name="table">The table whose direct children are treated as rows.</param>
-    /// <returns>The cell lists in source order. A row with no matching cells has an empty list.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static List<IReadOnlyList<BbCodeNode>> GetRows(BbCodeNode table) =>
-        BbCodeAlgorithms.GetRows(table);
-
     /// <summary>Checks the prefix of an image address without validating the full address.</summary>
     /// <param name="value">The address text to inspect.</param>
     /// <returns><c>true</c> for HTTP, HTTPS and pack prefixes, or a leading slash; otherwise, <c>false</c>.</returns>
@@ -164,13 +146,33 @@ internal static class BbCodeRenderHelpers
         || value.StartsWith("pack:", StringComparison.OrdinalIgnoreCase)
         || value.StartsWith('/');
 
-    /// <summary>Creates a URI only for supported navigation schemes.</summary>
-    /// <param name="value">An absolute URI using HTTP, HTTPS, mailto or cmd.</param>
-    /// <param name="uri">Receives the parsed URI, or null when parsing or validation fails.</param>
-    /// <returns><c>true</c> if the URI parses and uses a supported scheme; otherwise, <c>false</c>.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static bool TryCreateAllowedUri(string value, out Uri? uri) =>
-        BbCodeAlgorithms.TryCreateAllowedUri(value, out uri);
+    /// <summary>Converts a color value into a brush.</summary>
+    /// <param name="value">A WPF brush string in invariant format.</param>
+    /// <param name="convert">Reads the brush from the text.</param>
+    /// <param name="brush">Receives the parsed brush, or null when the input is missing or invalid.</param>
+    /// <returns><c>true</c> if the text yields a brush; otherwise, <c>false</c>.</returns>
+    internal static bool TryCreateBrush(string? value, Func<string, object?> convert, out Brush? brush)
+    {
+        brush = null;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        try
+        {
+            brush = (Brush?)convert(value!);
+            return brush is not null;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+        catch (NotSupportedException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>Copies shorthand dimensions into the image attributes.</summary>
     /// <param name="node">The image tag. A single number sets width. Two parts separated by a lowercase x set width and height.</param>
@@ -199,53 +201,9 @@ internal static class BbCodeRenderHelpers
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool IsNumber(string value) => double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _);
 
-    /// <summary>Applies one positive, bounded image dimension.</summary>
-    /// <param name="node">The image tag that contains the dimension.</param>
-    /// <param name="name">The width or height attribute to read.</param>
-    /// <param name="apply">The callback that accepts the parsed dimension, capped at the maximum.</param>
-    private static void ApplyImageDimension(BbCodeNode node, string name, Action<double> apply)
-    {
-        if (!BbCodeAlgorithms.TryGetImageDimension(node.Attributes, name, out var value))
-        {
-            return;
-        }
-
-        apply(value);
-    }
-
-    /// <summary>Converts a color value into a brush.</summary>
+    /// <summary>Reads a brush from its text.</summary>
     /// <param name="value">A WPF brush string in invariant format.</param>
-    /// <param name="brush">Receives the parsed brush, or null when the input is missing or invalid.</param>
-    /// <returns><c>true</c> if the text yields a brush; otherwise, <c>false</c>.</returns>
-    private static bool TryCreateBrush(string? value, out Brush? brush)
-    {
-        brush = null;
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return false;
-        }
-
-        try
-        {
-            BrushConverter converter = new();
-            brush = (Brush?)converter.ConvertFromInvariantString(value);
-            return brush is not null;
-        }
-        catch (FormatException)
-        {
-            return false;
-        }
-        catch (NotSupportedException)
-        {
-            return false;
-        }
-    }
-
-    /// <summary>Parses a named, numeric, or percentage font size.</summary>
-    /// <param name="value">Small, large, x-large, a number or a percentage. The method ignores case and surrounding spaces.</param>
-    /// <param name="size">Receives the computed size in device-independent units on success.</param>
-    /// <returns><c>true</c> for a parsed size above zero and at most 200; otherwise, <c>false</c>.</returns>
+    /// <returns>The brush.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool TryParseFontSize(string? value, out double size) =>
-        BbCodeAlgorithms.TryParseFontSize(value, out size);
+    private static object? BrushFromText(string value) => new BrushConverter().ConvertFromInvariantString(value);
 }

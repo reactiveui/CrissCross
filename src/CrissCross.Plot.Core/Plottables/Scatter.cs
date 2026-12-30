@@ -1,7 +1,6 @@
 // Copyright (c) ReactiveUI and Contributors. All rights reserved.
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using CrissCross.Plot.DataSources;
 
@@ -9,7 +8,7 @@ namespace CrissCross.Plot.Plottables;
 
 /// <summary>Plots a collection of points with optional lines, markers, and area fills.</summary>
 /// <param name="data">The source of the scatter plot data.</param>
-[System.Diagnostics.DebuggerDisplay("Scatter: {Label}")]
+[System.Diagnostics.DebuggerDisplay("Scatter: {LegendText}")]
 public class Scatter(IScatterSource data) : IPlottable, IHasLine, IHasMarker, IHasLegendText, IDataSource, IGetNearest
 {
     /// <summary>The default marker size in pixels.</summary>
@@ -26,11 +25,6 @@ public class Scatter(IScatterSource data) : IPlottable, IHasLine, IHasMarker, IH
 
     /// <summary>Gets or sets controls whether this scatter plot connects points with lines.</summary>
     public ConnectStyle ConnectStyle { get; set; }
-
-    /// <summary>Gets or sets the legacy legend label.</summary>
-    [Obsolete("use LegendText")]
-    [SuppressMessage("RoslynCommonAnalyzers", "SST2310", Justification = "Retained for public API compatibility; callers should use LegendText.")]
-    public string Label { get => LegendText; set => LegendText = value; }
 
     /// <summary>Gets or sets the text displayed for this plot in the legend.</summary>
     public string LegendText { get; set; } = string.Empty;
@@ -198,11 +192,11 @@ public class Scatter(IScatterSource data) : IPlottable, IHasLine, IHasMarker, IH
     {
         var data = Data.GetLimits();
         ExpandingAxisLimits limits = new();
-        limits.Expand((data.Left * ScaleX) + OffsetX, (data.Bottom * ScaleY) + OffsetY);
-        limits.Expand((data.Right * ScaleX) + OffsetX, (data.Top * ScaleY) + OffsetY);
+        limits = limits.Including((data.Left * ScaleX) + OffsetX, (data.Bottom * ScaleY) + OffsetY);
+        limits = limits.Including((data.Right * ScaleX) + OffsetX, (data.Top * ScaleY) + OffsetY);
         if (FillY)
         {
-            limits.ExpandY(FillYValue + OffsetY);
+            limits = limits.IncludingY(FillYValue + OffsetY);
         }
 
         return limits.AxisLimits;
@@ -274,12 +268,14 @@ public class Scatter(IScatterSource data) : IPlottable, IHasLine, IHasMarker, IH
     {
         FillStyle fillStyle = new() { IsVisible = true };
         var gradientRect = rp.DataRect;
-        var (aboveColor, belowColor) = (FillYAboveColor, FillYBelowColor);
+        var aboveColor = FillYAboveColor;
+        var belowColor = FillYBelowColor;
         if (ColorPositions.Count > 0)
         {
             var limits = GetAxisLimits();
             fillStyle.Hatch = Gradient.FromAxisLimits(rp, limits, AxisGradientDirection, Axes, ColorPositions);
-            (aboveColor, belowColor) = (Colors.Black, Colors.Black);
+            aboveColor = Colors.Black;
+            belowColor = Colors.Black;
             if (AxisGradientDirection == AxisGradientDirection.Vertical)
             {
                 gradientRect = new(gradientRect.Left, gradientRect.Right, Axes.GetPixelY(limits.Bottom), Axes.GetPixelY(limits.Top));
@@ -293,9 +289,8 @@ public class Scatter(IScatterSource data) : IPlottable, IHasLine, IHasMarker, IH
 
         void RenderSide(bool isFilled, Color color, bool isUnderBaseline)
         {
-            var (top, bottom) = isUnderBaseline
-                ? (Math.Max(baseline, rp.DataRect.Top), rp.DataRect.Bottom)
-                : (rp.DataRect.Top, Math.Min(baseline, rp.DataRect.Bottom));
+            var top = isUnderBaseline ? Math.Max(baseline, rp.DataRect.Top) : rp.DataRect.Top;
+            var bottom = isUnderBaseline ? rp.DataRect.Bottom : Math.Min(baseline, rp.DataRect.Bottom);
             if (!isFilled || !(top < bottom))
             {
                 return;

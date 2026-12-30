@@ -12,16 +12,9 @@ namespace CrissCross.WinUI.UI.Controls.Gauges.Converters;
 #endif
 
 /// <summary>Formats a number with a fixed number of decimal places.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public sealed partial class DecimalConverter : IValueConverter
 {
-    /// <summary>The largest number of decimal places that a format accepts.</summary>
-    private const int MaximumDecimals = 99;
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Formats a number for the current culture.</summary>
     /// <param name="value">The number.</param>
     /// <param name="targetType">The type of the binding target property. The converter does not use it.</param>
@@ -47,7 +40,7 @@ public sealed partial class DecimalConverter : IValueConverter
     /// <returns>The text.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static string Format(double value, int decimals, CultureInfo culture) =>
-        value.ToString($"F{Math.Clamp(decimals, 0, MaximumDecimals).ToString(CultureInfo.InvariantCulture)}", culture);
+        CrissCross.ControlRules.GaugeText.Reading(value, decimals, culture);
 
     /// <summary>Reads the number of decimal places from a converter parameter.</summary>
     /// <param name="parameter">The parameter.</param>

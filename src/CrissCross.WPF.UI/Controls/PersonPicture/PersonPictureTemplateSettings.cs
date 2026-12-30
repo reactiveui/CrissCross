@@ -10,7 +10,7 @@ namespace CrissCross.WPF.UI.Controls;
 
 /// <summary>Supplies the resolved picture brush and initials to a person picture template.</summary>
 /// <seealso cref="DependencyObject" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public sealed class PersonPictureTemplateSettings : DependencyObject
 {
     /// <summary>The key the picture uses to publish its resolved image brush.</summary>
@@ -46,8 +46,4 @@ public sealed class PersonPictureTemplateSettings : DependencyObject
         get => (string)GetValue(ActualInitialsProperty);
         internal set => SetValue(ActualInitialsPropertyKey, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

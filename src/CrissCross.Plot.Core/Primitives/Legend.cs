@@ -46,6 +46,9 @@ public class Legend(Plot plot) : IPlottable, IHasOutline, IHasBackground, IHasSh
     /// <summary>The opacity used to draw legend debug rectangles.</summary>
     private const float DebugRectangleOpacity = 0.2F;
 
+    /// <summary>What was measured when last drawn.</summary>
+    private LegendState _state = new(PixelSize.NaN);
+
     /// <summary>Gets the plot that owns this legend.</summary>
     public Plot Plot { get; } = plot;
 
@@ -54,14 +57,6 @@ public class Legend(Plot plot) : IPlottable, IHasOutline, IHasBackground, IHasSh
 
     /// <summary>Gets or sets position of the legend relative to the data area.</summary>
     public Alignment Alignment { get; set; } = Alignment.LowerRight;
-
-    /// <summary>Gets or sets the obsolete position alias for the legend.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2310:Deprecated public API",
-        Justification = "Retained as an obsolete compatibility alias for the established public API.")]
-    [Obsolete("use Alignment")]
-    public Alignment Location { get => Alignment; set => Alignment = value; }
 
     /// <summary>Gets or sets stack items in the legend according to this preferred orientation.</summary>
     public Orientation Orientation { get; set; } = Orientation.Vertical;
@@ -108,29 +103,11 @@ public class Legend(Plot plot) : IPlottable, IHasOutline, IHasBackground, IHasSh
     /// <summary>Gets or sets if set, this overrides the value in the LegendItem's FontStyle.</summary>
     public Color? FontColor { get; set; }
 
-    /// <summary>Gets or sets the obsolete font style.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2310:Deprecated public API",
-        Justification = "Retained as an obsolete compatibility member for the established public API.")]
-    [Obsolete("Assign FontSize, FontName, or FontColor to control appearance of all legend items", true)]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public FillStyle Font { get; set; } = new();
-
-    /// <summary>Gets or sets the obsolete multiline setting.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2310:Deprecated public API",
-        Justification = "Retained as an obsolete compatibility member for the established public API.")]
-    [Obsolete("Multiline is now enabled by default.", true)]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public bool AllowMultiline { get; set; }
-
     /// <summary>Gets or sets the layout used to arrange legend items.</summary>
     public ILegendLayout Layout { get; set; } = new LegendLayouts.Wrapping();
 
     /// <summary>Gets the size produced by the most recent render.</summary>
-    public PixelSize LastRenderSize { get; private set; } = PixelSize.NaN;
+    public PixelSize LastRenderSize => _state.LastRenderSize;
 
     /// <summary>Gets or sets the style used to outline the legend.</summary>
     public LineStyle OutlineStyle { get; set; } = new() { Width = 1, Color = Colors.Black, };
@@ -144,14 +121,6 @@ public class Legend(Plot plot) : IPlottable, IHasOutline, IHasBackground, IHasSh
     /// <summary>Gets or sets the outline color.</summary>
     public Color OutlineColor { get => OutlineStyle.Color; set => OutlineStyle.Color = value; }
 
-    /// <summary>Gets or sets the obsolete background fill alias.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2310:Deprecated public API",
-        Justification = "Retained as an obsolete compatibility member for the established public API.")]
-    [Obsolete("Assign BackgroundColor or interact with BackgroundFillStyle")]
-    public FillStyle BackgroundFill { get => BackgroundFillStyle; set { } }
-
     /// <summary>Gets the fill style used for the legend background.</summary>
     public FillStyle BackgroundFillStyle { get; } = new() { Color = Colors.White };
 
@@ -163,14 +132,6 @@ public class Legend(Plot plot) : IPlottable, IHasOutline, IHasBackground, IHasSh
 
     /// <summary>Gets or sets the hatch used for the legend background.</summary>
     public IHatch? BackgroundHatch { get => BackgroundFillStyle.Hatch; set => BackgroundFillStyle.Hatch = value; }
-
-    /// <summary>Gets or sets the obsolete shadow fill alias.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2310:Deprecated public API",
-        Justification = "Retained as an obsolete compatibility member for the established public API.")]
-    [Obsolete("Assign ShadowColor or interact with ShadowFillStyle")]
-    public FillStyle ShadowFill { get => ShadowFillStyle; set { } }
 
     /// <summary>Gets the fill style used for the legend shadow.</summary>
     public FillStyle ShadowFillStyle { get; } = new() { Color = Colors.Black.WithOpacity(ShadowOpacity) };
@@ -249,17 +210,17 @@ public class Legend(Plot plot) : IPlottable, IHasOutline, IHasBackground, IHasSh
             ? Layout.GetLayout(this, items, PixelSize.Infinity, paint)
             : LegendLayout.NoLegend;
 
-        SKImageInfo info = new(
-            width: Math.Max(1, (int)Math.Ceiling(lp.LegendRect.Width)),
-            height: Math.Max(1, (int)Math.Ceiling(lp.LegendRect.Height)),
-            colorType: SKColorType.Rgba8888,
-            alphaType: SKAlphaType.Premul);
+        // The size comes from the entries' text, so it is checked before the pixels are made.
+        var width = Math.Max(1, (int)Math.Ceiling(lp.LegendRect.Width));
+        var height = Math.Max(1, (int)Math.Ceiling(lp.LegendRect.Height));
+        (Plot.ResourceLimits ?? PlotResourceLimits.Default).ThrowIfTooManyPixels(width, height, nameof(ManualItems));
+        SKImageInfo info = new(width, height, SKColorType.Rgba8888, SKAlphaType.Premul);
 
-        using var surface = SKSurface.Create(info);
+        using var surface = Surfaces.Create(info);
 
         RenderLayout(surface.Canvas, paint, lp);
 
-        return new(surface);
+        return new(surface, Plot.ResourceLimits);
     }
 
     /// <summary>Gets the contents of an SVG image containing just the legend.</summary>
@@ -375,13 +336,13 @@ public class Legend(Plot plot) : IPlottable, IHasOutline, IHasBackground, IHasSh
     /// <returns>The indexed items in their display order.</returns>
     private List<LegendItem> GetIndexedManualItems()
     {
-        List<(LegendItem Item, int Index, int Order)> indexedItems = [];
+        List<IndexedLegendItem> indexedItems = [];
         var manualItemOrder = 0;
         foreach (var item in ManualItems)
         {
             if (item.Index is int index)
             {
-                indexedItems.Add((item, index, manualItemOrder));
+                indexedItems.Add(new(item, index, manualItemOrder));
             }
 
             manualItemOrder++;
@@ -470,7 +431,7 @@ public class Legend(Plot plot) : IPlottable, IHasOutline, IHasBackground, IHasSh
     /// <param name="layout">The calculated layout to render.</param>
     private void RenderLayout(SKCanvas canvas, Paint paint, in LegendLayout layout)
     {
-        LastRenderSize = layout.LegendRect.Size;
+        _state = new(layout.LegendRect.Size);
 
         // render the legend panel
         var shadowRect = layout.LegendRect.WithOffset(ShadowOffset);

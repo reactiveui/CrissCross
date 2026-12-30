@@ -19,12 +19,17 @@ public class RandomWalker(int? seed = null, double firstValue = 0, double multip
     /// <summary>The scale applied to each random step.</summary>
     private readonly double _multiplier = multiplier;
 
-    /// <summary>The current value of the walk.</summary>
-    private double _lastNumber = firstValue;
+    /// <summary>What changes as this is used.</summary>
+    private RandomWalkerState _state = new(firstValue);
 
     /// <summary>Advances the walk by one random step.</summary>
     /// <returns>The new value.</returns>
-    public double Next() => _lastNumber += (_gen.RandomNumber() - HalfUnitInterval) * _multiplier;
+    public double Next()
+    {
+        var next = _state.Last + ((_gen.RandomNumber() - HalfUnitInterval) * _multiplier);
+        _state = new(next);
+        return next;
+    }
 
     /// <summary>Generates the requested number of successive walk values.</summary>
     /// <param name="count">The number of values to generate.</param>

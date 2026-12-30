@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\ReactiveShim.props" />
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>$(CrissCrossModernTargets)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- These tests change state that the whole process shares, so only one runs at a time. -->
+    <AssemblyAttribute Include="TUnit.Core.NotInParallelAttribute" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\CrissCross.Serial.Tests\*.cs" Link="%(Filename)%(Extension)" Exclude="..\CrissCross.Serial.Tests\*Gallery*.cs;..\CrissCross.Serial.Tests\MauiExampleTests.cs;..\CrissCross.Serial.Tests\TrackedLayout.cs;..\CrissCross.Serial.Tests\TrackedShape.cs;..\CrissCross.Serial.Tests\TrackedWindow.cs;..\CrissCross.Serial.Tests\TrackedTypeAccessorsTests.cs;..\CrissCross.Serial.Tests\TrackedTypeRegistryTests.cs" />
+    <Compile Include="..\CrissCross.Reactive.Tests\ReactiveUiTestExecutor.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Tests\EngineHost.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Tests\Generators.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Tests\NavigationDoubles.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Tests\Nulls.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Tests\PropertyCheck.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Tests\ScriptedViewLocator.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Tests\RecordingView.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Tests\RecordingViewModel.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Tests\TestNavigationView.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Tests\TestNavigationViewModel.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Tests\ViewModelRoutedViewHostMixinsLifecycleTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Tests\ViewModelRoutedViewHostMixinsPropertyTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Tests\ViewModelRoutedViewHostMixinsTestDoubles.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Tests\ViewModelRoutedViewHostMixinsTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\CrissCross.Reactive\CrissCross.Reactive.csproj" />
+    <Using Include="TUnit.Core" />
+    <Using Include="TUnit.Assertions" />
+    <Using Include="TUnit.Assertions.Extensions" />
+    <Using Include="CrissCross.Reactive" />
+    <Using Include="CrissCross.Reactive.NavigationRequest" Alias="NavigationRequest" />
+    <Using Include="CrissCross.Reactive.NavigationType" Alias="NavigationType" />
+    <Using Include="ReactiveUI.Reactive" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\Drawn\*.cs" LinkBase="Drawn" />
+    <Compile Include="..\Shared\Generators\*.cs" LinkBase="Generators" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\Executors\SharedInstallation.cs" Link="Helpers\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

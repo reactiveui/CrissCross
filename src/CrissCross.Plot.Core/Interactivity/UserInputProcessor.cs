@@ -1,7 +1,6 @@
 // Copyright (c) ReactiveUI and Contributors. All rights reserved.
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace CrissCross.Plot.Interactivity;
@@ -14,8 +13,11 @@ namespace CrissCross.Plot.Interactivity;
 [System.Diagnostics.DebuggerDisplay("UserInputProcessor: {PlotControl}")]
 public class UserInputProcessor
 {
-    /// <summary>Tracks the response that currently owns an active input sequence.</summary>
-    private IUserActionResponse? _primaryResponse;
+    /// <summary>The responses, asked in order.</summary>
+    private readonly List<IUserActionResponse> _responses = [];
+
+    /// <summary>What changes as this is used.</summary>
+    private UserInputState _state;
 
     /// <summary>Initializes a new instance of the <see cref="UserInputProcessor"/> class.</summary>
     /// <param name="plotControl">The plot control to manipulate.</param>
@@ -33,8 +35,7 @@ public class UserInputProcessor
     /// Gets the ordered user action responses.
     /// Callers may modify this list to change default interaction behavior or add custom responses.
     /// </summary>
-    [SuppressMessage("StyleSharp", "SST2322", Justification = "The mutable response list is the supported public customization surface for interaction behavior.")]
-    public List<IUserActionResponse> UserActionResponses { get; } = [];
+    public IReadOnlyList<IUserActionResponse> UserActionResponses => _responses;
 
     /// <summary>Gets or sets the action invoked when the plot control loses focus.</summary>
     public Action<IPlotControl> LostFocusAction { get; set; } = static (plotControl) =>
@@ -71,7 +72,7 @@ public class UserInputProcessor
         }
 
         plotControl.UserInputProcessor.KeyState.Reset();
-        plotControl.UserInputProcessor._primaryResponse = null;
+        plotControl.UserInputProcessor._state = new(null);
     }
 
     /// <summary>Creates the default user action responses used at construction or reset.</summary>
@@ -102,28 +103,34 @@ public class UserInputProcessor
     /// <summary>Disable processing of user input events. Effectively makes this control non-interactive.</summary>
     public void Disable() => IsEnabled = false;
 
-    /// <summary>Removes all user input responses of the specified type.</summary>
-    /// <typeparam name="T">The response type to remove.</typeparam>
-    [SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2307",
-        Justification = "The generic type selects response types for removal; changing the signature would break callers and using a runtime Type parameter would weaken type safety.")]
-    public void RemoveAll<T>()
-        where T : IUserActionResponse => _ = UserActionResponses.RemoveAll(static x => x is T);
+    /// <summary>Adds a response, which is asked about each input after those already there.</summary>
+    /// <param name="response">The response.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AddResponse(IUserActionResponse response) => _responses.Add(response);
+
+    /// <summary>Removes the responses that match.</summary>
+    /// <param name="match">Returns <see langword="true"/> for each response to remove.</param>
+    /// <returns>How many were removed.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public int RemoveResponses(Predicate<IUserActionResponse> match) => _responses.RemoveAll(match);
+
+    /// <summary>Removes every response.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void ClearResponses() => _responses.Clear();
 
     /// <summary>Resets the user input responses to use the default interactivity settings.</summary>
     public void Reset()
     {
         KeyState.Reset();
-        UserActionResponses.Clear();
-        UserActionResponses.AddRange(DefaultUserResponses());
+        _responses.Clear();
+        _responses.AddRange(DefaultUserResponses());
     }
 
     /// <summary>Enables or disables the default double-left-click benchmark behavior.</summary>
     /// <param name="enable">Whether to enable the benchmark behavior.</param>
     public void DoubleLeftClickBenchmark(bool enable)
     {
-        RemoveAll<UserActionResponses.DoubleClickBenchmark>();
+        _ = _responses.RemoveAll(static x => x is UserActionResponses.DoubleClickBenchmark);
 
         if (!enable)
         {
@@ -131,7 +138,7 @@ public class UserInputProcessor
         }
 
         var response = new UserActionResponses.DoubleClickBenchmark(StandardMouseButtons.Left);
-        UserActionResponses.Add(response);
+        _responses.Add(response);
     }
 
     /// <summary>Enables the default left-click-drag pan behavior on both axes.</summary>
@@ -149,18 +156,9 @@ public class UserInputProcessor
     /// <param name="enable">Whether to enable the pan behavior.</param>
     /// <param name="horizontal">Whether horizontal panning is enabled.</param>
     /// <param name="vertical">Whether vertical panning is enabled.</param>
-    public void LeftClickDragPan(bool enable, bool horizontal, bool vertical)
-    {
-        RemoveAll<UserActionResponses.MouseDragPan>();
-
-        if (!enable)
-        {
-            return;
-        }
-
-        var response = new UserActionResponses.MouseDragPan(StandardMouseButtons.Left) { LockX = !horizontal, LockY = !vertical, };
-        UserActionResponses.Add(response);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void LeftClickDragPan(bool enable, bool horizontal, bool vertical) =>
+        Replace(enable ? new UserActionResponses.MouseDragPan(StandardMouseButtons.Left) { LockX = !horizontal, LockY = !vertical, } : null);
 
     /// <summary>Enables the default right-click-drag zoom behavior on both axes.</summary>
     /// <param name="enable">Whether to enable the zoom behavior.</param>
@@ -177,18 +175,9 @@ public class UserInputProcessor
     /// <param name="enable">Whether to enable the zoom behavior.</param>
     /// <param name="horizontal">Whether horizontal zooming is enabled.</param>
     /// <param name="vertical">Whether vertical zooming is enabled.</param>
-    public void RightClickDragZoom(bool enable, bool horizontal, bool vertical)
-    {
-        RemoveAll<UserActionResponses.MouseDragZoom>();
-
-        if (!enable)
-        {
-            return;
-        }
-
-        var response = new UserActionResponses.MouseDragZoom(StandardMouseButtons.Right) { LockX = !horizontal, LockY = !vertical, };
-        UserActionResponses.Add(response);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void RightClickDragZoom(bool enable, bool horizontal, bool vertical) =>
+        Replace(enable ? new UserActionResponses.MouseDragZoom(StandardMouseButtons.Right) { LockX = !horizontal, LockY = !vertical, } : null);
 
     /// <summary>Processes a user input and refreshes the plot when needed.</summary>
     /// <param name="userAction">The user action to process.</param>
@@ -215,6 +204,20 @@ public class UserInputProcessor
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void ProcessLostFocus() => LostFocusAction.Invoke(PlotControl);
 
+    /// <summary>Removes every response of one kind and adds the one given.</summary>
+    /// <typeparam name="T">The kind of response.</typeparam>
+    /// <param name="response">The response to add, or <see langword="null"/> to add none.</param>
+    internal void Replace<T>(T? response)
+        where T : class, IUserActionResponse
+    {
+        _ = _responses.RemoveAll(static x => x is T);
+
+        if (response is not null)
+        {
+            _responses.Add(response);
+        }
+    }
+
     /// <summary>Updates the tracked keyboard state for a key action.</summary>
     /// <param name="userAction">The user action to inspect.</param>
     private void UpdateKeyboardState(IUserAction userAction)
@@ -235,21 +238,17 @@ public class UserInputProcessor
     /// <summary>Executes responses for an input action while synchronized with rendering.</summary>
     /// <param name="userAction">The user action being processed.</param>
     /// <returns><see langword="true"/> when the plot should be refreshed.</returns>
-    [SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST1901",
-        Justification = "Plot.Sync is the shared monitor used by rendering; replacing it with a private lock would allow input updates during a render.")]
     private bool ExecuteUserInputResponses(IUserAction userAction)
     {
         var refreshNeeded = false;
 
         // lock onto the sync object to prevent actions from being applied while a render is in progress
-        lock (PlotControl.Plot.Sync)
+        using (PlotControl.Plot.EnterSync())
         {
             ForgetRemovedResponse();
             foreach (var response in UserActionResponses)
             {
-                if (_primaryResponse is not null && _primaryResponse != response)
+                if (_state.Primary is not null && _state.Primary != response)
                 {
                     continue;
                 }
@@ -260,14 +259,14 @@ public class UserInputProcessor
                     refreshNeeded = true;
                 }
 
-                if (_primaryResponse is null && info.IsPrimary)
+                if (_state.Primary is null && info.IsPrimary)
                 {
-                    _primaryResponse = response;
+                    _state = _state with { Primary = response };
                 }
 
-                if (_primaryResponse == response && !info.IsPrimary)
+                if (_state.Primary == response && !info.IsPrimary)
                 {
-                    _primaryResponse = null;
+                    _state = _state with { Primary = null };
                 }
             }
         }
@@ -278,9 +277,9 @@ public class UserInputProcessor
     /// <summary>Lets the other responses run again after the active one is removed, as it can no longer give up its turn.</summary>
     private void ForgetRemovedResponse()
     {
-        if (_primaryResponse is not null && !UserActionResponses.Contains(_primaryResponse))
+        if (_state.Primary is not null && !_responses.Contains(_state.Primary))
         {
-            _primaryResponse = null;
+            _state = _state with { Primary = null };
         }
     }
 }

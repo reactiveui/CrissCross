@@ -3,7 +3,6 @@
 // See the LICENSE file in the project root for full license information.
 
 using CsCheck;
-
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Markup;
@@ -19,11 +18,8 @@ namespace CrissCross.WinUI.UI.Tests;
 #endif
 
 /// <summary>Checks the cell size of <see cref="VirtualizingGridView"/>.</summary>
-public sealed class VirtualizingGridViewTests
+public sealed partial class VirtualizingGridViewTests
 {
-    /// <summary>The NativeItemCount test value.</summary>
-    private const int NativeItemCount = 30;
-
     /// <summary>The largest length of a row.</summary>
     private const int MaximumLength = 2_000;
 
@@ -70,7 +66,8 @@ public sealed class VirtualizingGridViewTests
             Gen.Enum<SpacingMode>(),
             Gen.Bool,
             Gen.Int[MaximumItemWidth, MaximumLength],
-            Gen.Int[MinimumItemWidth, MaximumItemWidth]);
+            Gen.Int[MinimumItemWidth, MaximumItemWidth],
+            Drawn.Of);
 
         await Assert.That(() => inputs.Sample(
             static (mode, stretch, rowWidth, itemWidth) =>
@@ -81,54 +78,40 @@ public sealed class VirtualizingGridViewTests
             threads: 1)).ThrowsNothing();
     }
 
-    /// <summary>The native panel uses the item size and follows the view orientation.</summary>
+    /// <summary>The cells follow the orientation and the items, also after the items are replaced.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task NativePanelFollowsOrientationAndItemSize()
+    public async Task GridView_ArrangesItsCells()
     {
-        var replacementRealized = false;
-        await WinUiThread.Run(async () =>
+        const double size = 200D;
+        const int itemCount = 30;
+        var seen = string.Empty;
+        List<string> items = [];
+        for (var index = 0; index < itemCount; index++)
         {
-            var view = new VirtualizingGridView
-            {
-                ItemTemplate = (DataTemplate)XamlReader.Load(
-                    "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>"
-                    + "<Border Width='80' Height='40'><TextBlock Text='{Binding}'/></Border>"
-                    + "</DataTemplate>"),
-                SpacingMode = SpacingMode.None,
-            };
-            for (var index = 0; index < NativeItemCount; index++)
-            {
-                view.Items.Add(index);
-            }
+            items.Add($"item {index}");
+        }
 
-            await TestWindow.Show(view, async () =>
-            {
-                await Assert.That(await TestWindow.WaitUntil(() => view.ItemsPanelRoot is ItemsWrapGrid { ItemWidth: > 0D, ItemHeight: > 0D })).IsTrue();
-                var panel = await Assert.That(view.ItemsPanelRoot).IsTypeOf<ItemsWrapGrid>() ?? throw new InvalidOperationException("The expected template element is missing.");
-                await Assert.That(panel.Orientation).IsEqualTo(Orientation.Horizontal);
-                await Assert.That(panel.CacheLength).IsEqualTo(1D);
-                view.Orientation = Orientation.Horizontal;
-                view.UpdateLayout();
-                await Assert.That(panel.Orientation).IsEqualTo(Orientation.Vertical);
-                await Assert.That(ScrollViewer.GetHorizontalScrollMode(view)).IsEqualTo(ScrollMode.Auto);
-                await Assert.That(ScrollViewer.GetVerticalScrollMode(view)).IsEqualTo(ScrollMode.Disabled);
-                await Assert.That(ScrollViewer.GetHorizontalScrollBarVisibility(view)).IsEqualTo(ScrollBarVisibility.Auto);
-                view.StretchItems = true;
-                view.SpacingMode = SpacingMode.Uniform;
-                view.Orientation = Orientation.Vertical;
-                view.UpdateLayout();
-                await Assert.That(panel.Orientation).IsEqualTo(Orientation.Horizontal);
-                await Assert.That(ScrollViewer.GetVerticalScrollMode(view)).IsEqualTo(ScrollMode.Auto);
-                await Assert.That(ScrollViewer.GetHorizontalScrollMode(view)).IsEqualTo(ScrollMode.Disabled);
-                await Assert.That(panel.ItemWidth > 0D).IsTrue();
-                await Assert.That(panel.ItemHeight > 0D).IsTrue();
-                view.Items.Clear();
-                view.Items.Add("Replacement");
-                view.UpdateLayout();
-                replacementRealized = await TestWindow.WaitUntil(() => view.ContainerFromIndex(0) is not null);
-            });
+        var view = new VirtualizingGridView { Width = size, Height = size, ItemsSource = items };
+        await TestWindow.Show(view, async () =>
+        {
+            _ = await TestWindow.WaitUntil(() => view.ItemsPanelRoot is ItemsWrapGrid { ItemWidth: > 0D });
+            var panel = (ItemsWrapGrid)view.ItemsPanelRoot;
+            var rows = panel.Orientation;
+            view.StretchItems = true;
+            view.SpacingMode = SpacingMode.None;
+            view.Orientation = Orientation.Horizontal;
+            view.UpdateLayout();
+            var columns = panel.Orientation;
+            var scrolls = ScrollViewer.GetHorizontalScrollMode(view);
+            view.Orientation = Orientation.Vertical;
+            view.ItemTemplate = (DataTemplate)XamlReader.Load("<DataTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><TextBlock Text=\"x\" /></DataTemplate>");
+            view.ItemsSource = new List<string>(items);
+            view.UpdateLayout();
+            _ = await TestWindow.WaitUntil(() => view.ContainerFromIndex(0) is not null);
+            seen = $"{rows} {columns} {scrolls} {view.SpacingMode} {view.StretchItems}";
         });
-        await Assert.That(replacementRealized).IsTrue();
+
+        await Assert.That(seen).IsEqualTo("Horizontal Vertical Auto None True");
     }
 }

@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using Microsoft.UI.Xaml;
+
 #if REACTIVE_SHIM
 using CrissCross.Reactive.WinUI.UI.Converters;
 
@@ -25,5 +27,39 @@ public sealed class IconSourceElementConverterTests
     {
         await Assert.That(new IconSourceElementConverter().Convert(value!, typeof(object), string.Empty, string.Empty)).IsSameReferenceAs(value);
         await Assert.That(IconSourceElementConverter.ConvertToIconElement(null!, value!)).IsSameReferenceAs(value);
+    }
+
+    /// <summary>A converter given a value of another kind says so or passes it on.</summary>
+    /// <returns>The completion of the test.</returns>
+    [Test]
+    public async Task OtherValues_ArePassedOnOrRefused()
+    {
+        const string sample = "Sample";
+        var icons = new IconSourceElementConverter();
+        var passed = icons.Convert(sample, typeof(object), null!, string.Empty);
+        var made = IconSourceElementConverter.ConvertToIconElement(null!, new Microsoft.UI.Xaml.Controls.IconSourceElement { IconSource = new Microsoft.UI.Xaml.Controls.FontIconSource() });
+        var refused = false;
+        try
+        {
+            _ = icons.Convert(new Microsoft.UI.Xaml.Controls.IconSourceElement(), typeof(object), null!, string.Empty);
+        }
+        catch (ArgumentException)
+        {
+            refused = true;
+        }
+
+        var seen = ($"{passed} {made is not null} {refused}");
+
+        await Assert.That(seen).IsEqualTo("Sample True True");
+    }
+
+    /// <summary>The converter only reads, so the way back leaves the source alone.</summary>
+    /// <returns>The completion of the test.</returns>
+    [Test]
+    public async Task ConvertBack_OfOneWayConverters_SetsNothing()
+    {
+        var seen = (new IconSourceElementConverter().ConvertBack("Sample", typeof(object), null!, string.Empty) == DependencyProperty.UnsetValue);
+
+        await Assert.That(seen).IsTrue();
     }
 }

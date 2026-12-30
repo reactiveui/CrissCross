@@ -1,0 +1,39 @@
+// Copyright (c) ReactiveUI and Contributors. All rights reserved.
+// ReactiveUI and Contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using CsCheck;
+
+#if REACTIVE_SHIM
+using CrissCrossPage = CrissCross.Reactive.WinUI.UI.Controls.Page;
+
+namespace CrissCross.Reactive.WinUI.UI.Tests;
+#else
+using CrissCrossPage = CrissCross.WinUI.UI.Controls.Page;
+
+namespace CrissCross.WinUI.UI.Tests;
+#endif
+
+/// <summary>Checks <c>Page</c>.</summary>
+public sealed class PagePropertyTests
+{
+    /// <summary>Each new element asks for the style of its own type, and takes settings like any other.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Page_AsksForTheStyleOfItsType() =>
+        await Assert.That(await UiProperty.Sample(
+            static () => new StyleProbe(),
+            UiValues.Text,
+            static (element, tag) =>
+            {
+                element.Tag = tag;
+                return element.StyleKey == typeof(CrissCrossPage) && Equals(element.Tag, tag);
+            })).IsTrue();
+
+    /// <summary>Reads the style key.</summary>
+    private sealed class StyleProbe : CrissCrossPage
+    {
+        /// <summary>Gets the style key.</summary>
+        internal Type? StyleKey => DefaultStyleKey as Type;
+    }
+}

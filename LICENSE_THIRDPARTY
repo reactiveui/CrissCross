@@ -71,69 +71,48 @@ embeds the package, and no single target uses every package listed here.
 
 Library projects, including their build dependencies
 
-AngleSharp 1.11.0 | MIT
-  Copyright 2013-2026, AngleSharp.
-  https://www.nuget.org/packages/AngleSharp/1.11.0
 Avalonia.Angle.Windows.Natives 2.1.27548.20260419 | Package file: LICENSE
   Copyright 2013-2026 © The AvaloniaUI Project
   https://www.nuget.org/packages/Avalonia.Angle.Windows.Natives/2.1.27548.20260419
 Avalonia.BuildServices 12.0.0 | MIT
   Copyright 2023-2026 © The AvaloniaUI Project
   https://www.nuget.org/packages/Avalonia.BuildServices/12.0.0
-Avalonia.Desktop 12.2.0 | MIT
+Avalonia.Desktop 12.2.2 | MIT
   Copyright 2013-2026 © The AvaloniaUI Project
-  https://www.nuget.org/packages/Avalonia.Desktop/12.2.0
-Avalonia.FreeDesktop.AtSpi 12.2.0 | MIT
+  https://www.nuget.org/packages/Avalonia.Desktop/12.2.2
+Avalonia.FreeDesktop.AtSpi 12.2.2 | MIT
   Copyright 2013-2026 © The AvaloniaUI Project
-  https://www.nuget.org/packages/Avalonia.FreeDesktop.AtSpi/12.2.0
-Avalonia.FreeDesktop 12.2.0 | MIT
+  https://www.nuget.org/packages/Avalonia.FreeDesktop.AtSpi/12.2.2
+Avalonia.FreeDesktop 12.2.2 | MIT
   Copyright 2013-2026 © The AvaloniaUI Project
-  https://www.nuget.org/packages/Avalonia.FreeDesktop/12.2.0
-Avalonia.HarfBuzz 12.2.0 | MIT
+  https://www.nuget.org/packages/Avalonia.FreeDesktop/12.2.2
+Avalonia.HarfBuzz 12.2.2 | MIT
   Copyright 2013-2026 © The AvaloniaUI Project
-  https://www.nuget.org/packages/Avalonia.HarfBuzz/12.2.0
-Avalonia.Native 12.2.0 | MIT
+  https://www.nuget.org/packages/Avalonia.HarfBuzz/12.2.2
+Avalonia.Native 12.2.2 | MIT
   Copyright 2013-2026 © The AvaloniaUI Project
-  https://www.nuget.org/packages/Avalonia.Native/12.2.0
-Avalonia.Remote.Protocol 12.2.0 | MIT
+  https://www.nuget.org/packages/Avalonia.Native/12.2.2
+Avalonia.Remote.Protocol 12.2.2 | MIT
   Copyright 2013-2026 © The AvaloniaUI Project
-  https://www.nuget.org/packages/Avalonia.Remote.Protocol/12.2.0
-Avalonia.Skia 12.2.0 | MIT
+  https://www.nuget.org/packages/Avalonia.Remote.Protocol/12.2.2
+Avalonia.Skia 12.2.2 | MIT
   Copyright 2013-2026 © The AvaloniaUI Project
-  https://www.nuget.org/packages/Avalonia.Skia/12.2.0
-Avalonia.Themes.Fluent 12.2.0 | MIT
+  https://www.nuget.org/packages/Avalonia.Skia/12.2.2
+Avalonia.Themes.Fluent 12.2.2 | MIT
   Copyright 2013-2026 © The AvaloniaUI Project
-  https://www.nuget.org/packages/Avalonia.Themes.Fluent/12.2.0
-Avalonia.Win32 12.2.0 | MIT
+  https://www.nuget.org/packages/Avalonia.Themes.Fluent/12.2.2
+Avalonia.Win32 12.2.2 | MIT
   Copyright 2013-2026 © The AvaloniaUI Project
-  https://www.nuget.org/packages/Avalonia.Win32/12.2.0
-Avalonia.X11 12.2.0 | MIT
+  https://www.nuget.org/packages/Avalonia.Win32/12.2.2
+Avalonia.X11 12.2.2 | MIT
   Copyright 2013-2026 © The AvaloniaUI Project
-  https://www.nuget.org/packages/Avalonia.X11/12.2.0
-Avalonia 12.2.0 | MIT
+  https://www.nuget.org/packages/Avalonia.X11/12.2.2
+Avalonia 12.2.2 | MIT
   Copyright 2013-2026 © The AvaloniaUI Project
-  https://www.nuget.org/packages/Avalonia/12.2.0
-CP.Extensions.Hosting.Avalonia 7.0.1 | MIT
-  Copyright © https://github.com/ChrisPulman 2026
-  https://www.nuget.org/packages/CP.Extensions.Hosting.Avalonia/7.0.1
-CP.Extensions.Hosting.MainUIThread 7.0.1 | MIT
-  Copyright © https://github.com/ChrisPulman 2026
-  https://www.nuget.org/packages/CP.Extensions.Hosting.MainUIThread/7.0.1
-CP.Extensions.Hosting.ReactiveUI.Avalonia 7.0.1 | MIT
-  Copyright © https://github.com/ChrisPulman 2026
-  https://www.nuget.org/packages/CP.Extensions.Hosting.ReactiveUI.Avalonia/7.0.1
-CP.Extensions.Hosting.ReactiveUI.WinForms 7.0.1 | MIT
-  Copyright © https://github.com/ChrisPulman 2026
-  https://www.nuget.org/packages/CP.Extensions.Hosting.ReactiveUI.WinForms/7.0.1
-CP.Extensions.Hosting.ReactiveUI.Wpf 7.0.1 | MIT
-  Copyright © https://github.com/ChrisPulman 2026
-  https://www.nuget.org/packages/CP.Extensions.Hosting.ReactiveUI.Wpf/7.0.1
-CP.Extensions.Hosting.WinForms 7.0.1 | MIT
-  Copyright © https://github.com/ChrisPulman 2026
-  https://www.nuget.org/packages/CP.Extensions.Hosting.WinForms/7.0.1
-CP.Extensions.Hosting.Wpf 7.0.1 | MIT
-  Copyright © https://github.com/ChrisPulman 2026
-  https://www.nuget.org/packages/CP.Extensions.Hosting.Wpf/7.0.1
+  https://www.nuget.org/packages/Avalonia/12.2.2
+CommunityToolkit.WinUI.UI.Controls.DataGrid 7.1.2 | MIT
+  (c) .NET Foundation and Contributors.  All rights reserved.
+  https://www.nuget.org/packages/CommunityToolkit.WinUI.UI.Controls.DataGrid/7.1.2
 CP.Xaml.Converters 2.0.0 | MIT
   Copyright © https://github.com/ChrisPulman 2026
   https://www.nuget.org/packages/CP.Xaml.Converters/2.0.0
@@ -143,216 +122,225 @@ GoogleGson 2.13.1.1 | MIT AND Apache-2.0
 GoogleGson 2.14.0.1 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/GoogleGson/2.14.0.1
-HarfBuzzSharp.NativeAssets.Android 15.0.0 | MIT
+HarfBuzzSharp.NativeAssets.Android 15.0.0.100 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/HarfBuzzSharp.NativeAssets.Android/15.0.0
+  https://www.nuget.org/packages/HarfBuzzSharp.NativeAssets.Android/15.0.0.100
 HarfBuzzSharp.NativeAssets.iOS 15.0.0 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/HarfBuzzSharp.NativeAssets.iOS/15.0.0
-HarfBuzzSharp.NativeAssets.Linux 15.0.0 | MIT
+HarfBuzzSharp.NativeAssets.Linux 15.0.0.100 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/HarfBuzzSharp.NativeAssets.Linux/15.0.0
+  https://www.nuget.org/packages/HarfBuzzSharp.NativeAssets.Linux/15.0.0.100
 HarfBuzzSharp.NativeAssets.MacCatalyst 15.0.0 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/HarfBuzzSharp.NativeAssets.MacCatalyst/15.0.0
-HarfBuzzSharp.NativeAssets.macOS 15.0.0 | MIT
+HarfBuzzSharp.NativeAssets.macOS 15.0.0.100 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/HarfBuzzSharp.NativeAssets.macOS/15.0.0
+  https://www.nuget.org/packages/HarfBuzzSharp.NativeAssets.macOS/15.0.0.100
 HarfBuzzSharp.NativeAssets.macOS 8.3.1.3 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/HarfBuzzSharp.NativeAssets.macOS/8.3.1.3
-HarfBuzzSharp.NativeAssets.WebAssembly 15.0.0 | MIT
+HarfBuzzSharp.NativeAssets.WebAssembly 15.0.0.100 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/HarfBuzzSharp.NativeAssets.WebAssembly/15.0.0
-HarfBuzzSharp.NativeAssets.Win32 15.0.0 | MIT
+  https://www.nuget.org/packages/HarfBuzzSharp.NativeAssets.WebAssembly/15.0.0.100
+HarfBuzzSharp.NativeAssets.Win32 15.0.0.100 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/HarfBuzzSharp.NativeAssets.Win32/15.0.0
+  https://www.nuget.org/packages/HarfBuzzSharp.NativeAssets.Win32/15.0.0.100
 HarfBuzzSharp.NativeAssets.Win32 8.3.1.3 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/HarfBuzzSharp.NativeAssets.Win32/8.3.1.3
-HarfBuzzSharp 15.0.0 | MIT
+HarfBuzzSharp 15.0.0.100 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/HarfBuzzSharp/15.0.0
+  https://www.nuget.org/packages/HarfBuzzSharp/15.0.0.100
 HarfBuzzSharp 8.3.1.3 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/HarfBuzzSharp/8.3.1.3
-Markdig 1.6.0 | BSD-2-Clause
+Markdig 1.8.0 | BSD-2-Clause
   Alexandre Mutel
-  https://www.nuget.org/packages/Markdig/1.6.0
+  https://www.nuget.org/packages/Markdig/1.8.0
 MicroCom.Runtime 0.11.7 | MIT
   Copyright 2021 © Nikita Tsukanov
   https://www.nuget.org/packages/MicroCom.Runtime/0.11.7
-Microsoft.Bcl.AsyncInterfaces 11.0.0 | MIT
+Microsoft.Bcl.AsyncInterfaces 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Bcl.AsyncInterfaces/11.0.0
-Microsoft.Bcl.TimeProvider 11.0.0 | MIT
+  https://www.nuget.org/packages/Microsoft.Bcl.AsyncInterfaces/11.0.1
+Microsoft.Bcl.TimeProvider 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Bcl.TimeProvider/11.0.0
-Microsoft.Build.Tasks.Git 11.0.100 | MIT
+  https://www.nuget.org/packages/Microsoft.Bcl.TimeProvider/11.0.1
+Microsoft.Build.Tasks.Git 11.0.101 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Build.Tasks.Git/11.0.100
+  https://www.nuget.org/packages/Microsoft.Build.Tasks.Git/11.0.101
+Microsoft.CodeAnalysis.Analyzers 3.11.0 | MIT
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.CodeAnalysis.Analyzers/3.11.0
 Microsoft.CodeAnalysis.Analyzers 5.9.0 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.CodeAnalysis.Analyzers/5.9.0
+Microsoft.CodeAnalysis.Common 5.0.0 | MIT
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.CodeAnalysis.Common/5.0.0
 Microsoft.CodeAnalysis.Common 5.12.0 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.CodeAnalysis.Common/5.12.0
+Microsoft.CodeAnalysis.CSharp 5.0.0 | MIT
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.CodeAnalysis.CSharp/5.0.0
 Microsoft.CodeAnalysis.CSharp 5.12.0 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.CodeAnalysis.CSharp/5.12.0
 Microsoft.Extensions.Configuration.Abstractions 10.0.0 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Extensions.Configuration.Abstractions/10.0.0
-Microsoft.Extensions.Configuration.Abstractions 10.0.15 | MIT
+Microsoft.Extensions.Configuration.Abstractions 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.Abstractions/10.0.15
-Microsoft.Extensions.Configuration.Binder 10.0.15 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.Abstractions/10.0.16
+Microsoft.Extensions.Configuration.Binder 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.Binder/10.0.15
-Microsoft.Extensions.Configuration.Binder 11.0.0 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.Binder/10.0.16
+Microsoft.Extensions.Configuration.Binder 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.Binder/11.0.0
-Microsoft.Extensions.Configuration.CommandLine 10.0.15 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.Binder/11.0.1
+Microsoft.Extensions.Configuration.CommandLine 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.CommandLine/10.0.15
-Microsoft.Extensions.Configuration.CommandLine 11.0.0 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.CommandLine/10.0.16
+Microsoft.Extensions.Configuration.CommandLine 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.CommandLine/11.0.0
-Microsoft.Extensions.Configuration.EnvironmentVariables 10.0.15 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.CommandLine/11.0.1
+Microsoft.Extensions.Configuration.EnvironmentVariables 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.EnvironmentVariables/10.0.15
-Microsoft.Extensions.Configuration.EnvironmentVariables 11.0.0 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.EnvironmentVariables/10.0.16
+Microsoft.Extensions.Configuration.EnvironmentVariables 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.EnvironmentVariables/11.0.0
-Microsoft.Extensions.Configuration.FileExtensions 10.0.15 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.EnvironmentVariables/11.0.1
+Microsoft.Extensions.Configuration.FileExtensions 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.FileExtensions/10.0.15
-Microsoft.Extensions.Configuration.FileExtensions 11.0.0 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.FileExtensions/10.0.16
+Microsoft.Extensions.Configuration.FileExtensions 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.FileExtensions/11.0.0
-Microsoft.Extensions.Configuration.Json 10.0.15 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.FileExtensions/11.0.1
+Microsoft.Extensions.Configuration.Json 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.Json/10.0.15
-Microsoft.Extensions.Configuration.Json 11.0.0 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.Json/10.0.16
+Microsoft.Extensions.Configuration.Json 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.Json/11.0.0
-Microsoft.Extensions.Configuration.UserSecrets 10.0.15 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.Json/11.0.1
+Microsoft.Extensions.Configuration.UserSecrets 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.UserSecrets/10.0.15
-Microsoft.Extensions.Configuration.UserSecrets 11.0.0 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.UserSecrets/10.0.16
+Microsoft.Extensions.Configuration.UserSecrets 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.UserSecrets/11.0.0
+  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.UserSecrets/11.0.1
 Microsoft.Extensions.Configuration 10.0.0 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Extensions.Configuration/10.0.0
-Microsoft.Extensions.Configuration 10.0.15 | MIT
+Microsoft.Extensions.Configuration 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Configuration/10.0.15
-Microsoft.Extensions.Configuration 11.0.0 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Configuration/10.0.16
+Microsoft.Extensions.Configuration 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Configuration/11.0.0
-Microsoft.Extensions.DependencyInjection.Abstractions 10.0.15 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Configuration/11.0.1
+Microsoft.Extensions.DependencyInjection.Abstractions 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions/10.0.15
-Microsoft.Extensions.DependencyInjection 10.0.15 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions/10.0.16
+Microsoft.Extensions.DependencyInjection 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection/10.0.15
-Microsoft.Extensions.DependencyInjection 11.0.0 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection/10.0.16
+Microsoft.Extensions.DependencyInjection 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection/11.0.0
+  https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection/11.0.1
 Microsoft.Extensions.Diagnostics.Abstractions 10.0.0 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Extensions.Diagnostics.Abstractions/10.0.0
-Microsoft.Extensions.Diagnostics.Abstractions 10.0.15 | MIT
+Microsoft.Extensions.Diagnostics.Abstractions 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Diagnostics.Abstractions/10.0.15
-Microsoft.Extensions.Diagnostics 10.0.15 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Diagnostics.Abstractions/10.0.16
+Microsoft.Extensions.Diagnostics 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Diagnostics/10.0.15
-Microsoft.Extensions.Diagnostics 11.0.0 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Diagnostics/10.0.16
+Microsoft.Extensions.Diagnostics 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Diagnostics/11.0.0
+  https://www.nuget.org/packages/Microsoft.Extensions.Diagnostics/11.0.1
 Microsoft.Extensions.FileProviders.Abstractions 10.0.0 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Extensions.FileProviders.Abstractions/10.0.0
-Microsoft.Extensions.FileProviders.Abstractions 10.0.15 | MIT
+Microsoft.Extensions.FileProviders.Abstractions 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.FileProviders.Abstractions/10.0.15
-Microsoft.Extensions.FileProviders.Physical 10.0.15 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.FileProviders.Abstractions/10.0.16
+Microsoft.Extensions.FileProviders.Physical 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.FileProviders.Physical/10.0.15
-Microsoft.Extensions.FileProviders.Physical 11.0.0 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.FileProviders.Physical/10.0.16
+Microsoft.Extensions.FileProviders.Physical 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.FileProviders.Physical/11.0.0
-Microsoft.Extensions.FileSystemGlobbing 10.0.15 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.FileProviders.Physical/11.0.1
+Microsoft.Extensions.FileSystemGlobbing 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.FileSystemGlobbing/10.0.15
-Microsoft.Extensions.FileSystemGlobbing 11.0.0 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.FileSystemGlobbing/10.0.16
+Microsoft.Extensions.FileSystemGlobbing 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.FileSystemGlobbing/11.0.0
+  https://www.nuget.org/packages/Microsoft.Extensions.FileSystemGlobbing/11.0.1
 Microsoft.Extensions.Hosting.Abstractions 10.0.0 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Extensions.Hosting.Abstractions/10.0.0
-Microsoft.Extensions.Hosting.Abstractions 10.0.15 | MIT
+Microsoft.Extensions.Hosting.Abstractions 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Hosting.Abstractions/10.0.15
-Microsoft.Extensions.Hosting 10.0.15 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Hosting.Abstractions/10.0.16
+Microsoft.Extensions.Hosting 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Hosting/10.0.15
-Microsoft.Extensions.Hosting 11.0.0 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Hosting/10.0.16
+Microsoft.Extensions.Hosting 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Hosting/11.0.0
-Microsoft.Extensions.Logging.Abstractions 10.0.15 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Hosting/11.0.1
+Microsoft.Extensions.Logging.Abstractions 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Logging.Abstractions/10.0.15
-Microsoft.Extensions.Logging.Configuration 10.0.15 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Logging.Abstractions/10.0.16
+Microsoft.Extensions.Logging.Configuration 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Logging.Configuration/10.0.15
-Microsoft.Extensions.Logging.Configuration 11.0.0 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Logging.Configuration/10.0.16
+Microsoft.Extensions.Logging.Configuration 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Logging.Configuration/11.0.0
-Microsoft.Extensions.Logging.Console 10.0.15 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Logging.Configuration/11.0.1
+Microsoft.Extensions.Logging.Console 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Logging.Console/10.0.15
-Microsoft.Extensions.Logging.Console 11.0.0 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Logging.Console/10.0.16
+Microsoft.Extensions.Logging.Console 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Logging.Console/11.0.0
-Microsoft.Extensions.Logging.Debug 10.0.15 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Logging.Console/11.0.1
+Microsoft.Extensions.Logging.Debug 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Logging.Debug/10.0.15
-Microsoft.Extensions.Logging.Debug 11.0.0 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Logging.Debug/10.0.16
+Microsoft.Extensions.Logging.Debug 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Logging.Debug/11.0.0
-Microsoft.Extensions.Logging.EventLog 10.0.15 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Logging.Debug/11.0.1
+Microsoft.Extensions.Logging.EventLog 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Logging.EventLog/10.0.15
-Microsoft.Extensions.Logging.EventLog 11.0.0 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Logging.EventLog/10.0.16
+Microsoft.Extensions.Logging.EventLog 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Logging.EventLog/11.0.0
-Microsoft.Extensions.Logging.EventSource 10.0.15 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Logging.EventLog/11.0.1
+Microsoft.Extensions.Logging.EventSource 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Logging.EventSource/10.0.15
-Microsoft.Extensions.Logging.EventSource 11.0.0 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Logging.EventSource/10.0.16
+Microsoft.Extensions.Logging.EventSource 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Logging.EventSource/11.0.0
-Microsoft.Extensions.Logging 10.0.15 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Logging.EventSource/11.0.1
+Microsoft.Extensions.Logging 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Logging/10.0.15
-Microsoft.Extensions.Logging 11.0.0 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Logging/10.0.16
+Microsoft.Extensions.Logging 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Logging/11.0.0
-Microsoft.Extensions.Options.ConfigurationExtensions 10.0.15 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Logging/11.0.1
+Microsoft.Extensions.Options.ConfigurationExtensions 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions/10.0.15
-Microsoft.Extensions.Options.ConfigurationExtensions 11.0.0 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions/10.0.16
+Microsoft.Extensions.Options.ConfigurationExtensions 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions/11.0.0
-Microsoft.Extensions.Options 10.0.15 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions/11.0.1
+Microsoft.Extensions.Options 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Options/10.0.15
-Microsoft.Extensions.Primitives 10.0.15 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Options/10.0.16
+Microsoft.Extensions.Primitives 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Primitives/10.0.15
+  https://www.nuget.org/packages/Microsoft.Extensions.Primitives/10.0.16
 Microsoft.Graphics.Win2D 1.4.0 | http://www.microsoft.com/web/webpi/eula/eula_win2d_10012014.htm
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Graphics.Win2D/1.4.0
@@ -362,63 +350,63 @@ Microsoft.IO.RecyclableMemoryStream 3.0.1 | MIT
 Microsoft.Maui.Controls.Build.Tasks 10.0.130 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Maui.Controls.Build.Tasks/10.0.130
-Microsoft.Maui.Controls.Build.Tasks 11.0.10 | MIT
+Microsoft.Maui.Controls.Build.Tasks 11.0.20 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Maui.Controls.Build.Tasks/11.0.10
+  https://www.nuget.org/packages/Microsoft.Maui.Controls.Build.Tasks/11.0.20
 Microsoft.Maui.Controls.Core 10.0.130 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Maui.Controls.Core/10.0.130
-Microsoft.Maui.Controls.Core 11.0.10 | MIT
+Microsoft.Maui.Controls.Core 11.0.20 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Maui.Controls.Core/11.0.10
+  https://www.nuget.org/packages/Microsoft.Maui.Controls.Core/11.0.20
 Microsoft.Maui.Controls.Xaml 10.0.130 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Maui.Controls.Xaml/10.0.130
-Microsoft.Maui.Controls.Xaml 11.0.10 | MIT
+Microsoft.Maui.Controls.Xaml 11.0.20 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Maui.Controls.Xaml/11.0.10
+  https://www.nuget.org/packages/Microsoft.Maui.Controls.Xaml/11.0.20
 Microsoft.Maui.Controls 10.0.130 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Maui.Controls/10.0.130
-Microsoft.Maui.Controls 11.0.10 | MIT
+Microsoft.Maui.Controls 11.0.20 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Maui.Controls/11.0.10
+  https://www.nuget.org/packages/Microsoft.Maui.Controls/11.0.20
 Microsoft.Maui.Core 10.0.130 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Maui.Core/10.0.130
-Microsoft.Maui.Core 11.0.10 | MIT
+Microsoft.Maui.Core 11.0.20 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Maui.Core/11.0.10
+  https://www.nuget.org/packages/Microsoft.Maui.Core/11.0.20
 Microsoft.Maui.Essentials 10.0.130 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Maui.Essentials/10.0.130
-Microsoft.Maui.Essentials 11.0.10 | MIT
+Microsoft.Maui.Essentials 11.0.20 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Maui.Essentials/11.0.10
+  https://www.nuget.org/packages/Microsoft.Maui.Essentials/11.0.20
 Microsoft.Maui.Graphics.Win2D.WinUI.Desktop 10.0.130 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Maui.Graphics.Win2D.WinUI.Desktop/10.0.130
-Microsoft.Maui.Graphics.Win2D.WinUI.Desktop 11.0.10 | MIT
+Microsoft.Maui.Graphics.Win2D.WinUI.Desktop 11.0.20 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Maui.Graphics.Win2D.WinUI.Desktop/11.0.10
+  https://www.nuget.org/packages/Microsoft.Maui.Graphics.Win2D.WinUI.Desktop/11.0.20
 Microsoft.Maui.Graphics 10.0.130 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Maui.Graphics/10.0.130
-Microsoft.Maui.Graphics 11.0.10 | MIT
+Microsoft.Maui.Graphics 11.0.20 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Maui.Graphics/11.0.10
+  https://www.nuget.org/packages/Microsoft.Maui.Graphics/11.0.20
 Microsoft.Maui.Resizetizer 10.0.130 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Maui.Resizetizer/10.0.130
-Microsoft.Maui.Resizetizer 11.0.10 | MIT
+Microsoft.Maui.Resizetizer 11.0.20 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Maui.Resizetizer/11.0.10
-Microsoft.NET.ILLink.Tasks 10.0.15 | MIT
+  https://www.nuget.org/packages/Microsoft.Maui.Resizetizer/11.0.20
+Microsoft.NET.ILLink.Tasks 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.NET.ILLink.Tasks/10.0.15
-Microsoft.NET.ILLink.Tasks 11.0.0 | MIT
+  https://www.nuget.org/packages/Microsoft.NET.ILLink.Tasks/10.0.16
+Microsoft.NET.ILLink.Tasks 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.NET.ILLink.Tasks/11.0.0
+  https://www.nuget.org/packages/Microsoft.NET.ILLink.Tasks/11.0.1
 Microsoft.NETCore.Platforms 1.1.0 | http://go.microsoft.com/fwlink/?LinkId=329770
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.NETCore.Platforms/1.1.0
@@ -440,18 +428,21 @@ Microsoft.NETFramework.ReferenceAssemblies.net481 1.0.3 | https://github.com/Mic
 Microsoft.NETFramework.ReferenceAssemblies 1.0.3 | https://github.com/Microsoft/dotnet/blob/master/LICENSE
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.NETFramework.ReferenceAssemblies/1.0.3
-Microsoft.SourceLink.Common 11.0.100 | MIT
+Microsoft.SourceLink.Common 11.0.101 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.SourceLink.Common/11.0.100
-Microsoft.SourceLink.GitHub 11.0.100 | MIT
+  https://www.nuget.org/packages/Microsoft.SourceLink.Common/11.0.101
+Microsoft.SourceLink.GitHub 11.0.101 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.SourceLink.GitHub/11.0.100
-Microsoft.Web.WebView2 1.0.4370.26 | Package file: LICENSE.txt
+  https://www.nuget.org/packages/Microsoft.SourceLink.GitHub/11.0.101
+Microsoft.Web.WebView2 1.0.4443.33 | Package file: LICENSE.txt
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4370.26
+  https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4443.33
 Microsoft.Windows.AI.MachineLearning 2.1.74 | Package file: license.txt
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Windows.AI.MachineLearning/2.1.74
+Microsoft.Windows.AI.MachineLearning 2.5.103 | Package file: license.txt
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.Windows.AI.MachineLearning/2.5.103
 Microsoft.Windows.SDK.BuildTools.MSIX 1.7.20250829.1 | Package file: sdk_license.txt
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Windows.SDK.BuildTools.MSIX/1.7.20250829.1
@@ -467,69 +458,105 @@ Microsoft.Windows.SDK.BuildTools 10.0.26100.8249 | https://aka.ms/WinSDKLicenseU
 Microsoft.Windows.SDK.BuildTools 10.0.28000.2705 | https://aka.ms/WinSDKLicenseURL
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Windows.SDK.BuildTools/10.0.28000.2705
+Microsoft.Windows.SDK.BuildTools 10.0.28000.2957 | https://aka.ms/WinSDKLicenseURL
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.Windows.SDK.BuildTools/10.0.28000.2957
 Microsoft.WindowsAppSDK.AI 1.8.76 | Package file: license.txt
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.WindowsAppSDK.AI/1.8.76
 Microsoft.WindowsAppSDK.AI 2.5.5 | Package file: license.txt
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.WindowsAppSDK.AI/2.5.5
+Microsoft.WindowsAppSDK.AI 2.7.2 | Package file: license.txt
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.WindowsAppSDK.AI/2.7.2
 Microsoft.WindowsAppSDK.Base 1.8.251216001 | Package file: license.txt
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.WindowsAppSDK.Base/1.8.251216001
 Microsoft.WindowsAppSDK.Base 2.0.4 | Package file: license.txt
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.WindowsAppSDK.Base/2.0.4
+Microsoft.WindowsAppSDK.Base 2.7.2 | Package file: license.txt
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.WindowsAppSDK.Base/2.7.2
 Microsoft.WindowsAppSDK.DWrite 1.8.25122902 | Package file: license.txt
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.WindowsAppSDK.DWrite/1.8.25122902
 Microsoft.WindowsAppSDK.DWrite 2.1.0 | Package file: license.txt
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.WindowsAppSDK.DWrite/2.1.0
+Microsoft.WindowsAppSDK.DWrite 2.7.2 | Package file: license.txt
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.WindowsAppSDK.DWrite/2.7.2
 Microsoft.WindowsAppSDK.Foundation 1.8.260527000 | Package file: license.txt
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.WindowsAppSDK.Foundation/1.8.260527000
 Microsoft.WindowsAppSDK.Foundation 2.3.12 | Package file: license.txt
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.WindowsAppSDK.Foundation/2.3.12
+Microsoft.WindowsAppSDK.Foundation 2.7.2 | Package file: license.txt
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.WindowsAppSDK.Foundation/2.7.2
 Microsoft.WindowsAppSDK.InteractiveExperiences 1.8.260525001 | Package file: license.txt
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.WindowsAppSDK.InteractiveExperiences/1.8.260525001
 Microsoft.WindowsAppSDK.InteractiveExperiences 2.1.9 | Package file: license.txt
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.WindowsAppSDK.InteractiveExperiences/2.1.9
+Microsoft.WindowsAppSDK.InteractiveExperiences 2.7.2 | Package file: license.txt
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.WindowsAppSDK.InteractiveExperiences/2.7.2
 Microsoft.WindowsAppSDK.ML 1.8.2197 | Package file: license.txt
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.WindowsAppSDK.ML/1.8.2197
 Microsoft.WindowsAppSDK.ML 2.1.94 | Package file: license.txt
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.WindowsAppSDK.ML/2.1.94
+Microsoft.WindowsAppSDK.ML 2.7.2 | Package file: license.txt
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.WindowsAppSDK.ML/2.7.2
 Microsoft.WindowsAppSDK.Runtime 1.8.260529003 | Package file: license.txt
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.WindowsAppSDK.Runtime/1.8.260529003
 Microsoft.WindowsAppSDK.Runtime 2.5.1 | Package file: license.txt
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.WindowsAppSDK.Runtime/2.5.1
+Microsoft.WindowsAppSDK.Runtime 2.7.2 | Package file: license.txt
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.WindowsAppSDK.Runtime/2.7.2
 Microsoft.WindowsAppSDK.Search 2.5.5 | Package file: license.txt
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.WindowsAppSDK.Search/2.5.5
+Microsoft.WindowsAppSDK.Search 2.7.2 | Package file: license.txt
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.WindowsAppSDK.Search/2.7.2
 Microsoft.WindowsAppSDK.Widgets 1.8.251231004 | Package file: license.txt
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.WindowsAppSDK.Widgets/1.8.251231004
 Microsoft.WindowsAppSDK.Widgets 2.0.5 | Package file: license.txt
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.WindowsAppSDK.Widgets/2.0.5
+Microsoft.WindowsAppSDK.Widgets 2.7.2 | Package file: license.txt
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.WindowsAppSDK.Widgets/2.7.2
 Microsoft.WindowsAppSDK.WinUI 1.8.260528001 | Package file: license.txt
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.WindowsAppSDK.WinUI/1.8.260528001
 Microsoft.WindowsAppSDK.WinUI 2.3.9 | Package file: license.txt
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.WindowsAppSDK.WinUI/2.3.9
+Microsoft.WindowsAppSDK.WinUI 2.7.2 | Package file: license.txt
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.WindowsAppSDK.WinUI/2.7.2
 Microsoft.WindowsAppSDK 1.8.260529003 | Package file: license.txt
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.WindowsAppSDK/1.8.260529003
 Microsoft.WindowsAppSDK 2.5.1 | Package file: license.txt
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.WindowsAppSDK/2.5.1
+Microsoft.WindowsAppSDK 2.7.2 | Package file: license.txt
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.WindowsAppSDK/2.7.2
 Microsoft.Xaml.Behaviors.Wpf 1.1.161 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Xaml.Behaviors.Wpf/1.1.161
@@ -570,17 +597,15 @@ OpenTK 3.3.3 | http://github.com/opentk/opentk/blob/master/License.txt
 OpenTK 4.9.4 | MIT
   Copyright (c) 2006 - 2020 Stefanos Apostolopoulos <stapostol@gmail.com> for the Open Toolkit library.
   https://www.nuget.org/packages/OpenTK/4.9.4
-PerformanceSharp.Analyzers 5.2.0 | MIT
-  Copyright (c) 2023-2026 Glenn Watson and Contributors
-  https://www.nuget.org/packages/PerformanceSharp.Analyzers/5.2.0
-Polyfill 12.0.0 | MIT
-  https://www.nuget.org/packages/Polyfill/12.0.0
-ReactiveList.Reactive 6.1.0 | MIT
-  Copyright © https://github.com/ChrisPulman 2026
-  https://www.nuget.org/packages/ReactiveList.Reactive/6.1.0
-ReactiveList 6.1.0 | MIT
-  Copyright © https://github.com/ChrisPulman 2026
-  https://www.nuget.org/packages/ReactiveList/6.1.0
+PerformanceSharp.Analyzers 5.6.2 | MIT
+  Copyright (c) Glenn Watson and Contributors
+  https://www.nuget.org/packages/PerformanceSharp.Analyzers/5.6.2
+ReactiveList.Reactive 7.1.0 | MIT
+  Copyright (c) ReactiveUI and Contributors
+  https://www.nuget.org/packages/ReactiveList.Reactive/7.1.0
+ReactiveList 7.1.0 | MIT
+  Copyright (c) ReactiveUI and Contributors
+  https://www.nuget.org/packages/ReactiveList/7.1.0
 ReactiveUI.Avalonia.Reactive 12.1.9 | MIT
   Copyright (c) 2019-2026 ReactiveUI and Avalonia Teams, and Contributors
   https://www.nuget.org/packages/ReactiveUI.Avalonia.Reactive/12.1.9
@@ -611,180 +636,231 @@ ReactiveUI.Binding.Wpf 12.2.0 | MIT
 ReactiveUI.Binding 12.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/ReactiveUI.Binding/12.2.0
-ReactiveUI.Core 28.0.0 | MIT
+ReactiveUI.Core 28.1.0 | MIT
   Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Core/28.0.0
-ReactiveUI.Disposables 10.4.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.Core/28.1.0
+ReactiveUI.Disposables 11.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Disposables/10.4.0
-ReactiveUI.Drawing 28.0.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.Disposables/11.2.0
+ReactiveUI.Drawing 28.1.0 | MIT
   Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Drawing/28.0.0
+  https://www.nuget.org/packages/ReactiveUI.Drawing/28.1.0
+ReactiveUI.Hosting.Extensions.Avalonia 8.0.0 | MIT
+  Copyright (c) ReactiveUI and Contributors
+  https://www.nuget.org/packages/ReactiveUI.Hosting.Extensions.Avalonia/8.0.0
+ReactiveUI.Hosting.Extensions.MainUIThread 8.0.0 | MIT
+  Copyright (c) ReactiveUI and Contributors
+  https://www.nuget.org/packages/ReactiveUI.Hosting.Extensions.MainUIThread/8.0.0
+ReactiveUI.Hosting.Extensions.ReactiveUI.Avalonia 8.0.0 | MIT
+  Copyright (c) ReactiveUI and Contributors
+  https://www.nuget.org/packages/ReactiveUI.Hosting.Extensions.ReactiveUI.Avalonia/8.0.0
+ReactiveUI.Hosting.Extensions.ReactiveUI.WinForms 8.0.0 | MIT
+  Copyright (c) ReactiveUI and Contributors
+  https://www.nuget.org/packages/ReactiveUI.Hosting.Extensions.ReactiveUI.WinForms/8.0.0
+ReactiveUI.Hosting.Extensions.ReactiveUI.WinUI 8.0.0 | MIT
+  Copyright (c) ReactiveUI and Contributors
+  https://www.nuget.org/packages/ReactiveUI.Hosting.Extensions.ReactiveUI.WinUI/8.0.0
+ReactiveUI.Hosting.Extensions.ReactiveUI.Wpf 8.0.0 | MIT
+  Copyright (c) ReactiveUI and Contributors
+  https://www.nuget.org/packages/ReactiveUI.Hosting.Extensions.ReactiveUI.Wpf/8.0.0
+ReactiveUI.Hosting.Extensions.WinForms 8.0.0 | MIT
+  Copyright (c) ReactiveUI and Contributors
+  https://www.nuget.org/packages/ReactiveUI.Hosting.Extensions.WinForms/8.0.0
+ReactiveUI.Hosting.Extensions.WinUI 8.0.0 | MIT
+  Copyright (c) ReactiveUI and Contributors
+  https://www.nuget.org/packages/ReactiveUI.Hosting.Extensions.WinUI/8.0.0
+ReactiveUI.Hosting.Extensions.Wpf 8.0.0 | MIT
+  Copyright (c) ReactiveUI and Contributors
+  https://www.nuget.org/packages/ReactiveUI.Hosting.Extensions.Wpf/8.0.0
 ReactiveUI.Primitives.Avalonia.Reactive 10.4.0 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/ReactiveUI.Primitives.Avalonia.Reactive/10.4.0
 ReactiveUI.Primitives.Avalonia 10.4.0 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/ReactiveUI.Primitives.Avalonia/10.4.0
-ReactiveUI.Primitives.Core 10.4.0 | MIT
+ReactiveUI.Primitives.Core 11.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Primitives.Core/10.4.0
-ReactiveUI.Primitives.Maui.Reactive 10.4.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.Primitives.Core/11.2.0
+ReactiveUI.Primitives.Maui.Reactive 11.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Primitives.Maui.Reactive/10.4.0
-ReactiveUI.Primitives.Maui 10.4.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.Primitives.Maui.Reactive/11.2.0
+ReactiveUI.Primitives.Maui 11.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Primitives.Maui/10.4.0
-ReactiveUI.Primitives.ObservableEvents 10.4.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.Primitives.Maui/11.2.0
+ReactiveUI.Primitives.ObservableEvents 11.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Primitives.ObservableEvents/10.4.0
-ReactiveUI.Primitives.Reactive 10.4.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.Primitives.ObservableEvents/11.2.0
+ReactiveUI.Primitives.Reactive 11.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Primitives.Reactive/10.4.0
+  https://www.nuget.org/packages/ReactiveUI.Primitives.Reactive/11.2.0
 ReactiveUI.Primitives.WinForms.Reactive 10.4.0 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/ReactiveUI.Primitives.WinForms.Reactive/10.4.0
-ReactiveUI.Primitives.WinForms 10.4.0 | MIT
+ReactiveUI.Primitives.WinForms 11.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Primitives.WinForms/10.4.0
+  https://www.nuget.org/packages/ReactiveUI.Primitives.WinForms/11.2.0
+ReactiveUI.Primitives.WinUI.Reactive 10.4.0 | MIT
+  Copyright (c) ReactiveUI and Contributors
+  https://www.nuget.org/packages/ReactiveUI.Primitives.WinUI.Reactive/10.4.0
+ReactiveUI.Primitives.WinUI 10.4.0 | MIT
+  Copyright (c) ReactiveUI and Contributors
+  https://www.nuget.org/packages/ReactiveUI.Primitives.WinUI/10.4.0
 ReactiveUI.Primitives.Wpf.Reactive 10.4.0 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/ReactiveUI.Primitives.Wpf.Reactive/10.4.0
-ReactiveUI.Primitives.Wpf 10.4.0 | MIT
+ReactiveUI.Primitives.Wpf 11.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Primitives.Wpf/10.4.0
-ReactiveUI.Primitives 10.4.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.Primitives.Wpf/11.2.0
+ReactiveUI.Primitives 11.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Primitives/10.4.0
-ReactiveUI.Reactive 28.0.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.Primitives/11.2.0
+ReactiveUI.Reactive 28.1.0 | MIT
   Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Reactive/28.0.0
+  https://www.nuget.org/packages/ReactiveUI.Reactive/28.1.0
 ReactiveUI.SourceGenerators 7.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/ReactiveUI.SourceGenerators/7.2.0
-ReactiveUI.WinForms.Reactive 28.0.0 | MIT
+ReactiveUI.WinForms.Reactive 28.1.0 | MIT
   Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/ReactiveUI.WinForms.Reactive/28.0.0
-ReactiveUI.WinForms 28.0.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.WinForms.Reactive/28.1.0
+ReactiveUI.WinForms 28.1.0 | MIT
   Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/ReactiveUI.WinForms/28.0.0
-ReactiveUI.WPF.Reactive 28.0.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.WinForms/28.1.0
+ReactiveUI.WinUI.Reactive 28.1.0 | MIT
   Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/ReactiveUI.WPF.Reactive/28.0.0
-ReactiveUI.WPF 28.0.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.WinUI.Reactive/28.1.0
+ReactiveUI.WinUI 28.1.0 | MIT
   Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/ReactiveUI.WPF/28.0.0
-ReactiveUI 28.0.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.WinUI/28.1.0
+ReactiveUI.WPF.Reactive 28.1.0 | MIT
   Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/ReactiveUI/28.0.0
-Roslynator.Analyzers 5.0.1 | Apache-2.0
-  Copyright (c) 2016-2023 Josef Pihrt
-  https://www.nuget.org/packages/Roslynator.Analyzers/5.0.1
-SecuritySharp.Analyzers 5.2.0 | MIT
-  Copyright (c) 2023-2026 Glenn Watson and Contributors
-  https://www.nuget.org/packages/SecuritySharp.Analyzers/5.2.0
-SkiaSharp.HarfBuzz 4.158.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.WPF.Reactive/28.1.0
+ReactiveUI.WPF 28.1.0 | MIT
+  Copyright (c) .NET Foundation and Contributors
+  https://www.nuget.org/packages/ReactiveUI.WPF/28.1.0
+ReactiveUI 28.1.0 | MIT
+  Copyright (c) .NET Foundation and Contributors
+  https://www.nuget.org/packages/ReactiveUI/28.1.0
+SecuritySharp.Analyzers 5.6.2 | MIT
+  Copyright (c) Glenn Watson and Contributors
+  https://www.nuget.org/packages/SecuritySharp.Analyzers/5.6.2
+SkiaSharp.HarfBuzz 4.159.0 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/SkiaSharp.HarfBuzz/4.158.0
-SkiaSharp.NativeAssets.Android 4.158.0 | MIT
+  https://www.nuget.org/packages/SkiaSharp.HarfBuzz/4.159.0
+SkiaSharp.NativeAssets.Android 4.159.0 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/SkiaSharp.NativeAssets.Android/4.158.0
+  https://www.nuget.org/packages/SkiaSharp.NativeAssets.Android/4.159.0
 SkiaSharp.NativeAssets.iOS 4.158.0 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/SkiaSharp.NativeAssets.iOS/4.158.0
-SkiaSharp.NativeAssets.Linux.NoDependencies 4.158.0 | MIT
+SkiaSharp.NativeAssets.Linux.NoDependencies 4.159.0 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/SkiaSharp.NativeAssets.Linux.NoDependencies/4.158.0
-SkiaSharp.NativeAssets.Linux 4.158.0 | MIT
+  https://www.nuget.org/packages/SkiaSharp.NativeAssets.Linux.NoDependencies/4.159.0
+SkiaSharp.NativeAssets.Linux 4.159.0 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/SkiaSharp.NativeAssets.Linux/4.158.0
+  https://www.nuget.org/packages/SkiaSharp.NativeAssets.Linux/4.159.0
 SkiaSharp.NativeAssets.MacCatalyst 4.158.0 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/SkiaSharp.NativeAssets.MacCatalyst/4.158.0
-SkiaSharp.NativeAssets.macOS 4.158.0 | MIT
+SkiaSharp.NativeAssets.macOS 4.159.0 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/SkiaSharp.NativeAssets.macOS/4.158.0
-SkiaSharp.NativeAssets.WebAssembly 4.158.0 | MIT
+  https://www.nuget.org/packages/SkiaSharp.NativeAssets.macOS/4.159.0
+SkiaSharp.NativeAssets.WebAssembly 4.159.0 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/SkiaSharp.NativeAssets.WebAssembly/4.158.0
-SkiaSharp.NativeAssets.Win32 4.158.0 | MIT
+  https://www.nuget.org/packages/SkiaSharp.NativeAssets.WebAssembly/4.159.0
+SkiaSharp.NativeAssets.Win32 4.159.0 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/SkiaSharp.NativeAssets.Win32/4.158.0
-SkiaSharp.NativeAssets.WinUI 4.158.0 | MIT
+  https://www.nuget.org/packages/SkiaSharp.NativeAssets.Win32/4.159.0
+SkiaSharp.NativeAssets.WinUI 4.159.0 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/SkiaSharp.NativeAssets.WinUI/4.158.0
-SkiaSharp.Views.Desktop.Common 4.158.0 | MIT
+  https://www.nuget.org/packages/SkiaSharp.NativeAssets.WinUI/4.159.0
+SkiaSharp.Views.Desktop.Common 4.159.0 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/SkiaSharp.Views.Desktop.Common/4.158.0
-SkiaSharp.Views.Maui.Controls 4.158.0 | MIT
+  https://www.nuget.org/packages/SkiaSharp.Views.Desktop.Common/4.159.0
+SkiaSharp.Views.Maui.Controls 4.159.0 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/SkiaSharp.Views.Maui.Controls/4.158.0
-SkiaSharp.Views.Maui.Core 4.158.0 | MIT
+  https://www.nuget.org/packages/SkiaSharp.Views.Maui.Controls/4.159.0
+SkiaSharp.Views.Maui.Core 4.159.0 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/SkiaSharp.Views.Maui.Core/4.158.0
-SkiaSharp.Views.WinUI 4.158.0 | MIT
+  https://www.nuget.org/packages/SkiaSharp.Views.Maui.Core/4.159.0
+SkiaSharp.Views.WinUI 4.159.0 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/SkiaSharp.Views.WinUI/4.158.0
-SkiaSharp.Views.WPF 4.158.0 | MIT
+  https://www.nuget.org/packages/SkiaSharp.Views.WinUI/4.159.0
+SkiaSharp.Views.WPF 4.159.0 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/SkiaSharp.Views.WPF/4.158.0
-SkiaSharp.Views 4.158.0 | MIT
+  https://www.nuget.org/packages/SkiaSharp.Views.WPF/4.159.0
+SkiaSharp.Views 4.159.0 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/SkiaSharp.Views/4.158.0
-SkiaSharp 4.158.0 | MIT
+  https://www.nuget.org/packages/SkiaSharp.Views/4.159.0
+SkiaSharp 4.159.0 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/SkiaSharp/4.158.0
+  https://www.nuget.org/packages/SkiaSharp/4.159.0
 Splat.Builder 22.1.0 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/Splat.Builder/22.1.0
+Splat.Builder 23.1.0 | MIT
+  Copyright (c) ReactiveUI and Contributors
+  https://www.nuget.org/packages/Splat.Builder/23.1.0
 Splat.Core 22.1.0 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/Splat.Core/22.1.0
-Splat.Drawing 22.0.1 | MIT
-  Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/Splat.Drawing/22.0.1
+Splat.Core 23.1.0 | MIT
+  Copyright (c) ReactiveUI and Contributors
+  https://www.nuget.org/packages/Splat.Core/23.1.0
+Splat.Drawing 22.1.0 | MIT
+  Copyright (c) ReactiveUI and Contributors
+  https://www.nuget.org/packages/Splat.Drawing/22.1.0
 Splat.Logging 22.1.0 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/Splat.Logging/22.1.0
-Splat.Microsoft.Extensions.DependencyInjection 22.0.1 | MIT
-  Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/Splat.Microsoft.Extensions.DependencyInjection/22.0.1
+Splat.Logging 23.1.0 | MIT
+  Copyright (c) ReactiveUI and Contributors
+  https://www.nuget.org/packages/Splat.Logging/23.1.0
+Splat.Microsoft.Extensions.DependencyInjection 23.1.0 | MIT
+  Copyright (c) ReactiveUI and Contributors
+  https://www.nuget.org/packages/Splat.Microsoft.Extensions.DependencyInjection/23.1.0
 Splat 22.1.0 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/Splat/22.1.0
-StyleSharp.Analyzers 5.2.0 | MIT
-  Copyright (c) 2023-2026 Glenn Watson and Contributors
-  https://www.nuget.org/packages/StyleSharp.Analyzers/5.2.0
+Splat 23.1.0 | MIT
+  Copyright (c) ReactiveUI and Contributors
+  https://www.nuget.org/packages/Splat/23.1.0
+StyleSharp.Analyzers 5.6.2 | MIT
+  Copyright (c) Glenn Watson and Contributors
+  https://www.nuget.org/packages/StyleSharp.Analyzers/5.6.2
 System.Buffers 4.6.1 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/System.Buffers/4.6.1
 System.Collections.Immutable 10.0.10 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/System.Collections.Immutable/10.0.10
-System.Collections.Immutable 11.0.0 | MIT
+System.Collections.Immutable 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/System.Collections.Immutable/11.0.0
+  https://www.nuget.org/packages/System.Collections.Immutable/11.0.1
+System.Collections.Immutable 9.0.0 | MIT
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/System.Collections.Immutable/9.0.0
 System.ComponentModel.Annotations 5.0.0 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/System.ComponentModel.Annotations/5.0.0
-System.Diagnostics.DiagnosticSource 10.0.15 | MIT
+System.Diagnostics.DiagnosticSource 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/System.Diagnostics.DiagnosticSource/10.0.15
-System.Diagnostics.EventLog 10.0.15 | MIT
+  https://www.nuget.org/packages/System.Diagnostics.DiagnosticSource/10.0.16
+System.Diagnostics.EventLog 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/System.Diagnostics.EventLog/10.0.15
-System.Diagnostics.EventLog 11.0.0 | MIT
+  https://www.nuget.org/packages/System.Diagnostics.EventLog/10.0.16
+System.Diagnostics.EventLog 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/System.Diagnostics.EventLog/11.0.0
+  https://www.nuget.org/packages/System.Diagnostics.EventLog/11.0.1
 System.Drawing.Primitives 4.3.0 | http://go.microsoft.com/fwlink/?LinkId=329770
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/System.Drawing.Primitives/4.3.0
-System.IO.Hashing 11.0.0 | MIT
+System.IO.Hashing 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/System.IO.Hashing/11.0.0
-System.IO.Pipelines 10.0.15 | MIT
+  https://www.nuget.org/packages/System.IO.Hashing/11.0.1
+System.IO.Pipelines 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/System.IO.Pipelines/10.0.15
+  https://www.nuget.org/packages/System.IO.Pipelines/10.0.16
 System.Memory 4.6.3 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/System.Memory/4.6.3
@@ -797,24 +873,27 @@ System.Numerics.Vectors 4.6.1 | MIT
 System.Reactive 7.0.0 | MIT
   Copyright (c) .NET Foundation and Contributors.
   https://www.nuget.org/packages/System.Reactive/7.0.0
-System.Reflection.Metadata 10.0.10 | MIT
+System.Reflection.Metadata 9.0.0 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/System.Reflection.Metadata/10.0.10
+  https://www.nuget.org/packages/System.Reflection.Metadata/9.0.0
 System.Runtime.CompilerServices.Unsafe 6.1.2 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/System.Runtime.CompilerServices.Unsafe/6.1.2
 System.Text.Encoding.CodePages 8.0.0 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/System.Text.Encoding.CodePages/8.0.0
-System.Text.Encodings.Web 10.0.15 | MIT
+System.Text.Encodings.Web 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/System.Text.Encodings.Web/10.0.15
-System.Text.Json 10.0.15 | MIT
+  https://www.nuget.org/packages/System.Text.Encodings.Web/10.0.16
+System.Text.Json 10.0.16 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/System.Text.Json/10.0.15
-System.Threading.Channels 11.0.0 | MIT
+  https://www.nuget.org/packages/System.Text.Json/10.0.16
+System.Threading.Channels 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/System.Threading.Channels/11.0.0
+  https://www.nuget.org/packages/System.Threading.Channels/11.0.1
+System.Threading.Tasks.Extensions 4.6.0 | MIT
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/System.Threading.Tasks.Extensions/4.6.0
 System.Threading.Tasks.Extensions 4.6.3 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/System.Threading.Tasks.Extensions/4.6.3
@@ -866,9 +945,9 @@ Xamarin.AndroidX.Annotation.Experimental 1.6.0.1 | MIT AND Apache-2.0
 Xamarin.AndroidX.Annotation.Jvm 1.11.0 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Xamarin.AndroidX.Annotation.Jvm/1.11.0
-Xamarin.AndroidX.Annotation 1.10.0.1 | MIT AND Apache-2.0
+Xamarin.AndroidX.Annotation 1.11.0 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.AndroidX.Annotation/1.10.0.1
+  https://www.nuget.org/packages/Xamarin.AndroidX.Annotation/1.11.0
 Xamarin.AndroidX.AppCompat.AppCompatResources 1.7.1.1 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Xamarin.AndroidX.AppCompat.AppCompatResources/1.7.1.1
@@ -908,18 +987,18 @@ Xamarin.AndroidX.Collection.Jvm 1.7.0 | MIT AND Apache-2.0
 Xamarin.AndroidX.Collection.Ktx 1.7.0 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Xamarin.AndroidX.Collection.Ktx/1.7.0
-Xamarin.AndroidX.Collection 1.6.0.1 | MIT AND Apache-2.0
+Xamarin.AndroidX.Collection 1.7.0 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.AndroidX.Collection/1.6.0.1
-Xamarin.AndroidX.Compose.Runtime.Annotation.Android 1.12.1 | MIT AND Apache-2.0
+  https://www.nuget.org/packages/Xamarin.AndroidX.Collection/1.7.0
+Xamarin.AndroidX.Compose.Runtime.Annotation.Android 1.13.0 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.AndroidX.Compose.Runtime.Annotation.Android/1.12.1
-Xamarin.AndroidX.Compose.Runtime.Annotation.Jvm 1.12.1 | MIT AND Apache-2.0
+  https://www.nuget.org/packages/Xamarin.AndroidX.Compose.Runtime.Annotation.Android/1.13.0
+Xamarin.AndroidX.Compose.Runtime.Annotation.Jvm 1.13.0 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.AndroidX.Compose.Runtime.Annotation.Jvm/1.12.1
-Xamarin.AndroidX.Compose.Runtime.Annotation 1.12.1 | MIT AND Apache-2.0
+  https://www.nuget.org/packages/Xamarin.AndroidX.Compose.Runtime.Annotation.Jvm/1.13.0
+Xamarin.AndroidX.Compose.Runtime.Annotation 1.13.0 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.AndroidX.Compose.Runtime.Annotation/1.12.1
+  https://www.nuget.org/packages/Xamarin.AndroidX.Compose.Runtime.Annotation/1.13.0
 Xamarin.AndroidX.Concurrent.Futures 1.3.0.4 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Xamarin.AndroidX.Concurrent.Futures/1.3.0.4
@@ -941,15 +1020,15 @@ Xamarin.AndroidX.CoordinatorLayout 1.3.0.3 | MIT AND Apache-2.0
 Xamarin.AndroidX.CoordinatorLayout 1.3.0.6 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Xamarin.AndroidX.CoordinatorLayout/1.3.0.6
-Xamarin.AndroidX.Core.Core.Ktx 1.19.0.1 | MIT AND Apache-2.0
+Xamarin.AndroidX.Core.Core.Ktx 1.19.1 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.AndroidX.Core.Core.Ktx/1.19.0.1
+  https://www.nuget.org/packages/Xamarin.AndroidX.Core.Core.Ktx/1.19.1
 Xamarin.AndroidX.Core.ViewTree 1.0.0.6 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Xamarin.AndroidX.Core.ViewTree/1.0.0.6
-Xamarin.AndroidX.Core 1.19.0.1 | MIT AND Apache-2.0
+Xamarin.AndroidX.Core 1.19.1 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.AndroidX.Core/1.19.0.1
+  https://www.nuget.org/packages/Xamarin.AndroidX.Core/1.19.1
 Xamarin.AndroidX.Credentials 1.6.0.1 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Xamarin.AndroidX.Credentials/1.6.0.1
@@ -1022,51 +1101,51 @@ Xamarin.AndroidX.Graphics.Shapes 1.1.0.3 | MIT AND Apache-2.0
 Xamarin.AndroidX.Interpolator 1.0.0.37 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Xamarin.AndroidX.Interpolator/1.0.0.37
-Xamarin.AndroidX.Lifecycle.Common.Jvm 2.11.0.1 | MIT AND Apache-2.0
+Xamarin.AndroidX.Lifecycle.Common.Jvm 2.11.1 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.Common.Jvm/2.11.0.1
-Xamarin.AndroidX.Lifecycle.Common 2.11.0.1 | MIT AND Apache-2.0
+  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.Common.Jvm/2.11.1
+Xamarin.AndroidX.Lifecycle.Common 2.11.1 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.Common/2.11.0.1
-Xamarin.AndroidX.Lifecycle.LiveData.Core.Ktx 2.11.0.1 | MIT AND Apache-2.0
+  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.Common/2.11.1
+Xamarin.AndroidX.Lifecycle.LiveData.Core.Ktx 2.11.1 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.LiveData.Core.Ktx/2.11.0.1
-Xamarin.AndroidX.Lifecycle.LiveData.Core 2.11.0.1 | MIT AND Apache-2.0
+  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.LiveData.Core.Ktx/2.11.1
+Xamarin.AndroidX.Lifecycle.LiveData.Core 2.11.1 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.LiveData.Core/2.11.0.1
-Xamarin.AndroidX.Lifecycle.LiveData 2.11.0.1 | MIT AND Apache-2.0
+  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.LiveData.Core/2.11.1
+Xamarin.AndroidX.Lifecycle.LiveData 2.11.1 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.LiveData/2.11.0.1
-Xamarin.AndroidX.Lifecycle.Process 2.11.0.1 | MIT AND Apache-2.0
+  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.LiveData/2.11.1
+Xamarin.AndroidX.Lifecycle.Process 2.11.1 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.Process/2.11.0.1
-Xamarin.AndroidX.Lifecycle.Runtime.Android 2.11.0.1 | MIT AND Apache-2.0
+  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.Process/2.11.1
+Xamarin.AndroidX.Lifecycle.Runtime.Android 2.11.1 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.Runtime.Android/2.11.0.1
-Xamarin.AndroidX.Lifecycle.Runtime.Ktx.Android 2.11.0.1 | MIT AND Apache-2.0
+  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.Runtime.Android/2.11.1
+Xamarin.AndroidX.Lifecycle.Runtime.Ktx.Android 2.11.1 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.Runtime.Ktx.Android/2.11.0.1
-Xamarin.AndroidX.Lifecycle.Runtime.Ktx 2.11.0.1 | MIT AND Apache-2.0
+  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.Runtime.Ktx.Android/2.11.1
+Xamarin.AndroidX.Lifecycle.Runtime.Ktx 2.11.1 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.Runtime.Ktx/2.11.0.1
-Xamarin.AndroidX.Lifecycle.Runtime 2.11.0.1 | MIT AND Apache-2.0
+  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.Runtime.Ktx/2.11.1
+Xamarin.AndroidX.Lifecycle.Runtime 2.11.1 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.Runtime/2.11.0.1
-Xamarin.AndroidX.Lifecycle.ViewModel.Android 2.11.0.1 | MIT AND Apache-2.0
+  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.Runtime/2.11.1
+Xamarin.AndroidX.Lifecycle.ViewModel.Android 2.11.1 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.ViewModel.Android/2.11.0.1
-Xamarin.AndroidX.Lifecycle.ViewModel.Ktx 2.11.0.1 | MIT AND Apache-2.0
+  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.ViewModel.Android/2.11.1
+Xamarin.AndroidX.Lifecycle.ViewModel.Ktx 2.11.1 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.ViewModel.Ktx/2.11.0.1
-Xamarin.AndroidX.Lifecycle.ViewModel 2.11.0.1 | MIT AND Apache-2.0
+  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.ViewModel.Ktx/2.11.1
+Xamarin.AndroidX.Lifecycle.ViewModel 2.11.1 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.ViewModel/2.11.0.1
-Xamarin.AndroidX.Lifecycle.ViewModelSavedState.Android 2.11.0.1 | MIT AND Apache-2.0
+  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.ViewModel/2.11.1
+Xamarin.AndroidX.Lifecycle.ViewModelSavedState.Android 2.11.1 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.ViewModelSavedState.Android/2.11.0.1
-Xamarin.AndroidX.Lifecycle.ViewModelSavedState 2.11.0.1 | MIT AND Apache-2.0
+  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.ViewModelSavedState.Android/2.11.1
+Xamarin.AndroidX.Lifecycle.ViewModelSavedState 2.11.1 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.ViewModelSavedState/2.11.0.1
+  https://www.nuget.org/packages/Xamarin.AndroidX.Lifecycle.ViewModelSavedState/2.11.1
 Xamarin.AndroidX.Loader 1.1.0.34 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Xamarin.AndroidX.Loader/1.1.0.34
@@ -1157,12 +1236,12 @@ Xamarin.AndroidX.SwipeRefreshLayout 1.1.0.29 | MIT AND Apache-2.0
 Xamarin.AndroidX.SwipeRefreshLayout 1.2.0.3 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Xamarin.AndroidX.SwipeRefreshLayout/1.2.0.3
-Xamarin.AndroidX.Tracing.Tracing.Android 1.3.0.4 | MIT AND Apache-2.0
+Xamarin.AndroidX.Tracing.Tracing.Android 2.0.3 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.AndroidX.Tracing.Tracing.Android/1.3.0.4
-Xamarin.AndroidX.Tracing.Tracing 1.3.0.4 | MIT AND Apache-2.0
+  https://www.nuget.org/packages/Xamarin.AndroidX.Tracing.Tracing.Android/2.0.3
+Xamarin.AndroidX.Tracing.Tracing 2.0.3 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.AndroidX.Tracing.Tracing/1.3.0.4
+  https://www.nuget.org/packages/Xamarin.AndroidX.Tracing.Tracing/2.0.3
 Xamarin.AndroidX.Transition 1.6.0.1 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Xamarin.AndroidX.Transition/1.6.0.1
@@ -1265,42 +1344,54 @@ Xamarin.KotlinX.Coroutines.Core.Jvm 1.11.0.1 | MIT AND Apache-2.0
 Xamarin.KotlinX.Coroutines.Core 1.11.0.1 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Xamarin.KotlinX.Coroutines.Core/1.11.0.1
-Xamarin.KotlinX.Serialization.Core.Jvm 1.11.0.1 | MIT AND Apache-2.0
+Xamarin.KotlinX.Serialization.Core.Jvm 1.13.0 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.KotlinX.Serialization.Core.Jvm/1.11.0.1
-Xamarin.KotlinX.Serialization.Core 1.11.0.1 | MIT AND Apache-2.0
+  https://www.nuget.org/packages/Xamarin.KotlinX.Serialization.Core.Jvm/1.13.0
+Xamarin.KotlinX.Serialization.Core 1.13.0 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.KotlinX.Serialization.Core/1.11.0.1
+  https://www.nuget.org/packages/Xamarin.KotlinX.Serialization.Core/1.13.0
 
 Examples, tests, benchmarks and tooling only
 
-Avalonia.Android 12.2.0 | MIT
+Avalonia.Android 12.2.2 | MIT
   Copyright 2013-2026 © The AvaloniaUI Project
-  https://www.nuget.org/packages/Avalonia.Android/12.2.0
-Avalonia.Browser 12.2.0 | MIT
+  https://www.nuget.org/packages/Avalonia.Android/12.2.2
+Avalonia.Browser 12.2.2 | MIT
   Copyright 2013-2026 © The AvaloniaUI Project
-  https://www.nuget.org/packages/Avalonia.Browser/12.2.0
-Avalonia.Fonts.Inter 12.2.0 | MIT
+  https://www.nuget.org/packages/Avalonia.Browser/12.2.2
+Avalonia.Fonts.Inter 12.2.2 | MIT
   Copyright 2013-2026 © The AvaloniaUI Project
-  https://www.nuget.org/packages/Avalonia.Fonts.Inter/12.2.0
-Avalonia.Headless 12.2.0 | MIT
+  https://www.nuget.org/packages/Avalonia.Fonts.Inter/12.2.2
+Avalonia.Headless 12.2.2 | MIT
   Copyright 2013-2026 © The AvaloniaUI Project
-  https://www.nuget.org/packages/Avalonia.Headless/12.2.0
+  https://www.nuget.org/packages/Avalonia.Headless/12.2.2
 Avalonia.iOS 12.2.0 | MIT
   Copyright 2013-2026 © The AvaloniaUI Project
   https://www.nuget.org/packages/Avalonia.iOS/12.2.0
 AvaloniaUI.DiagnosticsSupport 2.2.3 | No license declared in the package manifest (debug example only)
   Copyright 2019-2026 © AvaloniaUI OÜ
   https://www.nuget.org/packages/AvaloniaUI.DiagnosticsSupport/2.2.3
-BenchmarkDotNet.Annotations 0.15.8 | MIT
+Azure.Core 1.53.0 | MIT
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Azure.Core/1.53.0
+Azure.Identity 1.21.0 | MIT
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Azure.Identity/1.21.0
+BenchmarkDotNet.Annotations 0.16.0-preview.2 | MIT
   .NET Foundation and contributors
-  https://www.nuget.org/packages/BenchmarkDotNet.Annotations/0.15.8
-BenchmarkDotNet 0.15.8 | MIT
+  https://www.nuget.org/packages/BenchmarkDotNet.Annotations/0.16.0-preview.2
+BenchmarkDotNet 0.16.0-preview.2 | MIT
   .NET Foundation and contributors
-  https://www.nuget.org/packages/BenchmarkDotNet/0.15.8
+  https://www.nuget.org/packages/BenchmarkDotNet/0.16.0-preview.2
 CommandLineParser 2.9.1 | Package file: License.md
   Copyright (c) 2005 - 2020 Giacomo Stelluti Scala & Contributors
   https://www.nuget.org/packages/CommandLineParser/2.9.1
+CsCheck 5.0.2 | Apache-2.0
+  Copyright 2026
+  https://www.nuget.org/packages/CsCheck/5.0.2
+deniszykov.WebSocketListener 4.2.19 | https://opensource.org/licenses/MIT
+  Valeriano Tortola, Denis Zykov
+  https://www.nuget.org/packages/deniszykov.WebSocketListener/4.2.19
 DocumentFormat.OpenXml.Framework 3.5.1 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/DocumentFormat.OpenXml.Framework/3.5.1
@@ -1331,42 +1422,75 @@ Iced 1.21.0 | MIT
 Microsoft.ApplicationInsights 2.23.0 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.ApplicationInsights/2.23.0
-Microsoft.CodeCoverage 18.12.0 | MIT
+Microsoft.Bcl.AsyncInterfaces 10.0.11 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.CodeCoverage/18.12.0
-Microsoft.Diagnostics.NETCore.Client 0.2.510501 | MIT
+  https://www.nuget.org/packages/Microsoft.Bcl.AsyncInterfaces/10.0.11
+Microsoft.CodeCoverage 18.13.0 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Diagnostics.NETCore.Client/0.2.510501
-Microsoft.Diagnostics.Runtime 3.1.512801 | MIT
+  https://www.nuget.org/packages/Microsoft.CodeCoverage/18.13.0
+Microsoft.Diagnostics.NETCore.Client 0.2.661903 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Diagnostics.Runtime/3.1.512801
-Microsoft.Diagnostics.Tracing.TraceEvent 3.1.21 | MIT
+  https://www.nuget.org/packages/Microsoft.Diagnostics.NETCore.Client/0.2.661903
+Microsoft.Diagnostics.Runtime 4.1.745802 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Diagnostics.Tracing.TraceEvent/3.1.21
+  https://www.nuget.org/packages/Microsoft.Diagnostics.Runtime/4.1.745802
+Microsoft.Diagnostics.Tracing.TraceEvent 3.2.5 | MIT
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.Diagnostics.Tracing.TraceEvent/3.2.5
 Microsoft.DiaSymReader 2.2.10 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.DiaSymReader/2.2.10
-Microsoft.DotNet.PlatformAbstractions 3.1.6 | Package file: LICENSE.TXT
+Microsoft.Extensions.Configuration.Abstractions 10.0.3 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.DotNet.PlatformAbstractions/3.1.6
+  https://www.nuget.org/packages/Microsoft.Extensions.Configuration.Abstractions/10.0.3
+Microsoft.Extensions.DependencyInjection.Abstractions 10.0.3 | MIT
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions/10.0.3
 Microsoft.Extensions.DependencyInjection.Abstractions 8.0.0 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions/8.0.0
 Microsoft.Extensions.DependencyModel 10.0.10 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Extensions.DependencyModel/10.0.10
+Microsoft.Extensions.Diagnostics.Abstractions 10.0.3 | MIT
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.Extensions.Diagnostics.Abstractions/10.0.3
+Microsoft.Extensions.FileProviders.Abstractions 10.0.3 | MIT
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.Extensions.FileProviders.Abstractions/10.0.3
+Microsoft.Extensions.Hosting.Abstractions 10.0.3 | MIT
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.Extensions.Hosting.Abstractions/10.0.3
+Microsoft.Extensions.Logging.Abstractions 10.0.3 | MIT
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.Extensions.Logging.Abstractions/10.0.3
 Microsoft.Extensions.Logging.Abstractions 8.0.0 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Extensions.Logging.Abstractions/8.0.0
-Microsoft.NET.Sdk.WebAssembly.Pack 10.0.15 | MIT
+Microsoft.Extensions.Options 10.0.3 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.NET.Sdk.WebAssembly.Pack/10.0.15
-Microsoft.NET.Sdk.WebAssembly.Pack 11.0.0 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Options/10.0.3
+Microsoft.Extensions.Primitives 10.0.3 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.NET.Sdk.WebAssembly.Pack/11.0.0
-Microsoft.NET.Test.Sdk 18.12.0 | MIT
+  https://www.nuget.org/packages/Microsoft.Extensions.Primitives/10.0.3
+Microsoft.Identity.Client.Extensions.Msal 4.83.1 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.NET.Test.Sdk/18.12.0
+  https://www.nuget.org/packages/Microsoft.Identity.Client.Extensions.Msal/4.83.1
+Microsoft.Identity.Client 4.83.1 | MIT
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.Identity.Client/4.83.1
+Microsoft.IdentityModel.Abstractions 8.14.0 | MIT
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.IdentityModel.Abstractions/8.14.0
+Microsoft.NET.Sdk.WebAssembly.Pack 10.0.16 | MIT
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.NET.Sdk.WebAssembly.Pack/10.0.16
+Microsoft.NET.Sdk.WebAssembly.Pack 11.0.1 | MIT
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.NET.Sdk.WebAssembly.Pack/11.0.1
+Microsoft.NET.Test.Sdk 18.13.0 | MIT
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.NET.Test.Sdk/18.13.0
 Microsoft.Testing.Extensions.CodeCoverage 18.12.0 | Package file: License.txt
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Testing.Extensions.CodeCoverage/18.12.0
@@ -1385,20 +1509,20 @@ Microsoft.Testing.Platform.MSBuild 2.5.3 | MIT
 Microsoft.Testing.Platform 2.5.3 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Testing.Platform/2.5.3
-Microsoft.TestPlatform.ObjectModel 18.12.0 | MIT
+Microsoft.TestPlatform.ObjectModel 18.13.0 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.TestPlatform.ObjectModel/18.12.0
-Microsoft.TestPlatform.TestHost 18.12.0 | MIT
+  https://www.nuget.org/packages/Microsoft.TestPlatform.ObjectModel/18.13.0
+Microsoft.TestPlatform.TestHost 18.13.0 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.TestPlatform.TestHost/18.12.0
+  https://www.nuget.org/packages/Microsoft.TestPlatform.TestHost/18.13.0
 Mono.Cecil 0.11.6 | MIT
   https://www.nuget.org/packages/Mono.Cecil/0.11.6
-Perfolizer 0.6.1 | MIT
+Perfolizer 0.7.5 | MIT
   Copyright (C) 2020-2025 Andrey Akinshin
-  https://www.nuget.org/packages/Perfolizer/0.6.1
-Pragmastat 3.2.4 | MIT
+  https://www.nuget.org/packages/Perfolizer/0.7.5
+Pragmastat 14.0.1 | MIT
   Copyright (C) 2025 Andrey Akinshin
-  https://www.nuget.org/packages/Pragmastat/3.2.4
+  https://www.nuget.org/packages/Pragmastat/14.0.1
 PublicApiGenerator 11.5.4 | MIT
   Copyright Jake Ginnivan 2010-2025. All rights reserved.
   https://www.nuget.org/packages/PublicApiGenerator/11.5.4
@@ -1411,6 +1535,9 @@ ReactiveUI.Primitives.Avalonia 10.2.3 | MIT
 SafeSign 1.0.0 | MIT
   Copyright (c) 2026 Glenn Watson and Contributors
   https://www.nuget.org/packages/SafeSign/1.0.0
+System.ClientModel 1.10.0 | MIT
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/System.ClientModel/1.10.0
 System.CodeDom 6.0.0 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/System.CodeDom/6.0.0
@@ -1420,27 +1547,30 @@ System.CodeDom 9.0.5 | MIT
 System.IO.Packaging 10.0.2 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/System.IO.Packaging/10.0.2
-System.Management 9.0.5 | MIT
+System.Memory.Data 10.0.3 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/System.Management/9.0.5
+  https://www.nuget.org/packages/System.Memory.Data/10.0.3
 System.Reflection.TypeExtensions 4.7.0 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/System.Reflection.TypeExtensions/4.7.0
+System.Security.Cryptography.ProtectedData 4.5.0 | https://github.com/dotnet/corefx/blob/master/LICENSE.TXT
+  © Microsoft Corporation.  All rights reserved.
+  https://www.nuget.org/packages/System.Security.Cryptography.ProtectedData/4.5.0
 Tmds.DBus.Protocol 0.94.1 | MIT
   Tom Deseyn
   https://www.nuget.org/packages/Tmds.DBus.Protocol/0.94.1
-TUnit.Assertions 1.90.0 | MIT
+TUnit.Assertions 1.95.10 | MIT
   Copyright (c) Tom Longhurst 2026
-  https://www.nuget.org/packages/TUnit.Assertions/1.90.0
-TUnit.Core 1.90.0 | MIT
+  https://www.nuget.org/packages/TUnit.Assertions/1.95.10
+TUnit.Core 1.95.10 | MIT
   Copyright (c) Tom Longhurst 2026
-  https://www.nuget.org/packages/TUnit.Core/1.90.0
-TUnit.Engine 1.90.0 | MIT
+  https://www.nuget.org/packages/TUnit.Core/1.95.10
+TUnit.Engine 1.95.10 | MIT
   Copyright (c) Tom Longhurst 2026
-  https://www.nuget.org/packages/TUnit.Engine/1.90.0
-TUnit 1.90.0 | MIT
+  https://www.nuget.org/packages/TUnit.Engine/1.95.10
+TUnit 1.95.10 | MIT
   Copyright (c) Tom Longhurst 2026
-  https://www.nuget.org/packages/TUnit/1.90.0
+  https://www.nuget.org/packages/TUnit/1.95.10
 Xamarin.AndroidX.Activity 1.12.4.1 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Xamarin.AndroidX.Activity/1.12.4.1

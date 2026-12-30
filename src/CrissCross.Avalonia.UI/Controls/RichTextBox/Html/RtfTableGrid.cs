@@ -3,7 +3,6 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Globalization;
-using AngleSharp.Dom;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -12,9 +11,10 @@ namespace CrissCross.Avalonia.UI.Controls;
 #endif
 
 /// <summary>Places HTML table cells into a shared physical RTF column grid.</summary>
-internal sealed class RtfTableGrid
+/// <param name="limits">The limits of this operation.</param>
+internal sealed class RtfTableGrid(ControlResourceLimits limits)
 {
-    /// <summary>The maximum HTML span or physical column count.</summary>
+    /// <summary>The largest span of one HTML cell.</summary>
     private const int MaximumSpan = 1_000;
 
     /// <summary>Gets the rows indexed by physical column.</summary>
@@ -25,11 +25,12 @@ internal sealed class RtfTableGrid
 
     /// <summary>Creates a grid without including rows from descendant tables.</summary>
     /// <param name="table">The source table.</param>
+    /// <param name="limits">The limits.</param>
     /// <returns>The physical grid.</returns>
-    internal static RtfTableGrid Create(IElement table)
+    internal static RtfTableGrid Create(HtmlNode table, ControlResourceLimits limits)
     {
         var sourceRows = ReadRows(table);
-        var grid = new RtfTableGrid();
+        var grid = new RtfTableGrid(limits);
         for (var row = 0; row < sourceRows.Count; row++)
         {
             grid.Rows.Add([]);
@@ -46,16 +47,13 @@ internal sealed class RtfTableGrid
     /// <summary>Reads the rows belonging to this table.</summary>
     /// <param name="table">The source table.</param>
     /// <returns>The direct rows in document order.</returns>
-    private static List<IElement> ReadRows(IElement table)
+    private static List<HtmlNode> ReadRows(HtmlNode table)
     {
-        var rows = new List<IElement>();
+        var rows = new List<HtmlNode>();
         foreach (var child in table.Children)
         {
-            if (child.LocalName == "tr")
-            {
-                rows.Add(child);
-            }
-            else if (child.LocalName is "thead" or "tbody" or "tfoot")
+            // An HTML parser puts every row inside a table section.
+            if (child.LocalName is "thead" or "tbody" or "tfoot")
             {
                 foreach (var row in child.Children)
                 {
@@ -76,7 +74,7 @@ internal sealed class RtfTableGrid
     /// <param name="remainingRows">The rows remaining in this table.</param>
     /// <returns>The normalized span.</returns>
     /// <exception cref="FormatException">Thrown when <c>!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var span) || span &lt; 0 || span &gt; MaximumSpan</c>.</exception>
-    private static int ReadSpan(IElement element, string attribute, int remainingRows)
+    private static int ReadSpan(HtmlNode element, string attribute, int remainingRows)
     {
         var value = element.GetAttribute(attribute);
         if (value is null)
@@ -100,7 +98,7 @@ internal sealed class RtfTableGrid
     /// <summary>Counts rows remaining in the same HTML row group.</summary>
     /// <param name="row">The starting row.</param>
     /// <returns>The rows that an HTML rowspan can occupy.</returns>
-    private static int ReadRemainingRows(IElement row)
+    private static int ReadRemainingRows(HtmlNode row)
     {
         var remaining = 1;
         var sibling = row.NextElementSibling;
@@ -120,7 +118,7 @@ internal sealed class RtfTableGrid
     /// <summary>Places the source cells of one row.</summary>
     /// <param name="element">The source row.</param>
     /// <param name="row">The physical row index.</param>
-    private void PlaceRow(IElement element, int row)
+    private void PlaceRow(HtmlNode element, int row)
     {
         var column = 0;
         foreach (var child in element.Children)
@@ -145,15 +143,17 @@ internal sealed class RtfTableGrid
 
     /// <summary>Reserves every grid location occupied by a source cell.</summary>
     /// <param name="cell">The source cell rectangle.</param>
-    /// <exception cref="NotSupportedException">Thrown when <c>cell.Column + cell.ColumnSpan &gt; MaximumSpan</c>.</exception>
+    /// <exception cref="NotSupportedException">The table has more physical columns than the limit.</exception>
     /// <exception cref="FormatException">Thrown when <c>!Rows[row].TryAdd(column, cell)</c>.</exception>
     private void PlaceCell(RtfTableCell cell)
     {
-        if (cell.Column + cell.ColumnSpan > MaximumSpan)
+        var columns = (long)cell.Column + cell.ColumnSpan;
+        if (columns > limits.MaximumTableColumns)
         {
-            throw new NotSupportedException("RTF export supports at most 1000 physical table columns.");
+            throw new NotSupportedException("The table has more physical columns than RTF export accepts.");
         }
 
+        HtmlTableLimits.Check(Rows.Count, columns, limits);
         for (var row = cell.Row; row < cell.Row + cell.RowSpan; row++)
         {
             for (var column = cell.Column; column < cell.Column + cell.ColumnSpan; column++)

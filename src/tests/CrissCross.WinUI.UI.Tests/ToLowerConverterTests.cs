@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using Microsoft.UI.Xaml;
+
 #if REACTIVE_SHIM
 using CrissCross.Reactive.WinUI.UI.Converters;
 
@@ -31,4 +33,14 @@ public sealed class ToLowerConverterTests
     [Test]
     public async Task ConvertBack_KeepsTheValue() =>
         await Assert.That(new ToLowerConverter().ConvertBack("MiXed", typeof(string), null, string.Empty)).IsEqualTo("MiXed");
+
+    /// <summary>The way back passes the value on unchanged.</summary>
+    /// <returns>The completion of the test.</returns>
+    [Test]
+    public async Task ConvertBack_OfGaugeAndCaseConverters_KeepsTheValue()
+    {
+        var seen = (new ToLowerConverter().ConvertBack("Sample", typeof(object), null!, string.Empty) is "Sample");
+
+        await Assert.That(seen).IsTrue();
+    }
 }

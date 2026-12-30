@@ -31,7 +31,7 @@ public partial class NavigationViewItemHeader : Microsoft.UI.Xaml.Controls.Contr
     /// <summary>Initializes a new instance of the <see cref="NavigationViewItemHeader"/> class.</summary>
     public NavigationViewItemHeader()
     {
-        DefaultStyleKey = typeof(NavigationViewItemHeader);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(NavigationViewItemHeader));
         IsTabStop = false;
     }
 

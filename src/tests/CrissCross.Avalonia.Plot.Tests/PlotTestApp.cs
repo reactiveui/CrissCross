@@ -10,15 +10,13 @@ using Avalonia.Media.Imaging;
 using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Themes.Fluent;
 using ReactiveUI.Avalonia.Reactive;
-using ReactiveUI.Reactive;
 #else
-using ReactiveUI;
 using ReactiveUI.Avalonia;
 #endif
 
 namespace CrissCross.Avalonia.Plot.Tests;
 
-/// <summary>Provides an isolated Avalonia UI dispatcher for plot integration tests.</summary>
+/// <summary>The headless application of the plot tests, and pictures of its windows.</summary>
 public static class PlotTestApp
 {
     /// <summary>Saves a rendered window for native control visual verification.</summary>
@@ -52,59 +50,4 @@ public static class PlotTestApp
         .UseHeadless(new() { UseHeadlessDrawing = false })
         .UseSkia()
         .UseReactiveUI(static _ => { });
-
-    /// <summary>Runs chart interactions on a dedicated Avalonia UI dispatcher.</summary>
-    /// <typeparam name="T">The result type.</typeparam>
-    /// <param name="action">The chart interaction.</param>
-    /// <returns>The interaction result.</returns>
-    internal static async Task<T> Run<T>(Func<T> action)
-    {
-        await using var session = HeadlessUnitTestSession.StartNew(typeof(PlotTestApp));
-        return await session.Dispatch(
-            () =>
-        {
-            var previous = RxSchedulers.MainThreadScheduler;
-            var previousTaskpool = RxSchedulers.TaskpoolScheduler;
-            RxSchedulers.MainThreadScheduler = ImmediateScheduler.Instance;
-            RxSchedulers.TaskpoolScheduler = ImmediateScheduler.Instance;
-            try
-            {
-                return action();
-            }
-            finally
-            {
-                RxSchedulers.MainThreadScheduler = previous;
-                RxSchedulers.TaskpoolScheduler = previousTaskpool;
-            }
-            },
-            CancellationToken.None);
-    }
-
-    /// <summary>Runs asynchronous UI work with real dispatcher notification scheduling.</summary>
-    /// <typeparam name="T">The result type.</typeparam>
-    /// <param name="action">The asynchronous chart interaction.</param>
-    /// <returns>The interaction result.</returns>
-    internal static async Task<T> RunAsync<T>(Func<Task<T>> action)
-    {
-        await using var session = HeadlessUnitTestSession.StartNew(typeof(PlotTestApp));
-        return await session.Dispatch(
-            async () =>
-            {
-                var previous = RxSchedulers.MainThreadScheduler;
-#if REACTIVE_SHIM
-                RxSchedulers.MainThreadScheduler = new SynchronizationContextScheduler(SynchronizationContext.Current!);
-#else
-                RxSchedulers.MainThreadScheduler = new SynchronizationContextSequencer(SynchronizationContext.Current!);
-#endif
-                try
-                {
-                    return await action();
-                }
-                finally
-                {
-                    RxSchedulers.MainThreadScheduler = previous;
-                }
-            },
-            CancellationToken.None);
-    }
 }

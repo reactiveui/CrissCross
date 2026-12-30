@@ -16,13 +16,9 @@ namespace CrissCross.WPF.UI.Controls;
 /// Initializes a new instance of the <see cref="PersonPictureAutomationPeer"/> class.
 /// </remarks>
 /// <seealso cref="FrameworkElementAutomationPeer" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class PersonPictureAutomationPeer(PersonPicture owner) : FrameworkElementAutomationPeer(owner)
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Gets the control type for the <see cref="T:System.Windows.UIElement" /> that is associated with this
     /// <see cref="T:System.Windows.Automation.Peers.UIElementAutomationPeer" />. This method is called by <see
     /// cref="M:System.Windows.Automation.Peers.AutomationPeer.GetAutomationControlType" />.</summary>

@@ -37,12 +37,31 @@ public sealed class DataSourceUtilitiesPropertyTests
         return Array.ConvertAll(values, static value => (double)value);
     });
 
+    /// <summary>Checks the number of points drawn is the part of the data inside both render indexes.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task GetRenderIndexCount_CountsTheIndexesInTheData()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(Gen.Int[1, 20], Gen.Int[0, 19], Gen.Int[0, 30], Drawn.Of), static input =>
+        {
+            var (length, first, last) = input;
+            SignalSourceDouble source = new(new double[length], 1) { MinimumIndex = 0, MaximumIndex = length - 1 };
+            source.MinimumIndex = first;
+            source.MaximumIndex = last;
+            var expected = Math.Max(0, Math.Min(length - 1, source.MaximumIndex) - Math.Max(0, source.MinimumIndex) + 1);
+            IDataSource data = source;
+            return data.GetRenderIndexCount() == expected;
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
     /// <summary>Checks every kind of list finds a value, or the place where it belongs.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
     public async Task BinarySearch_FindsTheValueOrItsPlace()
     {
-        var checks = PropertyCheck.Holds(Gen.Select(CreateRanges(), Gen.Int[-MaximumValue, MaximumValue]), static input =>
+        var checks = PropertyCheck.Holds(Gen.Select(CreateRanges(), Gen.Int[-MaximumValue, MaximumValue], Drawn.Of), static input =>
         {
             var ((values, first, last), value) = input;
             var length = last - first + 1;
@@ -68,7 +87,7 @@ public sealed class DataSourceUtilitiesPropertyTests
     [Test]
     public async Task GetClosestIndex_IsTheValueOrTheNextItem()
     {
-        var checks = PropertyCheck.Holds(Gen.Select(CreateRanges(), Gen.Int[-MaximumValue, MaximumValue]), static input =>
+        var checks = PropertyCheck.Holds(Gen.Select(CreateRanges(), Gen.Int[-MaximumValue, MaximumValue], Drawn.Of), static input =>
         {
             var ((values, first, last), value) = input;
             var range = new IndexRange(first, last);
@@ -143,7 +162,7 @@ public sealed class DataSourceUtilitiesPropertyTests
         var number = Gen.Double[-MaximumValue, MaximumValue];
         var scale = Gen.Double[1, MaximumScale];
 
-        var checks = PropertyCheck.Holds(Gen.Select(number, number, scale, number, scale, number), static input =>
+        var checks = PropertyCheck.Holds(Gen.Select(number, number, scale, number, scale, number, Drawn.Of), static input =>
         {
             var (x, y, scaleX, offsetX, scaleY, offsetY) = input;
             var scaled = DataSourceUtilities.ScaleCoordinate(new(x, y), scaleX, offsetX, scaleY, offsetY);
@@ -177,6 +196,41 @@ public sealed class DataSourceUtilitiesPropertyTests
         await Assert.That(static () => DataSourceUtilities.GetClosestIndex((List<Coordinates>)null!, default, default)).Throws<ArgumentNullException>();
     }
 
+    /// <summary>Checks the nearest point is found whether or not the points are in order, within the range that renders.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task NearestPoint_IsFoundSortedOrNot()
+    {
+        var checks = PropertyCheck.HoldsForSlowRule(Gen.Select(DataSourceContractCases.Heights, Gen.Int[0, DataSourceContractCases.Maximum - 1], Gen.Bool, Drawn.Of), static input =>
+        {
+            var (ys, chosen, reversed) = input;
+            var xs = DataSourceContractCases.Counting(ys.Length);
+            if (reversed)
+            {
+                Array.Reverse(xs);
+            }
+
+            var index = chosen % ys.Length;
+            var source = new CoordinateDataSource(DataSourceContractCases.Points(xs, ys));
+            using var plot = new Plot();
+            plot.Axes.SetLimits(0, ys.Length, -DataSourceContractCases.Largest, DataSourceContractCases.Largest);
+            _ = plot.GetImage(DataSourceContractCases.Size, DataSourceContractCases.Size);
+            var details = plot.RenderManager.LastRender;
+            Coordinates at = new(xs[index], ys[index]);
+            var found = DataSourceUtilities.GetNearestSmart(source, at, details, DataSourceContractCases.Size);
+            var along = DataSourceUtilities.GetNearestXSmart(source, at, details, DataSourceContractCases.Size);
+            var range = source.GetRenderIndexRange();
+            var whole = range.Min == 0 && range.Max == ys.Length - 1;
+            source.MinRenderIndex = ys.Length - 1;
+            source.MaxRenderIndex = 0;
+            var backwards = source.GetRenderIndexRange().Equals(IndexRange.None);
+            return found.Index == index && along.Index == index && whole && backwards
+                && new CoordinateDataSource([]).GetRenderIndexRange().Equals(IndexRange.None);
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
     /// <summary>Renders an empty plot.</summary>
     /// <returns>The details of the render.</returns>
     private static RenderDetails CreateRender()
@@ -189,11 +243,11 @@ public sealed class DataSourceUtilitiesPropertyTests
 
     /// <summary>Makes sorted lists with a range inside each.</summary>
     /// <returns>The generator.</returns>
-    private static Gen<(double[] Values, int First, int Last)> CreateRanges() =>
+    private static Gen<Drawn<double[], int, int>> CreateRanges() =>
         from values in _sorted.Where(static values => values.Length > 0)
         from first in Gen.Int[0, values.Length - 1]
         from last in Gen.Int[first, values.Length - 1]
-        select (values, first, last);
+        select Drawn.Of(values, first, last);
 
     /// <summary>Makes searches near a sorted line, part of which may be hidden.</summary>
     /// <returns>The generator.</returns>

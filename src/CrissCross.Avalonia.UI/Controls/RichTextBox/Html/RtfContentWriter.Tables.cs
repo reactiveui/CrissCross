@@ -2,7 +2,6 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using AngleSharp.Dom;
 using Avalonia.Media;
 
 #if REACTIVELIST_REACTIVE
@@ -17,6 +16,18 @@ internal sealed partial class RtfContentWriter
     /// <summary>The RTF width type representing twips.</summary>
     private const int TwipWidthType = 3;
 
+    /// <summary>The control word of each border style.</summary>
+    private static readonly Dictionary<string, string> BorderStyleWords = new(StringComparer.Ordinal)
+    {
+        ["none"] = "\\brdrnil",
+        ["hidden"] = "\\brdrnil",
+        ["0"] = "\\brdrnil",
+        ["double"] = "\\brdrdb",
+        ["dashed"] = "\\brdrdash",
+        ["dotted"] = "\\brdrdot",
+        ["solid"] = "\\brdrs",
+    };
+
     /// <summary>The depth of the cell currently receiving content.</summary>
     private int _tableDepth;
 
@@ -24,7 +35,7 @@ internal sealed partial class RtfContentWriter
     /// <param name="table">The source table.</param>
     /// <param name="grid">The physical grid.</param>
     /// <returns>The physical column widths in twips.</returns>
-    private static int[] ReadTableWidths(IElement table, RtfTableGrid grid)
+    private static int[] ReadTableWidths(HtmlNode table, RtfTableGrid grid)
     {
         var widths = new int[grid.ColumnCount];
         Array.Fill(widths, CellWidth);
@@ -47,7 +58,7 @@ internal sealed partial class RtfContentWriter
     /// <summary>Reads explicit HTML col widths.</summary>
     /// <param name="table">The source table.</param>
     /// <param name="widths">The physical column widths.</param>
-    private static void ReadColumnWidths(IElement table, int[] widths)
+    private static void ReadColumnWidths(HtmlNode table, int[] widths)
     {
         var column = 0;
         foreach (var group in table.Children)
@@ -92,7 +103,7 @@ internal sealed partial class RtfContentWriter
     /// <summary>Reads an absolute cell or column width.</summary>
     /// <param name="element">The source element.</param>
     /// <returns>The width in twips, or zero when unspecified.</returns>
-    private static int ReadWidth(IElement element)
+    private static int ReadWidth(HtmlNode element)
     {
         var value = ReadStyles(element).GetValueOrDefault("width") ?? element.GetAttribute("width");
         if (value is null)
@@ -108,9 +119,22 @@ internal sealed partial class RtfContentWriter
     /// <param name="table">The source table.</param>
     /// <param name="inTable">Whether the parent is a table cell.</param>
     /// <returns>Whether the element was handled.</returns>
-    private bool WriteTable(IElement table, bool inTable)
+    private bool WriteTable(HtmlNode table, bool inTable)
     {
-        var grid = RtfTableGrid.Create(table);
+        // Rich Text has no caption, so each one is written as the paragraphs above its table.
+        foreach (var caption in table.Children)
+        {
+            if (caption.LocalName != "caption")
+            {
+                continue;
+            }
+
+            _ = _body.Append("\\par ");
+            WriteNode(caption, inTable);
+        }
+
+        var grid = RtfTableGrid.Create(table, limits);
+        _tableCells.Add((long)grid.Rows.Count * grid.ColumnCount);
         if (grid.ColumnCount == 0)
         {
             // An RTF row needs a cell.
@@ -232,7 +256,7 @@ internal sealed partial class RtfContentWriter
     /// <summary>Writes cell shading, vertical alignment, and borders.</summary>
     /// <param name="element">The source cell.</param>
     /// <param name="tableStyles">The table declarations.</param>
-    private void WriteCellStyles(IElement element, Dictionary<string, string> tableStyles)
+    private void WriteCellStyles(HtmlNode element, Dictionary<string, string> tableStyles)
     {
         var styles = ReadStyles(element);
         _ = _body.Append("\\clshdng0");
@@ -283,15 +307,7 @@ internal sealed partial class RtfContentWriter
         }
         else
         {
-            _ = _body.Append(part switch
-            {
-                "none" or "hidden" or "0" => "\\brdrnil",
-                "double" => "\\brdrdb",
-                "dashed" => "\\brdrdash",
-                "dotted" => "\\brdrdot",
-                "solid" => "\\brdrs",
-                _ => string.Empty,
-            });
+            _ = _body.Append(BorderStyleWords.GetValueOrDefault(part, string.Empty));
         }
     }
 }

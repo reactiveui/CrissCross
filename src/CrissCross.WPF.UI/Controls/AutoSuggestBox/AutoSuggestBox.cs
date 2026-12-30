@@ -6,7 +6,9 @@ using System.Collections;
 using System.Drawing;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
+using CrissCross.ControlRules;
 #if !REACTIVE_SHIM
 using ReactiveUI;
 #endif
@@ -35,10 +37,10 @@ namespace CrissCross.WPF.UI.Controls;
 /// </example>
 [ToolboxItem(true)]
 [ToolboxBitmap(typeof(AutoSuggestBox), "AutoSuggestBox.bmp")]
-[TemplatePart(Name = ElementTextBox, Type = typeof(TextBox))]
+[TemplatePart(Name = ElementTextBox, Type = typeof(System.Windows.Controls.TextBox))]
 [TemplatePart(Name = ElementSuggestionsPopup, Type = typeof(Popup))]
-[TemplatePart(Name = ElementSuggestionsList, Type = typeof(ListView))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[TemplatePart(Name = ElementSuggestionsList, Type = typeof(System.Windows.Controls.ListView))]
+[DebuggerDisplay("{ToString(),nq}")]
 public partial class AutoSuggestBox : ItemsControl, IIconControl
 {
     /// <summary>Property for <see cref="OriginalItemsSource"/>.</summary>
@@ -83,17 +85,8 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
         typeof(EventHandler<AutoSuggestBoxTextChangedEventArgs>),
         typeof(AutoSuggestBox));
 
-    /// <summary>Marks a text change that came from selecting a suggestion.</summary>
-    private bool _changingTextAfterSuggestionChosen;
-
-    /// <summary>Marks a text change that came from setting the dependency property in code.</summary>
-    private bool _isChangedTextOutSideOfTextBox;
-
-    /// <summary>The most recent selection, retained if the list clears its selection.</summary>
-    private object? _selectedItem;
-
-    /// <summary>Tracks the native message listener. A null value means the template has not been applied.</summary>
-    private bool? _isHwndHookSubscribed;
+    /// <summary>Reads the property that <see cref="ItemsControl.DisplayMemberPath"/> names.</summary>
+    private readonly FrameworkElement _displayMemberReader = new();
 
     /// <summary>Initializes a new instance of the <see cref="AutoSuggestBox"/> class.</summary>
     public AutoSuggestBox()
@@ -140,8 +133,19 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
         set => SetValue(OriginalItemsSourceProperty, value);
     }
 
+    /// <summary>Gets or sets the editable text box supplied by the template.</summary>
+    private System.Windows.Controls.TextBox? TextBox
+    {
+        get => _state.TextBox;
+        set => _state = _state with { TextBox = value };
+    }
+
     /// <summary>Gets or sets the list view supplied by the template.</summary>
-    private ListView? SuggestionsList { get; set; }
+    private System.Windows.Controls.ListView? SuggestionsList
+    {
+        get => _state.SuggestionsList;
+        set => _state = _state with { SuggestionsList = value };
+    }
 
     /// <summary>Finds the required template parts and attaches their input handlers.</summary>
     /// <remarks>The template must supply a text box, a popup and a list view under their required part names.</remarks>
@@ -149,10 +153,13 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
     {
         base.OnApplyTemplate();
 
-        TextBox = GetTemplateChild(ElementTextBox, default(TextBox));
-        _ = GetTemplateChild(ElementSuggestionsPopup, default(Popup));
-        SuggestionsList = GetTemplateChild(ElementSuggestionsList, default(ListView));
-        _isHwndHookSubscribed = false;
+        // The parts of an earlier template must stop reporting to this box.
+        ReleaseTemplateResources();
+
+        // A template may leave out a part; the box then does without what that part offers.
+        TextBox = GetTemplateChild(ElementTextBox) as System.Windows.Controls.TextBox;
+        SuggestionsList = GetTemplateChild(ElementSuggestionsList) as System.Windows.Controls.ListView;
+        _state = _state with { IsHwndHookSubscribed = false };
 
         AcquireTemplateResources();
     }
@@ -206,14 +213,19 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
             SuggestionsList.PreviewMouseLeftButtonUp += SuggestionsListOnPreviewMouseLeftButtonUp;
         }
 
-        if (_isHwndHookSubscribed != false)
+        if (_state.IsHwndHookSubscribed != false)
         {
             return;
         }
 
-        var hwnd = (HwndSource)PresentationSource.FromVisual(this)!;
+        // A template can be applied before the control is in a window. Loading tries again.
+        if (PresentationSource.FromVisual(this) is not HwndSource hwnd)
+        {
+            return;
+        }
+
         hwnd.AddHook(Hook);
-        _isHwndHookSubscribed = true;
+        _state = _state with { IsHwndHookSubscribed = true };
     }
 
     /// <summary>Detaches the input handlers and releases the native window listener.</summary>
@@ -234,13 +246,13 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
             SuggestionsList.PreviewMouseLeftButtonUp -= SuggestionsListOnPreviewMouseLeftButtonUp;
         }
 
-        if (_isHwndHookSubscribed != true || PresentationSource.FromVisual(this) is not HwndSource source)
+        if (_state.IsHwndHookSubscribed != true || PresentationSource.FromVisual(this) is not HwndSource source)
         {
             return;
         }
 
         source.RemoveHook(Hook);
-        _isHwndHookSubscribed = false;
+        _state = _state with { IsHwndHookSubscribed = false };
     }
 
     /// <summary>Raises <see cref="QuerySubmitted"/> with the text to search for.</summary>
@@ -304,11 +316,11 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
             return;
         }
 
-        self._isChangedTextOutSideOfTextBox = true;
+        self._state = self._state with { IsChangedTextOutSideOfTextBox = true };
 
         self.TextBox.SetCurrentValue(System.Windows.Controls.TextBox.TextProperty, newText);
 
-        self._isChangedTextOutSideOfTextBox = false;
+        self._state = self._state with { IsChangedTextOutSideOfTextBox = false };
     }
 
     /// <summary>Closes suggestions on Escape, submits on Enter, or focuses the open list on Down Arrow.</summary>
@@ -327,7 +339,7 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
         {
             SetCurrentValue(IsSuggestionListOpenProperty, false);
 
-            OnQuerySubmitted(TextBox!.Text);
+            OnQuerySubmitted(((System.Windows.Controls.TextBox)sender).Text);
 
             return;
         }
@@ -360,17 +372,17 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
     {
         var changeReason = AutoSuggestionBoxTextChangeReason.UserInput;
 
-        if (_changingTextAfterSuggestionChosen)
+        if (_state.ChangingTextAfterSuggestionChosen)
         {
             changeReason = AutoSuggestionBoxTextChangeReason.SuggestionChosen;
         }
 
-        if (_isChangedTextOutSideOfTextBox)
+        if (_state.IsChangedTextOutSideOfTextBox)
         {
             changeReason = AutoSuggestionBoxTextChangeReason.ProgrammaticChange;
         }
 
-        OnTextChanged(changeReason, TextBox!.Text);
+        OnTextChanged(changeReason, ((System.Windows.Controls.TextBox)sender).Text);
 
         SuggestionsList?.SetCurrentValue(Selector.SelectedItemProperty, null);
 
@@ -387,7 +399,8 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
     /// <param name="e">The focus change data, including the new target.</param>
     private void SuggestionsListOnLostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
-        if (e.NewFocus is ListViewItem)
+        // The list makes standard items, so the library's own item type is too narrow a test.
+        if (e.NewFocus is System.Windows.Controls.ListViewItem)
         {
             return;
         }
@@ -395,7 +408,7 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
         SetCurrentValue(IsSuggestionListOpenProperty, false);
     }
 
-    /// <summary>Closes the popup and chooses the selected suggestion when the user presses Enter.</summary>
+    /// <summary>Closes the popup and chooses the selected or last chosen suggestion when the user presses Enter.</summary>
     /// <param name="sender">The suggestions list that received the keystroke.</param>
     /// <param name="e">The key event data.</param>
     private void SuggestionsListOnPreviewKeyDown(object sender, KeyEventArgs e)
@@ -407,7 +420,13 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
 
         SetCurrentValue(IsSuggestionListOpenProperty, false);
 
-        OnSelectedChanged(SuggestionsList!.SelectedItem);
+        // Writing a choice into the text box clears the list selection, so the last choice stands in for it.
+        if ((SuggestionsList!.SelectedItem ?? GetStandingChoice()) is not { } selected)
+        {
+            return;
+        }
+
+        OnSelectedChanged(selected);
     }
 
     /// <summary>Closes the popup on mouse release if the list has cleared its selection, then uses the last selected item if present.</summary>
@@ -415,19 +434,19 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
     /// <param name="e">The mouse button release event data.</param>
     private void SuggestionsListOnPreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (SuggestionsList?.SelectedItem is not null)
+        if (SuggestionsList!.SelectedItem is not null)
         {
             return;
         }
 
         SetCurrentValue(IsSuggestionListOpenProperty, false);
 
-        if (_selectedItem is null)
+        if (GetStandingChoice() is not { } chosen)
         {
             return;
         }
 
-        OnSuggestionChosen(_selectedItem);
+        OnSuggestionChosen(chosen);
     }
 
     /// <summary>Processes a new suggestion selection. Clearing the selection has no effect.</summary>
@@ -435,7 +454,7 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
     /// <param name="e">The selection change event data.</param>
     private void SuggestionsListOnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (SuggestionsList?.SelectedItem is null)
+        if (SuggestionsList!.SelectedItem is null)
         {
             return;
         }
@@ -460,7 +479,7 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
             return IntPtr.Zero;
         }
 
-        if (((User32.WM)msg) is User32.WM.NCACTIVATE or User32.WM.WINDOWPOSCHANGED)
+        if (((User32.WindowMessage)msg) is User32.WindowMessage.NCACTIVATE or User32.WindowMessage.WINDOWPOSCHANGED)
         {
             SetCurrentValue(IsSuggestionListOpenProperty, false);
         }
@@ -474,68 +493,63 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
     {
         OnSuggestionChosen(selectedObj);
 
-        _selectedItem = selectedObj;
+        _state = _state with { SelectedItem = selectedObj, ChosenText = TextBox?.Text };
     }
+
+    /// <summary>Gets the last choice, unless the user has since changed the text or the list no longer has it.</summary>
+    /// <returns>The choice, or <see langword="null"/>.</returns>
+    private object? GetStandingChoice() =>
+        _state.SelectedItem is { } chosen
+        && string.Equals(TextBox?.Text, _state.ChosenText, StringComparison.Ordinal)
+        && SuggestionsList!.Items.Contains(chosen)
+            ? chosen
+            : null;
 
     /// <summary>Copies the suggestion's display text into the text box as a selection change.</summary>
     /// <param name="selectedObj">The suggestion whose text replaces the editable text.</param>
     private void UpdateTexBoxTextAfterSelection(object selectedObj)
     {
-        _changingTextAfterSuggestionChosen = true;
+        _state = _state with { ChangingTextAfterSuggestionChosen = true };
 
         TextBox?.SetCurrentValue(System.Windows.Controls.TextBox.TextProperty, GetStringFromObj(selectedObj));
 
-        _changingTextAfterSuggestionChosen = false;
+        _state = _state with { ChangingTextAfterSuggestionChosen = false };
     }
 
     /// <summary>Shows items whose display text contains every space-separated search term, ignoring case.</summary>
     /// <param name="text">The search text. Empty text restores the full source list.</param>
-    private void DefaultFiltering(string text)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            SetCurrentValue(ItemsSourceProperty, OriginalItemsSource);
-
-            return;
-        }
-
-        var suitableItems = new List<object?>();
-        var splitText = text.ToLower().Split(' ');
-
-        for (var i = 0; i < OriginalItemsSource.Count; i++)
-        {
-            var item = OriginalItemsSource[i];
-            var itemText = GetStringFromObj(item!);
-
-            var found = System.Array.TrueForAll(splitText, key => itemText!.Contains(key, StringComparison.OrdinalIgnoreCase));
-
-            if (found)
-            {
-                suitableItems?.Add(item);
-            }
-        }
-
-        SetCurrentValue(ItemsSourceProperty, suitableItems);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void DefaultFiltering(string text) =>
+        SetCurrentValue(
+            ItemsSourceProperty,
+            string.IsNullOrEmpty(text) ? OriginalItemsSource : SuggestionFilter.Filter(OriginalItemsSource, text, GetStringFromObj));
 
     /// <summary>Finds display text from the named display property or the item's string representation.</summary>
     /// <param name="obj">The suggestion to display or compare during filtering.</param>
     /// <returns>The display text, or <see langword="null"/> if the item provides no string representation.</returns>
-    private string? GetStringFromObj(object obj)
+    private string GetStringFromObj(object? obj)
     {
+        if (obj is null)
+        {
+            return string.Empty;
+        }
+
         var text = string.Empty;
 
-        // Maybe it needs some optimization?
-        if (
-            !string.IsNullOrEmpty(DisplayMemberPath)
-            && obj.GetType().GetProperty(DisplayMemberPath)?.GetValue(obj) is string value)
+        if (!string.IsNullOrEmpty(DisplayMemberPath))
         {
-            text = value;
+            // A one-time binding reads the path the way the list itself does, and holds nothing on the item.
+            _ = BindingOperations.SetBinding(
+                _displayMemberReader,
+                TagProperty,
+                new Binding(DisplayMemberPath) { Source = obj, Mode = BindingMode.OneTime });
+            text = _displayMemberReader.Tag as string ?? string.Empty;
+            BindingOperations.ClearBinding(_displayMemberReader, TagProperty);
         }
 
         if (string.IsNullOrEmpty(text))
         {
-            text = (obj as string) ?? obj.ToString();
+            text = (obj as string) ?? obj.ToString() ?? string.Empty;
         }
 
         return text;

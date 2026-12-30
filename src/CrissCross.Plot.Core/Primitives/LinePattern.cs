@@ -71,10 +71,9 @@ public readonly struct LinePattern(float[] intervals, float phase, string name) 
     /// <summary>Determines whether this pattern equals another pattern.</summary>
     /// <param name="other">The pattern to compare.</param>
     /// <returns><see langword="true"/> when the pattern values are equal.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1473", Justification = "Exact equality is required to remain consistent with the pattern hash code.")]
     public bool Equals(LinePattern other) =>
         ReferenceEquals(Intervals, other.Intervals)
-        && Phase.Equals(other.Phase)
+        && ExactComparison.AreSameValue(Phase, other.Phase)
         && string.Equals(Name, other.Name, StringComparison.Ordinal);
 
     /// <summary>Determines whether this pattern equals the specified object.</summary>

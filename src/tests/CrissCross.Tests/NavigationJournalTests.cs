@@ -14,6 +14,9 @@ public class NavigationJournalTests
     /// <summary>Provides the details journal entry.</summary>
     private const string DetailsEntry = "details";
 
+    /// <summary>Provides the settings journal entry.</summary>
+    private const string SettingsEntry = "settings";
+
     /// <summary>Provides the expected details entry index.</summary>
     private const int ExpectedDetailsEntryIndex = 2;
 
@@ -62,10 +65,10 @@ public class NavigationJournalTests
         NavigationJournal.Record(journal, ref currentIndex, DetailsEntry);
         _ = NavigationJournal.TryMoveBack(journal, currentIndex, out currentIndex, out _);
 
-        NavigationJournal.Record(journal, ref currentIndex, "settings");
+        NavigationJournal.Record(journal, ref currentIndex, SettingsEntry);
 
         await Assert.That(currentIndex).IsEqualTo(ExpectedDetailsEntryIndex);
-        await Assert.That(journal).IsEquivalentTo(["home", OrdersEntry, "settings"]);
+        await Assert.That(journal).IsEquivalentTo(["home", OrdersEntry, SettingsEntry]);
         await Assert.That(NavigationJournal.CanGoForward(journal, currentIndex)).IsFalse();
     }
 
@@ -84,5 +87,34 @@ public class NavigationJournalTests
         await Assert.That(canMoveBack).IsFalse();
         await Assert.That(backIndex).IsEqualTo(0);
         await Assert.That(backEntryId).IsNull();
+    }
+
+    /// <summary>Exercises empty, invalid and reset navigation-journal paths.</summary>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    [Test]
+    public async Task NavigationJournal_InvalidAndResetPaths_AreDeterministic()
+    {
+        var journal = new List<string> { "home", "details", };
+        var currentIndex = -1;
+
+        var canMoveForward = NavigationJournal.TryMoveForward(
+            journal,
+            currentIndex,
+            out var unchangedIndex,
+            out var entryId);
+        NavigationJournal.Record(journal, ref currentIndex, SettingsEntry);
+        NavigationJournal.Clear(journal, ref currentIndex);
+
+        await Assert.That(canMoveForward).IsFalse();
+        await Assert.That(unchangedIndex).IsEqualTo(-1);
+        await Assert.That(entryId).IsNull();
+        await Assert.That(journal).IsEmpty();
+        await Assert.That(currentIndex).IsEqualTo(-1);
+        await Assert
+            .That(static () => NavigationJournal.CanGoBack(null!, 0))
+            .Throws<ArgumentNullException>();
+        await Assert
+            .That(static () => NavigationJournal.CanGoForward(null!, 0))
+            .Throws<ArgumentNullException>();
     }
 }

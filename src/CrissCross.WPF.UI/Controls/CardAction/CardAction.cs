@@ -18,7 +18,7 @@ namespace CrissCross.WPF.UI.Controls;
 /// <summary>Inherited from the ButtonBase interactive card styled according to Fluent Design.</summary>
 [ToolboxItem(true)]
 [ToolboxBitmap(typeof(CardAction), "CardAction.bmp")]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class CardAction : System.Windows.Controls.Primitives.ButtonBase
 {
     /// <summary>Property for <see cref="IsChevronVisible"/>.</summary>
@@ -31,7 +31,7 @@ public class CardAction : System.Windows.Controls.Primitives.ButtonBase
     /// <summary>Property for <see cref="Icon"/>.</summary>
     public static readonly DependencyProperty IconProperty = DependencyProperty.Register(
         nameof(Icon),
-        typeof(IconElement),
+        typeof(IIconElement),
         typeof(CardAction),
         new(null, null, IconSourceElementConverter.ConvertToIconElement));
 
@@ -48,13 +48,9 @@ public class CardAction : System.Windows.Controls.Primitives.ButtonBase
     /// <summary>Gets or sets displayed <see cref="IconElement"/>.</summary>
     [Bindable(true)]
     [Category("Appearance")]
-    public IconElement? Icon
+    public IIconElement? Icon
     {
-        get => (IconElement)GetValue(IconProperty);
+        get => (IIconElement)GetValue(IconProperty);
         set => SetValue(IconProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

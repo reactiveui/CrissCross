@@ -28,11 +28,8 @@ public sealed class ContentDialogServiceExtensionsTests
         var service = new TestContentDialogService();
         var result = ContentDialogResult.None;
         SimpleContentDialogCreateOptions? shown = null;
-        await WinUiThread.Run(async () =>
-        {
-            result = await service.ShowSimpleDialogAsync(_options);
-            shown = Describe(service.Shown!);
-        });
+        result = await service.ShowSimpleDialogAsync(_options);
+        shown = Describe(service.Shown!);
 
         await Assert.That(result).IsEqualTo(ContentDialogResult.Primary);
         await Assert.That(shown).IsEqualTo(_options);
@@ -45,11 +42,8 @@ public sealed class ContentDialogServiceExtensionsTests
     {
         var service = new TestContentDialogService();
         SimpleContentDialogCreateOptions? shown = null;
-        await WinUiThread.Run(async () =>
-        {
-            _ = await service.ShowAlertAsync("Title", "Text", "Close");
-            shown = Describe(service.Shown!);
-        });
+        _ = await service.ShowAlertAsync("Title", "Text", "Close");
+        shown = Describe(service.Shown!);
 
         await Assert.That(shown).IsEqualTo(_options with { PrimaryButtonText = string.Empty, SecondaryButtonText = string.Empty });
     }

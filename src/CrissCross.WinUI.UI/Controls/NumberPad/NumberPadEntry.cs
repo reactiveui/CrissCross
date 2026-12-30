@@ -27,27 +27,15 @@ internal static class NumberPadEntry
     /// <param name="text">The text so far.</param>
     /// <param name="digit">The digit.</param>
     /// <returns>The new text. A lone zero is replaced.</returns>
-    internal static string AppendDigit(string text, string digit) =>
-        text switch
-        {
-            Zero => digit,
-            Minus + Zero => Minus + digit,
-            _ => text + digit,
-        };
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static string AppendDigit(string text, string digit) => CrissCross.ControlRules.NumberEntry.AppendDigit(text, digit);
 
     /// <summary>Adds the decimal separator to the end of the text.</summary>
     /// <param name="text">The text so far.</param>
     /// <param name="separator">The decimal separator of the culture.</param>
     /// <returns>The new text, or the same text if it already has a separator.</returns>
-    internal static string AppendSeparator(string text, string separator)
-    {
-        if (text.Contains(separator, StringComparison.Ordinal))
-        {
-            return text;
-        }
-
-        return text is "" or Minus ? $"{text}{Zero}{separator}" : text + separator;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static string AppendSeparator(string text, string separator) => CrissCross.ControlRules.NumberEntry.AppendSeparator(text, separator);
 
     /// <summary>Adds the minus sign to the start of the text, or takes it away.</summary>
     /// <param name="text">The text so far.</param>

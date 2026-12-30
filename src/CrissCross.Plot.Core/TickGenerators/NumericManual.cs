@@ -12,6 +12,9 @@ public class NumericManual : ITickGenerator
     /// <summary>The supplied ticks used to generate the visible tick list.</summary>
     private readonly List<Tick> _tickList = new();
 
+    /// <summary>The ticks picked the last time.</summary>
+    private PickedTicks _state = PickedTicks.None;
+
     /// <summary>Initializes a new instance of the <see cref="NumericManual"/> class.</summary>
     public NumericManual()
     {
@@ -27,10 +30,7 @@ public class NumericManual : ITickGenerator
     /// <exception cref="ArgumentException">Thrown when <c>positions.Length != labels.Length</c>.</exception>
     public NumericManual(double[] positions, string[] labels)
     {
-        if (positions.Length != labels.Length)
-        {
-            throw new ArgumentException($"{nameof(positions)} must have same length as {nameof(labels)}");
-        }
+        ManualTicks.ThrowIfLengthsDiffer(positions.Length, labels.Length);
 
         for (int i = 0; i < positions.Length; i++)
         {
@@ -39,7 +39,7 @@ public class NumericManual : ITickGenerator
     }
 
     /// <summary>Gets the ticks visible within the most recently generated range.</summary>
-    public Tick[] Ticks { get; private set; } = [];
+    public Tick[] Ticks => _state.Ticks;
 
     /// <summary>Gets or sets the maximum number of ticks.</summary>
     public int MaxTickCount { get; set; } = 50;
@@ -50,19 +50,7 @@ public class NumericManual : ITickGenerator
     /// <param name="size">The axis size.</param>
     /// <param name="paint">The paint settings.</param>
     /// <param name="labelStyle">The tick-label style.</param>
-    public void Regenerate(CoordinateRange range, Edge edge, PixelLength size, Paint paint, LabelStyle labelStyle)
-    {
-        List<Tick> visibleTicks = [];
-        foreach (var tick in _tickList)
-        {
-            if (range.Contains(tick.Position))
-            {
-                visibleTicks.Add(tick);
-            }
-        }
-
-        Ticks = [.. visibleTicks];
-    }
+    public void Regenerate(CoordinateRange range, Edge edge, PixelLength size, Paint paint, LabelStyle labelStyle) => _state = ManualTicks.PickInside(_tickList, in range);
 
     /// <summary>Adds a tick to the generator.</summary>
     /// <param name="tick">The tick to add.</param>

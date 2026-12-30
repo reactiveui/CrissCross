@@ -12,13 +12,9 @@ namespace CrissCross.WPF.UI.Converters;
 #endif
 
 /// <summary>Converts an <see cref="IconSourceElement"/> to an <see cref="IconElement"/>.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class IconSourceElementConverter : IValueConverter
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Converts a value to an <see cref="IconElement" />.</summary>
     /// <param name="_">Unused dependency object required by the coercion callback signature.</param>
     /// <param name="baseValue">The value supplied to the dependency property.</param>

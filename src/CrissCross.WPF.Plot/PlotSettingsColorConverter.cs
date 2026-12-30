@@ -19,15 +19,14 @@ internal sealed class PlotSettingsColorConverter : IValueConverter
     /// <inheritdoc />
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        if (value is not string colorName || string.IsNullOrWhiteSpace(colorName))
+        if (value is not string colorName)
         {
             return DependencyProperty.UnsetValue;
         }
 
-        var color = colorName.StartsWith('#')
-            ? CrissCross.Plot.Color.FromHex(colorName)
-            : CrissCross.Plot.Color.FromColor(System.Drawing.Color.FromName(colorName));
-        return System.Windows.Media.Color.FromArgb(color.A, color.R, color.G, color.B);
+        var color = ColorNames.Resolve(colorName);
+        var picked = System.Windows.Media.Color.FromArgb(color.A, color.R, color.G, color.B);
+        return typeof(Brush).IsAssignableFrom(targetType) ? new SolidColorBrush(picked) : picked;
     }
 
     /// <inheritdoc />

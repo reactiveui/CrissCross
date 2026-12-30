@@ -18,6 +18,12 @@ public partial class RichTextBox
     /// <summary>The default page region variant.</summary>
     private const string DefaultPageVariant = "default";
 
+    /// <summary>The attribute that names the page region a template holds.</summary>
+    private const string PageRegionAttribute = "data-page-region";
+
+    /// <summary>The name of the element that holds content kept out of the page.</summary>
+    private const string TemplateElementName = "template";
+
     /// <summary>Applies a named paragraph style with inline CSS that renders immediately.</summary>
     /// <param name="name">The style identifier.</param>
     /// <param name="css">The paragraph CSS declarations.</param>
@@ -44,7 +50,7 @@ public partial class RichTextBox
         {
             foreach (var paragraph in paragraphs)
             {
-                if (paragraph.LocalName != "li" || paragraph.ParentElement?.LocalName != "ol")
+                if (paragraph.LocalName != "li" || paragraph.ParentElement!.LocalName != "ol")
                 {
                     continue;
                 }
@@ -119,9 +125,9 @@ public partial class RichTextBox
         MutateStructures(document =>
         {
             var region = isFooter ? "footer" : "header";
-            foreach (var previous in document.QuerySelectorAll("template[data-page-region]"))
+            foreach (var previous in document.FindAll(new HtmlMatch(TemplateElementName, PageRegionAttribute)))
             {
-                if (previous.GetAttribute("data-page-region") == region
+                if (previous.GetAttribute(PageRegionAttribute) == region
                     && (previous.GetAttribute(SectionIdentifierAttribute) ?? string.Empty) == (sectionId ?? string.Empty)
                     && (previous.GetAttribute("data-page-variant") ?? DefaultPageVariant) == variant)
                 {
@@ -129,12 +135,12 @@ public partial class RichTextBox
                 }
             }
 
-            var template = document.CreateElement("template");
-            template.SetAttribute("data-page-region", region);
+            var template = document.CreateElement(TemplateElementName);
+            template.SetAttribute(PageRegionAttribute, region);
             template.SetAttribute(SectionIdentifierAttribute, sectionId ?? string.Empty);
             template.SetAttribute("data-page-variant", variant);
             template.InnerHtml = html;
-            _ = document.Body?.AppendChild(template);
+            _ = document.Body!.AppendChild(template);
         });
     }
 }

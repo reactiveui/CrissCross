@@ -24,8 +24,8 @@ namespace CrissCross.WPF.UI.Controls;
 /// &lt;ui:CalendarDatePicker /&gt;
 /// </code>
 /// </example>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public class CalendarDatePicker : Button
+[DebuggerDisplay("{ToString(),nq}")]
+public partial class CalendarDatePicker : System.Windows.Controls.Button, IStyledButton
 {
     /// <summary>Property for <see cref="IsCalendarOpen"/>.</summary>
     public static readonly DependencyProperty IsCalendarOpenProperty = DependencyProperty.Register(
@@ -39,14 +39,14 @@ public class CalendarDatePicker : Button
         nameof(IsTodayHighlighted),
         typeof(bool),
         typeof(CalendarDatePicker),
-        new(false));
+        new(CrissCross.ControlRules.ControlDefaults.IsTodayHighlighted));
 
     /// <summary>Property for <see cref="Date"/>.</summary>
     public static readonly DependencyProperty DateProperty = DependencyProperty.Register(
         nameof(Date),
         typeof(DateTimeOffset?),
         typeof(CalendarDatePicker),
-        new(null));
+        DateMetadata());
 
     /// <summary>Property for <see cref="FirstDayOfWeek"/>.</summary>
     public static readonly DependencyProperty FirstDayOfWeekProperty = DependencyProperty.Register(
@@ -54,43 +54,6 @@ public class CalendarDatePicker : Button
         typeof(DayOfWeek),
         typeof(CalendarDatePicker),
         new(DateTimeHelper.GetCurrentDateFormat().FirstDayOfWeek));
-
-    /// <summary>The calendar popup, created on the first click.</summary>
-    private Popup? _popup;
-
-    /// <summary>Gets or sets a value indicating whether the calendar highlights today. The default is false.</summary>
-    public bool IsTodayHighlighted
-    {
-        get => (bool)GetValue(IsTodayHighlightedProperty);
-        set => SetValue(IsTodayHighlightedProperty, value);
-    }
-
-    /// <summary>Gets or sets a value indicating whether the calendar popup is open.</summary>
-    [Bindable(true)]
-    public bool IsCalendarOpen
-    {
-        get => (bool)GetValue(IsCalendarOpenProperty);
-        set => SetValue(IsCalendarOpenProperty, value);
-    }
-
-    /// <summary>Gets or sets the first day shown in each week. The default comes from the current culture.</summary>
-    public DayOfWeek FirstDayOfWeek
-    {
-        get => (DayOfWeek)GetValue(FirstDayOfWeekProperty);
-        set => SetValue(FirstDayOfWeekProperty, value);
-    }
-
-    /// <summary>Gets or sets the selected date. The default is null, which means no date is selected.</summary>
-    [Bindable(true)]
-    public DateTimeOffset? Date
-    {
-        get => (DateTimeOffset?)GetValue(DateProperty);
-        set => SetValue(DateProperty, value);
-    }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <inheritdoc />
     protected override void OnClick()
@@ -134,10 +97,18 @@ public class CalendarDatePicker : Button
         SetCurrentValue(IsCalendarOpenProperty, false);
     }
 
+    /// <summary>Makes the metadata of <see cref="DateProperty"/>. On modern .NET a new date is also shown as a day.</summary>
+    /// <returns>The metadata.</returns>
+#if NET
+    private static PropertyMetadata DateMetadata() => new(null, static (d, _) => ((CalendarDatePicker)d).ShowSelectedDay());
+#else
+    private static PropertyMetadata DateMetadata() => new(null);
+#endif
+
     /// <summary>Creates the popup on demand and binds its calendar to the picker.</summary>
     private void InitializePopup()
     {
-        if (_popup is not null)
+        if (_state.Popup is not null)
         {
             return;
         }
@@ -155,7 +126,7 @@ public class CalendarDatePicker : Button
 
         calendar.SelectedDatesChanged += OnSelectedDatesChanged;
 
-        _popup = new Popup
+        var popup = new Popup
         {
             PlacementTarget = this,
             Placement = PlacementMode.Bottom,
@@ -167,8 +138,9 @@ public class CalendarDatePicker : Button
             PopupAnimation = PopupAnimation.None,
             AllowsTransparency = true,
         };
+        _state = _state with { Popup = popup };
 
-        _ = _popup.SetBinding(
+        _ = _state.Popup.SetBinding(
             Popup.IsOpenProperty,
             new Binding(nameof(IsCalendarOpen)) { Source = this, Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged, });
     }

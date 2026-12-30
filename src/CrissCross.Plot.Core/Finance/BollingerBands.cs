@@ -9,13 +9,23 @@ namespace CrissCross.Plot.Finance;
 [System.Diagnostics.DebuggerDisplay("BollingerBands: {Means}")]
 public class BollingerBands
 {
+    /// <summary>The sd coeff used when none is given.</summary>
+    private const double DefaultSdCoeff = 2;
+
     /// <summary>Initializes a new instance of the <see cref="BollingerBands"/> class.</summary>
     /// <param name="ohlcs">The OHLC data.</param>
     /// <param name="n">The moving-average window size.</param>
-    /// <param name="sdCoeff">The standard-deviation multiplier.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The optional multiplier is retained for existing callers.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1305", Justification = "The parameter name is retained for existing named-argument callers.")]
-    public BollingerBands(List<OHLC> ohlcs, int n, double sdCoeff = 2)
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public BollingerBands(List<OHLC> ohlcs, int n)
+        : this(ohlcs, n, DefaultSdCoeff)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="BollingerBands"/> class.</summary>
+    /// <param name="ohlcs">The OHLC data.</param>
+    /// <param name="n">The moving-average window size.</param>
+    /// <param name="standardDeviationCoefficient">The standard-deviation multiplier.</param>
+    public BollingerBands(List<OHLC> ohlcs, int n, double standardDeviationCoefficient)
     {
         var prices = new double[ohlcs.Count];
         for (int i = 0; i < ohlcs.Count; i++)
@@ -27,40 +37,41 @@ public class BollingerBands
         var movingStandardDeviation = Series.SimpleMovingStandardDeviation(prices, n, preserveLength: true);
         var skippedCount = n - 1;
         var resultCount = prices.Length - skippedCount;
-        Means = new double[resultCount];
-        UpperValues = new double[resultCount];
-        LowerValues = new double[resultCount];
-        DateTimes = new DateTime[resultCount];
-        Dates = new double[resultCount];
+        var means = new double[resultCount];
+        var upper = new double[resultCount];
+        var lower = new double[resultCount];
+        var dateTimes = new DateTimeOffset[resultCount];
+        var dates = new double[resultCount];
 
         for (int i = 0; i < resultCount; i++)
         {
             var sourceIndex = i + skippedCount;
-            Means[i] = simpleMovingAverage[sourceIndex];
-            LowerValues[i] = simpleMovingAverage[sourceIndex] - (sdCoeff * movingStandardDeviation[sourceIndex]);
-            UpperValues[i] = simpleMovingAverage[sourceIndex] + (sdCoeff * movingStandardDeviation[sourceIndex]);
-            DateTimes[i] = ohlcs[sourceIndex].DateTime;
-            Dates[i] = DateTimes[i].ToOADate();
+            means[i] = simpleMovingAverage[sourceIndex];
+            lower[i] = simpleMovingAverage[sourceIndex] - (standardDeviationCoefficient * movingStandardDeviation[sourceIndex]);
+            upper[i] = simpleMovingAverage[sourceIndex] + (standardDeviationCoefficient * movingStandardDeviation[sourceIndex]);
+            dateTimes[i] = ohlcs[sourceIndex].DateTime;
+            dates[i] = dateTimes[i].DateTime.ToOADate();
         }
+
+        Means = Array.AsReadOnly(means);
+        UpperValues = Array.AsReadOnly(upper);
+        LowerValues = Array.AsReadOnly(lower);
+        DateTimes = Array.AsReadOnly(dateTimes);
+        Dates = Array.AsReadOnly(dates);
     }
 
     /// <summary>Gets the simple moving average values.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2322", Justification = "Callers rely on the existing mutable array API.")]
-    public double[] Means { get; }
+    public IReadOnlyList<double> Means { get; }
 
     /// <summary>Gets the upper band values.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2322", Justification = "Callers rely on the existing mutable array API.")]
-    public double[] UpperValues { get; }
+    public IReadOnlyList<double> UpperValues { get; }
 
     /// <summary>Gets the lower band values.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2322", Justification = "Callers rely on the existing mutable array API.")]
-    public double[] LowerValues { get; }
+    public IReadOnlyList<double> LowerValues { get; }
 
     /// <summary>Gets the timestamps corresponding to the band values.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2322", Justification = "Callers rely on the existing mutable array API.")]
-    public DateTime[] DateTimes { get; }
+    public IReadOnlyList<DateTimeOffset> DateTimes { get; }
 
     /// <summary>Gets the OLE Automation dates corresponding to the band values.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2322", Justification = "Callers rely on the existing mutable array API.")]
-    public double[] Dates { get; }
+    public IReadOnlyList<double> Dates { get; }
 }

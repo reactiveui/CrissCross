@@ -2,7 +2,6 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using AngleSharp.Dom;
 using Avalonia;
 using Avalonia.Media;
 using VerticalAlignment = Avalonia.Layout.VerticalAlignment;
@@ -43,7 +42,7 @@ internal sealed class RichTableCellStyle
     /// <summary>Reads the style attribute of a cell. A later declaration overrides an earlier one.</summary>
     /// <param name="cell">The source table cell.</param>
     /// <returns>The border, padding and alignment settings that are supported.</returns>
-    internal static RichTableCellStyle Read(IElement cell)
+    internal static RichTableCellStyle Read(HtmlNode cell)
     {
         var result = new RichTableCellStyle();
         foreach (var declaration in (cell.GetAttribute("style") ?? string.Empty).Split(';', StringSplitOptions.RemoveEmptyEntries))

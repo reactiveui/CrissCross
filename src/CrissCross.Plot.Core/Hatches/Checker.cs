@@ -19,7 +19,10 @@ public class Checker : IHatch
     private const float ShaderScale = 0.5F;
 
     /// <summary>The reusable checkerboard bitmap.</summary>
-    private static readonly SKBitmap _bmp = CreateBitmap();
+    private static readonly SKBitmap _bmp = HatchTile.CreateRectangleMask(
+        TileSize,
+        TileSize,
+        [new(0, 0, SquareSize, SquareSize), new(SquareSize, SquareSize, TileSize, TileSize)]);
 
     /// <summary>Creates the shader for this hatch pattern.</summary>
     /// <param name="backgroundColor">The background color.</param>
@@ -27,25 +30,6 @@ public class Checker : IHatch
     /// <param name="rect">The plot rectangle.</param>
     /// <returns>The tiled checkerboard shader.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public SKShader GetShader(Color backgroundColor, Color hatchColor, PixelRect rect) => SKShader.CreateBitmap(
-            _bmp,
-            SKShaderTileMode.Repeat,
-            SKShaderTileMode.Repeat,
-            SKMatrix.CreateScale(ShaderScale, ShaderScale))
-                .WithColorFilter(Drawing.GetMaskColorFilter(hatchColor, backgroundColor));
-
-    /// <summary>Creates the bitmap containing the checkerboard pattern.</summary>
-    /// <returns>The checkerboard bitmap.</returns>
-    private static SKBitmap CreateBitmap()
-    {
-        var bmp = new SKBitmap(TileSize, TileSize);
-        using var paint = new SKPaint { Color = Colors.White.ToSKColor() };
-        using var canvas = new SKCanvas(bmp);
-
-        canvas.Clear(Colors.Black.ToSKColor());
-        canvas.DrawRect(new(0, 0, SquareSize, SquareSize), paint);
-        canvas.DrawRect(new(SquareSize, SquareSize, TileSize, TileSize), paint);
-
-        return bmp;
-    }
+    public SKShader GetShader(Color backgroundColor, Color hatchColor, PixelRect rect) =>
+        HatchTile.CreateShader(_bmp, SKMatrix.CreateScale(ShaderScale, ShaderScale), hatchColor, backgroundColor);
 }

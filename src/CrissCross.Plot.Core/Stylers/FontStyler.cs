@@ -13,23 +13,42 @@ public class FontStyler(Plot plot)
 
     /// <summary>Applies a font to common plot components and sets the default for future plot objects.</summary>
     /// <param name="fontName">The requested font family.</param>
+    /// <returns>The resolved typeface, or <see langword="null"/> if it cannot be located.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public SKTypeface? Set(string fontName) =>
+        Set(fontName, FontWeight.Normal, FontSlant.Upright, FontSpacing.Normal);
+
+    /// <summary>Applies a font to common plot components and sets the default for future plot objects.</summary>
+    /// <param name="fontName">The requested font family.</param>
+    /// <param name="weight">The requested font weight.</param>
+    /// <returns>The resolved typeface, or <see langword="null"/> if it cannot be located.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public SKTypeface? Set(string fontName, FontWeight weight) =>
+        Set(fontName, weight, FontSlant.Upright, FontSpacing.Normal);
+
+    /// <summary>Applies a font to common plot components and sets the default for future plot objects.</summary>
+    /// <param name="fontName">The requested font family.</param>
+    /// <param name="weight">The requested font weight.</param>
+    /// <param name="slant">The requested font slant.</param>
+    /// <returns>The resolved typeface, or <see langword="null"/> if it cannot be located.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public SKTypeface? Set(string fontName, FontWeight weight, FontSlant slant) =>
+        Set(fontName, weight, slant, FontSpacing.Normal);
+
+    /// <summary>Applies a font to common plot components and sets the default for future plot objects.</summary>
+    /// <param name="fontName">The requested font family.</param>
     /// <param name="weight">The requested font weight.</param>
     /// <param name="slant">The requested font slant.</param>
     /// <param name="spacing">The requested font spacing.</param>
     /// <returns>The resolved typeface, or <see langword="null"/> if it cannot be located.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The font-style defaults are part of the existing public API.")]
     public SKTypeface? Set(
         string fontName,
-        FontWeight weight = FontWeight.Normal,
-        FontSlant slant = FontSlant.Upright,
-        FontSpacing spacing = FontSpacing.Normal)
+        FontWeight weight,
+        FontSlant slant,
+        FontSpacing spacing)
     {
-        // do nothing if the font can't be located.
+        // A name that no font has gives the default typeface, so there is always one to use.
         var typeFace = Fonts.GetTypeface(fontName, weight, slant, spacing);
-        if (typeFace is null)
-        {
-            return null;
-        }
 
         // set default font so future added objects will use it
         Fonts.Default = fontName;

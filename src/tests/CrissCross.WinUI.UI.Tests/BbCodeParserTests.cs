@@ -68,6 +68,8 @@ public sealed class BbCodeParserTests
     [Arguments("[c]x", "root{c{'x'}}")]
     [Arguments("[pre][i]", "root{pre{'[i]'}}")]
     [Arguments("[nfo] a [/nfo]", "root{nfo{' a '}}")]
+    [Arguments("[b]a[/root]b[/b]", "root{b{'a' '[/root]' 'b'}}")]
+    [Arguments("[root]a[/root]b", "root{root{'a'} 'b'}")]
     public async Task Parse_BuildsTheTree(string source, string expected) => await Assert.That(Describe(source)).IsEqualTo(expected);
 
     /// <summary>An opening tag keeps its source, so an unknown tag can be shown.</summary>

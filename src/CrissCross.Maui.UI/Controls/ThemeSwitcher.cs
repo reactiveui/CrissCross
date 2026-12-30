@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
 using Microsoft.Maui.Layouts;
 
 #if REACTIVE_SHIM
@@ -19,14 +20,14 @@ public class ThemeSwitcher : ContentView
         nameof(ThemeState),
         typeof(ThemePreferenceState),
         typeof(ThemeSwitcher),
-        propertyChanged: static (bindable, _, newValue) => OnThemeStateChanged(bindable, newValue));
+        propertyChanged: static (bindable, _, _) => ((ThemeSwitcher)bindable).ApplyCurrentState());
 
     /// <summary>Bindable property for <see cref="ChangeThemeCommand"/>.</summary>
     public static readonly BindableProperty ChangeThemeCommandProperty = BindableProperty.Create(
         nameof(ChangeThemeCommand),
         typeof(ICommand),
         typeof(ThemeSwitcher),
-        propertyChanged: static (bindable, _, _) => OnThemeCommandChanged(bindable));
+        propertyChanged: static (bindable, _, _) => ((ThemeSwitcher)bindable).ApplyCurrentState());
 
     /// <summary>Provides spacing for the composed theme switcher surface.</summary>
     private const double LayoutSpacing = 6;
@@ -35,7 +36,7 @@ public class ThemeSwitcher : ContentView
     private static readonly ThemePreferenceState DefaultThemeState = new(ThemeChoice.System, ThemeChoice.Light, supportsHighContrast: true);
 
     /// <summary>Displays the active theme description.</summary>
-    private readonly Label _descriptionLabel = CreateLabel(isEmphasized: true);
+    private readonly Label _descriptionLabel = CreateDescriptionLabel();
 
     /// <summary>Hosts theme choice buttons.</summary>
     private readonly FlexLayout _choicesPanel = new() { Direction = FlexDirection.Row, Wrap = FlexWrap.Wrap, AlignItems = FlexAlignItems.Center };
@@ -64,31 +65,13 @@ public class ThemeSwitcher : ContentView
     /// <summary>Selects a theme choice and invokes <see cref="ChangeThemeCommand"/> with the selected <see cref="ThemeChoice"/>.</summary>
     /// <param name="choice">The selected theme choice.</param>
     /// <returns><c>true</c> when the command was invoked; otherwise, <c>false</c>.</returns>
-    public bool SelectTheme(ThemeChoice choice)
-    {
-        if (!(ThemeState ?? DefaultThemeState).SupportsChoice(choice) || ChangeThemeCommand?.CanExecute(choice) != true)
-        {
-            return false;
-        }
-
-        ChangeThemeCommand.Execute(choice);
-        return true;
-    }
-
-    /// <summary>Creates a display label.</summary>
-    /// <param name="isEmphasized">A value indicating whether the label should use emphasized text.</param>
-    /// <returns>The configured label.</returns>
-    private static Label CreateLabel(bool isEmphasized)
-    {
-        var label = new Label { FontAttributes = isEmphasized ? FontAttributes.Bold : FontAttributes.None };
-        label.SetDynamicResource(Label.TextColorProperty, "CrissCrossTextColor");
-        return label;
-    }
+    public bool SelectTheme(ThemeChoice choice) =>
+        (ThemeState ?? DefaultThemeState).SupportsChoice(choice) && CommandExecution.TryExecute(ChangeThemeCommand, choice);
 
     /// <summary>Gets display text for a theme choice.</summary>
     /// <param name="choice">The theme choice.</param>
     /// <returns>The display text.</returns>
-    private static string GetChoiceText(ThemeChoice choice) => choice switch
+    internal static string GetChoiceText(ThemeChoice choice) => choice switch
     {
         ThemeChoice.Dark => "Dark",
         ThemeChoice.Light => "Light",
@@ -96,29 +79,13 @@ public class ThemeSwitcher : ContentView
         _ => "System",
     };
 
-    /// <summary>Applies a state change from the bindable property.</summary>
-    /// <param name="bindable">The bindable control.</param>
-    /// <param name="newValue">The new state value.</param>
-    private static void OnThemeStateChanged(BindableObject bindable, object newValue)
+    /// <summary>Creates the bold label that describes the theme.</summary>
+    /// <returns>The configured label.</returns>
+    private static Label CreateDescriptionLabel()
     {
-        if (bindable is not ThemeSwitcher switcher)
-        {
-            return;
-        }
-
-        switcher.ApplyState(newValue as ThemePreferenceState ?? DefaultThemeState);
-    }
-
-    /// <summary>Applies command availability changes to the current presentation.</summary>
-    /// <param name="bindable">The bindable control.</param>
-    private static void OnThemeCommandChanged(BindableObject bindable)
-    {
-        if (bindable is not ThemeSwitcher switcher)
-        {
-            return;
-        }
-
-        switcher.ApplyState(switcher.ThemeState ?? DefaultThemeState);
+        var label = new Label { FontAttributes = FontAttributes.Bold };
+        label.SetDynamicResource(Label.TextColorProperty, "CrissCrossTextColor");
+        return label;
     }
 
     /// <summary>Creates the native MAUI layout.</summary>
@@ -130,6 +97,10 @@ public class ThemeSwitcher : ContentView
         root.Children.Add(_choicesPanel);
         return root;
     }
+
+    /// <summary>Shows the current theme state, or the default state when there is none.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private void ApplyCurrentState() => ApplyState(ThemeState ?? DefaultThemeState);
 
     /// <summary>Applies the supplied theme state to the visual choices.</summary>
     /// <param name="state">The theme state.</param>
@@ -145,7 +116,7 @@ public class ThemeSwitcher : ContentView
                 Command = ChangeThemeCommand,
                 CommandParameter = choice,
                 Margin = new(0, 0, LayoutSpacing, LayoutSpacing),
-                IsEnabled = state.SupportsChoice(choice) && ChangeThemeCommand is not null,
+                IsEnabled = ChangeThemeCommand is not null,
             };
             button.SetDynamicResource(
                 Button.BackgroundColorProperty,

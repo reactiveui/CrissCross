@@ -3,24 +3,17 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsWindowsOnlyTestProject>true</IsWindowsOnlyTestProject>
-    <TargetFrameworks>net10.0-windows10.0.19041.0;net11.0-windows10.0.19041.0</TargetFrameworks>
+    <TargetFrameworks>$(CrissCrossWindowsTargets)</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <UseWindowsForms>true</UseWindowsForms>
     <UseWPF>true</UseWPF>
   </PropertyGroup>
 
-  <ItemGroup>
+    <ItemGroup>
+    <Compile Include="..\Shared\Drawn\*.cs" LinkBase="Drawn" />
     <ProjectReference Include="..\..\examples\CrissCross.WPF.UI.Gallery\CrissCross.WPF.UI.Gallery.csproj" />
-    <ProjectReference Include="..\..\CrissCross.WinForms\CrissCross.WinForms.csproj" />
-    <ProjectReference Include="..\..\CrissCross.WinForms.Reactive\CrissCross.WinForms.Reactive.csproj" />
-    <ProjectReference Include="..\..\CrissCross.WPF.Reactive\CrissCross.WPF.Reactive.csproj" />
     <ProjectReference Include="..\..\CrissCross.WPF.UI.Reactive\CrissCross.WPF.UI.Reactive.csproj" />
-    <ProjectReference Include="..\..\CrissCross.WPF.WebView2\CrissCross.WPF.WebView2.csproj" />
-    <ProjectReference Include="..\..\CrissCross.WPF.WebView2.Reactive\CrissCross.WPF.WebView2.Reactive.csproj" />
-    <ProjectReference Include="..\..\CrissCross.WPF\CrissCross.WPF.csproj" />
-    <ProjectReference Include="..\..\CrissCross.WPF.UI.SymbolGenerator\CrissCross.WPF.UI.SymbolGenerator.csproj" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+    <Using Include="CrissCross.WPF.UI.Tests" />
     <Using Include="TUnit.Core" />
     <Using Include="TUnit.Assertions" />
     <Using Include="TUnit.Assertions.Extensions" />
@@ -33,4 +26,13 @@
     </ItemGroup>
   </Target>
 
+  <ItemGroup>
+    <Compile Include="..\CrissCross.WPF.UI.Tests\WpfUiTestExecutor.cs" Link="Executors\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\WpfUiThreadShutdownAttribute.cs" Link="Executors\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\TestPageRegistrations.cs" Link="Executors\%(Filename)%(Extension)" />
+    <AssemblyAttribute Include="CrissCross.WPF.UI.Tests.WpfUiThreadShutdownAttribute" />
+    <AssemblyAttribute Include="TUnit.Core.Executors.TestExecutorAttribute&lt;CrissCross.WPF.UI.Tests.WpfUiTestExecutor&gt;" />
+  </ItemGroup>
+
 </Project>
+

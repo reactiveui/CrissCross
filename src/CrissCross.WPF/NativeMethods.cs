@@ -11,12 +11,8 @@ namespace CrissCross.Reactive.WPF;
 namespace CrissCross.WPF;
 #endif
 
-/// <summary>Provides user32 interop helpers for hosted WPF windows.</summary>
-#if NET7_0_OR_GREATER
+/// <summary>Provides user32 interop helpers for hosted windows.</summary>
 internal static partial class NativeMethods
-#else
-internal static class NativeMethods
-#endif
 {
     /// <summary>Specifies the extended window style index.</summary>
     private const int GWLEXSTYLE = -0x14;
@@ -27,63 +23,38 @@ internal static class NativeMethods
     /// <summary>Specifies the tool-window extended style.</summary>
     private const uint WSEXTOOLWINDOW = 0x00000080U;
 
-#if NET7_0_OR_GREATER
     /// <summary>Changes the parent window of the specified child window.</summary>
     /// <param name="childWindowHandle">The child window handle.</param>
     /// <param name="newParentWindowHandle">The new parent window handle.</param>
     /// <returns>The previous parent window handle.</returns>
-    [LibraryImport("user32.dll", EntryPoint = "SetParent", SetLastError = true)]
+    [LibraryImport("user32.dll", EntryPoint = "SetParent")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    internal static partial IntPtr SetParent(SafeHandle childWindowHandle, IntPtr newParentWindowHandle);
+    internal static partial IntPtr SetParent(IntPtr childWindowHandle, IntPtr newParentWindowHandle);
 
     /// <summary>Changes an attribute of the specified window.</summary>
     /// <param name="windowHandle">The window handle.</param>
     /// <param name="index">The window attribute index.</param>
     /// <param name="newValue">The new attribute value.</param>
     /// <returns>The previous attribute value.</returns>
-    [LibraryImport("user32.dll", EntryPoint = "SetWindowLongW", SetLastError = true)]
+    [LibraryImport("user32.dll", EntryPoint = "SetWindowLongW")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    internal static partial int SetWindowLong(SafeHandle windowHandle, int index, uint newValue);
+    internal static partial int SetWindowLong(IntPtr windowHandle, int index, uint newValue);
 
     /// <summary>Gets an attribute of the specified window.</summary>
     /// <param name="windowHandle">The window handle.</param>
     /// <param name="index">The window attribute index.</param>
     /// <returns>The current attribute value.</returns>
-    [LibraryImport("user32.dll", EntryPoint = "GetWindowLongW", SetLastError = true)]
+    [LibraryImport("user32.dll", EntryPoint = "GetWindowLongW")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    internal static partial uint GetWindowLong(SafeHandle windowHandle, int index);
-#else
-    /// <summary>Changes the parent window of the specified child window.</summary>
-    /// <param name="childWindowHandle">The child window handle.</param>
-    /// <param name="newParentWindowHandle">The new parent window handle.</param>
-    /// <returns>The previous parent window handle.</returns>
-    [DllImport("user32.dll", EntryPoint = "SetParent", SetLastError = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    internal static extern IntPtr SetParent(SafeHandle childWindowHandle, IntPtr newParentWindowHandle);
-
-    /// <summary>Changes an attribute of the specified window.</summary>
-    /// <param name="windowHandle">The window handle.</param>
-    /// <param name="index">The window attribute index.</param>
-    /// <param name="newValue">The new attribute value.</param>
-    /// <returns>The previous attribute value.</returns>
-    [DllImport("user32.dll", EntryPoint = "SetWindowLongW", SetLastError = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    internal static extern int SetWindowLong(SafeHandle windowHandle, int index, uint newValue);
-
-    /// <summary>Gets an attribute of the specified window.</summary>
-    /// <param name="windowHandle">The window handle.</param>
-    /// <param name="index">The window attribute index.</param>
-    /// <returns>The current attribute value.</returns>
-    [DllImport("user32.dll", EntryPoint = "GetWindowLongW", SetLastError = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    internal static extern uint GetWindowLong(SafeHandle windowHandle, int index);
-#endif
+    internal static partial uint GetWindowLong(IntPtr windowHandle, int index);
 
     /// <summary>Removes the specified window from the Alt+Tab application list.</summary>
     /// <param name="windowHandle">The window handle.</param>
-    internal static void HideFromAltTab(SafeHandle windowHandle) =>
-        _ = SetWindowLong(
-            windowHandle,
-            GWLEXSTYLE,
-            (GetWindowLong(windowHandle, GWLEXSTYLE) | WSEXTOOLWINDOW) & ~WSEXAPPWINDOW);
+    internal static void HideFromAltTab(IntPtr windowHandle) =>
+        _ = SetWindowLong(windowHandle, GWLEXSTYLE, ToToolWindowStyle(GetWindowLong(windowHandle, GWLEXSTYLE)));
+
+    /// <summary>Changes an extended window style so that Alt+Tab skips the window.</summary>
+    /// <param name="style">The current extended style.</param>
+    /// <returns>The style with the tool-window bit set and the application-window bit cleared.</returns>
+    internal static uint ToToolWindowStyle(uint style) => (style | WSEXTOOLWINDOW) & ~WSEXAPPWINDOW;
 }

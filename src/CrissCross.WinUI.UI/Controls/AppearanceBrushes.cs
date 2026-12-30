@@ -21,10 +21,10 @@ internal sealed class AppearanceBrushes
     private readonly Func<ControlAppearance, DependencyProperty, string?> _getKey;
 
     /// <summary>The properties to color, each with the brush that was applied last.</summary>
-    private readonly (DependencyProperty Property, object? Applied)[] _brushes;
+    private readonly AppliedBrush[] _brushes;
 
-    /// <summary>The appearance in use.</summary>
-    private ControlAppearance _appearance = ControlAppearance.Secondary;
+    /// <summary>The values that change.</summary>
+    private AppearanceBrushesState _state = new() { Appearance = ControlAppearance.Secondary };
 
     /// <summary>Initializes a new instance of the <see cref="AppearanceBrushes"/> class.</summary>
     /// <param name="owner">The control to color.</param>
@@ -37,10 +37,10 @@ internal sealed class AppearanceBrushes
     {
         _owner = owner;
         _getKey = getKey;
-        _brushes = new (DependencyProperty, object?)[properties.Length];
+        _brushes = new AppliedBrush[properties.Length];
         for (var index = 0; index < properties.Length; index++)
         {
-            _brushes[index] = (properties[index], null);
+            _brushes[index] = new(properties[index], null);
         }
 
         owner.ActualThemeChanged += (_, _) => Update();
@@ -51,7 +51,7 @@ internal sealed class AppearanceBrushes
     /// <param name="appearance">The new appearance.</param>
     internal void Apply(ControlAppearance appearance)
     {
-        _appearance = appearance;
+        _state = _state with { Appearance = appearance };
         Update();
     }
 
@@ -63,13 +63,16 @@ internal sealed class AppearanceBrushes
             var local = _owner.ReadLocalValue(brush.Property);
             if (local != DependencyProperty.UnsetValue && (brush.Applied is null || !Equals(local, brush.Applied)))
             {
-                brush.Applied = null;
+                brush = brush with { Applied = null };
                 continue;
             }
 
-            var key = _getKey(_appearance, brush.Property);
+            var key = _getKey(_state.Appearance, brush.Property);
             var wasApplied = brush.Applied is not null;
-            brush.Applied = key is null ? null : ThemeResources.Find(_owner, key);
+
+            // Found first: "with" copies the record before its initializer runs.
+            var applied = key is null ? null : ThemeResources.Find(_owner, key);
+            brush = brush with { Applied = applied };
             if (brush.Applied is null)
             {
                 // A template binding reads as an unset value, but ClearValue removes it.

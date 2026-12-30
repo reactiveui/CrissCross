@@ -6,6 +6,7 @@ using System.Windows.Input;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using ReactiveUI;
+using Windows.System;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WinUI.UI.Controls;
@@ -58,41 +59,6 @@ public partial class ContentDialog : ContentControl
         typeof(ContentDialog),
         new(default(Thickness)));
 
-    /// <summary>Property for <see cref="PrimaryButtonText"/>.</summary>
-    public static readonly DependencyProperty PrimaryButtonTextProperty = DependencyProperty.Register(
-        nameof(PrimaryButtonText),
-        typeof(string),
-        typeof(ContentDialog),
-        new(string.Empty, static (d, _) => ((ContentDialog)d).UpdateFooter()));
-
-    /// <summary>Property for <see cref="SecondaryButtonText"/>.</summary>
-    public static readonly DependencyProperty SecondaryButtonTextProperty = DependencyProperty.Register(
-        nameof(SecondaryButtonText),
-        typeof(string),
-        typeof(ContentDialog),
-        new(string.Empty, static (d, _) => ((ContentDialog)d).UpdateFooter()));
-
-    /// <summary>Property for <see cref="IsPrimaryButtonEnabled"/>.</summary>
-    public static readonly DependencyProperty IsPrimaryButtonEnabledProperty = DependencyProperty.Register(
-        nameof(IsPrimaryButtonEnabled),
-        typeof(bool),
-        typeof(ContentDialog),
-        new(true, static (d, _) => ((ContentDialog)d).UpdateFooter()));
-
-    /// <summary>Property for <see cref="IsSecondaryButtonEnabled"/>.</summary>
-    public static readonly DependencyProperty IsSecondaryButtonEnabledProperty = DependencyProperty.Register(
-        nameof(IsSecondaryButtonEnabled),
-        typeof(bool),
-        typeof(ContentDialog),
-        new(true, static (d, _) => ((ContentDialog)d).UpdateFooter()));
-
-    /// <summary>Property for <see cref="IsFooterVisible"/>.</summary>
-    public static readonly DependencyProperty IsFooterVisibleProperty = DependencyProperty.Register(
-        nameof(IsFooterVisible),
-        typeof(bool),
-        typeof(ContentDialog),
-        new(true, static (d, _) => ((ContentDialog)d).UpdateFooter()));
-
     /// <summary>The name of the element that darkens the window in the template.</summary>
     private const string SmokePart = "PART_Smoke";
 
@@ -102,16 +68,10 @@ public partial class ContentDialog : ContentControl
     /// <summary>The name of the footer in the template.</summary>
     private const string FooterPart = "PART_Footer";
 
-    /// <summary>The body of the dialog.</summary>
-    private FrameworkElement? _dialog;
-
-    /// <summary>The buttons of the dialog.</summary>
-    private DialogButtons? _buttons;
-
     /// <summary>Initializes a new instance of the <see cref="ContentDialog"/> class.</summary>
     public ContentDialog()
     {
-        DefaultStyleKey = typeof(ContentDialog);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(ContentDialog));
         SetValue(TemplateButtonCommandProperty, ReactiveCommand.Create<ContentDialogButton>(OnButtonClick));
         Loaded += static (sender, _) => ((ContentDialog)sender).OnLoaded();
     }
@@ -147,17 +107,14 @@ public partial class ContentDialog : ContentControl
         private set => SetValue(DialogHeightProperty, value);
     }
 
+    /// <summary>Gets or sets the completion source for the current show operation.</summary>
+    protected TaskCompletionSource<ContentDialogResult>? Tcs { get; set; }
+
     /// <summary>Gets a value indicating whether the footer has a primary button.</summary>
     private bool HasPrimaryButton => DialogButtons.IsShown(IsPrimaryButtonEnabled, PrimaryButtonText);
 
     /// <summary>Gets a value indicating whether the footer has a secondary button.</summary>
     private bool HasSecondaryButton => DialogButtons.IsShown(IsSecondaryButtonEnabled, SecondaryButtonText);
-
-    /// <summary>Shows the dialog until a close request succeeds.</summary>
-    /// <returns>A task that supplies the result of the successful close request.</returns>
-    /// <exception cref="InvalidOperationException">The dialog has no presenter or is already open.</exception>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Task<ContentDialogResult> ShowAsync() => ShowAsync(CancellationToken.None);
 
     /// <summary>Shows the dialog until a close request succeeds or the caller cancels it.</summary>
     /// <param name="cancellationToken">Cancels the wait and removes the dialog from the presenter.</param>
@@ -202,10 +159,6 @@ public partial class ContentDialog : ContentControl
         }
     }
 
-    /// <summary>Requests to close the dialog with no button result.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Hide() => Hide(ContentDialogResult.None);
-
     /// <summary>Requests to close the dialog. A handler of <see cref="Closing"/> can keep it open.</summary>
     /// <param name="result">The result to return to the caller if the request succeeds.</param>
     public virtual void Hide(ContentDialogResult result)
@@ -230,24 +183,40 @@ public partial class ContentDialog : ContentControl
         _ => ContentDialogResult.None,
     };
 
+    /// <summary>Presses the button of the dialog that a key stands for.</summary>
+    /// <param name="dialog">The dialog.</param>
+    /// <param name="key">The key.</param>
+    /// <param name="handled">Whether the key was already used.</param>
+    /// <returns><see langword="true"/> when a button was pressed.</returns>
+    internal static bool HandleKey(ContentDialog dialog, VirtualKey key, bool handled)
+    {
+        var button = ContentDialogKeys.ButtonFor(
+            key,
+            handled,
+            dialog.DefaultButton,
+            new(dialog.IsFooterVisible, dialog.HasPrimaryButton, dialog.HasSecondaryButton));
+        return ContentDialogKeys.Press(button, dialog.OnButtonClick);
+    }
+
     /// <inheritdoc />
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        _buttons?.Detach();
-        _buttons = new(GetTemplateChild, RunButtonCommand);
-        _buttons.Attach();
+        _state.Buttons?.Detach();
+        DialogButtons? buttons = new(GetTemplateChild, RunButtonCommand);
+        _state = _state with { Buttons = buttons };
+        _state.Buttons.Attach();
 
-        if (_dialog is not null)
+        if (_state.Dialog is not null)
         {
-            _dialog.SizeChanged -= OnDialogSizeChanged;
+            _state.Dialog.SizeChanged -= OnDialogSizeChanged;
         }
 
-        _dialog = GetTemplateChild(DialogPart) as FrameworkElement;
-        if (_dialog is not null)
+        _state = _state with { Dialog = GetTemplateChild(DialogPart) as FrameworkElement };
+        if (_state.Dialog is not null)
         {
-            _dialog.SizeChanged += OnDialogSizeChanged;
-            if (_dialog.Shadow is ThemeShadow shadow && GetTemplateChild(SmokePart) is UIElement smoke)
+            _state.Dialog.SizeChanged += OnDialogSizeChanged;
+            if (_state.Dialog.Shadow is ThemeShadow shadow && GetTemplateChild(SmokePart) is UIElement smoke)
             {
                 shadow.Receivers.Add(smoke);
             }
@@ -257,35 +226,11 @@ public partial class ContentDialog : ContentControl
     }
 
     /// <inheritdoc />
+    [ExcludeFromCodeCoverage]
     protected override void OnKeyDown(KeyRoutedEventArgs e)
     {
         base.OnKeyDown(e);
-        if (e.Handled)
-        {
-            return;
-        }
-
-        switch (e.Key)
-        {
-            case Windows.System.VirtualKey.Enter when IsAvailable(DefaultButton):
-            {
-                e.Handled = true;
-                OnButtonClick(DefaultButton);
-                break;
-            }
-
-            case Windows.System.VirtualKey.Escape:
-            {
-                e.Handled = true;
-                OnButtonClick(ContentDialogButton.Close);
-                break;
-            }
-
-            default:
-            {
-                break;
-            }
-        }
+        e.Handled |= HandleKey(this, e.Key, e.Handled);
     }
 
     /// <summary>Raises <see cref="Closed"/> after the dialog left its presenter.</summary>
@@ -308,16 +253,33 @@ public partial class ContentDialog : ContentControl
         Opened?.Invoke(this, new());
     }
 
-    /// <summary>Checks whether Enter can use a button.</summary>
-    /// <param name="button">The button.</param>
-    /// <returns><see langword="true"/> if the button is shown.</returns>
-    private bool IsAvailable(ContentDialogButton button) => IsFooterVisible && button switch
-    {
-        ContentDialogButton.Primary => HasPrimaryButton,
-        ContentDialogButton.Secondary => HasSecondaryButton,
-        ContentDialogButton.Close => true,
-        _ => false,
-    };
+    /// <summary>The default and the change callback of <see cref="PrimaryButtonText"/>.</summary>
+    /// <returns>The metadata.</returns>
+    private static PropertyMetadata PrimaryButtonTextMetadata() =>
+        new(string.Empty, static (d, _) => ((ContentDialog)d).UpdateFooter());
+
+    /// <summary>The default and the change callback of <see cref="SecondaryButtonText"/>.</summary>
+    /// <returns>The metadata.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static PropertyMetadata SecondaryButtonTextMetadata() =>
+        PrimaryButtonTextMetadata();
+
+    /// <summary>The default and the change callback of <see cref="IsPrimaryButtonEnabled"/>.</summary>
+    /// <returns>The metadata.</returns>
+    private static PropertyMetadata IsPrimaryButtonEnabledMetadata() =>
+        new(true, static (d, _) => ((ContentDialog)d).UpdateFooter());
+
+    /// <summary>The default and the change callback of <see cref="IsSecondaryButtonEnabled"/>.</summary>
+    /// <returns>The metadata.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static PropertyMetadata IsSecondaryButtonEnabledMetadata() =>
+        IsPrimaryButtonEnabledMetadata();
+
+    /// <summary>The default and the change callback of <see cref="IsFooterVisible"/>.</summary>
+    /// <returns>The metadata.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static PropertyMetadata IsFooterVisibleMetadata() =>
+        IsSecondaryButtonEnabledMetadata();
 
     /// <summary>Runs the command with the clicked button.</summary>
     /// <param name="button">The clicked button.</param>
@@ -332,7 +294,7 @@ public partial class ContentDialog : ContentControl
             footer.Visibility = IsFooterVisible ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        _buttons?.Update(HasPrimaryButton, HasSecondaryButton);
+        _state.Buttons?.Update(HasPrimaryButton, HasSecondaryButton);
     }
 
     /// <summary>Records the size of the dialog body.</summary>

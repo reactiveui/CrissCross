@@ -17,7 +17,7 @@ namespace CrissCross.WinUI.UI.Controls;
 [TemplateVisualState(GroupName = "RoleStates", Name = "NormalRole")]
 [TemplateVisualState(GroupName = "RoleStates", Name = "FloatingRole")]
 [TemplateVisualState(GroupName = "RoleStates", Name = "PaddingRole")]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{GetType().Name,nq}, {Role,nq}")]
 public partial class GridViewColumnHeader : ButtonBase
 {
     /// <summary>Identifies the <see cref="Role"/> dependency property.</summary>
@@ -30,11 +30,11 @@ public partial class GridViewColumnHeader : ButtonBase
     /// <summary>The name of the resize handle in the template.</summary>
     private const string PartHeaderGripper = "PART_HeaderGripper";
 
-    /// <summary>The resize handle of the current template.</summary>
-    private Thumb? _gripper;
+    /// <summary>The values that change.</summary>
+    private GridViewColumnHeaderState _state;
 
     /// <summary>Initializes a new instance of the <see cref="GridViewColumnHeader"/> class.</summary>
-    public GridViewColumnHeader() => DefaultStyleKey = typeof(GridViewColumnHeader);
+    public GridViewColumnHeader() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(GridViewColumnHeader));
 
     /// <summary>Gets what the header is used for.</summary>
     public GridViewColumnHeaderRole Role
@@ -44,20 +44,50 @@ public partial class GridViewColumnHeader : ButtonBase
     }
 
     /// <summary>Gets the column that the header labels, or <c>null</c> for the header after the last column.</summary>
-    public GridViewColumn? Column { get; internal set; }
+    public GridViewColumn? Column
+    {
+        get => _state.Column;
+        internal set => _state = _state with { Column = value };
+    }
 
     /// <summary>Gets a value indicating whether the user is resizing the column.</summary>
-    internal bool IsResizing { get; private set; }
+    internal bool IsResizing
+    {
+        get => _state.IsResizing;
+        private set => _state = _state with { IsResizing = value };
+    }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => $"{GetType().Name}, {Role}";
+    /// <summary>Remembers that the user holds the resize handle.</summary>
+    /// <param name="sender">The resize handle.</param>
+    /// <param name="e">The drag data.</param>
+    internal void OnGripperDragStarted(object sender, DragStartedEventArgs e) => IsResizing = true;
+
+    /// <summary>Remembers that the user released the resize handle.</summary>
+    /// <param name="sender">The resize handle.</param>
+    /// <param name="e">The drag data.</param>
+    internal void OnGripperDragCompleted(object sender, DragCompletedEventArgs e) => IsResizing = false;
+
+    /// <summary>Changes the column width by the distance that the handle moved.</summary>
+    /// <param name="sender">The resize handle.</param>
+    /// <param name="e">The drag data.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void OnGripperDragDelta(object sender, DragDeltaEventArgs e) =>
+        Column?.Width = Math.Max(0D, Column.ActualWidth + e.HorizontalChange);
+
+    /// <summary>Fits the column to its content.</summary>
+    /// <param name="sender">The resize handle.</param>
+    /// <param name="e">The event data.</param>
+    internal void OnGripperDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        Column?.FitToContent();
+        e.Handled = true;
+    }
 
     /// <summary>Connects the resize handle of the new template.</summary>
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        if (_gripper is { } previous)
+        if (_state.Gripper is { } previous)
         {
             previous.DragStarted -= OnGripperDragStarted;
             previous.DragDelta -= OnGripperDragDelta;
@@ -65,8 +95,8 @@ public partial class GridViewColumnHeader : ButtonBase
             previous.DoubleTapped -= OnGripperDoubleTapped;
         }
 
-        _gripper = GetTemplateChild(PartHeaderGripper) as Thumb;
-        if (_gripper is { } current)
+        _state = _state with { Gripper = GetTemplateChild(PartHeaderGripper) as Thumb };
+        if (_state.Gripper is { } current)
         {
             current.DragStarted += OnGripperDragStarted;
             current.DragDelta += OnGripperDragDelta;
@@ -87,31 +117,5 @@ public partial class GridViewColumnHeader : ButtonBase
             _ => "NormalRole",
         };
         _ = VisualStateManager.GoToState(this, state, false);
-    }
-
-    /// <summary>Remembers that the user holds the resize handle.</summary>
-    /// <param name="sender">The resize handle.</param>
-    /// <param name="e">The drag data.</param>
-    private void OnGripperDragStarted(object sender, DragStartedEventArgs e) => IsResizing = true;
-
-    /// <summary>Remembers that the user released the resize handle.</summary>
-    /// <param name="sender">The resize handle.</param>
-    /// <param name="e">The drag data.</param>
-    private void OnGripperDragCompleted(object sender, DragCompletedEventArgs e) => IsResizing = false;
-
-    /// <summary>Changes the column width by the distance that the handle moved.</summary>
-    /// <param name="sender">The resize handle.</param>
-    /// <param name="e">The drag data.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void OnGripperDragDelta(object sender, DragDeltaEventArgs e) =>
-        Column?.Width = Math.Max(0D, Column.ActualWidth + e.HorizontalChange);
-
-    /// <summary>Fits the column to its content.</summary>
-    /// <param name="sender">The resize handle.</param>
-    /// <param name="e">The event data.</param>
-    private void OnGripperDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
-    {
-        Column?.FitToContent();
-        e.Handled = true;
     }
 }

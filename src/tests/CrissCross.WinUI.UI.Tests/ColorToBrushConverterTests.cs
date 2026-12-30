@@ -24,12 +24,9 @@ public sealed class ColorToBrushConverterTests
     public async Task Color_SurvivesTheBrush()
     {
         var color = Color.FromArgb(0, 1, byte.MaxValue, 0);
-        var result = await WinUiThread.Run(() =>
-        {
-            var converter = new ColorToBrushConverter();
-            var brush = converter.Convert(color, typeof(Brush), string.Empty, string.Empty);
-            return converter.ConvertBack(brush, typeof(Color), string.Empty, string.Empty);
-        });
+        var converter = new ColorToBrushConverter();
+        var brush = converter.Convert(color, typeof(Brush), string.Empty, string.Empty);
+        var result = converter.ConvertBack(brush, typeof(Color), string.Empty, string.Empty);
 
         await Assert.That(result).IsEqualTo(color);
     }

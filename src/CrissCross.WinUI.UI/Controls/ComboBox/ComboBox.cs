@@ -10,13 +10,10 @@ namespace CrissCross.WinUI.UI.Controls;
 
 /// <summary>Shows the selected item and a list of items to choose from.</summary>
 /// <seealso cref="Microsoft.UI.Xaml.Controls.ComboBox" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
+[Microsoft.UI.Xaml.Data.Bindable]
 public partial class ComboBox : Microsoft.UI.Xaml.Controls.ComboBox
 {
     /// <summary>Initializes a new instance of the <see cref="ComboBox"/> class.</summary>
-    public ComboBox() => DefaultStyleKey = typeof(ComboBox);
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    public ComboBox() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(ComboBox));
 }

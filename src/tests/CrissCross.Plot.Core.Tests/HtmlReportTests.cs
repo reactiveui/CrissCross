@@ -76,7 +76,7 @@ public sealed class HtmlReportTests
     public async Task SavedReport_IsTheSamePage()
     {
         var report = new HtmlReport();
-        report.AddParagraph("Größe");
+        report.AddParagraph("Gr\u00F6\u00DFe"); // o umlaut, sharp s
         var folder = Directory.CreateTempSubdirectory();
         try
         {

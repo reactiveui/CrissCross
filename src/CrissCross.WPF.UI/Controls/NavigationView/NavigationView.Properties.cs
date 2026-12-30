@@ -93,6 +93,13 @@ public partial class NavigationView
         typeof(NavigationView),
         new FrameworkPropertyMetadata(NavigationViewBackButtonVisible.Auto));
 
+    /// <summary>Identifies <see cref="ResourceLimits"/>, the limits on saved navigation history.</summary>
+    public static readonly DependencyProperty ResourceLimitsProperty = DependencyProperty.Register(
+        nameof(ResourceLimits),
+        typeof(ControlResourceLimits),
+        typeof(NavigationView),
+        new FrameworkPropertyMetadata(null));
+
     /// <summary>Property for <see cref="IsPaneToggleVisible"/>.</summary>
     public static readonly DependencyProperty IsPaneToggleVisibleProperty = DependencyProperty.Register(
         nameof(IsPaneToggleVisible),
@@ -112,7 +119,7 @@ public partial class NavigationView
         nameof(IsPaneVisible),
         typeof(bool),
         typeof(NavigationView),
-        new FrameworkPropertyMetadata(false));
+        new FrameworkPropertyMetadata(true));
 
     /// <summary>Property for <see cref="OpenPaneLength"/>.</summary>
     public static readonly DependencyProperty OpenPaneLengthProperty = DependencyProperty.Register(
@@ -126,7 +133,7 @@ public partial class NavigationView
         nameof(CompactPaneLength),
         typeof(double),
         typeof(NavigationView),
-        new FrameworkPropertyMetadata(0D));
+        new FrameworkPropertyMetadata(CrissCross.ControlRules.ControlDefaults.CompactPaneLength));
 
     /// <summary>Property for <see cref="PaneHeader"/>.</summary>
     public static readonly DependencyProperty PaneHeaderProperty = DependencyProperty.Register(
@@ -208,118 +215,52 @@ public partial class NavigationView
         typeof(NavigationView),
         new FrameworkPropertyMetadata(default(Thickness)));
 
-    /// <summary>The fallback main menu collection used when the dependency property supplies none.</summary>
-    private ObservableCollection<object>? _menuItems;
-
-    /// <summary>The fallback footer collection used when the dependency property supplies none.</summary>
-    private ObservableCollection<object>? _footerMenuItems;
+    /// <inheritdoc/>
+    public IList MenuItems => (ObservableCollection<object>)GetValue(MenuItemsProperty);
 
     /// <inheritdoc/>
-    public IList MenuItems
-    {
-        get
-        {
-            if (_menuItems is null)
-            {
-                _menuItems = [];
-                _menuItems.CollectionChanged += OnMenuItems_CollectionChanged;
-            }
+    public IList FooterMenuItems => (ObservableCollection<object>)GetValue(FooterMenuItemsProperty);
 
-            return _menuItems;
-        }
-    }
+    /// <summary>Gets the most journal entries, and paths saved for one destination, under the limits in force.</summary>
+    private int MaxSavedPaths => SavedPathLimit(ResourceLimits);
 
-    /// <inheritdoc/>
-    public IList FooterMenuItems
-    {
-        get
-        {
-            if (_footerMenuItems is null)
-            {
-                _footerMenuItems = [];
-                _footerMenuItems.CollectionChanged += OnFooterMenuItems_CollectionChanged;
-            }
-
-            return _footerMenuItems;
-        }
-    }
+    /// <summary>Gets the most journal entries, and paths saved for one destination.</summary>
+    /// <param name="own">The view's own limits, or null to follow the default.</param>
+    /// <returns>The limit in force.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static int SavedPathLimit(ControlResourceLimits? own) =>
+        (own ?? ControlResourceLimits.Default).MaximumNavigationHistory;
 
     /// <summary>Replaces the main menu with entries from the changed source.</summary>
     /// <param name="d">The navigation view whose main menu source changed.</param>
     /// <param name="e">The change. The new source can be a collection, a single item or null.</param>
-    private static void OnMenuItemsSourceChanged(DependencyObject? d, DependencyPropertyChangedEventArgs e)
-    {
-        if (d is not NavigationView navigationView)
-        {
-            return;
-        }
-
-        navigationView.MenuItems.Clear();
-
-        if (e.NewValue is IEnumerable newItemsSource and not string)
-        {
-            foreach (var item in newItemsSource)
-            {
-                _ = navigationView.MenuItems.Add(item);
-            }
-        }
-        else if (e.NewValue is not null)
-        {
-            _ = navigationView.MenuItems.Add(e.NewValue);
-        }
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void OnMenuItemsSourceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
+        MenuEntries.Replace(((NavigationView)d).MenuItems, e.NewValue);
 
     /// <summary>Replaces the footer menu with entries from the changed source.</summary>
     /// <param name="d">The navigation view whose footer source changed.</param>
     /// <param name="e">The change. The new source can be a collection, a single item or null.</param>
-    private static void OnFooterMenuItemsSourceChanged(DependencyObject? d, DependencyPropertyChangedEventArgs e)
-    {
-        if (d is not NavigationView navigationView)
-        {
-            return;
-        }
-
-        navigationView.FooterMenuItems.Clear();
-
-        if (e.NewValue is IEnumerable newItemsSource and not string)
-        {
-            foreach (var item in newItemsSource)
-            {
-                _ = navigationView.FooterMenuItems.Add(item);
-            }
-        }
-        else if (e.NewValue is not null)
-        {
-            _ = navigationView.FooterMenuItems.Add(e.NewValue);
-        }
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void OnFooterMenuItemsSourceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
+        MenuEntries.Replace(((NavigationView)d).FooterMenuItems, e.NewValue);
 
     /// <summary>Notifies the view after its pane layout changes.</summary>
     /// <param name="d">The navigation view whose layout changed.</param>
     /// <param name="e">The property change. The view reads its current mode directly.</param>
-    private static void OnPaneDisplayModePropertyChanged(DependencyObject? d, DependencyPropertyChangedEventArgs e)
+    private static void OnPaneDisplayModePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         _ = e;
-        if (d is not NavigationView navigationView)
-        {
-            return;
-        }
-
-        navigationView.OnPaneDisplayModeChanged();
+        ((NavigationView)d).OnPaneDisplayModeChanged();
     }
 
     /// <summary>Notifies the view after its menu item template changes.</summary>
     /// <param name="d">The navigation view whose template changed.</param>
     /// <param name="e">The property change. The view reads the new template directly.</param>
-    private static void OnItemTemplatePropertyChanged(DependencyObject? d, DependencyPropertyChangedEventArgs e)
+    private static void OnItemTemplatePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         _ = e;
-        if (d is not NavigationView navigationView)
-        {
-            return;
-        }
-
-        navigationView.OnItemTemplateChanged();
+        ((NavigationView)d).OnItemTemplateChanged();
     }
 
     /// <summary>Raises the pane event and updates menus, the title bar margin and the visual state.</summary>
@@ -327,15 +268,7 @@ public partial class NavigationView
     /// <param name="e">The old and new open states.</param>
     private static void IsPaneOpenChangedCallback(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is not NavigationView navigationView)
-        {
-            return;
-        }
-
-        if ((bool)e.NewValue == (bool)e.OldValue)
-        {
-            return;
-        }
+        var navigationView = (NavigationView)d;
 
         if (navigationView.IsPaneOpen)
         {
@@ -360,26 +293,19 @@ public partial class NavigationView
     /// <param name="e">The old and new title bars, either of which may be null.</param>
     private static void OnTitleBarPropertyChangedCallback(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is not NavigationView navigationView)
-        {
-            return;
-        }
+        var navigationView = (NavigationView)d;
 
-        if (e.NewValue is null && e.OldValue is TitleBar oldValue)
+        // A change to no title bar always comes from a title bar.
+        if (e.NewValue is not TitleBar titleBar)
         {
             navigationView.FrameMargin = new(0);
-            oldValue.Margin = new(0);
+            ((TitleBar)e.OldValue).Margin = new(0);
 
             if (navigationView.AutoSuggestBox?.Margin == autoSuggestBoxMargin)
             {
                 navigationView.AutoSuggestBox.SetCurrentValue(MarginProperty, new Thickness(0));
             }
 
-            return;
-        }
-
-        if (e.NewValue is not TitleBar titleBar)
-        {
             return;
         }
 
@@ -401,16 +327,13 @@ public partial class NavigationView
         DependencyObject d,
         DependencyPropertyChangedEventArgs e)
     {
-        if (d is not NavigationView navigationView)
-        {
-            return;
-        }
+        var navigationView = (NavigationView)d;
 
-        if (e.NewValue is null && e.OldValue is AutoSuggestBox oldValue)
+        // A box that is replaced, or taken away, no longer navigates this view.
+        if (e.OldValue is AutoSuggestBox oldValue)
         {
             oldValue.SuggestionChosen -= navigationView.AutoSuggestBoxOnSuggestionChosen;
             oldValue.QuerySubmitted -= navigationView.AutoSuggestBoxOnQuerySubmitted;
-            return;
         }
 
         if (e.NewValue is not AutoSuggestBox autoSuggestBox)
@@ -437,15 +360,11 @@ public partial class NavigationView
     /// <param name="e">The old and new breadcrumb bars, either of which may be null.</param>
     private static void OnBreadcrumbBarPropertyChangedCallback(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is not NavigationView navigationView)
-        {
-            return;
-        }
+        var navigationView = (NavigationView)d;
 
-        if (e.NewValue is null && e.OldValue is BreadcrumbBar oldValue)
+        if (e.OldValue is BreadcrumbBar oldValue)
         {
             oldValue.ItemClicked -= navigationView.BreadcrumbBarOnItemClicked;
-            return;
         }
 
         if (e.NewValue is not BreadcrumbBar breadcrumbBar)
@@ -459,24 +378,23 @@ public partial class NavigationView
         breadcrumbBar.ItemClicked += navigationView.BreadcrumbBarOnItemClicked;
     }
 
-    /// <summary>Applies the template and registers destinations for new entries in the menu.</summary>
-    /// <param name="sender">The changed menu collection.</param>
-    /// <param name="e">The change containing the new entries, if any.</param>
+    /// <summary>Styles new entries in a menu, registers them, and forgets the ones that left.</summary>
+    /// <param name="sender">The changed menu or footer menu.</param>
+    /// <param name="e">The change.</param>
     private void OnMenuItems_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        if (e.NewItems is null)
+        if (e.NewItems is not null)
         {
+            UpdateMenuItemsTemplate(e.NewItems);
+        }
+
+        if (e.Action != NotifyCollectionChangedAction.Add)
+        {
+            RefreshDestinations();
             return;
         }
 
-        UpdateMenuItemsTemplate(e.NewItems);
-        AddItemsToDictionaries(e.NewItems);
+        AddItemsToDictionaries(e.NewItems!);
+        UpdateAutoSuggestBoxSuggestions();
     }
-
-    /// <summary>Registers and styles new footer menu items using the same rules as the main menu.</summary>
-    /// <param name="sender">The changed footer menu collection.</param>
-    /// <param name="e">The change containing the new entries, if any.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void OnFooterMenuItems_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) =>
-        OnMenuItems_CollectionChanged(sender, e);
 }

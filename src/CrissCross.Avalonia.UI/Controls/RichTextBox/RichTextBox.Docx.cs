@@ -4,7 +4,6 @@
 
 using System.Globalization;
 using System.Net;
-using AngleSharp.Html.Parser;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -19,27 +18,33 @@ public partial class RichTextBox
     /// <returns>The body and its Word paper settings.</returns>
     private string GetDocxExportHtml()
     {
-        var document = new HtmlParser().ParseDocument(HtmlDocumentNormalizer.Normalize(Html));
+        var document = HtmlDocumentParser.Parse(HtmlDocumentNormalizer.Normalize(Html, normalizeWhitespace: false, Limits));
         if (document.Head is { } head && document.Body is { } body)
         {
-            foreach (var definition in head.QuerySelectorAll("template[data-note-kind],template[data-page-region],template[data-docx-package]"))
+            var definitions = head.FindAll(
+                new HtmlMatch(TemplateElementName, "data-note-kind"),
+                new HtmlMatch(TemplateElementName, PageRegionAttribute),
+                new HtmlMatch(TemplateElementName, "data-docx-package"));
+            foreach (var definition in definitions)
             {
                 _ = body.AppendChild(definition);
             }
         }
 
-        if (document.QuerySelector("section[data-section-id]") is not null)
+        if (document.FindFirst(new HtmlMatch("section", "data-section-id")) is not null)
         {
-            return document.DocumentElement.OuterHtml;
+            return document.DocumentElement!.OuterHtml;
         }
 
         RichDocumentStructure.ValidateGeometry(PageSize, PagePadding);
         var padding = string.Create(CultureInfo.InvariantCulture, $"{PagePadding.Left},{PagePadding.Top},{PagePadding.Right},{PagePadding.Bottom}");
         var width = PageSize.Width.ToString(CultureInfo.InvariantCulture);
         var height = PageSize.Height.ToString(CultureInfo.InvariantCulture);
-        var style = document.Body?.GetAttribute("style");
+
+        // A parsed HTML document always has a body or a frameset.
+        var style = document.Body!.GetAttribute("style");
         var styleAttribute = style is null ? string.Empty : $" style=\"{WebUtility.HtmlEncode(style)}\"";
         return $"<section data-section-id=\"document\" data-page-width=\"{width}\" data-page-height=\"{height}\" data-page-padding=\"{padding}\"{styleAttribute}>"
-            + $"{document.Body?.InnerHtml ?? string.Empty}</section>";
+            + $"{document.Body.InnerHtml}</section>";
     }
 }

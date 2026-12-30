@@ -13,7 +13,7 @@ namespace CrissCross.WPF.UI;
 #endif
 
 /// <summary>Lets the user choose a hue angle with the pointer or mouse wheel.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public sealed partial class HueSlider : UserControl
 {
     /// <summary>Identifies the dependency property for the selected hue angle.</summary>
@@ -61,9 +61,41 @@ public sealed partial class HueSlider : UserControl
         set => SetValue(SmallChangeProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <summary>Gets the hue at a position, keeping the current one where the position has no direction.</summary>
+    /// <param name="mousePos">The pointer position relative to the selection shape.</param>
+    /// <param name="width">The current width of the selection shape.</param>
+    /// <param name="height">The current height of the selection shape.</param>
+    /// <param name="current">The hue shown now.</param>
+    /// <returns>The hue in degrees.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal static double HueOrKeep(Point mousePos, double width, double height, double current) =>
+        HueAt(mousePos, width, height) ?? current;
+
+    /// <summary>Converts a position on the selection shape to a hue angle.</summary>
+    /// <param name="mousePos">The pointer position relative to the selection shape.</param>
+    /// <param name="width">The current width of the selection shape.</param>
+    /// <param name="height">The current height of the selection shape.</param>
+    /// <returns>The hue in degrees, or <see langword="null"/> when the position has no direction.</returns>
+    internal static double? HueAt(Point mousePos, double width, double height)
+    {
+        var x = mousePos.X / (width * PositionScale);
+        var y = mousePos.Y / (height * PositionScale);
+
+        var length = Math.Sqrt((x * x) + (y * y));
+        if (length == 0)
+        {
+            return null;
+        }
+
+        var angle = Math.Acos(x / length);
+        if (y < 0)
+        {
+            angle = -angle;
+        }
+
+        angle = (angle * DegreesInFullCircle / (Math.PI * PositionScale)) + DegreesInHalfCircle;
+        return angle.Clamp(0, DegreesInFullCircle);
+    }
 
     /// <summary>Captures the pointer and selects the hue at the pressed position.</summary>
     /// <param name="sender">The shape that accepts hue selection.</param>
@@ -101,26 +133,8 @@ public sealed partial class HueSlider : UserControl
     /// <param name="mousePos">The pointer position relative to the selection shape.</param>
     /// <param name="width">The current width of the selection shape.</param>
     /// <param name="height">The current height of the selection shape.</param>
-    private void UpdateValue(Point mousePos, double width, double height)
-    {
-        var x = mousePos.X / (width * PositionScale);
-        var y = mousePos.Y / (height * PositionScale);
-
-        var length = Math.Sqrt((x * x) + (y * y));
-        if (length == 0)
-        {
-            return;
-        }
-
-        var angle = Math.Acos(x / length);
-        if (y < 0)
-        {
-            angle = -angle;
-        }
-
-        angle = (angle * DegreesInFullCircle / (Math.PI * PositionScale)) + DegreesInHalfCircle;
-        Value = angle.Clamp(0, DegreesInFullCircle);
-    }
+    private void UpdateValue(Point mousePos, double width, double height) =>
+        Value = HueOrKeep(mousePos, width, height, Value);
 
     /// <summary>Changes the hue by the wheel step and wraps it around the color circle.</summary>
     /// <param name="sender">The control receiving the wheel event.</param>

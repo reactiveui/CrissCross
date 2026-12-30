@@ -14,7 +14,7 @@ public partial class NavigationViewItemSeparator : Microsoft.UI.Xaml.Controls.Co
     /// <summary>Initializes a new instance of the <see cref="NavigationViewItemSeparator"/> class.</summary>
     public NavigationViewItemSeparator()
     {
-        DefaultStyleKey = typeof(NavigationViewItemSeparator);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(NavigationViewItemSeparator));
         IsTabStop = false;
     }
 }

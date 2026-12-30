@@ -20,9 +20,6 @@ internal static class NumberBoxInput
     /// <summary>The state with step buttons side by side.</summary>
     internal const string SpinButtonsInline = "SpinButtonsInline";
 
-    /// <summary>The largest number of decimal places that rounding accepts.</summary>
-    private const int MaximumDecimalPlaces = 15;
-
     /// <summary>Reads a number from text.</summary>
     /// <param name="text">The text.</param>
     /// <param name="parser">The parser to try first.</param>
@@ -45,8 +42,9 @@ internal static class NumberBoxInput
     /// <param name="minimum">The smallest accepted number. It wins over a smaller maximum.</param>
     /// <param name="maximum">The largest accepted number.</param>
     /// <returns>The number in the range.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static double? Limit(double? value, double minimum, double maximum) =>
-        value is { } number ? Math.Max(minimum, Math.Min(maximum, number)) : null;
+        CrissCross.ControlRules.NumberLimits.Limit(value, minimum, maximum);
 
     /// <summary>Gets the text for a number.</summary>
     /// <param name="value">The number.</param>
@@ -55,7 +53,7 @@ internal static class NumberBoxInput
     /// <returns>The text, or an empty string without a number.</returns>
     internal static string Format(double? value, INumberFormatter formatter, int decimalPlaces) =>
         value is { } number
-            ? formatter.FormatDouble(Math.Round(number, Math.Clamp(decimalPlaces, 0, MaximumDecimalPlaces)))
+            ? formatter.FormatDouble(CrissCross.ControlRules.NumberLimits.Round(number, decimalPlaces))
             : string.Empty;
 
     /// <summary>Selects the visual state for the step buttons.</summary>

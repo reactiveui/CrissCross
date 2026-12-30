@@ -3,7 +3,13 @@
         xmlns:controls="clr-namespace:CrissCross.Avalonia.UI.Controls;assembly=CrissCross.Avalonia.UI">
     
     <!-- CrissCross ItemsControl Style -->
-    <Style Selector=":is(controls|ItemsControl)">
+    <Style Selector=":is(controls|ItemsControl),
+                     :is(controls|BreadcrumbBar),
+                     :is(controls|ChipGroup),
+                     :is(controls|DataGrid),
+                     :is(controls|FilterBar),
+                     :is(controls|Stepper),
+                     :is(controls|ValidationSummary)">
         <Setter Property="Theme" Value="{StaticResource {x:Type ItemsControl}}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimary}" />

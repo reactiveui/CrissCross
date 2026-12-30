@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
@@ -13,11 +14,12 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Displays and edits a number using a culture-aware formatter and optional step buttons.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 [TemplateVisualState(GroupName = "SpinButtonStates", Name = NumberBoxInput.SpinButtonsCollapsed)]
 [TemplateVisualState(GroupName = "SpinButtonStates", Name = NumberBoxInput.SpinButtonsCompact)]
 [TemplateVisualState(GroupName = "SpinButtonStates", Name = NumberBoxInput.SpinButtonsInline)]
-public partial class NumberBox : TextBox
+[Microsoft.UI.Xaml.Data.Bindable]
+public partial class NumberBox : Microsoft.UI.Xaml.Controls.TextBox, ITextInputHost
 {
     /// <summary>Identifies the <see cref="Value"/> dependency property.</summary>
     public static readonly DependencyProperty ValueProperty = DependencyProperty.Register(
@@ -67,13 +69,11 @@ public partial class NumberBox : TextBox
     /// <summary>One while a value change is in progress, so that the limits do not start another one.</summary>
     private int _isUpdatingValue;
 
-    /// <summary>True if the next text change comes from the clipboard.</summary>
-    private bool _isPasting;
-
     /// <summary>Initializes a new instance of the <see cref="NumberBox"/> class.</summary>
     public NumberBox()
     {
-        DefaultStyleKey = typeof(NumberBox);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(NumberBox));
+        InitializeTextInput();
         NumberFormatter = GetRegionalSettingsAwareDecimalFormatter();
         Paste += OnClipboardPaste;
         IsEnabledChanged += static (sender, _) => ((NumberBox)sender).UpdateSpinButtonState();
@@ -83,10 +83,64 @@ public partial class NumberBox : TextBox
     /// <summary>Occurs when the value changes, including when a user commits input or code assigns a different value.</summary>
     public event EventHandler<RoutedEventArgs>? ValueChanged;
 
+    /// <summary>Gets how far a key changes the value.</summary>
+    /// <param name="key">The released key.</param>
+    /// <param name="smallChange">The step of the arrow keys.</param>
+    /// <param name="largeChange">The step of the page keys.</param>
+    /// <returns>The change, or <see langword="null"/> for a key that does not step.</returns>
+    internal static double? GetKeyStep(VirtualKey key, double smallChange, double largeChange) =>
+        key switch
+        {
+            VirtualKey.PageUp => largeChange,
+            VirtualKey.PageDown => -largeChange,
+            VirtualKey.Up => smallChange,
+            VirtualKey.Down => -smallChange,
+            _ => null,
+        };
+
+    /// <summary>Decides whether a key commits the typed text.</summary>
+    /// <param name="key">The released key.</param>
+    /// <param name="wrapping">How the box wraps its text.</param>
+    /// <returns><see langword="true"/> for Enter in a box that does not wrap.</returns>
+    internal static bool IsCommitKey(VirtualKey key, TextWrapping wrapping) =>
+        key == VirtualKey.Enter && wrapping != TextWrapping.Wrap;
+
+    /// <summary>Steps the value or commits the typed text for a key, unless the box is read-only.</summary>
+    /// <param name="box">The box.</param>
+    /// <param name="key">The released key.</param>
+    internal static void HandleKey(NumberBox box, VirtualKey key)
+    {
+        if (box.IsReadOnly)
+        {
+            return;
+        }
+
+        if (GetKeyStep(key, box.SmallChange, box.LargeChange) is { } step)
+        {
+            box.StepValue(step);
+            return;
+        }
+
+        if (!IsCommitKey(key, box.TextWrapping))
+        {
+            return;
+        }
+
+        box.ValidateInput();
+        box.MoveCaretToTextEnd();
+    }
+
+    /// <summary>Notes a paste, so that the next text change checks the pasted text.</summary>
+    /// <param name="inserts">Whether the paste puts its text in the box.</param>
+    internal void ExpectPaste(bool inserts) => _state = _state with { IsPasting = inserts && !IsReadOnly };
+
     /// <inheritdoc />
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
+        UpdateIconState();
+        UpdateClearButtonState();
+        UpdatePlaceholderState();
         UpdateSpinButtonState();
 
         // Markup can set only the text. The value then comes from the text.
@@ -100,20 +154,22 @@ public partial class NumberBox : TextBox
     }
 
     /// <inheritdoc />
+    [ExcludeFromCodeCoverage]
     protected override void OnKeyUp(KeyRoutedEventArgs e)
     {
         base.OnKeyUp(e);
 
-        if (IsReadOnly || e is null)
+        if (e is null)
         {
             return;
         }
 
-        _ = HandleKeyUp(e.Key);
+        HandleKey(this, e.Key);
     }
 
-    /// <inheritdoc />
-    protected override void OnTemplateButtonClick(string? parameter)
+    /// <summary>Runs the action of a template button.</summary>
+    /// <param name="parameter">The name of the action.</param>
+    protected virtual void OnTemplateButtonClick(string? parameter)
     {
         switch (parameter)
         {
@@ -139,16 +195,18 @@ public partial class NumberBox : TextBox
         _ = Focus(FocusState.Programmatic);
     }
 
-    /// <inheritdoc />
-    protected override void OnTextChanged(TextChangedEventArgs e)
+    /// <summary>Updates the box after its text changes.</summary>
+    /// <param name="e">The event data.</param>
+    protected virtual void OnTextChanged(TextChangedEventArgs e)
     {
-        base.OnTextChanged(e);
-        if (!_isPasting)
+        SetPlaceholderTextVisibility();
+        RevealClearButton();
+        if (!_state.IsPasting)
         {
             return;
         }
 
-        _isPasting = false;
+        _state = _state with { IsPasting = false };
         ValidateInput();
         MoveCaretToTextEnd();
     }
@@ -157,7 +215,8 @@ public partial class NumberBox : TextBox
     protected override void OnGotFocus(RoutedEventArgs e)
     {
         base.OnGotFocus(e);
-
+        TextInputs.MoveCaretOnFocus(this);
+        RevealClearButton();
         UpdateSpinButtonState();
     }
 
@@ -165,7 +224,7 @@ public partial class NumberBox : TextBox
     protected override void OnLostFocus(RoutedEventArgs e)
     {
         base.OnLostFocus(e);
-
+        HideClearButton();
         ValidateInput();
         UpdateSpinButtonState();
     }
@@ -205,7 +264,8 @@ public partial class NumberBox : TextBox
     /// <summary>Is called when something is pasted in this <see cref="NumberBox" />. The pasted text is checked after it is in the box.</summary>
     /// <param name="sender">The number box.</param>
     /// <param name="e">The event data. The paste is cancelled if the event is handled.</param>
-    protected virtual void OnClipboardPaste(object sender, TextControlPasteEventArgs e) => _isPasting = e is { Handled: false } && !IsReadOnly;
+    [ExcludeFromCodeCoverage]
+    protected virtual void OnClipboardPaste(object sender, TextControlPasteEventArgs e) => ExpectPaste(e is { Handled: false });
 
     /// <summary>Checks that the changed formatter can also parse user input, and shows the value with it.</summary>
     /// <param name="newValue">The formatter assigned to the number box.</param>
@@ -226,20 +286,6 @@ public partial class NumberBox : TextBox
 
         UpdateTextToValue();
     }
-
-    /// <summary>Handles keyboard shortcuts for value stepping and validation.</summary>
-    /// <param name="key">The released key.</param>
-    /// <returns><see langword="true"/> when the key was handled.</returns>
-    private bool HandleKeyUp(VirtualKey key) =>
-        key switch
-        {
-            VirtualKey.PageUp => StepValueAndReturnTrue(LargeChange),
-            VirtualKey.PageDown => StepValueAndReturnTrue(-LargeChange),
-            VirtualKey.Up => StepValueAndReturnTrue(SmallChange),
-            VirtualKey.Down => StepValueAndReturnTrue(-SmallChange),
-            VirtualKey.Enter => ValidateInputAndReturnHandled(),
-            _ => false,
-        };
 
     /// <summary>Commits the typed text before stepping the value, then moves the caret to the end.</summary>
     /// <param name="change">The signed amount to add. The step starts from zero when the box is empty.</param>

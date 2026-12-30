@@ -107,14 +107,20 @@ public readonly struct Range : IEquatable<Range> // TODO: evaluate if this can b
 
     /// <summary>Normalizes a value, which means expressing it as a fraction of the way from <see cref="Min"/> to <see cref="Max"/>.</summary>
     /// <param name="value">The value to normalize.</param>
+    /// <returns>0 for <see cref="Min"/>, 1 for <see cref="Max"/>, and values in proportion for others.</returns>
+    /// <exception cref="ArgumentException"><see cref="Min"/> and <see cref="Max"/> are equal.</exception>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public double Normalize(double value) =>
+        Normalize(value, false);
+
+    /// <summary>Normalizes a value, which means expressing it as a fraction of the way from <see cref="Min"/> to <see cref="Max"/>.</summary>
+    /// <param name="value">The value to normalize.</param>
     /// <param name="clamp"><see langword="true"/> to limit the result to between 0 and 1. The default is <see langword="false"/>.</param>
     /// <returns>0 for <see cref="Min"/>, 1 for <see cref="Max"/>, and values in proportion for others.</returns>
     /// <exception cref="ArgumentException"><see cref="Min"/> and <see cref="Max"/> are equal.</exception>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The optional parameter default is retained for source and binary compatibility.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1473", Justification = "An exact zero-span check preserves the range normalization contract.")]
-    public double Normalize(double value, bool clamp = false)
+    public double Normalize(double value, bool clamp)
     {
-        if (Max == Min)
+        if (ExactComparison.AreEqual(Max, Min))
         {
             throw new ArgumentException($"Cannot normalize to the range if {nameof(Min)} == {nameof(Max)}");
         }
@@ -141,8 +147,7 @@ public readonly struct Range : IEquatable<Range> // TODO: evaluate if this can b
     /// <summary>Determines whether this range equals another range.</summary>
     /// <param name="other">The range to compare.</param>
     /// <returns><see langword="true"/> when both endpoints match.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1473", Justification = "Exact equality is required for value equality to remain consistent with the hash code.")]
-    public bool Equals(Range other) => Min.Equals(other.Min) && Max.Equals(other.Max);
+    public bool Equals(Range other) => ExactComparison.AreSameValue(Min, other.Min) && ExactComparison.AreSameValue(Max, other.Max);
 
     /// <summary>Determines whether this range equals the specified object.</summary>
     /// <param name="obj">The object to compare.</param>

@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+#if !NET
 namespace System.Diagnostics.CodeAnalysis;
 
 /// <summary>The kinds of members that the trimming attributes mark as used.</summary>
@@ -11,6 +12,13 @@ internal enum DynamicallyAccessedMemberTypes
     /// <summary>No members.</summary>
     None = 0,
 
+    /// <summary>All public constructors.</summary>
+    PublicConstructors = 3,
+
     /// <summary>All public methods.</summary>
     PublicMethods = 8,
+
+    /// <summary>The public properties.</summary>
+    PublicProperties = 512,
 }
+#endif

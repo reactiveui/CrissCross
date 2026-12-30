@@ -4,17 +4,10 @@
 namespace CrissCross.Plot;
 
 /// <summary>Provides platform-specific helpers for launching files and web browsers.</summary>
-public static class Platform
+public static partial class Platform
 {
-    /// <summary>The operating system detected when this type is initialized.</summary>
-#if NETFRAMEWORK
-    private const OS ThisOS = OS.Windows;
-#else
-    private static readonly OS ThisOS = GetOS();
-#endif
-
     /// <summary>Identifies the operating systems supported by this helper.</summary>
-    private enum OS
+    internal enum OS
     {
         /// <summary>Microsoft Windows operating system.</summary>
         Windows = 0,
@@ -29,23 +22,16 @@ public static class Platform
         Other = 3,
     }
 
-    /// <summary>Launches a web browser to a URL using a command appropriate for the operating system.</summary>
-    /// <param name="url">The URL to open.</param>
-    /// <exception cref="InvalidOperationException">The operation is not valid in the current state.</exception>
-    public static void LaunchWebBrowser(string url)
-    {
-        var startInfo = ThisOS switch
-        {
-            OS.Windows => new ProcessStartInfo("cmd", $"/c start {url}") { CreateNoWindow = true },
-            OS.Linux => new ProcessStartInfo("xdg-open", url),
-            OS.MacOS => new ProcessStartInfo("open", url),
-            _ => throw new InvalidOperationException("Cannot launch a web browser on this OS"),
-        };
-        _ = Process.Start(startInfo);
-    }
+    /// <summary>Opens a web address in the web browser.</summary>
+    /// <param name="url">An absolute http or https address.</param>
+    /// <exception cref="ArgumentException">The text is not an absolute http or https address.</exception>
+    /// <exception cref="InvalidOperationException">The operating system has no known way to open a web address.</exception>
+    [ExcludeFromCodeCoverage]
+    public static void LaunchWebBrowser(string url) => _ = Process.Start(CreateBrowserStartInfo(CurrentOS, url));
 
     /// <summary>Launches the specified file using the operating system's default application.</summary>
     /// <param name="filePath">The path to the file to launch.</param>
+    [ExcludeFromCodeCoverage]
     public static void LaunchFile(string filePath)
     {
         filePath = Path.GetFullPath(filePath);
@@ -53,22 +39,27 @@ public static class Platform
         _ = Process.Start(psi);
     }
 
-    #if !NETFRAMEWORK
-    /// <summary>Detects the current operating system.</summary>
-    /// <returns>The detected operating system.</returns>
-    private static OS GetOS()
+    /// <summary>Describes the process that opens a web address in the web browser.</summary>
+    /// <param name="os">The operating system.</param>
+    /// <param name="url">An absolute http or https address.</param>
+    /// <returns>The process to start. No command shell reads the address.</returns>
+    /// <exception cref="ArgumentException">The text is not an absolute http or https address.</exception>
+    /// <exception cref="InvalidOperationException">The operating system has no known way to open a web address.</exception>
+    internal static ProcessStartInfo CreateBrowserStartInfo(OS os, string url)
     {
-        if (System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows))
+        // Anything else could name a program, a file or another application's own scheme, which the system would run.
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var address) || (address.Scheme != Uri.UriSchemeHttp && address.Scheme != Uri.UriSchemeHttps))
         {
-            return OS.Windows;
+            throw new ArgumentException("Only an absolute http or https address can be opened.", nameof(url));
         }
 
-        if (System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Linux))
+        return os switch
         {
-            return OS.Linux;
-        }
-
-        return System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.OSX) ? OS.MacOS : OS.Other;
+            // The shell picks the program by the scheme, which the check above limits to web addresses.
+            OS.Windows => new(address.AbsoluteUri) { UseShellExecute = true },
+            OS.Linux => Opener("xdg-open", address),
+            OS.MacOS => Opener("open", address),
+            _ => throw new InvalidOperationException("Cannot launch a web browser on this OS"),
+        };
     }
-#endif
 }

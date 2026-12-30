@@ -92,18 +92,18 @@ public sealed partial class MainPage
 
     /// <summary>Reads the opt-in desktop verification argument or environment variable.</summary>
     /// <returns>The requested output directory and an optional argument validation error.</returns>
-    private static (string? Directory, string? Error) GetVerificationOutputDirectory()
+    private static VerificationOutput GetVerificationOutputDirectory()
     {
         var arguments = Environment.GetCommandLineArgs();
         var optionIndex = Array.IndexOf(arguments, "--verify-directory");
         if (optionIndex < 0)
         {
-            return (Environment.GetEnvironmentVariable("CRISSCROSS_PLOT_VERIFY_DIR"), null);
+            return new(Environment.GetEnvironmentVariable("CRISSCROSS_PLOT_VERIFY_DIR"), null);
         }
 
         return optionIndex + 1 >= arguments.Length || string.IsNullOrWhiteSpace(arguments[optionIndex + 1]) || arguments[optionIndex + 1].StartsWith("--", StringComparison.Ordinal)
-            ? (null, "Showcase needs a directory after --verify-directory.")
-            : (arguments[optionIndex + 1], null);
+            ? new(null, "Showcase needs a directory after --verify-directory.")
+            : new(arguments[optionIndex + 1], null);
     }
 
     /// <summary>Returns the number of data points held by a native rendered series.</summary>
@@ -141,7 +141,7 @@ public sealed partial class MainPage
     private static List<int> CollectPointCounts(CrissCross.Plot.Plot plot)
     {
         List<int> samples = [];
-        foreach (var plottable in plot.GetPlottables())
+        foreach (var plottable in plot.PlottableList)
         {
             if (GetPointCount(plottable) is { } count)
             {

@@ -4,6 +4,7 @@
 
 using System;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -38,11 +39,8 @@ public partial class NavigationShell : NavigationView, ISetNavigation, IUseNavig
     /// <summary>Keeps the native back button in sync with the route journal.</summary>
     private readonly IDisposable _backAvailability;
 
-    /// <summary>Indicates whether the host is currently registered.</summary>
-    private bool _registered;
-
-    /// <summary>Indicates whether the shell has released its resources.</summary>
-    private bool _disposed;
+    /// <summary>Whether the shell is registered or has released its resources.</summary>
+    private NavigationShellState _state;
 
     /// <summary>Initializes a new instance of the <see cref="NavigationShell"/> class.</summary>
     public NavigationShell()
@@ -83,25 +81,14 @@ public partial class NavigationShell : NavigationView, ISetNavigation, IUseNavig
     string IUseHostedNavigation.Name => RouteName;
 
     /// <summary>Gets the explicit name, XAML name, or per-instance fallback.</summary>
-    private string RouteName
-    {
-        get
-        {
-            if (!string.IsNullOrWhiteSpace(HostName))
-            {
-                return HostName;
-            }
-
-            return string.IsNullOrWhiteSpace(Name) ? _defaultHostName : Name;
-        }
-    }
+    private string RouteName => RouteNames.Select(HostName, Name, _defaultHostName);
 
     /// <summary>Registers the navigation host. Called automatically when the shell loads.</summary>
     public void Setup()
     {
-        ObjectDisposedExceptionHelper.ThrowIf(_disposed, this);
+        ObjectDisposedExceptionHelper.ThrowIf(_state.IsDisposed, this);
         var routeName = RouteName;
-        if (_registered && string.Equals(NavigationFrame.HostName, routeName, StringComparison.Ordinal))
+        if (_state.IsRegistered && string.Equals(NavigationFrame.HostName, routeName, StringComparison.Ordinal))
         {
             return;
         }
@@ -109,7 +96,7 @@ public partial class NavigationShell : NavigationView, ISetNavigation, IUseNavig
         NavigationFrame.Unregister();
         NavigationFrame.HostName = routeName;
         this.SetMainNavigationHost(NavigationFrame);
-        _registered = true;
+        _state = _state with { IsRegistered = true };
     }
 
     /// <summary>Releases the shell's navigation host and back subscription.</summary>
@@ -119,16 +106,30 @@ public partial class NavigationShell : NavigationView, ISetNavigation, IUseNavig
         GC.SuppressFinalize(this);
     }
 
-    /// <summary>Disposes the shell's managed navigation resources.</summary>
-    /// <param name="disposing">Whether managed resources should be released.</param>
-    protected virtual void Dispose(bool disposing)
+    /// <summary>Removes the registration of a shell that left the visual tree.</summary>
+    /// <param name="shell">The shell.</param>
+    internal static void ReleaseAfterUnload(NavigationShell shell)
     {
-        if (!disposing || _disposed)
+        // When a control moves, the event for the old place can arrive after the control has loaded in the new one.
+        if (shell.IsLoaded)
         {
             return;
         }
 
-        _disposed = true;
+        shell._state = shell._state with { IsRegistered = false };
+        shell.NavigationFrame.Unregister();
+    }
+
+    /// <summary>Disposes the shell's managed navigation resources.</summary>
+    /// <param name="disposing">Whether managed resources should be released.</param>
+    protected virtual void Dispose(bool disposing)
+    {
+        if (!disposing || _state.IsDisposed)
+        {
+            return;
+        }
+
+        _state = _state with { IsDisposed = true };
         Loaded -= OnLoaded;
         Unloaded -= OnUnloaded;
         BackRequested -= OnBackRequested;
@@ -139,6 +140,7 @@ public partial class NavigationShell : NavigationView, ISetNavigation, IUseNavig
     /// <summary>Handles the native back button.</summary>
     /// <param name="sender">The navigation view that raised the request.</param>
     /// <param name="args">The native event arguments.</param>
+    [ExcludeFromCodeCoverage]
     private void OnBackRequested(NavigationView sender, NavigationViewBackRequestedEventArgs args) => _ = NavigationFrame.NavigateBack();
 
     /// <summary>Registers the host when it enters the visual tree.</summary>
@@ -150,22 +152,13 @@ public partial class NavigationShell : NavigationView, ISetNavigation, IUseNavig
     /// <summary>Unregisters the host when the shell leaves the visual tree.</summary>
     /// <param name="sender">The shell being unloaded.</param>
     /// <param name="args">The unload event arguments.</param>
-    private void OnUnloaded(object sender, RoutedEventArgs args)
-    {
-        // When this control moves, the event for the old place can arrive after the control has loaded in the new one.
-        if (IsLoaded)
-        {
-            return;
-        }
-
-        _registered = false;
-        NavigationFrame.Unregister();
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnUnloaded(object sender, RoutedEventArgs args) => ReleaseAfterUnload(this);
 
     /// <summary>Applies a change in route name to an existing registration.</summary>
     private void UpdateRegistration()
     {
-        if (!_registered || _disposed)
+        if (!_state.IsRegistered || _state.IsDisposed)
         {
             return;
         }

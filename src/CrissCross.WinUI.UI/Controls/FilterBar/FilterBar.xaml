@@ -15,14 +15,14 @@
             CornerRadius="12"
           >
             <StackPanel Orientation="Horizontal">
-              <TextBlock VerticalAlignment="Center" Text="{Binding DisplayText}" />
+              <TextBlock VerticalAlignment="Center" Text="{Binding Converter={StaticResource ModelMemberConverter}, ConverterParameter=DisplayText}" />
               <Button
                 controls:ItemCommand.CommandName="RemoveFilterCommand"
                 MinWidth="24"
                 Margin="6,0,0,0"
                 CommandParameter="{Binding}"
                 Content="×"
-                IsEnabled="{Binding IsRemovable}"
+                IsEnabled="{Binding Converter={StaticResource ModelMemberConverter}, ConverterParameter=IsRemovable}"
               />
             </StackPanel>
           </Border>

@@ -4,6 +4,7 @@
 
 using System.Runtime.CompilerServices;
 using System.Windows.Data;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Converters;
@@ -12,13 +13,9 @@ namespace CrissCross.WPF.UI.Converters;
 #endif
 
 /// <summary>Displays asterisks instead of the source text in a one-way binding.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public sealed class TextToAsteriskConverter : IValueConverter
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Replaces each UTF-16 code unit of the source's string form with an asterisk.</summary>
     /// <param name="value">The source object whose string form supplies the length.</param>
     /// <param name="targetType">The unused target property type.</param>
@@ -27,7 +24,7 @@ public sealed class TextToAsteriskConverter : IValueConverter
     /// <returns>The mask, or an empty string when the source or its string form is null.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
-        new string('*', value?.ToString()?.Length ?? 0);
+        TextBoxRules.Mask(value);
 
     /// <summary>Leaves the source unchanged when the masked text changes.</summary>
     /// <param name="value">The target text. It is ignored.</param>

@@ -7,14 +7,6 @@ namespace CrissCross.Plot.TickGenerators.TimeUnits;
 
 /// <summary>Represents a year time unit.</summary>
 [System.Diagnostics.DebuggerDisplay("Year: {Divisors}")]
-[System.Diagnostics.CodeAnalysis.SuppressMessage(
-    "StyleSharp",
-    "SST2016",
-    Justification = "This implementation must retain DateTime signatures defined by the public ITimeUnit API.")]
-[System.Diagnostics.CodeAnalysis.SuppressMessage(
-    "StyleSharp",
-    "SST2309",
-    Justification = "The default increment is part of the public ITimeUnit API contract.")]
 public class Year : ITimeUnit
 {
     /// <inheritdoc/>
@@ -24,14 +16,14 @@ public class Year : ITimeUnit
     public TimeSpan MinSize => TimeSpan.FromDays(TimeUnitConstants.ApproximateDaysPerYear);
 
     /// <inheritdoc/>
-    public DateTime Snap(DateTime dateTime) => new(dateTime.Year, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
+    public DateTimeOffset Snap(DateTimeOffset dateTime) => new(dateTime.Year, 1, 1, 0, 0, 0, dateTime.Offset);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public string GetDateTimeFormatString() => "yyyy";
 
     /// <inheritdoc/>
-    public DateTime Next(DateTime dateTime, int increment = 1) => dateTime.Year + increment <= TimeUnitConstants.MinimumSupportedYear
-        ? new DateTime(TimeUnitConstants.MinimumSupportedYear, 1, 1, 0, 0, 0, DateTimeKind.Unspecified)
+    public DateTimeOffset Next(DateTimeOffset dateTime, int increment) => dateTime.Year + increment < TimeUnitConstants.MinimumSupportedYear
+        ? new DateTimeOffset(TimeUnitConstants.MinimumSupportedYear, 1, 1, 0, 0, 0, dateTime.Offset)
         : dateTime.AddYears(increment);
 }

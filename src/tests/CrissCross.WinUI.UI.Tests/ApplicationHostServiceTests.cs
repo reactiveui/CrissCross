@@ -2,109 +2,110 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
+using System.Runtime.CompilerServices;
 
 #if REACTIVE_SHIM
-using NavigationViewContract = CrissCross.Reactive.WinUI.UI.Controls.INavigationView;
+using CrissCross.Reactive.WinUI.UI;
+using CrissCross.Reactive.WinUI.UI.Controls;
+using Page = Microsoft.UI.Xaml.Controls.Page;
+using Window = Microsoft.UI.Xaml.Window;
 
 namespace CrissCross.Reactive.WinUI.UI.Tests;
 #else
-using NavigationViewContract = CrissCross.WinUI.UI.Controls.INavigationView;
+using CrissCross.WinUI.UI;
+using CrissCross.WinUI.UI.Controls;
+using Page = Microsoft.UI.Xaml.Controls.Page;
+using Window = Microsoft.UI.Xaml.Window;
 
 namespace CrissCross.WinUI.UI.Tests;
 #endif
 
-/// <summary>Checks hosted page-window activation and service resolution.</summary>
+/// <summary>Checks <c>ApplicationHostService</c>, the service that opens the first page when the host starts.</summary>
 public sealed class ApplicationHostServiceTests
 {
-    /// <summary>An existing native window avoids resolving a navigation contract.</summary>
-    /// <returns>The asynchronous test.</returns>
+    /// <summary>The service needs a registered window, shows it once, and opens the page.</summary>
+    /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task StartAsync_WithExistingWindow_SkipsResolution() =>
-        await Assert.That(static async () => await WinUiThread.Run(static async () =>
-        {
-            var window = new Window();
-            UiApplication.Current.RegisterWindow(window);
-            try
-            {
-                await using var provider = new ServiceCollection().BuildServiceProvider();
-                var service = new ApplicationHostService<Window, Page>(provider);
-                await service.StartAsync(CancellationToken.None);
-                await service.StopAsync(CancellationToken.None);
-            }
-            finally
-            {
-                window.Close();
-            }
-        })).ThrowsNothing();
-
-    /// <summary>A missing registration faults the returned task without throwing from the call.</summary>
-    /// <returns>The asynchronous test.</returns>
-    [Test]
-    public async Task StartAsync_WithoutRegistration_ReturnsFaultedTask() =>
-        await Assert.That(static async () => await WinUiThread.Run(static async () =>
-        {
-            await using var provider = new ServiceCollection().BuildServiceProvider();
-            var service = new ApplicationHostService<Window, Page>(provider);
-            var startup = service.StartAsync(CancellationToken.None);
-            await Assert.That(startup.IsFaulted).IsTrue();
-            await Assert.That(async () => await startup).Throws<InvalidOperationException>();
-        })).ThrowsNothing();
-
-    /// <summary>The registered navigation contract is shown before its initial page is requested.</summary>
-    /// <returns>The asynchronous test.</returns>
-    [Test]
-    public async Task StartAsync_ResolvesAndShowsRegisteredNavigation() =>
-        await Assert.That(static async () => await WinUiThread.Run(static async () =>
-        {
-            var navigation = new Navigation();
-            await using var provider = new ServiceCollection().AddSingleton<INavigationWindow>(navigation).BuildServiceProvider();
-            var service = new ApplicationHostService<Window, Page>(provider);
-            await service.StartAsync(CancellationToken.None);
-            await service.StopAsync(CancellationToken.None);
-            await Assert.That(navigation.PageType).IsEqualTo(typeof(Page));
-            await Assert.That(navigation.WasShownBeforeNavigation).IsTrue();
-            await Assert.That(navigation.WasClosed).IsFalse();
-        })).ThrowsNothing();
-
-    /// <summary>Records the navigation contract without deriving a native SDK class.</summary>
-    private sealed class Navigation : INavigationWindow
+    public async Task PageHost_OpensTheRegisteredWindowOnce()
     {
-        /// <summary>Whether showing was requested.</summary>
-        private bool _shown;
+        var seen = string.Empty;
+        var services = new Services();
+        var host = new ApplicationHostService<HostWindow, Page>(services);
+        var refused = false;
+        try
+        {
+            await host.StartAsync(CancellationToken.None);
+        }
+        catch (InvalidOperationException)
+        {
+            refused = true;
+        }
 
-        /// <summary>Gets the requested page.</summary>
-        public Type? PageType { get; private set; }
+        var window = OpenedWindows.Track(new HostWindow());
+        services.Window = window;
+        try
+        {
+            await host.StartAsync(CancellationToken.None);
+            await host.StartAsync(CancellationToken.None);
+            await host.StopAsync(CancellationToken.None);
+            seen = $"{refused} {window.Shown} {window.Opened?.Name}";
+        }
+        finally
+        {
+            window.Close();
+        }
 
-        /// <summary>Gets whether showing preceded navigation.</summary>
-        public bool WasShownBeforeNavigation { get; private set; }
+        await Assert.That(seen).IsEqualTo("True 1 Page");
+    }
 
-        /// <summary>Gets whether shutdown requested closing.</summary>
-        public bool WasClosed { get; private set; }
+    /// <summary>A window that records what the host asks of it.</summary>
+    internal sealed class HostWindow : Window, INavigationWindow
+    {
+        /// <summary>Gets the number of times the window was shown.</summary>
+        internal int Shown { get; private set; }
 
-        /// <inheritdoc/>
-        public NavigationViewContract GetNavigation() => throw new InvalidOperationException("No navigation control is needed.");
+        /// <summary>Gets the page that was asked for.</summary>
+        internal Type? Opened { get; private set; }
 
-        /// <inheritdoc/>
+        /// <inheritdoc />
+        public INavigationView GetNavigation() => throw new NotSupportedException();
+
+        /// <inheritdoc />
         public bool Navigate(Type pageType)
         {
-            PageType = pageType;
-            WasShownBeforeNavigation = _shown;
+            Opened = pageType;
             return true;
         }
 
-        /// <inheritdoc/>
-        public void SetServiceProvider(IServiceProvider serviceProvider) => throw new InvalidOperationException("The host does not configure page resolution.");
+        /// <inheritdoc />
+        public void SetServiceProvider(IServiceProvider serviceProvider)
+        {
+        }
 
-        /// <inheritdoc/>
-        public void SetPageService(IPageService pageService) => throw new InvalidOperationException("The host does not configure page resolution.");
+        /// <inheritdoc />
+        public void SetPageService(IPageService pageService)
+        {
+        }
 
-        /// <inheritdoc/>
-        public void ShowWindow() => _shown = true;
+        /// <inheritdoc />
+        public void ShowWindow()
+        {
+            Shown++;
+            Activate();
+        }
 
-        /// <inheritdoc/>
-        public void CloseWindow() => WasClosed = true;
+        /// <inheritdoc />
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void CloseWindow() => Close();
+    }
+
+    /// <summary>Supplies the window.</summary>
+    private sealed class Services : IServiceProvider
+    {
+        /// <summary>Gets or sets the registered window.</summary>
+        internal INavigationWindow? Window { get; set; }
+
+        /// <inheritdoc />
+        public object? GetService(Type serviceType) => serviceType == typeof(INavigationWindow) ? Window : null;
     }
 }

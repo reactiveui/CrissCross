@@ -14,8 +14,11 @@ public static class MessageBoxShowMixins
     /// <summary>The error for a request whose owner has no listener.</summary>
     private const string NoListenerMessage = "No listener found for message box.";
 
+    /// <summary>The name check of a handler search, held so that both message kinds use one delegate.</summary>
+    private static readonly Func<object, string, bool> _hasName = HandlerHosts.HasName;
+
     /// <summary>The standard message box handlers of the open windows.</summary>
-    private static readonly HandlerList<Func<Tuple<string, string, MessageBoxButton>, Task<MessageBoxResult>>> _standardHandlers = new();
+    private static readonly HandlerList<Func<StandardMessageBoxRequest, Task<MessageBoxResult>>> _standardHandlers = new();
 
     /// <summary>The custom message box handlers of the open windows.</summary>
     private static readonly HandlerList<Func<CustomMessageBoxRequest, Task<CustomMessageBoxResult>>> _customHandlers = new();
@@ -61,7 +64,7 @@ public static class MessageBoxShowMixins
         {
             var owner = GetValidatedOwner(requester);
 
-            var handler = _standardHandlers.Find(owner, HandlerHosts.HasName)
+            var handler = _standardHandlers.Find(owner, _hasName)
                 ?? throw new InvalidOperationException(NoListenerMessage);
 
             return handler(new(bbcode, title, messageBoxButton));
@@ -78,7 +81,7 @@ public static class MessageBoxShowMixins
         {
             var owner = GetValidatedOwner(requester);
 
-            var handler = _customHandlers.Find(owner, HandlerHosts.HasName)
+            var handler = _customHandlers.Find(owner, _hasName)
                 ?? throw new InvalidOperationException(NoListenerMessage);
 
             return handler(request);
@@ -118,7 +121,7 @@ public static class MessageBoxShowMixins
         /// <summary>Registers the standard message box handler of the listener's window.</summary>
         /// <param name="e">Receives the message, title and buttons and returns a task with the user's choice.</param>
         /// <remarks>The listener must be a window or an element in one. Other listeners are ignored. The handler is released when the window closes.</remarks>
-        public void ListenForMessages(Func<Tuple<string, string, MessageBoxButton>, Task<MessageBoxResult>> e)
+        public void ListenForMessages(Func<StandardMessageBoxRequest, Task<MessageBoxResult>> e)
         {
             ArgumentExceptionHelper.ThrowIfNull(dummy);
 
@@ -133,6 +136,22 @@ public static class MessageBoxShowMixins
             ArgumentExceptionHelper.ThrowIfNull(dummy);
 
             Register(_customHandlers, dummy, e);
+        }
+
+        /// <summary>Removes the busy and message box handlers that the listener registered.</summary>
+        /// <remarks>Call it for a listener that no window shows. Handlers of a window are also removed when it closes.</remarks>
+        public void StopListening()
+        {
+            ArgumentExceptionHelper.ThrowIfNull(dummy);
+
+            var window = HandlerHosts.GetWindow(dummy);
+            var key = window is ICanShowMessages ? window : (object)dummy;
+            _busyHandlers.Remove(dummy);
+            _busyHandlers.Remove(key);
+            _standardHandlers.Remove(dummy);
+            _standardHandlers.Remove(key);
+            _customHandlers.Remove(dummy);
+            _customHandlers.Remove(key);
         }
     }
 

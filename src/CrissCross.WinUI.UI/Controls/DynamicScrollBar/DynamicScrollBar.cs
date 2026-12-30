@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -17,7 +18,7 @@ namespace CrissCross.WinUI.UI.Controls;
 [TemplatePart(Name = PartScrollBar, Type = typeof(ScrollBar))]
 [TemplateVisualState(GroupName = "InteractionStates", Name = "Idle")]
 [TemplateVisualState(GroupName = "InteractionStates", Name = "Interacted")]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public partial class DynamicScrollBar : RangeBase
 {
     /// <summary>Property for <see cref="IsScrolling"/>.</summary>
@@ -64,17 +65,11 @@ public partial class DynamicScrollBar : RangeBase
     /// <summary>Identifies which interaction check should publish its result.</summary>
     private readonly EventIdentifier _interactiveIdentifier = new();
 
-    /// <summary>The native scroll bar of the current template.</summary>
-    private ScrollBar? _scrollBar;
-
-    /// <summary>Whether the pointer is over the bar.</summary>
-    private bool _isPointerOver;
-
-    /// <summary>Whether values are being copied to the native scroll bar.</summary>
-    private bool _isCopyingRange;
+    /// <summary>The values that change.</summary>
+    private DynamicScrollBarState _state;
 
     /// <summary>Initializes a new instance of the <see cref="DynamicScrollBar"/> class.</summary>
-    public DynamicScrollBar() => DefaultStyleKey = typeof(DynamicScrollBar);
+    public DynamicScrollBar() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(DynamicScrollBar));
 
     /// <summary>Occurs when the user moves the thumb or presses a part of the bar.</summary>
     public event EventHandler<ScrollEventArgs>? Scroll;
@@ -118,22 +113,43 @@ public partial class DynamicScrollBar : RangeBase
         set => SetValue(ViewportSizeProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <summary>Records where the pointer is and rechecks whether the bar should be active.</summary>
+    /// <param name="bar">The bar.</param>
+    /// <param name="isOver">Whether the pointer is over the bar.</param>
+    internal static void SetPointerOver(DynamicScrollBar bar, bool isOver)
+    {
+        bar._state = bar._state with { IsPointerOver = isOver };
+        bar.StartInteractionCheck();
+    }
+
+    /// <summary>Takes over a scroll of the native scroll bar and announces it.</summary>
+    /// <param name="bar">The bar.</param>
+    /// <param name="value">The position that was scrolled to.</param>
+    /// <param name="e">The scroll event data.</param>
+    internal static void Scrolled(DynamicScrollBar bar, double value, ScrollEventArgs e)
+    {
+        bar.Value = value;
+        bar.Scroll?.Invoke(bar, e);
+    }
+
+    /// <summary>Forwards the scroll event of the native scroll bar.</summary>
+    /// <param name="sender">The native scroll bar.</param>
+    /// <param name="e">The scroll event data.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void OnScrollBarScroll(object sender, ScrollEventArgs e) => Scrolled(this, e.NewValue, e);
 
     /// <summary>Connects the native scroll bar of the new template.</summary>
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        if (_scrollBar is { } previous)
+        if (_state.ScrollBar is { } previous)
         {
             previous.Scroll -= OnScrollBarScroll;
             previous.ValueChanged -= OnScrollBarValueChanged;
         }
 
-        _scrollBar = GetTemplateChild(PartScrollBar) as ScrollBar;
-        if (_scrollBar is { } current)
+        _state = _state with { ScrollBar = GetTemplateChild(PartScrollBar) as ScrollBar };
+        if (_state.ScrollBar is { } current)
         {
             CopyRangeToPart();
             current.Scroll += OnScrollBarScroll;
@@ -172,20 +188,20 @@ public partial class DynamicScrollBar : RangeBase
 
     /// <summary>Rechecks whether the bar should be active when the pointer enters.</summary>
     /// <param name="e">The pointer enter event data.</param>
+    [ExcludeFromCodeCoverage]
     protected override void OnPointerEntered(PointerRoutedEventArgs e)
     {
         base.OnPointerEntered(e);
-        _isPointerOver = true;
-        StartInteractionCheck();
+        SetPointerOver(this, true);
     }
 
     /// <summary>Rechecks whether the bar should be active when the pointer leaves.</summary>
     /// <param name="e">The pointer leave event data.</param>
+    [ExcludeFromCodeCoverage]
     protected override void OnPointerExited(PointerRoutedEventArgs e)
     {
         base.OnPointerExited(e);
-        _isPointerOver = false;
-        StartInteractionCheck();
+        SetPointerOver(this, false);
     }
 
     /// <summary>Shows the new interaction state and rechecks whether it should end.</summary>
@@ -203,19 +219,19 @@ public partial class DynamicScrollBar : RangeBase
     /// <summary>Copies the range, the value and the viewport to the native scroll bar.</summary>
     private void CopyRangeToPart()
     {
-        if (_scrollBar is not { } scrollBar)
+        if (_state.ScrollBar is not { } scrollBar)
         {
             return;
         }
 
-        _isCopyingRange = true;
+        _state = _state with { IsCopyingRange = true };
         scrollBar.Minimum = Minimum;
         scrollBar.Maximum = Maximum;
         scrollBar.SmallChange = SmallChange;
         scrollBar.LargeChange = LargeChange;
         scrollBar.ViewportSize = ViewportSize;
         scrollBar.Value = Value;
-        _isCopyingRange = false;
+        _state = _state with { IsCopyingRange = false };
     }
 
     /// <summary>Takes over the value that the user chose in the native scroll bar.</summary>
@@ -223,21 +239,12 @@ public partial class DynamicScrollBar : RangeBase
     /// <param name="e">The value change data.</param>
     private void OnScrollBarValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
-        if (_isCopyingRange)
+        if (_state.IsCopyingRange)
         {
             return;
         }
 
         Value = e.NewValue;
-    }
-
-    /// <summary>Forwards the scroll event of the native scroll bar.</summary>
-    /// <param name="sender">The native scroll bar.</param>
-    /// <param name="e">The scroll event data.</param>
-    private void OnScrollBarScroll(object sender, ScrollEventArgs e)
-    {
-        Value = e.NewValue;
-        Scroll?.Invoke(this, e);
     }
 
     /// <summary>Rechecks the interaction state without waiting for the result.</summary>
@@ -248,7 +255,7 @@ public partial class DynamicScrollBar : RangeBase
     private async Task UpdateInteractionAsync()
     {
         var currentEvent = _interactiveIdentifier.GetNext();
-        var shouldInteract = _isPointerOver || IsScrolling;
+        var shouldInteract = _state.IsPointerOver || IsScrolling;
         if (shouldInteract == IsInteracted)
         {
             return;

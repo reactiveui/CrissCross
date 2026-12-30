@@ -93,8 +93,9 @@ public class ColorBar(IHasColorAxis source, Edge edge = Edge.Right) : IPanel
             Edge.Left => bmpRect.ExpandX(bmpRect.Left - axisSize),
             Edge.Right => bmpRect.ExpandX(bmpRect.Right + axisSize),
             Edge.Bottom => bmpRect.ExpandY(bmpRect.Bottom + axisSize),
-            Edge.Top => bmpRect.ExpandY(bmpRect.Top - axisSize),
-            _ => throw new ArgumentOutOfRangeException(nameof(Edge), Edge, UnknownEdgeMessage)
+
+            // The bitmap rectangle has already refused an edge that is none of the four.
+            _ => bmpRect.ExpandY(bmpRect.Top - axisSize)
         };
     }
 
@@ -165,16 +166,14 @@ public class ColorBar(IHasColorAxis source, Edge edge = Edge.Right) : IPanel
         var axisSize = Edge switch
         {
             Edge.Left or Edge.Right => size - colormapRect.Width,
-            Edge.Bottom or Edge.Top => size - colormapRect.Height,
-            _ => throw new ArgumentOutOfRangeException(nameof(Edge), Edge, UnknownEdgeMessage)
+            _ => size - colormapRect.Height
         };
         var axisOffset = Edge switch
         {
             Edge.Left => rp.DataRect.Left - colormapRect.Left,
             Edge.Right => colormapRect.Right - rp.DataRect.Right,
             Edge.Bottom => colormapRect.Bottom - rp.DataRect.Bottom,
-            Edge.Top => rp.DataRect.Top - colormapRect.Top,
-            _ => throw new ArgumentOutOfRangeException(nameof(Edge), Edge, UnknownEdgeMessage)
+            _ => rp.DataRect.Top - colormapRect.Top
         };
         Axis.Render(rp, axisSize, axisOffset);
     }

@@ -1,9 +1,4 @@
 {
-    "platform": {
-        "execution": {
-            "parallel": false
-        }
-    },
     "codeCoverage": {
         "Configuration": {
             "Format": "cobertura",
@@ -15,6 +10,18 @@
                     ],
                     "Exclude": [
                         ".*\\.(Tests|Test|Benchmarks|Benchmark|Gallery|Example|Demo)[^\\\\/]*\\.(dll|exe)$"
+                    ]
+                },
+                "Functions": {
+                    "Exclude": [
+                        "^CompiledAvaloniaXaml\\..*",
+                        "^(CrissCross\\.(Reactive\\.)?((Avalonia|Maui|WPF)\\.Plot\\..+|WPF\\.UI\\.Controls\\.(NavigationModel|ReactiveTreeView|ReactiveTreeViewModel)))\\.<>c(__[0-9]+<[^.]+>)?\\.<[^.>]+>b__[0-9_]+\\(\\1\\)$",
+                        "^(CrissCross\\.(Reactive\\.)?(Avalonia|Maui|WPF)\\.Plot)\\.[A-Za-z]+ReactivePlotAdapter\\.<>c\\.<EnsureSignalUi>b__[0-9_]+\\(\\1\\.LiveChartViewModel\\)$"
+                    ]
+                },
+                "Sources": {
+                    "Exclude": [
+                        ".*[\\\\/]obj[\\\\/].*"
                     ]
                 }
             }

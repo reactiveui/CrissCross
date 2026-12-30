@@ -19,110 +19,84 @@ namespace CrissCross.WPF.UI.Controls;
 [TemplatePart(Name = TemplateElementAutoSuggestBoxSymbolButton, Type = typeof(System.Windows.Controls.Button))]
 public partial class NavigationView
 {
-    /// <summary>Template element represented by the <c>PART_MenuItemsItemsControl</c> name.</summary>
-    private const string TemplateElementNavigationViewContentPresenter = "PART_NavigationViewContentPresenter";
-
-    /// <summary>Template element represented by the <c>PART_MenuItemsItemsControl</c> name.</summary>
-    private const string TemplateElementMenuItemsItemsControl = "PART_MenuItemsItemsControl";
-
-    /// <summary>Template element represented by the <c>PART_FooterMenuItemsItemsControl</c> name.</summary>
-    private const string TemplateElementFooterMenuItemsItemsControl = "PART_FooterMenuItemsItemsControl";
-
-    /// <summary>Template element represented by the <c>PART_BackButton</c> name.</summary>
-    private const string TemplateElementBackButton = "PART_BackButton";
-
-    /// <summary>Template element represented by the <c>PART_ToggleButton</c> name.</summary>
-    private const string TemplateElementToggleButton = "PART_ToggleButton";
-
-    /// <summary>Template element represented by the <c>PART_AutoSuggestBoxSymbolButton</c> name.</summary>
-    private const string TemplateElementAutoSuggestBoxSymbolButton = "PART_AutoSuggestBoxSymbolButton";
-
     /// <summary>Gets or sets the control responsible for rendering the content.</summary>
-    protected NavigationViewContentPresenter NavigationViewContentPresenter { get; set; } = null!;
+    protected NavigationViewContentPresenter NavigationViewContentPresenter
+    {
+        get => _state.NavigationViewContentPresenter;
+        set => _state = _state with { NavigationViewContentPresenter = value };
+    }
 
     /// <summary>Gets or sets the menu item control located in the pane.</summary>
-    protected System.Windows.Controls.ItemsControl MenuItemsItemsControl { get; set; } = null!;
+    protected System.Windows.Controls.ItemsControl MenuItemsItemsControl
+    {
+        get => _state.MenuItemsItemsControl;
+        set => _state = _state with { MenuItemsItemsControl = value };
+    }
 
     /// <summary>Gets or sets the footer menu item control located in the pane.</summary>
-    protected System.Windows.Controls.ItemsControl FooterMenuItemsItemsControl { get; set; } = null!;
+    protected System.Windows.Controls.ItemsControl FooterMenuItemsItemsControl
+    {
+        get => _state.FooterMenuItemsItemsControl;
+        set => _state = _state with { FooterMenuItemsItemsControl = value };
+    }
 
     /// <summary>Gets or sets the control located at the top of the pane with left arrow icon.</summary>
-    protected System.Windows.Controls.Button? BackButton { get; set; }
+    protected System.Windows.Controls.Button? BackButton
+    {
+        get => _state.BackButton;
+        set => _state = _state with { BackButton = value };
+    }
 
     /// <summary>Gets or sets the control located at the top of the pane with hamburger icon.</summary>
-    protected System.Windows.Controls.Button? ToggleButton { get; set; }
+    protected System.Windows.Controls.Button? ToggleButton
+    {
+        get => _state.ToggleButton;
+        set => _state = _state with { ToggleButton = value };
+    }
 
     /// <summary>Gets or sets the control that is visitable if PaneDisplayMode="Left" and in compact state.</summary>
-    protected System.Windows.Controls.Button? AutoSuggestBoxSymbolButton { get; set; }
+    protected System.Windows.Controls.Button? AutoSuggestBoxSymbolButton
+    {
+        get => _state.AutoSuggestBoxSymbolButton;
+        set => _state = _state with { AutoSuggestBoxSymbolButton = value };
+    }
 
     /// <inheritdoc />
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
 
-        NavigationViewContentPresenter = GetTemplateChild(
-            TemplateElementNavigationViewContentPresenter,
-            default(NavigationViewContentPresenter));
-        MenuItemsItemsControl = GetTemplateChild(
-            TemplateElementMenuItemsItemsControl,
-            default(System.Windows.Controls.ItemsControl));
-        FooterMenuItemsItemsControl = GetTemplateChild(
-            TemplateElementFooterMenuItemsItemsControl,
-            default(System.Windows.Controls.ItemsControl));
+        // A template may leave out a part; the view then does without what that part shows.
+        NavigationViewContentPresenter?.Navigated -= NavigationFrameEventHandler.Handler;
+        NavigationViewContentPresenter = (GetTemplateChild(TemplateElementNavigationViewContentPresenter) as NavigationViewContentPresenter)!;
+        MenuItemsItemsControl = (GetTemplateChild(TemplateElementMenuItemsItemsControl) as System.Windows.Controls.ItemsControl)!;
+        FooterMenuItemsItemsControl = (GetTemplateChild(TemplateElementFooterMenuItemsItemsControl) as System.Windows.Controls.ItemsControl)!;
 
-        MenuItemsItemsControl.ItemsSource = MenuItems;
-        FooterMenuItemsItemsControl.ItemsSource = FooterMenuItems;
+        MenuItemsItemsControl?.ItemsSource = MenuItems;
+        FooterMenuItemsItemsControl?.ItemsSource = FooterMenuItems;
+        NavigationViewContentPresenter?.Navigated += NavigationFrameEventHandler.Handler;
 
-        if (NavigationViewContentPresenter is not null)
-        {
-            NavigationViewContentPresenter.Navigated -= NavigationFrameEventHandler.OnNavigated;
-            NavigationViewContentPresenter.Navigated += NavigationFrameEventHandler.OnNavigated;
-        }
-
-        if (
-            GetTemplateChild(TemplateElementAutoSuggestBoxSymbolButton)
-            is System.Windows.Controls.Button autoSuggestBoxSymbolButton)
-        {
-            AutoSuggestBoxSymbolButton = autoSuggestBoxSymbolButton;
-
-            AutoSuggestBoxSymbolButton.Click -= AutoSuggestBoxSymbolButtonOnClick;
-            AutoSuggestBoxSymbolButton.Click += AutoSuggestBoxSymbolButtonOnClick;
-        }
-
-        if (GetTemplateChild(TemplateElementBackButton) is System.Windows.Controls.Button backButton)
-        {
-            BackButton = backButton;
-
-            BackButton.Click -= OnBackButtonClick;
-            BackButton.Click += OnBackButtonClick;
-        }
-
-        if (GetTemplateChild(TemplateElementToggleButton) is not System.Windows.Controls.Button toggleButton)
-        {
-            return;
-        }
-
-        ToggleButton = toggleButton;
-
-        ToggleButton.Click -= OnToggleButtonClick;
-        ToggleButton.Click += OnToggleButtonClick;
+        DetachTemplateButtons();
+        AutoSuggestBoxSymbolButton = GetTemplateChild(TemplateElementAutoSuggestBoxSymbolButton) as System.Windows.Controls.Button;
+        BackButton = GetTemplateChild(TemplateElementBackButton) as System.Windows.Controls.Button;
+        ToggleButton = GetTemplateChild(TemplateElementToggleButton) as System.Windows.Controls.Button;
+        AttachTemplateButtons();
     }
 
-    /// <summary>Gets the template child.</summary>
-    /// <typeparam name="T">The type.</typeparam>
-    /// <param name="name">The name.</param>
-    /// <param name="typeHint">The typed template-child hint.</param>
-    /// <returns>An instance of T.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <c>GetTemplateChild(name) is not T dependencyObject</c>.</exception>
-    protected T GetTemplateChild<T>(string name, T? typeHint)
-        where T : DependencyObject
+    /// <summary>Listens to the optional template buttons, once each.</summary>
+    private void AttachTemplateButtons()
     {
-        _ = typeHint;
-        if (GetTemplateChild(name) is not T dependencyObject)
-        {
-            throw new ArgumentNullException(name);
-        }
+        DetachTemplateButtons();
+        AutoSuggestBoxSymbolButton?.Click += AutoSuggestBoxSymbolButtonOnClick;
+        BackButton?.Click += OnBackButtonClick;
+        ToggleButton?.Click += OnToggleButtonClick;
+    }
 
-        return dependencyObject;
+    /// <summary>Stops listening to the optional template buttons.</summary>
+    private void DetachTemplateButtons()
+    {
+        AutoSuggestBoxSymbolButton?.Click -= AutoSuggestBoxSymbolButtonOnClick;
+        BackButton?.Click -= OnBackButtonClick;
+        ToggleButton?.Click -= OnToggleButtonClick;
     }
 }

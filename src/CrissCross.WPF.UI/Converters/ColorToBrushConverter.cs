@@ -12,13 +12,9 @@ namespace CrissCross.WPF.UI.Converters;
 
 /// <summary>Converts between a color and a solid brush in a binding.</summary>
 [ValueConversion(typeof(Color), typeof(SolidColorBrush))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public sealed class ColorToBrushConverter : IValueConverter
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Creates a solid brush from the color's opacity and red, green and blue bytes.</summary>
     /// <param name="value">The color to copy into the brush.</param>
     /// <param name="targetType">The unused target property type.</param>

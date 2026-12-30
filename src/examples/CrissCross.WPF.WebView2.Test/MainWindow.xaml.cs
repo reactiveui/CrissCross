@@ -16,28 +16,26 @@ public partial class MainWindow : Window
     /// <summary>Initializes a new instance of the <see cref="MainWindow"/> class.</summary>
     public MainWindow() => InitializeComponent();
 
-    /// <summary>Handles the Windows XP sample link click.</summary>
+    /// <summary>Handles the Windows 10 end of support sample link click.</summary>
     /// <param name="sender">The event source.</param>
     /// <param name="e">The event data.</param>
-    private void WindowsXp_Click(object sender, RoutedEventArgs e)
+    private void Windows10EndOfSupport_Click(object sender, RoutedEventArgs e)
     {
         Greeting.Text = $"Hello CrissCross {_clickedXTimes}";
         _clickedXTimes++;
         WebView2Wpf.Source = new(
-            "https://support.microsoft.com/en-gb/windows/"
-                + "windows-xp-support-has-ended-47b944b8-f4d3-82f2-9acc-21c79ee6ef5e");
+            "https://support.microsoft.com/en-us/windows/deployment/updates-lifecycle/"
+                + "windows-10-support-has-ended-on-october-14-2025");
     }
 
-    /// <summary>Handles the Windows 7 sample link click.</summary>
+    /// <summary>Handles the Windows 11 requirements sample link click.</summary>
     /// <param name="sender">The event source.</param>
     /// <param name="e">The event data.</param>
-    private void Windows7_Click(object sender, RoutedEventArgs e)
+    private void Windows11Specifications_Click(object sender, RoutedEventArgs e)
     {
         Greeting.Text = $"Hello CrissCross {_clickedXTimes}";
         _clickedXTimes++;
-        WebView2Wpf.Source = new(
-            "https://support.microsoft.com/en-us/windows/"
-                + "windows-7-system-requirements-df0900f2-3513-a851-13e7-0d50bc24e15f");
+        WebView2Wpf.Source = new("https://www.microsoft.com/en-us/windows/windows-11-specifications");
     }
 
     /// <summary>Handles the Windows 10 sample link click.</summary>

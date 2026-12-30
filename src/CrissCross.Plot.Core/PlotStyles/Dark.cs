@@ -4,7 +4,8 @@
 namespace CrissCross.Plot.PlotStyles;
 
 /// <summary>A dark plot style with a dark background and light foreground.</summary>
-public class Dark : PlotStyle
+[System.Diagnostics.DebuggerDisplay("Dark: {Palette}")]
+public partial class Dark : IPlotStyle
 {
     /// <summary>The foreground color used by axes and legend text.</summary>
     private const string LightForegroundHexColor = "#d7d7d7";

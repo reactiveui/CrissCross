@@ -18,7 +18,7 @@ public sealed class SegmentedSelectionStatePropertyTests
     public async Task State_SelectsTheFirstMatch()
     {
         var item = Gen.Select(Gen.OneOf("a", "A", "b", string.Empty), Gen.Bool, static (key, enabled) => new SegmentItem(key, "Item", enabled));
-        var inputs = Gen.Select(item.Array[0, MaximumItems], Gen.OneOf(null, "a", "A", "b", string.Empty, "missing"));
+        var inputs = Gen.Select(item.Array[0, MaximumItems], Gen.OneOf(null, "a", "A", "b", string.Empty, "missing"), Drawn.Of);
 
         var checkedInputs = PropertyCheck.Holds(inputs, static input =>
         {
@@ -27,10 +27,25 @@ public sealed class SegmentedSelectionStatePropertyTests
             var expected = Array.Find(items, candidate => candidate.Key == selected);
             return state.Items.SequenceEqual(items)
                 && new SegmentedSelectionState(new Queue<SegmentItem>(items)).Items.SequenceEqual(items)
+                && state.SelectedKey == selected
+                && ReferenceEquals(state.GetItem(selected ?? string.Empty), Array.Find(items, candidate => candidate.Key == (selected ?? string.Empty)))
                 && ReferenceEquals(state.SelectedItem, expected)
                 && state.HasSelection == expected is not null
                 && state.EnabledItems.SequenceEqual(Array.FindAll(items, static candidate => candidate.IsEnabled));
         });
+
+        await Assert.That(checkedInputs).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks both constructors require items, and a missing key finds nothing.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task NullArguments_AreRejectedOrFindNothing()
+    {
+        var checkedInputs = PropertyCheck.Holds(Generators.OptionalText, static key =>
+            Nulls.Rejected(static () => _ = new SegmentedSelectionState(null!), Nulls.Items)
+            && Nulls.Rejected(() => _ = new SegmentedSelectionState(null!, key), Nulls.Items)
+            && new SegmentedSelectionState([new("a", "a")], key).GetItem(null!) is null);
 
         await Assert.That(checkedInputs).IsGreaterThan(0);
     }

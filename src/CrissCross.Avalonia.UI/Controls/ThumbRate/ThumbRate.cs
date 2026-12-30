@@ -7,6 +7,7 @@ using Avalonia;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -107,19 +108,33 @@ public class ThumbRate : TemplatedControl
         set => SetValue(UnselectedBrushProperty, value);
     }
 
-    /// <summary>Sets the state to liked.</summary>
+    /// <summary>Sets the state to liked, or to none when it is liked already.</summary>
     public void ThumbUp()
     {
-        State = State == ThumbRateState.Liked ? ThumbRateState.None : ThumbRateState.Liked;
-        RaiseEvent(new(StateChangedEvent));
-        ThumbUpCommand?.Execute(State);
+        State = ThumbChoice.Next(State, ThumbRateState.Liked, ThumbRateState.None);
+        Run(ThumbUpCommand);
     }
 
-    /// <summary>Sets the state to disliked.</summary>
+    /// <summary>Sets the state to disliked, or to none when it is disliked already.</summary>
     public void ThumbDown()
     {
-        State = State == ThumbRateState.Disliked ? ThumbRateState.None : ThumbRateState.Disliked;
-        RaiseEvent(new(StateChangedEvent));
-        ThumbDownCommand?.Execute(State);
+        State = ThumbChoice.Next(State, ThumbRateState.Disliked, ThumbRateState.None);
+        Run(ThumbDownCommand);
     }
+
+    /// <inheritdoc/>
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property != StateProperty)
+        {
+            return;
+        }
+
+        RaiseEvent(new(StateChangedEvent));
+    }
+
+    /// <summary>Runs a thumb command with the state, when it can run.</summary>
+    /// <param name="command">The command. The value may be <see langword="null"/>.</param>
+    private void Run(ICommand? command) => _ = CommandExecution.TryExecute(command, State);
 }

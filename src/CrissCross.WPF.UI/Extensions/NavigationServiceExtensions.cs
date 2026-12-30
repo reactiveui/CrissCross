@@ -15,9 +15,10 @@ public static class NavigationServiceExtensions
     /// <param name="navigationService">The service that locates the navigation control.</param>
     extension(INavigationService navigationService)
     {
-        /// <summary>Sets the pane display mode if the service has a navigation control.</summary>
+        /// <summary>Sets the pane display mode of the service's navigation control.</summary>
         /// <param name="paneDisplayMode">The mode that controls the layout of the navigation pane.</param>
         /// <returns>The same service for chaining, or <see langword="null"/> if the caller supplied no service.</returns>
+        /// <exception cref="ArgumentNullException">The service is a <c>NavigationService</c> with no navigation control.</exception>
         public INavigationService? SetPaneDisplayMode(NavigationViewPaneDisplayMode paneDisplayMode)
         {
             var navigationControl = navigationService?.GetNavigationControl();

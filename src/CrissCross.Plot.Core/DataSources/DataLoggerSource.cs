@@ -1,7 +1,6 @@
 // Copyright (c) ReactiveUI and Contributors. All rights reserved.
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace CrissCross.Plot.DataSources;
@@ -79,20 +78,36 @@ public class DataLoggerSource(List<Coordinates> coordinates)
     /// <summary>Gets the range of X values, including the horizontal offset.</summary>
     /// <returns>The range of X values, or <see cref="CoordinateRange.NoLimits"/> when no coordinates are stored.</returns>
     /// <remarks>This remains a method to preserve the established public API.</remarks>
-    [SuppressMessage(
-        "Design",
-        "CA1024:Use properties where appropriate",
-        Justification = "Changing this established public method to a property would break source and binary compatibility.")]
-    public CoordinateRange GetRangeX() => Coordinates.Count == 0
+    public CoordinateRange CalculateRangeX() => Coordinates.Count == 0
         ? CoordinateRange.NoLimits
         : new CoordinateRange(Coordinates[0].X + XOffset, Coordinates[^1].X + XOffset);
 
     /// <summary>Gets the vertical range of the points between two X values.</summary>
     /// <param name="newRangeX">The X values.</param>
     /// <returns>The scaled and offset range, or <see cref="CoordinateRange.NoLimits"/> when there are no points.</returns>
-    public CoordinateRange GetRangeY(CoordinateRange newRangeX) => Coordinates.Count == 0
-        ? CoordinateRange.NoLimits
-        : CreateSignal().GetRangeY(GetIndex(newRangeX.Min), GetIndex(newRangeX.Max));
+    public CoordinateRange GetRangeY(CoordinateRange newRangeX)
+    {
+        if (Coordinates.Count == 0)
+        {
+            return CoordinateRange.NoLimits;
+        }
+
+        var first = GetIndex(newRangeX.Min);
+        var last = GetIndex(newRangeX.Max);
+
+        // Points may share an X value, and the search can land on any of them.
+        while (first > 0 && ExactComparison.AreSameValue(Coordinates[first - 1].X, Coordinates[first].X))
+        {
+            first--;
+        }
+
+        while (last < LastIndex && ExactComparison.AreSameValue(Coordinates[last + 1].X, Coordinates[last].X))
+        {
+            last++;
+        }
+
+        return CreateSignal().GetRangeY(first, last);
+    }
 
     /// <summary>Gets the pixels that draw the points from left to right.</summary>
     /// <param name="rp">The render, which supplies the area to draw in.</param>

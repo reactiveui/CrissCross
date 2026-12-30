@@ -65,24 +65,16 @@ public class Axes : IAxes
     }
 
     /// <summary>Converts a horizontal data coordinate to a pixel position.</summary>
-    /// <param name="xCoordinate">The horizontal data coordinate.</param>
+    /// <param name="coordinateX">The horizontal data coordinate.</param>
     /// <returns>The corresponding horizontal pixel position.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST1305",
-        Justification = "The parameter name is retained for named-argument compatibility.")]
-    public float GetPixelX(double xCoordinate) => XAxis.GetPixel(xCoordinate, DataRect);
+    public float GetPixelX(double coordinateX) => XAxis.GetPixel(coordinateX, DataRect);
 
     /// <summary>Converts a vertical data coordinate to a pixel position.</summary>
-    /// <param name="yCoordinate">The vertical data coordinate.</param>
+    /// <param name="coordinateY">The vertical data coordinate.</param>
     /// <returns>The corresponding vertical pixel position.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST1305",
-        Justification = "The parameter name is retained for named-argument compatibility.")]
-    public float GetPixelY(double yCoordinate) => YAxis.GetPixel(yCoordinate, DataRect);
+    public float GetPixelY(double coordinateY) => YAxis.GetPixel(coordinateY, DataRect);
 
     /// <summary>Converts a coordinate rectangle to a pixel rectangle.</summary>
     /// <param name="rect">The rectangle in data coordinates.</param>

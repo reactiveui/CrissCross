@@ -2,7 +2,6 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Drawing;
 using System.Runtime.CompilerServices;
 #if REACTIVELIST_REACTIVE
 using CrissCross.Reactive.WPF.UI.Extensions;
@@ -18,10 +17,40 @@ namespace CrissCross.WPF.UI.Controls;
 
 /// <summary>Draws a Fluent symbol from the regular or filled icon font.</summary>
 [ToolboxItem(true)]
-[ToolboxBitmap(typeof(SymbolIcon), "SymbolIcon.bmp")]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class SymbolIcon : FontIcon
+[System.Drawing.ToolboxBitmap(typeof(SymbolIcon), "SymbolIcon.bmp")]
+[DebuggerDisplay("{ToString(),nq}")]
+public partial class SymbolIcon : FrameworkElement, IFontIconHost
 {
+    /// <summary>Property for <see cref="Foreground"/>.</summary>
+    public static readonly DependencyProperty ForegroundProperty = System.Windows.Documents.TextElement.ForegroundProperty.AddOwner(
+        typeof(SymbolIcon),
+        IconElements.ForegroundMetadata(static (d, args) => ((SymbolIcon)d).OnForegroundChanged(args)));
+
+    /// <summary>Property for <see cref="FontFamily"/>.</summary>
+    public static readonly DependencyProperty FontFamilyProperty = FontIcon.FontFamilyProperty.AddOwner(
+        typeof(SymbolIcon),
+        FontIcons.FontFamilyMetadata());
+
+    /// <summary>Property for <see cref="FontSize"/>.</summary>
+    public static readonly DependencyProperty FontSizeProperty = System.Windows.Documents.TextElement.FontSizeProperty.AddOwner(
+        typeof(SymbolIcon),
+        FontIcons.FontSizeMetadata());
+
+    /// <summary>Property for <see cref="FontStyle"/>.</summary>
+    public static readonly DependencyProperty FontStyleProperty = FontIcon.FontStyleProperty.AddOwner(
+        typeof(SymbolIcon),
+        FontIcons.FontStyleMetadata());
+
+    /// <summary>Property for <see cref="FontWeight"/>.</summary>
+    public static readonly DependencyProperty FontWeightProperty = FontIcon.FontWeightProperty.AddOwner(
+        typeof(SymbolIcon),
+        FontIcons.FontWeightMetadata());
+
+    /// <summary>Property for <see cref="Glyph"/>.</summary>
+    public static readonly DependencyProperty GlyphProperty = FontIcon.GlyphProperty.AddOwner(
+        typeof(SymbolIcon),
+        FontIcons.GlyphMetadata());
+
     /// <summary>Property for <see cref="Symbol"/>.</summary>
     public static readonly DependencyProperty SymbolProperty = DependencyProperty.Register(
         nameof(Symbol),
@@ -35,6 +64,15 @@ public partial class SymbolIcon : FontIcon
         typeof(bool),
         typeof(SymbolIcon),
         new(false, OnFilledChanged));
+
+    /// <summary>The values that change while the instance is in use.</summary>
+    private FontIconState _state;
+
+    /// <summary>The single child of the icon.</summary>
+    private IconElementState _layout;
+
+    /// <summary>Initializes static members of the <see cref="SymbolIcon"/> class.</summary>
+    static SymbolIcon() => IconElements.RemoveFromTabOrder(typeof(SymbolIcon));
 
     /// <summary>Initializes a new instance of the <see cref="SymbolIcon"/> class.</summary>
     public SymbolIcon() { }
@@ -76,10 +114,6 @@ public partial class SymbolIcon : FontIcon
         set => SetValue(FilledProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Sets the icon font after WPF initializes the control.</summary>
     /// <param name="e">The initialization data passed to WPF.</param>
     protected override void OnInitialized(EventArgs e)
@@ -117,4 +151,19 @@ public partial class SymbolIcon : FontIcon
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void SetFontReference() =>
         SetResourceReference(FontFamilyProperty, Filled ? "FluentSystemIconsFilled" : "FluentSystemIcons");
+
+    /// <summary>Creates the single child the first time it is needed.</summary>
+    /// <returns>The layout root.</returns>
+    private Grid EnsureLayoutRoot()
+    {
+        if (_layout.LayoutRoot is { } existing)
+        {
+            return existing;
+        }
+
+        var root = IconElements.CreateLayoutRoot(InitializeChildren());
+        _layout = _layout with { LayoutRoot = root };
+        AddVisualChild(root);
+        return root;
+    }
 }

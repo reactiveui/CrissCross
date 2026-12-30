@@ -23,20 +23,9 @@ public partial class EnumToBoolConverter<TEnum> : IValueConverter
     /// <param name="language">The binding language. The converter does not use it.</param>
     /// <returns>True if the two enum values are equal; otherwise, false.</returns>
     /// <exception cref="ArgumentException"><paramref name="value"/> or <paramref name="parameter"/> is not the expected enum type.</exception>
-    public object Convert(object value, Type targetType, object parameter, string language)
-    {
-        if (value is not TEnum valueEnum)
-        {
-            throw new ArgumentException($"{nameof(value)} is not type: {typeof(TEnum)}");
-        }
-
-        if (parameter is not TEnum parameterEnum)
-        {
-            throw new ArgumentException($"{nameof(parameter)} is not type: {typeof(TEnum)}");
-        }
-
-        return EqualityComparer<TEnum>.Default.Equals(valueEnum, parameterEnum);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public object Convert(object value, Type targetType, object parameter, string language) =>
+        EnumValueMatch.Matches<TEnum>(value, parameter);
 
     /// <summary>Leaves the source enum value unchanged when the target changes.</summary>
     /// <param name="value">The target Boolean. It is ignored.</param>

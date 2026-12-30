@@ -13,9 +13,5 @@ public interface IUserAction
     string Description { get; }
 
     /// <summary>Gets or sets the time when the event happened.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2016:DateTime public boundary",
-        Justification = "Retained as DateTime to preserve the established public interface contract.")]
-    DateTime DateTime { get; set; }
+    DateTimeOffset DateTime { get; set; }
 }

@@ -96,7 +96,7 @@ public interface INavigationView
     /// <summary>Gets or sets the width of the NavigationView pane when it is fully expanded. <see cref="NavigationView"/> defaults to 320.</summary>
     double OpenPaneLength { get; set; }
 
-    /// <summary>Gets or sets the width of the NavigationView pane in its compact display mode. <see cref="NavigationView"/> defaults to 48.</summary>
+    /// <summary>Gets or sets the width of the NavigationView pane in its compact display mode. <see cref="NavigationView"/> defaults to 40.</summary>
     double CompactPaneLength { get; set; }
 
     /// <summary>Gets or sets the content for the pane header.</summary>

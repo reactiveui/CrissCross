@@ -2,14 +2,19 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.Plot;
+using CrissCross.Plot.AxisRules;
 using CrissCross.Plot.Plottables;
+using CrissCross.Tests;
 using CsCheck;
 using SkiaSharp;
+using Checker = CrissCross.Plot.Hatches.Checker;
+using PolarAxis = CrissCross.Plot.Plottables.PolarAxis;
 
 namespace CrissCross.Plot.Core.Tests;
 
 /// <summary>Checks polar axes put points, circles and spokes where their angles say.</summary>
-public sealed class PolarAxisPropertyTests
+public sealed partial class PolarAxisPropertyTests
 {
     /// <summary>The width and height of the picture.</summary>
     private const int Size = 300;
@@ -30,8 +35,9 @@ public sealed class PolarAxisPropertyTests
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
     public async Task Points_FollowRotationAndDirection() =>
-        await Assert.That(static () => Gen.Select(Gen.Double[0, 10], Gen.Double[-720, 720], Gen.Double[-720, 720], Gen.Bool).Sample(static (radius, degrees, rotation, isClockwise) =>
+        await Assert.That(static () => Gen.Select(Gen.Double[0, 10], Gen.Double[-720, 720], Gen.Double[-720, 720], Gen.Bool, Drawn.Of).Sample(static input =>
         {
+            var (radius, degrees, rotation, isClockwise) = input;
             var axis = new PolarAxis { Rotation = Angle.FromDegrees(rotation), Clockwise = isClockwise };
             var radians = (isClockwise ? -1 : 1) * (degrees + rotation) * Math.PI / HalfTurn;
             var point = axis.GetCoordinates(radius, degrees);
@@ -56,7 +62,9 @@ public sealed class PolarAxisPropertyTests
         axis.Rotation = Angle.FromDegrees(rotation);
         axis.Clockwise = isClockwise;
         var circle = axis.Circles[0];
-        (circle.LineColor, circle.LineWidth, circle.LinePattern) = (Colors.Red, LineWidth, LinePattern.Solid);
+        circle.LineColor = Colors.Red;
+        circle.LineWidth = LineWidth;
+        circle.LinePattern = LinePattern.Solid;
         circle.StartAngle = Angle.FromDegrees(start);
         circle.SweepAngle = Angle.FromDegrees(QuarterTurn);
         plot.Axes.SetLimits(-Reach, Reach, -Reach, Reach);
@@ -75,9 +83,11 @@ public sealed class PolarAxisPropertyTests
     /// <summary>Checks circles and spokes are evenly spaced and labeled, and set the limits.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
+    [Cultures]
     public async Task CirclesAndSpokes_AreEvenlySpaced() =>
-        await Assert.That(static () => Gen.Select(Gen.Int[1, 12], Gen.Double[0.1, 100]).Sample(static (count, radius) =>
+        await Assert.That(static () => Gen.Select(Gen.Int[1, 12], Gen.Double[0.1, 100], Drawn.Of).Sample(static input =>
         {
+            var (count, radius) = input;
             var axis = new PolarAxis();
             axis.SetCircles(radius, count);
             axis.SetSpokes(count, radius);
@@ -126,7 +136,8 @@ public sealed class PolarAxisPropertyTests
         const double Reach = 2;
         using var plot = new Plot();
         var axis = plot.Add.PolarAxis(1, 1);
-        (axis.FillColor, axis.StraightLines) = (Colors.Red, isStraight);
+        axis.FillColor = Colors.Red;
+        axis.StraightLines = isStraight;
         axis.SetCircles([1]);
         plot.Axes.SetLimits(isReversed ? Reach : -Reach, isReversed ? -Reach : Reach, -Reach, Reach);
         using var picture = new SKBitmap(Size, Size);
@@ -151,5 +162,45 @@ public sealed class PolarAxisPropertyTests
         plot.DrawLayout();
 
         await Assert.That(plot.Axes.Rules.Count).IsEqualTo(1);
+    }
+
+    /// <summary>Checks every setting keeps its value and leaves the others alone.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Settings_KeepTheirValues() =>
+        await Assert.That(SettingCheck.Holds(
+                static () => new PolarAxis(),
+                SettingCheck.Of<PolarAxis, Color>(
+                    nameof(PolarAxis.FillHatchColor),
+                    Gen.Select(Gen.Byte, Gen.Byte, Gen.Byte, static (r, g, b) => new Color(r, g, b)),
+                    static (owner, value) => owner.FillHatchColor = value,
+                    static owner => owner.FillHatchColor),
+                SettingCheck.Of<PolarAxis, IHatch?>(
+                    nameof(PolarAxis.FillHatch),
+                    Gen.Const(static () => (IHatch)new Checker()).Null(),
+                    static (owner, value) => owner.FillHatch = value,
+                    static owner => owner.FillHatch)) > 0).IsTrue();
+
+    /// <summary>Checks a drawn polar axis keeps the plot square, adding the rule only once, and its fill and shape are drawn.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Rendering_KeepsThePlotSquare()
+    {
+        var checks = PropertyCheck.HoldsForSlowRule(Gen.Select(Gen.Int[3, PolarAxisCases.Maximum], Gen.Bool, Gen.UInt, Drawn.Of), static input =>
+        {
+            var (count, straight, argb) = input;
+            using var plot = new Plot();
+            var axis = plot.Add.PolarAxis(count);
+            axis.SetCircles(count, count);
+            axis.StraightLines = straight;
+            axis.FillColor = Color.FromARGB(argb);
+            _ = plot.GetImage(PolarAxisCases.Size, PolarAxisCases.Size);
+            axis.UpdateAxisLimits(plot);
+            var rules = plot.Axes.Rules.FindAll(static rule => rule is SquareZoomOut).Count;
+            LegendItem[] listed = [.. axis.LegendItems];
+            return rules == 1 && listed.Length == 0 && axis.ManageAxisLimits && axis.FillStyle.Color == axis.FillColor;
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
     }
 }

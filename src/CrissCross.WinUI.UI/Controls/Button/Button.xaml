@@ -96,6 +96,102 @@
     </Setter>
   </Style>
 
+  <ControlTemplate x:Key="DefaultUiButtonTemplate" TargetType="Button">
+    <Border x:DataType="controls:Button"
+      x:Name="ContentBorder"
+      Background="{TemplateBinding Background}"
+      CornerRadius="{TemplateBinding CornerRadius}"
+    >
+      <VisualStateManager.VisualStateGroups>
+        <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver">
+            <VisualState.Setters>
+              <Setter Target="ContentBorder.Background" Value="{Binding MouseOverBackground, RelativeSource={RelativeSource TemplatedParent}}" />
+              <Setter Target="Chrome.BorderBrush" Value="{Binding MouseOverBorderBrush, RelativeSource={RelativeSource TemplatedParent}}" />
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Pressed">
+            <VisualState.Setters>
+              <Setter Target="ContentBorder.Background" Value="{Binding PressedBackground, RelativeSource={RelativeSource TemplatedParent}}" />
+              <Setter Target="Chrome.BorderBrush" Value="{Binding PressedBorderBrush, RelativeSource={RelativeSource TemplatedParent}}" />
+              <Setter Target="ContentPresenter.Foreground" Value="{Binding PressedForeground, RelativeSource={RelativeSource TemplatedParent}}" />
+              <Setter Target="ControlIcon.Foreground" Value="{Binding PressedForeground, RelativeSource={RelativeSource TemplatedParent}}" />
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Disabled">
+            <VisualState.Setters>
+              <Setter Target="ContentBorder.Background" Value="{ThemeResource ButtonBackgroundDisabled}" />
+              <Setter Target="Chrome.BorderBrush" Value="{ThemeResource ButtonBorderBrushDisabled}" />
+              <Setter Target="ControlIcon.Foreground" Value="{ThemeResource ButtonForegroundDisabled}" />
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ButtonForegroundDisabled}" />
+            </VisualState.Setters>
+          </VisualState>
+        </VisualStateGroup>
+        <VisualStateGroup x:Name="FocusStates">
+          <VisualState x:Name="Focused">
+            <VisualState.Setters>
+              <Setter Target="Chrome.BorderBrush" Value="{ThemeResource SystemAccentColorPrimaryBrush}" />
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="PointerFocused" />
+          <VisualState x:Name="Unfocused" />
+        </VisualStateGroup>
+        <VisualStateGroup x:Name="IconStates">
+          <VisualState x:Name="IconAndContent" />
+          <VisualState x:Name="IconOnly">
+            <VisualState.Setters>
+              <Setter Target="ControlIcon.Margin" Value="0" />
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="NoIcon">
+            <VisualState.Setters>
+              <Setter Target="ControlIcon.Visibility" Value="Collapsed" />
+            </VisualState.Setters>
+          </VisualState>
+        </VisualStateGroup>
+      </VisualStateManager.VisualStateGroups>
+
+      <Border
+        x:Name="Chrome"
+        Padding="{TemplateBinding Padding}"
+        BorderBrush="{TemplateBinding BorderBrush}"
+        BorderThickness="{TemplateBinding BorderThickness}"
+        CornerRadius="{TemplateBinding CornerRadius}"
+      >
+        <Grid
+          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+        >
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+
+          <ContentPresenter
+            x:Name="ControlIcon"
+            Grid.Column="0"
+            Margin="{StaticResource ButtonIconMargin}"
+            VerticalAlignment="Center"
+            Content="{Binding Icon, RelativeSource={RelativeSource TemplatedParent}}"
+            FontSize="{TemplateBinding FontSize}"
+            Foreground="{TemplateBinding Foreground}"
+          />
+
+          <ContentPresenter
+            x:Name="ContentPresenter"
+            Grid.Column="1"
+            VerticalAlignment="Center"
+            Content="{TemplateBinding Content}"
+            ContentTemplate="{TemplateBinding ContentTemplate}"
+            Foreground="{TemplateBinding Foreground}"
+            TextWrapping="Wrap"
+          />
+        </Grid>
+      </Border>
+    </Border>
+  </ControlTemplate>
+
   <Style x:Key="DefaultUiButtonStyle" TargetType="controls:Button">
     <Setter Property="Background" Value="{ThemeResource ButtonBackground}" />
     <Setter Property="MouseOverBackground" Value="{ThemeResource ButtonBackgroundPointerOver}" />
@@ -114,105 +210,7 @@
     <Setter Property="FontWeight" Value="Normal" />
     <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
     <Setter Property="Appearance" Value="Secondary" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="controls:Button">
-          <Border
-            x:Name="ContentBorder"
-            Background="{TemplateBinding Background}"
-            CornerRadius="{TemplateBinding CornerRadius}"
-          >
-            <VisualStateManager.VisualStateGroups>
-              <VisualStateGroup x:Name="CommonStates">
-                <VisualState x:Name="Normal" />
-                <VisualState x:Name="PointerOver">
-                  <VisualState.Setters>
-                    <Setter Target="ContentBorder.Background" Value="{Binding MouseOverBackground, RelativeSource={RelativeSource TemplatedParent}}" />
-                    <Setter Target="Chrome.BorderBrush" Value="{Binding MouseOverBorderBrush, RelativeSource={RelativeSource TemplatedParent}}" />
-                  </VisualState.Setters>
-                </VisualState>
-                <VisualState x:Name="Pressed">
-                  <VisualState.Setters>
-                    <Setter Target="ContentBorder.Background" Value="{Binding PressedBackground, RelativeSource={RelativeSource TemplatedParent}}" />
-                    <Setter Target="Chrome.BorderBrush" Value="{Binding PressedBorderBrush, RelativeSource={RelativeSource TemplatedParent}}" />
-                    <Setter Target="ContentPresenter.Foreground" Value="{Binding PressedForeground, RelativeSource={RelativeSource TemplatedParent}}" />
-                    <Setter Target="ControlIcon.Foreground" Value="{Binding PressedForeground, RelativeSource={RelativeSource TemplatedParent}}" />
-                  </VisualState.Setters>
-                </VisualState>
-                <VisualState x:Name="Disabled">
-                  <VisualState.Setters>
-                    <Setter Target="ContentBorder.Background" Value="{ThemeResource ButtonBackgroundDisabled}" />
-                    <Setter Target="Chrome.BorderBrush" Value="{ThemeResource ButtonBorderBrushDisabled}" />
-                    <Setter Target="ControlIcon.Foreground" Value="{ThemeResource ButtonForegroundDisabled}" />
-                    <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ButtonForegroundDisabled}" />
-                  </VisualState.Setters>
-                </VisualState>
-              </VisualStateGroup>
-              <VisualStateGroup x:Name="FocusStates">
-                <VisualState x:Name="Focused">
-                  <VisualState.Setters>
-                    <Setter Target="Chrome.BorderBrush" Value="{ThemeResource SystemAccentColorPrimaryBrush}" />
-                  </VisualState.Setters>
-                </VisualState>
-                <VisualState x:Name="PointerFocused" />
-                <VisualState x:Name="Unfocused" />
-              </VisualStateGroup>
-              <VisualStateGroup x:Name="IconStates">
-                <VisualState x:Name="IconAndContent" />
-                <VisualState x:Name="IconOnly">
-                  <VisualState.Setters>
-                    <Setter Target="ControlIcon.Margin" Value="0" />
-                  </VisualState.Setters>
-                </VisualState>
-                <VisualState x:Name="NoIcon">
-                  <VisualState.Setters>
-                    <Setter Target="ControlIcon.Visibility" Value="Collapsed" />
-                  </VisualState.Setters>
-                </VisualState>
-              </VisualStateGroup>
-            </VisualStateManager.VisualStateGroups>
-
-            <Border
-              x:Name="Chrome"
-              Padding="{TemplateBinding Padding}"
-              BorderBrush="{TemplateBinding BorderBrush}"
-              BorderThickness="{TemplateBinding BorderThickness}"
-              CornerRadius="{TemplateBinding CornerRadius}"
-            >
-              <Grid
-                HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-              >
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-
-                <ContentPresenter
-                  x:Name="ControlIcon"
-                  Grid.Column="0"
-                  Margin="{StaticResource ButtonIconMargin}"
-                  VerticalAlignment="Center"
-                  Content="{TemplateBinding Icon}"
-                  FontSize="{TemplateBinding FontSize}"
-                  Foreground="{TemplateBinding Foreground}"
-                />
-
-                <ContentPresenter
-                  x:Name="ContentPresenter"
-                  Grid.Column="1"
-                  VerticalAlignment="Center"
-                  Content="{TemplateBinding Content}"
-                  ContentTemplate="{TemplateBinding ContentTemplate}"
-                  Foreground="{TemplateBinding Foreground}"
-                  TextWrapping="Wrap"
-                />
-              </Grid>
-            </Border>
-          </Border>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
+    <Setter Property="Template" Value="{StaticResource DefaultUiButtonTemplate}" />
   </Style>
 
   <Style BasedOn="{StaticResource DefaultButtonStyle}" TargetType="Button" />

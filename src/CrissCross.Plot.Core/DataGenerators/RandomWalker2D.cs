@@ -11,17 +11,8 @@ public class RandomWalker2D(int? seed = null)
     /// <summary>Half of the unit interval used to center random steps.</summary>
     private const double HalfUnitInterval = 0.5;
 
-    /// <summary>The current horizontal position.</summary>
-    private double _x;
-
-    /// <summary>The current vertical position.</summary>
-    private double _y;
-
-    /// <summary>The current horizontal velocity.</summary>
-    private double _velocityX;
-
-    /// <summary>The current vertical velocity.</summary>
-    private double _velocityY;
+    /// <summary>What changes as this is used.</summary>
+    private RandomWalker2DState _state;
 
     /// <summary>Gets the random-number generator used by the walk.</summary>
     private RandomDataGenerator Generator { get; } = new(seed);
@@ -30,25 +21,24 @@ public class RandomWalker2D(int? seed = null)
     /// <returns>The new two-dimensional position.</returns>
     public Coordinates Next()
     {
-        _velocityX += Generator.RandomNumber() - HalfUnitInterval;
-        _velocityY += Generator.RandomNumber() - HalfUnitInterval;
+        var velocityX = _state.VelocityX + (Generator.RandomNumber() - HalfUnitInterval);
+        var velocityY = _state.VelocityY + (Generator.RandomNumber() - HalfUnitInterval);
 
-        var absoluteVelocityX = Math.Abs(_velocityX);
+        var absoluteVelocityX = Math.Abs(velocityX);
         if (absoluteVelocityX > 1)
         {
-            _velocityX *= 1 - absoluteVelocityX;
+            velocityX *= 1 - absoluteVelocityX;
         }
 
-        var absoluteVelocityY = Math.Abs(_velocityY);
+        var absoluteVelocityY = Math.Abs(velocityY);
         if (absoluteVelocityY > 1)
         {
-            _velocityY *= 1 - absoluteVelocityY;
+            velocityY *= 1 - absoluteVelocityY;
         }
 
-        _x += _velocityX;
-        _y += _velocityY;
+        _state = new(_state.X + velocityX, _state.Y + velocityY, velocityX, velocityY);
 
-        return new(_x, _y);
+        return new(_state.X, _state.Y);
     }
 
     /// <summary>Generates the requested number of successive positions.</summary>

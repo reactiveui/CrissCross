@@ -21,17 +21,13 @@ namespace CrissCross.WPF.UI;
 /// Initializes a new instance of the <see cref="ApplicationHostService{TWindow,TPage}"/> class.
 /// </remarks>
 /// <seealso cref="IHostedService" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public sealed class ApplicationHostService<TWindow, TPage>(IServiceProvider serviceProvider) : IHostedService
     where TWindow : Window
     where TPage : Page
 {
-    /// <summary>The navigation window opened by the service, if any.</summary>
-    private INavigationWindow? _navigationWindow;
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <summary>The values that change while the instance is in use.</summary>
+    private ApplicationHostServiceState _state;
 
     /// <summary>Opens the initial page if the application does not already have a window of the requested type.</summary>
     /// <param name="cancellationToken">The host startup token. This implementation does not use it.</param>
@@ -53,27 +49,13 @@ public sealed class ApplicationHostService<TWindow, TPage>(IServiceProvider serv
     {
         await Task.CompletedTask;
 
-        var hasWindow = false;
-        foreach (System.Windows.Window window in Application.Current.Windows)
+        if (ApplicationWindowActivation.ResolveMissingWindow<TWindow, INavigationWindow>(Application.Current.Windows, serviceProvider) is { } navigationWindow)
         {
-            if (window is not TWindow)
-            {
-                continue;
-            }
+            _state = _state with { NavigationWindow = navigationWindow };
 
-            hasWindow = true;
-            break;
-        }
+            _state.NavigationWindow.ShowWindow();
 
-        if (!hasWindow)
-        {
-            _navigationWindow =
-                (serviceProvider.GetService(typeof(INavigationWindow)) as INavigationWindow)
-                ?? throw new InvalidOperationException("Navigation Window not registered.");
-
-            _navigationWindow.ShowWindow();
-
-            _ = _navigationWindow.Navigate(typeof(TPage));
+            _ = _state.NavigationWindow.Navigate(typeof(TPage));
         }
 
         await Task.CompletedTask;

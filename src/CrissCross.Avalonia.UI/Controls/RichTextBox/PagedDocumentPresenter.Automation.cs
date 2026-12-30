@@ -35,14 +35,14 @@ public sealed partial class PagedDocumentPresenter
     /// <summary>Gets page or formatted line ranges from the current layout.</summary>
     /// <param name="pages">Whether to return paper slices.</param>
     /// <returns>Ranges in document reading order.</returns>
-    internal List<(int Start, int End)> GetAutomationUnitRanges(bool pages)
+    internal List<DocumentRange> GetAutomationUnitRanges(bool pages)
     {
-        var result = new List<(int Start, int End)>();
+        var result = new List<DocumentRange>();
         foreach (var page in _pages)
         {
             if (pages)
             {
-                result.Add((page.Slice.Start, page.Slice.End));
+                result.Add(new(page.Slice.Start, page.Slice.End));
                 continue;
             }
 
@@ -52,7 +52,7 @@ public sealed partial class PagedDocumentPresenter
                 var end = Math.Min(line.End, page.Slice.End);
                 if (end > start || (line.Start == line.End && start == end && start >= page.Slice.Start && start < page.Slice.End))
                 {
-                    result.Add((start, end));
+                    result.Add(new(start, end));
                 }
             }
         }
@@ -65,5 +65,5 @@ public sealed partial class PagedDocumentPresenter
     /// <param name="Presenter">The rendered story.</param>
     /// <param name="Kind">The accessible region kind.</param>
     /// <param name="Page">The physical page number.</param>
-    private sealed record AutomationStory(Control Region, FormattedTextPresenter Presenter, string Kind, int Page);
+    private readonly record struct AutomationStory(Control Region, FormattedTextPresenter Presenter, string Kind, int Page);
 }

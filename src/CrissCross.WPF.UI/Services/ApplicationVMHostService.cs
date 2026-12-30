@@ -20,17 +20,13 @@ namespace CrissCross.WPF.UI;
 /// Initializes a new instance of the <see cref="ApplicationVMHostService{TWindow,TViewModel}"/> class.
 /// </remarks>
 /// <seealso cref="IHostedService" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public sealed class ApplicationVMHostService<TWindow, TViewModel>(IServiceProvider serviceProvider) : IHostedService
-    where TWindow : NavigationWindow
+    where TWindow : Window, INavigationHostWindow
     where TViewModel : class, IRxObject, new()
 {
-    /// <summary>The navigation window opened by the service, if any.</summary>
-    private NavigationWindow? _navigationWindow;
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <summary>The values that change while the instance is in use.</summary>
+    private ApplicationVMHostServiceState _state;
 
     /// <summary>Opens the initial view if the application does not already have a window of the requested type.</summary>
     /// <param name="cancellationToken">The host startup token. This implementation does not use it.</param>
@@ -52,27 +48,13 @@ public sealed class ApplicationVMHostService<TWindow, TViewModel>(IServiceProvid
     {
         await Task.CompletedTask;
 
-        var hasWindow = false;
-        foreach (Window window in Application.Current.Windows)
+        if (ApplicationWindowActivation.ResolveMissingWindow<TWindow, INavigationHostWindow>(Application.Current.Windows, serviceProvider) is { } navigationWindow)
         {
-            if (window is not TWindow)
-            {
-                continue;
-            }
+            _state = _state with { NavigationWindow = navigationWindow };
 
-            hasWindow = true;
-            break;
-        }
+            _state.NavigationWindow.Show();
 
-        if (!hasWindow)
-        {
-            _navigationWindow =
-                (serviceProvider.GetService(typeof(NavigationWindow)) as NavigationWindow)
-                ?? throw new InvalidOperationException("Navigation Window not registered.");
-
-            _navigationWindow.Show();
-
-            _navigationWindow.NavigateToView(new NavigationKeyRequest<TViewModel>());
+            _state.NavigationWindow.NavigateToView(new NavigationKeyRequest<TViewModel>());
         }
 
         await Task.CompletedTask;

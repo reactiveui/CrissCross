@@ -2,5 +2,40 @@
     "$schema": "https://docs.renovatebot.com/renovate-schema.json",
     "extends": [
         "local>reactiveui/.github:renovate"
+    ],
+    "packageRules": [
+        {
+            "description": "Roslyn is pinned to 5.0.0 for the source generators, so they load in the first .NET 10 SDK, and to 5.12.0 for BenchmarkDotNet.",
+            "matchManagers": [
+                "nuget"
+            ],
+            "matchPackageNames": [
+                "Microsoft.CodeAnalysis.CSharp"
+            ],
+            "enabled": false
+        },
+        {
+            "description": "SkiaSharp's WPF views use OpenTK 3 on .NET Framework and OpenTK 4 on modern .NET, so each pin stays on its major version.",
+            "matchManagers": [
+                "nuget"
+            ],
+            "matchPackageNames": [
+                "OpenTK"
+            ],
+            "matchUpdateTypes": [
+                "major"
+            ],
+            "enabled": false
+        },
+        {
+            "description": "GLWpfControl 3.3.1 and 4.3.4 onwards are signed and cannot satisfy SkiaSharp's unsigned assembly reference.",
+            "matchManagers": [
+                "nuget"
+            ],
+            "matchPackageNames": [
+                "OpenTK.GLWpfControl"
+            ],
+            "enabled": false
+        }
     ]
 }

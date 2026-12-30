@@ -56,7 +56,25 @@ public sealed class PlotStyleTests
 
         await Assert.That(changes.AxisColor).IsEqualTo(style.AxisColor);
         await Assert.That(CountValues(changes)).IsEqualTo(1);
-        await Assert.That(CountValues(style.WhereDifferentFrom(new()))).IsEqualTo(CountValues(style));
+        await Assert.That(CountValues(style.WhereDifferentFrom(new PlotStyle()))).IsEqualTo(CountValues(style));
+    }
+
+    /// <summary>Checks a plot style lists only what differs, and can be put back.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task PlotStyle_ListsItsDifferences()
+    {
+        using var plot = new Plot();
+        var before = PlotStyle.FromPlot(plot);
+        plot.FigureBackground.Color = Colors.Red;
+        var after = PlotStyle.FromPlot(plot);
+
+        var changes = after.WhereDifferentFrom(before);
+        before.Apply(plot);
+
+        await Assert.That(changes.FigureBackgroundColor).IsEqualTo(Colors.Red);
+        await Assert.That(changes.DataBackgroundColor).IsNull();
+        await Assert.That(plot.FigureBackground.Color).IsEqualTo(before.FigureBackgroundColor!.Value);
     }
 
     /// <summary>Makes a style whose values all differ, so that mixing two up shows.</summary>

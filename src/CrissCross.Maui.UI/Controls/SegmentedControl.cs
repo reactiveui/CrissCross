@@ -17,7 +17,7 @@ public class SegmentedControl : HorizontalStackLayout
         nameof(State),
         typeof(SegmentedSelectionState),
         typeof(SegmentedControl),
-        propertyChanged: static (bindable, _, newValue) => OnStateChanged(bindable, newValue));
+        propertyChanged: static (bindable, _, newValue) => ((SegmentedControl)bindable).ApplyState((SegmentedSelectionState?)newValue));
 
     /// <summary>Bindable property for <see cref="SelectedKey"/>.</summary>
     public static readonly BindableProperty SelectedKeyProperty = BindableProperty.Create(
@@ -33,7 +33,7 @@ public class SegmentedControl : HorizontalStackLayout
         typeof(SegmentedControl));
 
     /// <summary>
-    /// Gets or sets the segments to show and the initial selection. Setting a new value rebuilds the buttons and copies its selected key to <see cref="SelectedKey"/>.
+    /// Gets or sets the segments to show and the initial selection. Setting a new value updates the buttons and copies its selected key to <see cref="SelectedKey"/>.
     /// A <see langword="null"/> value removes all buttons and clears the selection. The default is <see langword="null"/>.
     /// </summary>
     public SegmentedSelectionState? State
@@ -71,44 +71,45 @@ public class SegmentedControl : HorizontalStackLayout
         }
 
         SelectedKey = segment.Key;
-        if (SelectionCommand?.CanExecute(segment.Key) != true)
-        {
-            return true;
-        }
-
-        SelectionCommand.Execute(segment.Key);
+        _ = CrissCross.ControlRules.CommandExecution.TryExecute(SelectionCommand, segment.Key);
         return true;
     }
 
-    /// <summary>Rebuilds a segmented control after its <see cref="State"/> property changes.</summary>
-    /// <param name="bindable">The object whose property changed. Objects other than a <see cref="SegmentedControl"/> are ignored.</param>
-    /// <param name="newValue">The new property value.</param>
-    private static void OnStateChanged(BindableObject bindable, object newValue)
-    {
-        if (bindable is not SegmentedControl control)
-        {
-            return;
-        }
-
-        control.ApplyState(newValue as SegmentedSelectionState);
-    }
-
-    /// <summary>Replaces the buttons with one for each segment in the state and copies the selected key.</summary>
+    /// <summary>Shows one button for each segment in the state and copies the selected key.</summary>
     /// <param name="state">The state to show, or <see langword="null"/> to show no buttons.</param>
     private void ApplyState(SegmentedSelectionState? state)
     {
-        Children.Clear();
+        var items = state?.Items;
+        var count = items?.Count ?? 0;
+        while (Children.Count > count)
+        {
+            Children.RemoveAt(Children.Count - 1);
+        }
+
+        // The buttons are kept, so a new state only changes what they show.
+        for (var index = 0; index < count; index++)
+        {
+            if (index == Children.Count)
+            {
+                Children.Add(CreateSegmentButton());
+            }
+
+            var item = items![index];
+            var button = (Button)Children[index];
+            button.Text = item.Text;
+            button.IsEnabled = item.IsEnabled;
+            button.CommandParameter = item.Key;
+        }
+
         SelectedKey = state?.SelectedKey;
+    }
 
-        if (state is null)
-        {
-            return;
-        }
-
-        foreach (var item in state.Items)
-        {
-            var button = new Button { Text = item.Text, IsEnabled = item.IsEnabled, Command = new Command(() => SelectSegment(item.Key)) };
-            Children.Add(button);
-        }
+    /// <summary>Creates a button that selects the segment whose key is its command parameter.</summary>
+    /// <returns>The button.</returns>
+    private Button CreateSegmentButton()
+    {
+        var button = new Button();
+        button.Command = new Command(() => SelectSegment((string)button.CommandParameter));
+        return button;
     }
 }

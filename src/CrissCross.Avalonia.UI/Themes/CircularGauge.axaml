@@ -10,8 +10,6 @@
         <Setter Property="Foreground" Value="White" />
         <Setter Property="ScaleColor" Value="White" />
         <Setter Property="PointerColor" Value="#FFE91C1C" />
-        <Setter Property="Radius" Value="100" />
-        <Setter Property="PointerCapRadius" Value="16" />
         <Setter Property="OptimalRangeColor" Value="Transparent" />
         <Setter Property="BelowOptimalRangeColor" Value="Transparent" />
         <Setter Property="AboveOptimalRangeColor" Value="Transparent" />
@@ -68,7 +66,6 @@
                         <Canvas Width="200" Height="200">
                             <!-- Pointer needle: base at center (100,100), points right, rotates around base -->
                             <Path x:Name="PART_Pointer"
-                                  Data="M 0,-5 L 65,0 L 0,5 Z"
                                   Stretch="None"
                                   Stroke="#FFE91C1C"
                                   StrokeThickness="1"
@@ -90,8 +87,6 @@
                         
                         <!-- Pointer center cap with 3D gradient effect - centered -->
                         <Ellipse x:Name="PART_PointerCap"
-                                 Width="{TemplateBinding PointerCapRadius}"
-                                 Height="{TemplateBinding PointerCapRadius}"
                                  StrokeThickness="3"
                                  HorizontalAlignment="Center"
                                  VerticalAlignment="Center">
@@ -124,7 +119,7 @@
                                        FontWeight="Bold"
                                        Foreground="{TemplateBinding ScaleColor}"
                                        HorizontalAlignment="Center"
-                                       Text="{Binding Value, RelativeSource={RelativeSource TemplatedParent}, StringFormat={}{0:F2}}" />
+                                       Text="{Binding ValueText, RelativeSource={RelativeSource TemplatedParent}}" />
                         </Border>
                         
                         <!-- Glass effect overlay -->

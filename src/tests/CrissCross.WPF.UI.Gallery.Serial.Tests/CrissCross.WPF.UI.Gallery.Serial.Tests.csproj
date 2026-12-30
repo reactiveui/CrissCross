@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsWindowsOnlyTestProject>true</IsWindowsOnlyTestProject>
+    <TargetFrameworks>$(CrissCrossWindowsTargets)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- These tests change state that the whole process shares, so only one runs at a time. -->
+    <AssemblyAttribute Include="TUnit.Core.NotInParallelAttribute" />
+  </ItemGroup>
+    <ItemGroup>
+    <ProjectReference Include="..\..\examples\CrissCross.WPF.UI.Gallery\CrissCross.WPF.UI.Gallery.csproj" />
+    <ProjectReference Include="..\..\CrissCross.WPF.UI.Reactive\CrissCross.WPF.UI.Reactive.csproj" />
+    <Using Include="CrissCross.WPF.UI.Tests" />
+    <Using Include="TUnit.Core" />
+    <Using Include="TUnit.Assertions" />
+    <Using Include="TUnit.Assertions.Extensions" />
+  </ItemGroup>
+  <Target Name="DeduplicateBindingAnalyzers" BeforeTargets="CoreCompile" AfterTargets="ReactiveUIBindingSelectAnalyzerSlot">
+    <ItemGroup>
+      <Analyzer Remove="@(Analyzer)" Condition="$([System.String]::Copy('%(Analyzer.Identity)').Replace('\', '/').Contains('/reactiveui.binding.reactive/')) and ('%(Analyzer.Filename)' == 'ReactiveUI.Binding.SourceGenerators' or '%(Analyzer.Filename)' == 'ReactiveUI.Binding.Analyzer')" />
+    </ItemGroup>
+  </Target>
+  <ItemGroup>
+    <Compile Include="..\CrissCross.WPF.UI.Tests\WpfUiTestExecutor.cs" Link="Executors\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\WpfUiThreadShutdownAttribute.cs" Link="Executors\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\TestPageRegistrations.cs" Link="Executors\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.UI.Gallery.Tests\WpfUiTestExecutor.Application.cs" Link="Executors\%(Filename)%(Extension)" />
+    <AssemblyAttribute Include="CrissCross.WPF.UI.Tests.WpfUiThreadShutdownAttribute" />
+    <AssemblyAttribute Include="TUnit.Core.Executors.TestExecutorAttribute&lt;CrissCross.WPF.UI.Tests.WpfUiTestExecutor&gt;" />
+  </ItemGroup>
+
+</Project>
+

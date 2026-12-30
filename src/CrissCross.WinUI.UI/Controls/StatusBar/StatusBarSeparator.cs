@@ -11,13 +11,9 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>A vertical line between the items of a <see cref="StatusBar"/>.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public partial class StatusBarSeparator : Control
 {
     /// <summary>Initializes a new instance of the <see cref="StatusBarSeparator"/> class.</summary>
-    public StatusBarSeparator() => DefaultStyleKey = typeof(StatusBarSeparator);
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    public StatusBarSeparator() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(StatusBarSeparator));
 }

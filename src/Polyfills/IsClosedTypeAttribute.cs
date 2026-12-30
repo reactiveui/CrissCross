@@ -2,8 +2,10 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+#if !NET11_0_OR_GREATER
 namespace System.Runtime.CompilerServices;
 
 /// <summary>Marks a <c>closed</c> class, so that only its own assembly derives from it.</summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 internal sealed class IsClosedTypeAttribute : Attribute;
+#endif

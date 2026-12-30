@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using System.Threading;
 using Splat;
 
@@ -14,16 +15,6 @@ namespace CrissCross.WinUI.UI.Controls;
 /// <summary>Highlights matching menu items after navigation through a CrissCross host.</summary>
 public partial class NavigationView : IUseHostedNavigation, IDisposable
 {
-    /// <summary>Prevents multiple calls from disposing the navigation resources twice.</summary>
-    private int _disposed;
-
-    /// <summary>Disconnects the view from its search box and breadcrumb bar.</summary>
-    public void Dispose()
-    {
-        Dispose(true);
-        GC.SuppressFinalize(this);
-    }
-
     /// <summary>Marks the view disposed and releases managed navigation resources when requested.</summary>
     /// <param name="disposing">True to release managed resources; otherwise, false.</param>
     protected virtual void Dispose(bool disposing)
@@ -59,7 +50,7 @@ public partial class NavigationView : IUseHostedNavigation, IDisposable
                 return false;
             }
 
-            RuntimeTypeNavigation.NavigateTo(this, viewModelType, new() { HostName = item.TargetHostName ?? string.Empty });
+            this.NavigateToView(viewModelType, new() { HostName = item.TargetHostName ?? string.Empty });
         }
         catch (Exception exception) when (exception is InvalidOperationException or KeyNotFoundException)
         {
@@ -124,4 +115,25 @@ public partial class NavigationView : IUseHostedNavigation, IDisposable
         SelectedItem = match;
         OnSelectionChanged();
     }
+
+    /// <summary>Checks both menus and their children for view model destinations.</summary>
+    /// <returns>True if any navigation item specifies a target view model type; otherwise, false.</returns>
+    private bool HasAnyViewModelTargets()
+    {
+        foreach (var item in EnumerateAllItems())
+        {
+            if (item is NavigationViewItem { TargetViewModelType: not null })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Walks both menu trees.</summary>
+    /// <returns>All main and footer navigation items, including descendants, with the main menu first.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private IEnumerable<INavigationViewItem> EnumerateAllItems() =>
+        MenuTree.Walk<INavigationViewItem>(MenuItems, FooterMenuItems, static item => item.MenuItems);
 }

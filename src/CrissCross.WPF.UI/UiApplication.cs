@@ -12,48 +12,36 @@ namespace CrissCross.WPF.UI;
 #endif
 
 /// <summary>Provides the main window and resources for a WPF application or a fallback when the application lacks the library's resources.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class UiApplication
 {
-    /// <summary>Caches a UI application wrapper for the current thread.</summary>
+    /// <summary>The wrapper each thread has made.</summary>
     [ThreadStatic]
-    private static UiApplication? _uiApplication;
+    private static UiApplicationCurrentState _current;
 
     /// <summary>Holds the WPF application if it has the library's resource dictionaries.</summary>
     private readonly Application? _application;
 
-    /// <summary>Holds the main window to use when no application main window is available.</summary>
-    private Window? _mainWindow;
+    /// <summary>The values that change while the instance is in use.</summary>
+    private UiApplicationState _state;
 
     /// <summary>Initializes a new instance of the <see cref="UiApplication"/> class.</summary>
     /// <param name="application">The WPF application to use if its merged dictionaries include the library's resources.</param>
-    public UiApplication(Application application)
-    {
-        if (application is null)
-        {
-            return;
-        }
-
-        if (!ApplicationHasResources(application))
-        {
-            return;
-        }
-
-        _application = application;
-
-        System.Diagnostics.Debug.WriteLine(
-            $"INFO | {typeof(UiApplication)} application is {_application}",
-            "CrissCross.WPF.UI");
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public UiApplication(Application application) => _application = LibraryApplication(application, application?.Resources);
 
     /// <summary>Gets the UI application wrapper for the current thread.</summary>
     public static UiApplication Current
     {
         get
         {
-            _uiApplication ??= new UiApplication(Application.Current);
+            if (_current.Application is null)
+            {
+                var application = new UiApplication(Application.Current);
+                _current = _current with { Application = application };
+            }
 
-            return _uiApplication;
+            return _current.Application;
         }
     }
 
@@ -64,12 +52,12 @@ public class UiApplication
     /// <value>The application's main window, or the locally stored window if the application has none.</value>
     public Window? MainWindow
     {
-        get => _application?.MainWindow ?? _mainWindow;
+        get => _application?.MainWindow ?? _state.MainWindow;
         set
         {
             _application?.MainWindow = value;
 
-            _mainWindow = value;
+            _state = _state with { MainWindow = value };
         }
     }
 
@@ -78,31 +66,18 @@ public class UiApplication
     {
         get
         {
-            if (field is null)
+            var resources = _state.Resources;
+            if (resources is null)
             {
-                field = [];
+                resources = [];
+                _state = _state with { Resources = resources };
 
-                try
-                {
-                    ApplicationAccentColorManager.ApplySystemAccent();
-                    var themesDictionary = new Markup.ThemesDictionary();
-                    var controlsDictionary = new Markup.ControlsDictionary();
-                    field.MergedDictionaries.Add(themesDictionary);
-                    field.MergedDictionaries.Add(controlsDictionary);
-                }
-                catch (Exception exception)
-                {
-                    Debug.WriteLine(exception);
-                }
+                TryFill(resources, FillWithLibraryResources);
             }
 
-            return _application?.Resources ?? field;
+            return _application?.Resources ?? resources;
         }
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <summary>Looks up a resource by key in the application or fallback resource dictionary.</summary>
     /// <param name="resourceKey">The resource key.</param>
@@ -111,15 +86,49 @@ public class UiApplication
     public object TryFindResource(object resourceKey) => Resources[resourceKey];
 
     /// <summary>Shuts down the wrapped WPF application, if one is available.</summary>
+    [ExcludeFromCodeCoverage]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Shutdown() => _application?.Shutdown();
 
-    /// <summary>Checks whether a merged resource dictionary comes from this library.</summary>
-    /// <param name="application">The WPF application whose merged dictionaries to check.</param>
-    /// <returns>True if a dictionary's source URI contains the library namespace; otherwise, false.</returns>
-    private static bool ApplicationHasResources(Application application)
+    /// <summary>Picks the application to wrap, which is one that has the library's resources.</summary>
+    /// <param name="application">The application, or null when there is none.</param>
+    /// <param name="resources">The resources of the application, or null when there is none.</param>
+    /// <returns>The application, or null if it is not to be wrapped.</returns>
+    internal static Application? LibraryApplication(Application? application, ResourceDictionary? resources) =>
+        resources is not null && HasLibraryResources(resources) ? application : null;
+
+    /// <summary>Fills a dictionary of resources, and reports rather than throws when that fails.</summary>
+    /// <param name="resources">The dictionary.</param>
+    /// <param name="fill">Adds the resources.</param>
+    internal static void TryFill(ResourceDictionary resources, Action<ResourceDictionary> fill)
     {
-        foreach (var dictionary in application.Resources.MergedDictionaries)
+        try
+        {
+            fill(resources);
+        }
+        catch (Exception exception)
+        {
+            Debug.WriteLine(exception);
+        }
+    }
+
+    /// <summary>Applies the system accent and merges the theme and control resources of the library.</summary>
+    /// <param name="resources">The dictionary to add to.</param>
+    private static void FillWithLibraryResources(ResourceDictionary resources)
+    {
+        ApplicationAccentColorManager.ApplySystemAccent();
+        var themesDictionary = new Markup.ThemesDictionary();
+        var controlsDictionary = new Markup.ControlsDictionary();
+        resources.MergedDictionaries.Add(themesDictionary);
+        resources.MergedDictionaries.Add(controlsDictionary);
+    }
+
+    /// <summary>Checks whether a merged resource dictionary comes from this library.</summary>
+    /// <param name="resources">The resources whose merged dictionaries to check.</param>
+    /// <returns>True if a dictionary's source URI contains the library namespace; otherwise, false.</returns>
+    private static bool HasLibraryResources(ResourceDictionary resources)
+    {
+        foreach (var dictionary in resources.MergedDictionaries)
         {
             if (dictionary.Source?.ToString().Contains(Appearance.ApplicationThemeManager.LibraryNamespace, StringComparison.OrdinalIgnoreCase) == true)
             {

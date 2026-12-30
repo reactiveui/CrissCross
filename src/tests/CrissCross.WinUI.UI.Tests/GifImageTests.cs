@@ -47,8 +47,8 @@ public sealed class GifImageTests
     /// <param name="values">The list.</param>
     /// <returns>The four values.</returns>
     /// <exception cref="ArgumentException">The list does not hold four values.</exception>
-    private static (double First, double Second, double Third, double Fourth) Split(double[] values) =>
+    private static FourValues Split(double[] values) =>
         values is [var first, var second, var third, var fourth]
-            ? (first, second, third, fourth)
+            ? new FourValues(first, second, third, fourth)
             : throw new ArgumentException("Four values are expected.", nameof(values));
 }

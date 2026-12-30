@@ -29,14 +29,8 @@ internal sealed class HexTextEditor
     /// <summary>Whether a complete color applies while the user types.</summary>
     private readonly bool _isLive;
 
-    /// <summary>The text box in the current template.</summary>
-    private NativeTextBox? _textBox;
-
-    /// <summary>The color to show.</summary>
-    private Color _color;
-
-    /// <summary>Whether the user is typing the color, so that the text must stay as it is.</summary>
-    private bool _isTyping;
+    /// <summary>The values that change.</summary>
+    private HexTextEditorState _state;
 
     /// <summary>Initializes a new instance of the <see cref="HexTextEditor"/> class.</summary>
     /// <param name="apply">Receives each color that the user types.</param>
@@ -63,13 +57,13 @@ internal sealed class HexTextEditor
     /// <param name="showAlpha">Whether the text includes the opacity.</param>
     internal void Attach(NativeTextBox? textBox, Color color, bool showAlpha)
     {
-        if (_textBox is not null)
+        if (_state.TextBox is not null)
         {
-            _textBox.LostFocus -= OnLostFocus;
-            _textBox.TextChanged -= OnTextChanged;
+            _state.TextBox.LostFocus -= OnLostFocus;
+            _state.TextBox.TextChanged -= OnTextChanged;
         }
 
-        _textBox = textBox;
+        _state = _state with { TextBox = textBox };
         if (textBox is not null)
         {
             textBox.LostFocus += OnLostFocus;
@@ -84,7 +78,7 @@ internal sealed class HexTextEditor
     /// <param name="showAlpha">Whether the text includes the opacity.</param>
     internal void Update(Color color, bool showAlpha)
     {
-        _color = color;
+        _state = _state with { Color = color };
         _converter.ShowAlpha = showAlpha;
         ShowColor();
     }
@@ -92,31 +86,31 @@ internal sealed class HexTextEditor
     /// <summary>Writes the color to the text box, unless the user is typing it.</summary>
     private void ShowColor()
     {
-        if (_textBox is null || _isTyping)
+        if (_state.TextBox is null || _state.IsTyping)
         {
             return;
         }
 
-        var text = (string)_converter.Convert(_color, typeof(string), string.Empty, string.Empty);
-        if (_textBox.Text == text)
+        var text = (string)_converter.Convert(_state.Color, typeof(string), string.Empty, string.Empty);
+        if (_state.TextBox.Text == text)
         {
             return;
         }
 
-        _textBox.Text = text;
+        _state.TextBox.Text = text;
     }
 
     /// <summary>Applies the text when it is a color.</summary>
     private void Apply()
     {
-        if (_textBox is null
-            || _converter.ConvertBack(_textBox.Text, typeof(Color), string.Empty, string.Empty) is not Color color
-            || color == _color)
+        if (_state.TextBox is null
+            || _converter.ConvertBack(_state.TextBox.Text, typeof(Color), string.Empty, string.Empty) is not Color color
+            || color == _state.Color)
         {
             return;
         }
 
-        _color = color;
+        _state = _state with { Color = color };
         _apply(color);
     }
 
@@ -126,21 +120,21 @@ internal sealed class HexTextEditor
     private void OnTextChanged(object sender, TextChangedEventArgs e)
     {
         if (!_isLive
-            || _textBox is null
-            || _textBox.FocusState == FocusState.Unfocused
-            || !IsComplete(_textBox.Text, _converter.ShowAlpha))
+            || _state.TextBox is null
+            || _state.TextBox.FocusState == FocusState.Unfocused
+            || !IsComplete(_state.TextBox.Text, _converter.ShowAlpha))
         {
             return;
         }
 
-        _isTyping = true;
+        _state = _state with { IsTyping = true };
         try
         {
             Apply();
         }
         finally
         {
-            _isTyping = false;
+            _state = _state with { IsTyping = false };
         }
     }
 

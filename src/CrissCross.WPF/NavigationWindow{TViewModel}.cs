@@ -9,6 +9,9 @@ using Splat;
 
 #if REACTIVE_SHIM
 using ReactiveUI.Reactive;
+using static ReactiveUI.Reactive.TransitioningContentControl;
+#else
+using static ReactiveUI.TransitioningContentControl;
 #endif
 
 #if REACTIVELIST_REACTIVE
@@ -17,10 +20,12 @@ namespace CrissCross.Reactive.WPF;
 namespace CrissCross.WPF;
 #endif
 
-/// <summary>Navigation Window.</summary>
+/// <summary>Displays views selected through a routed navigation host, with a typed view model.</summary>
 /// <typeparam name="TViewModel">The type of the view model.</typeparam>
-/// <seealso cref="NavigationWindow" />
-/// <seealso cref="IViewFor&lt;TViewModel&gt;" />
+/// <remarks>
+/// It behaves as <see cref="NavigationWindow"/> does, and takes its view model from the service locator, or creates
+/// one, when it is activated.
+/// </remarks>
 [System.Diagnostics.DebuggerDisplay("NavigationWindow: {BindingRoot}")]
 public class NavigationWindow<TViewModel> : NavigationWindow, IViewFor<TViewModel>
     where TViewModel : class, IRxObject, new()
@@ -33,9 +38,12 @@ public class NavigationWindow<TViewModel> : NavigationWindow, IViewFor<TViewMode
         new(null));
 
     /// <summary>Initializes a new instance of the <see cref="NavigationWindow{TViewModel}"/> class.</summary>
-    public NavigationWindow() =>
-        this.WhenActivated(
+    public NavigationWindow()
+    {
+        DefaultStyleKey = NavigationWindowHosting.HostStyleKey;
+        _ = this.WhenActivated(
             (Action<IDisposable> _) => ViewModel ??= AppLocator.Current.GetService<TViewModel>() ?? new());
+    }
 
     /// <summary>Gets the binding root view model.</summary>
     public TViewModel? BindingRoot => ViewModel;

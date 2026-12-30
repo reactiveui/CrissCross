@@ -131,7 +131,7 @@
             <TextBlock
               x:Name="KeyboardAcceleratorTextBlock"
               Grid.Column="1"
-              MinWidth="{Binding TemplateSettings.KeyboardAcceleratorTextMinWidth, RelativeSource={RelativeSource TemplatedParent}}"
+              MinWidth="{Binding Path=TemplateSettings.KeyboardAcceleratorTextMinWidth, RelativeSource={RelativeSource TemplatedParent}}"
               Margin="25,0,0,0"
               HorizontalAlignment="Right"
               VerticalAlignment="Bottom"
@@ -277,7 +277,7 @@
             <TextBlock
               x:Name="KeyboardAcceleratorTextBlock"
               Grid.Column="2"
-              MinWidth="{Binding TemplateSettings.KeyboardAcceleratorTextMinWidth, RelativeSource={RelativeSource TemplatedParent}}"
+              MinWidth="{Binding Path=TemplateSettings.KeyboardAcceleratorTextMinWidth, RelativeSource={RelativeSource TemplatedParent}}"
               Margin="25,0,0,0"
               HorizontalAlignment="Right"
               VerticalAlignment="Bottom"

@@ -18,11 +18,8 @@ public sealed class CircularBuffer<T> : IList<T>, IReadOnlyList<T>
     /// <summary>The backing list that stores the buffer's items.</summary>
     private readonly List<T> _buffer;
 
-    /// <summary>The physical index of the first logical item.</summary>
-    private int _start;
-
-    /// <summary>The physical index where the next item is written.</summary>
-    private int _end;
+    /// <summary>Where the oldest item is and where the next one goes.</summary>
+    private CircularBufferState _state;
 
     /// <summary>Initializes a new instance of the <see cref="CircularBuffer{T}"/> class with the specified capacity.</summary>
     /// <param name="capacity">The maximum number of items the buffer can hold.</param>
@@ -46,8 +43,7 @@ public sealed class CircularBuffer<T> : IList<T>, IReadOnlyList<T>
 
         _buffer = buffer;
         Capacity = capacity;
-        _start = start;
-        _end = end;
+        _state = new(start, end);
     }
 
     /// <summary>Gets the maximum number of items the buffer can hold.</summary>
@@ -129,8 +125,7 @@ public sealed class CircularBuffer<T> : IList<T>, IReadOnlyList<T>
         items.Insert(Math.Min(index, items.Count), item);
         _buffer.Clear();
         _buffer.AddRange(items);
-        _start = 0;
-        _end = items.Count == Capacity ? 0 : items.Count;
+        _state = new(0, items.Count == Capacity ? 0 : items.Count);
     }
 
     /// <summary>Removes the item at the specified index.</summary>
@@ -141,17 +136,18 @@ public sealed class CircularBuffer<T> : IList<T>, IReadOnlyList<T>
 
         var internalIndex = InternalIndex(index);
         _buffer.RemoveAt(internalIndex);
-        if (internalIndex < _start)
+        var start = _state.Start;
+        if (internalIndex < start)
         {
-            _start--;
+            start--;
         }
-        else if (_start == _buffer.Count)
+        else if (start == _buffer.Count)
         {
-            _start = 0;
+            start = 0;
         }
 
         // The next item goes just before the oldest one, or at the end when the items are in order.
-        _end = _start == 0 ? _buffer.Count : _start;
+        _state = new(start, start == 0 ? _buffer.Count : start);
     }
 
     /// <summary>Removes the first occurrence of an item from the buffer.</summary>
@@ -221,26 +217,22 @@ public sealed class CircularBuffer<T> : IList<T>, IReadOnlyList<T>
     {
         if (IsFull)
         {
-            _buffer[_end] = item;
-            Increment(ref _end);
-            _start = _end;
+            _buffer[_state.End] = item;
+            var next = Following(_state.End);
+            _state = new(next, next);
         }
         else
         {
-            _buffer.Insert(_end, item);
-            Increment(ref _end);
-            if (_end != _buffer.Count)
-            {
-                _start = _end;
-            }
+            _buffer.Insert(_state.End, item);
+            var next = Following(_state.End);
+            _state = next == _buffer.Count ? _state with { End = next } : new(next, next);
         }
     }
 
     /// <summary>Removes all items from the buffer.</summary>
     public void Clear()
     {
-        _start = 0;
-        _end = 0;
+        _state = default;
         _buffer.Clear();
     }
 
@@ -313,23 +305,17 @@ public sealed class CircularBuffer<T> : IList<T>, IReadOnlyList<T>
     /// <summary>Maps a logical index to its physical backing-list index.</summary>
     /// <param name="index">The logical index.</param>
     /// <returns>The corresponding physical index.</returns>
-    private int InternalIndex(int index) => (_start + index) % _buffer.Count;
+    private int InternalIndex(int index) => (_state.Start + index) % _buffer.Count;
 
-    /// <summary>Advances a circular index by one position.</summary>
-    /// <param name="index">The index to advance.</param>
-    private void Increment(ref int index)
-    {
-        index++;
-        if (index < Capacity)
-        {
-            return;
-        }
-
-        index = 0;
-    }
+    /// <summary>Finds the place after one in the ring.</summary>
+    /// <param name="index">The place.</param>
+    /// <returns>The next place.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int Following(int index) => index + 1 < Capacity ? index + 1 : 0;
 
     /// <summary>Provides debugger access to a circular buffer's items.</summary>
     /// <param name="collection">The circular buffer to display.</param>
+    [ExcludeFromCodeCoverage]
     private sealed class CircularBufferDebugView(CircularBuffer<T> collection)
     {
         /// <summary>Gets a read-only view of the buffer items.</summary>

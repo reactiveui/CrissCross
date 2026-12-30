@@ -13,7 +13,7 @@ namespace CrissCross.WPF.UI.Controls;
 /// <param name="exception">The exception that caused the failure.</param>
 /// <param name="kind">The stage at which the animation failed.</param>
 /// <seealso cref="RoutedEventArgs" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class AnimationErrorEventArgs(object source, Exception exception, AnimationErrorKind kind) : RoutedEventArgs(AnimationBehavior.ErrorEvent, source)
 {
     /// <summary>Gets the exception that caused the failure.</summary>
@@ -21,8 +21,4 @@ public class AnimationErrorEventArgs(object source, Exception exception, Animati
 
     /// <summary>Gets the stage of the animation that failed, such as loading or rendering.</summary>
     public AnimationErrorKind Kind { get; } = kind;
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

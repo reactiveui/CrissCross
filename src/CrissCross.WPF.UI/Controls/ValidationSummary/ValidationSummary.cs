@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using System.Windows.Controls;
 using System.Windows.Input;
 #if REACTIVELIST_REACTIVE
@@ -11,7 +12,7 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Lists validation messages and can send the selected message to a field navigation command.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class ValidationSummary : ItemsControl
 {
     /// <summary>Property for <see cref="SummaryState"/>.</summary>
@@ -42,24 +43,14 @@ public class ValidationSummary : ItemsControl
         set => SetValue(NavigateToFieldCommandProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Replaces the item source with the new summary's messages, or clears it when there is no summary.</summary>
     /// <param name="dependencyObject">The validation summary whose state changed.</param>
     /// <param name="args">The change data that supplies the replacement state.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void OnSummaryStateChanged(
         DependencyObject dependencyObject,
-        DependencyPropertyChangedEventArgs args)
-    {
-        if (dependencyObject is not ValidationSummary summary)
-        {
-            return;
-        }
-
-        summary.SetCurrentValue(
+        DependencyPropertyChangedEventArgs args) =>
+        ((ValidationSummary)dependencyObject).SetCurrentValue(
             ItemsSourceProperty,
             args.NewValue is ValidationSummaryState state ? state.Messages : null);
-    }
 }

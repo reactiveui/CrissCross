@@ -2,12 +2,14 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+#if !NET
 using System.Runtime.CompilerServices;
 
 namespace System;
 
 /// <summary>Represents an index into a collection from the start or the end.</summary>
 /// <remarks>This compatibility type supports the C# index-from-end syntax on older target frameworks.</remarks>
+[ExcludeFromCodeCoverage]
 internal readonly struct Index : IEquatable<Index>
 {
     /// <summary>The encoded zero-based index value.</summary>
@@ -121,3 +123,4 @@ internal readonly struct Index : IEquatable<Index>
     /// <returns>The caret-prefixed index value.</returns>
     private string ToStringFromEnd() => '^' + Value.ToString();
 }
+#endif

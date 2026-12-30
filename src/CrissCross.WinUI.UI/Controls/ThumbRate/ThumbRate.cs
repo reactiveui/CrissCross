@@ -2,7 +2,9 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using CrissCross.ControlRules;
 using ReactiveUI;
 
 #if REACTIVELIST_REACTIVE
@@ -17,7 +19,7 @@ namespace CrissCross.WinUI.UI.Controls;
 [TemplateVisualState(Name = nameof(ThumbRateState.None), GroupName = "RateStates")]
 [TemplateVisualState(Name = nameof(ThumbRateState.Liked), GroupName = "RateStates")]
 [TemplateVisualState(Name = nameof(ThumbRateState.Disliked), GroupName = "RateStates")]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public partial class ThumbRate : Microsoft.UI.Xaml.Controls.Control
 {
     /// <summary>Property for <see cref="State"/>.</summary>
@@ -43,7 +45,7 @@ public partial class ThumbRate : Microsoft.UI.Xaml.Controls.Control
     /// <summary>Initializes a new instance of the <see cref="ThumbRate"/> class.</summary>
     public ThumbRate()
     {
-        DefaultStyleKey = typeof(ThumbRate);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(ThumbRate));
         SetValue(TemplateButtonCommandProperty, ReactiveCommand.Create<ThumbRateState>(OnTemplateButtonClick));
     }
 
@@ -60,16 +62,13 @@ public partial class ThumbRate : Microsoft.UI.Xaml.Controls.Control
     /// <summary>Gets command triggered after clicking the button.</summary>
     public IReactiveCommand TemplateButtonCommand => (IReactiveCommand)GetValue(TemplateButtonCommandProperty);
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Selects the state after a click on a thumb.</summary>
     /// <param name="current">The current state.</param>
     /// <param name="clicked">The state of the clicked thumb.</param>
     /// <returns>The state of the thumb, or no rating when the thumb was already selected.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static ThumbRateState Toggle(ThumbRateState current, ThumbRateState clicked) =>
-        current == clicked ? ThumbRateState.None : clicked;
+        ThumbChoice.Next(current, clicked, ThumbRateState.None);
 
     /// <summary>Connects the buttons of the template to the command.</summary>
     protected override void OnApplyTemplate()
@@ -96,8 +95,17 @@ public partial class ThumbRate : Microsoft.UI.Xaml.Controls.Control
     private static void OnStateChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         var thumbRate = (ThumbRate)d;
+        var previous = (ThumbRateState)e.OldValue;
+        var current = (ThumbRateState)e.NewValue;
+
+        // Boxed values are compared by reference here, so setting the rating already held is reported too.
+        if (previous == current)
+        {
+            return;
+        }
+
         thumbRate.UpdateState();
-        thumbRate.OnStateChanged((ThumbRateState)e.OldValue, (ThumbRateState)e.NewValue);
+        thumbRate.OnStateChanged(previous, current);
     }
 
     /// <summary>Gives a button the command and its state.</summary>

@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
@@ -10,29 +11,20 @@ namespace CrissCross.Reactive.WPF.UI.Controls;
 namespace CrissCross.WPF.UI.Controls;
 #endif
 
-/// <summary>Displays notifications one at a time and queues items that are waiting to appear.</summary>
+/// <content>How WPF hosts and shows the snackbars.</content>
 /// <seealso cref="System.Windows.Controls.ContentPresenter" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class SnackbarPresenter : System.Windows.Controls.ContentPresenter, IDisposable
+public partial class SnackbarPresenter : System.Windows.Controls.ContentPresenter
 {
     /// <summary>Provides the duration of the snackbar hide transition.</summary>
-    private const int HideTransitionDurationMilliseconds = 300;
+    private const int HideTransitionDurationMilliseconds = SnackbarQueue.HideAnimationMilliseconds;
 
     /// <summary>Initializes a new instance of the <see cref="SnackbarPresenter"/> class.</summary>
     public SnackbarPresenter() =>
-        Unloaded += static (sender, _) =>
-        {
-            ((SnackbarPresenter)sender).OnUnloaded();
-        };
+        Unloaded += static (sender, _) => ((SnackbarPresenter)sender).OnUnloaded();
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
-    /// <summary>Updates the displayed state using the platform property system.</summary>
-    /// <param name="snackbar">The snackbar to update.</param>
-    /// <param name="shown">Whether the snackbar is shown.</param>
+    /// <summary>Shows or hides a snackbar.</summary>
+    /// <param name="snackbar">The snackbar.</param>
+    /// <param name="isShown">Whether it is on screen.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void SetSnackbarShown(Snackbar snackbar, bool shown) =>
-        snackbar.SetCurrentValue(Snackbar.IsShownProperty, shown);
+    private static void SetShown(Snackbar snackbar, bool isShown) => snackbar.SetShownByPresenter(isShown);
 }

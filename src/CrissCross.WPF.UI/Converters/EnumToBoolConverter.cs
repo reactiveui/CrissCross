@@ -13,14 +13,10 @@ namespace CrissCross.WPF.UI.Converters;
 
 /// <summary>Checks whether a bound enum value matches the value in the converter parameter.</summary>
 /// <typeparam name="TEnum">The enum type that both values must use.</typeparam>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class EnumToBoolConverter<TEnum> : IValueConverter
     where TEnum : Enum
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Compares the source enum value with the expected enum value.</summary>
     /// <param name="value">The source enum value.</param>
     /// <param name="targetType">The unused target property type.</param>
@@ -28,20 +24,9 @@ public class EnumToBoolConverter<TEnum> : IValueConverter
     /// <param name="culture">The binding culture. The converter does not use it.</param>
     /// <returns>True if the two enum values are equal; otherwise, false.</returns>
     /// <exception cref="ArgumentException"><paramref name="value"/> or <paramref name="parameter"/> is not the expected enum type.</exception>
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-    {
-        if (value is not TEnum valueEnum)
-        {
-            throw new ArgumentException($"{nameof(value)} is not type: {typeof(TEnum)}");
-        }
-
-        if (parameter is not TEnum parameterEnum)
-        {
-            throw new ArgumentException($"{nameof(parameter)} is not type: {typeof(TEnum)}");
-        }
-
-        return EqualityComparer<TEnum>.Default.Equals(valueEnum, parameterEnum);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        EnumValueMatch.Matches<TEnum>(value, parameter);
 
     /// <summary>Leaves the source enum value unchanged when the target changes.</summary>
     /// <param name="value">The target Boolean. It is ignored.</param>

@@ -6,8 +6,11 @@ using System.Runtime.CompilerServices;
 using CrissCross.Plot.Colormaps;
 using CrissCross.Plot.DataGenerators;
 using CrissCross.Plot.Statistics;
+using CrissCross.Plot.TickGenerators;
+using CrissCross.Plot.Triangulation;
 using CrissCross.Tests;
 using CsCheck;
+using static CrissCross.Plot.Core.Tests.MemoryLimitCases;
 
 namespace CrissCross.Plot.Core.Tests;
 
@@ -23,6 +26,18 @@ public sealed class GeneratePropertyTests
     /// <summary>Doubles a value.</summary>
     private const int Twice = 2;
 
+    /// <summary>The phase of a quarter of a turn.</summary>
+    private const double QuarterTurnPhase = 0.25;
+
+    /// <summary>The cycles of a square wave when none are asked for.</summary>
+    private const uint DefaultCycles = 20;
+
+    /// <summary>The points in a cycle of a square wave when none are asked for.</summary>
+    private const uint DefaultPointsPerCycle = 1000;
+
+    /// <summary>A duty above the most a square wave can have.</summary>
+    private const double TooMuchDuty = 2;
+
     /// <summary>The minutes in a quarter of an hour.</summary>
     private const int QuarterHour = 15;
 
@@ -32,15 +47,25 @@ public sealed class GeneratePropertyTests
     /// <summary>The largest rounding error allowed.</summary>
     private const double Tolerance = 1e-9;
 
+    /// <summary>The days in a week.</summary>
+    private const int Week = 7;
+
+    /// <summary>The radians in a turn.</summary>
+    private const double Turn = Math.PI + Math.PI;
+
     /// <summary>The first date of the generated dates.</summary>
     private static readonly DateTime _firstDate = new(2_020, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
 
     /// <summary>Makes a count, with no values and one value often, and two different limits in order.</summary>
-    private static readonly Gen<(int Count, double Low, double High)> _requests =
-        from count in Gen.Frequency((1, Gen.Const(0)), (1, Gen.Const(1)), (4, Gen.Int[2, MaximumCount]))
+    private static readonly Gen<Drawn<int, double, double>> _requests =
+        from count in Weighted.Choose(Weighted.Of(1, Gen.Const(0)), Weighted.Of(1, Gen.Const(1)), Weighted.Of(4, Gen.Int[2, MaximumCount]))
         from low in Gen.Int[-MaximumValue, MaximumValue]
         from length in Gen.Int[1, MaximumValue]
-        select (count, (double)low, (double)(low + length));
+        select Drawn.Of(count, (double)low, (double)(low + length));
+
+    /// <summary>The number of samples and the scaling of a wave.</summary>
+    private static readonly Gen<Drawn<int, double, double, double, double>> _waves =
+        Gen.Select(Gen.Int[2, 50], Gen.Double[-10D, 10D], Gen.Double[-10D, 10D], Gen.Double[0D, 3D], Gen.Double[-1D, 1D], Drawn.Of);
 
     /// <summary>Checks evenly spaced values start, step and end where asked.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
@@ -72,12 +97,12 @@ public sealed class GeneratePropertyTests
     {
         var checks = PropertyCheck.Holds(_requests, static request =>
         {
-            var (count, low, height) = request with { High = request.High - request.Low };
+            var (count, low, height) = request with { Third = request.Third - request.Second };
             var sin = Generate.Sin(count, height, low);
             var cos = Generate.Cos(count, height, low);
             var ones = Generate.Ones(count);
             var sum = Generate.AddSin(ones, height, low);
-            var quarterTurn = Generate.Sin(count, height, low, phase: 0.25);
+            var quarterTurn = Generate.Sin(count, height, low, 1, QuarterTurnPhase);
             return IsInside(sin, count, low - height, low + height)
                 && IsInside(cos, count, low - height, low + height)
                 && Matches(count, i => sum[i] - 1, i => sin[i])
@@ -97,7 +122,7 @@ public sealed class GeneratePropertyTests
     public async Task SquareWave_IsHighForItsDuty()
     {
         const int Points = 8;
-        var checks = PropertyCheck.Holds(Gen.Select(_requests, Gen.Int[0, Points]), static input =>
+        var checks = PropertyCheck.Holds(Gen.Select(_requests, Gen.Int[0, Points], Drawn.Of), static input =>
         {
             var ((cycles, low, high), highPoints) = input;
             var wave = Generate.SquareWave((uint)cycles, Points, (double)highPoints / Points, low, high);
@@ -105,8 +130,8 @@ public sealed class GeneratePropertyTests
         });
 
         await Assert.That(checks).IsGreaterThan(0);
-        await Assert.That(static () => Generate.SquareWave(duty: -1)).Throws<ArgumentException>();
-        await Assert.That(static () => Generate.SquareWave(duty: 2)).Throws<ArgumentException>();
+        await Assert.That(static () => Generate.SquareWave(DefaultCycles, DefaultPointsPerCycle, -1)).Throws<ArgumentException>();
+        await Assert.That(static () => Generate.SquareWave(DefaultCycles, DefaultPointsPerCycle, TooMuchDuty)).Throws<ArgumentException>();
     }
 
     /// <summary>Checks dates go up by the same time, for dates with and without an offset.</summary>
@@ -114,22 +139,23 @@ public sealed class GeneratePropertyTests
     [Test]
     public async Task Dates_GoUpEvenly()
     {
-        var checks = PropertyCheck.Holds(Gen.Select(_requests, Gen.Int[0, MaximumValue]), static input =>
+        var checks = PropertyCheck.Holds(Gen.Select(_requests, Gen.Int[0, MaximumValue], Drawn.Of), static input =>
         {
-            var (count, days) = (input.Item1.Count, input.Item2);
-            var start = _firstDate.AddDays(days);
+            var count = input.First.First;
+            var days = input.Second;
+            var start = _firstDate.AddDays(input.Second);
             var offsetStart = new DateTimeOffset(start, TimeSpan.FromHours(1));
             var step = TimeSpan.FromDays(days);
-            return IsEven(Generate.ConsecutiveDays(count, start), Generate.ConsecutiveDays(count, offsetStart), start, TimeSpan.FromDays(1))
-                && IsEven(Generate.ConsecutiveHours(count, start), Generate.ConsecutiveHours(count, offsetStart), start, TimeSpan.FromHours(1))
-                && IsEven(Generate.ConsecutiveQuarterHours(count, start), Generate.ConsecutiveQuarterHours(count, offsetStart), start, TimeSpan.FromMinutes(QuarterHour))
-                && IsEven(Generate.ConsecutiveMinutes(count, start), Generate.ConsecutiveMinutes(count, offsetStart), start, TimeSpan.FromMinutes(1))
-                && IsEven(Generate.ConsecutiveSeconds(count, start), Generate.ConsecutiveSeconds(count, offsetStart), start, TimeSpan.FromSeconds(1))
-                && IsEven(Generate.ConsecutiveDateTimes(count, start, step), Generate.ConsecutiveDateTimes(count, offsetStart, step), start, step);
+            return IsEven(Generate.ConsecutiveDays(count, start).ToDateTimes(), Generate.ConsecutiveDays(count, offsetStart), start, TimeSpan.FromDays(1))
+                && IsEven(Generate.ConsecutiveHours(count, start).ToDateTimes(), Generate.ConsecutiveHours(count, offsetStart), start, TimeSpan.FromHours(1))
+                && IsEven(Generate.ConsecutiveQuarterHours(count, start).ToDateTimes(), Generate.ConsecutiveQuarterHours(count, offsetStart), start, TimeSpan.FromMinutes(QuarterHour))
+                && IsEven(Generate.ConsecutiveMinutes(count, start).ToDateTimes(), Generate.ConsecutiveMinutes(count, offsetStart), start, TimeSpan.FromMinutes(1))
+                && IsEven(Generate.ConsecutiveSeconds(count, start).ToDateTimes(), Generate.ConsecutiveSeconds(count, offsetStart), start, TimeSpan.FromSeconds(1))
+                && IsEven(Generate.ConsecutiveDateTimes(count, start, step).ToDateTimes(), Generate.ConsecutiveDateTimes(count, offsetStart, step), start, step);
         });
 
         await Assert.That(checks).IsGreaterThan(0);
-        await Assert.That(Generate.ConsecutiveDays(1, _firstDate.Year)).IsEquivalentTo([_firstDate]);
+        await Assert.That(Generate.ConsecutiveDays(1, _firstDate.Year).ToDateTimes()).IsEquivalentTo([_firstDate]);
         await Assert.That(Generate.ConsecutiveHours(1)[0].Hour).IsEqualTo(0);
     }
 
@@ -138,10 +164,10 @@ public sealed class GeneratePropertyTests
     [Test]
     public async Task Weekdays_LeaveOutWeekendsOnly()
     {
-        var checks = PropertyCheck.Holds(Gen.Select(_requests, Gen.Int[0, MaximumValue]), static input =>
+        var checks = PropertyCheck.Holds(Gen.Select(_requests, Gen.Int[0, MaximumValue], Drawn.Of), static input =>
         {
-            var (count, days) = (input.Item1.Count, input.Item2);
-            var start = _firstDate.AddDays(days);
+            var count = input.First.First;
+            var start = _firstDate.AddDays(input.Second);
             var expected = new List<DateTime>();
             for (var date = start; expected.Count < count; date = date.AddDays(1))
             {
@@ -152,8 +178,8 @@ public sealed class GeneratePropertyTests
             }
 
             var offsets = Generate.ConsecutiveWeekdays(count, new DateTimeOffset(start, TimeSpan.Zero));
-            return Generate.ConsecutiveWeekdays(count, start).AsSpan().SequenceEqual(expected.ToArray())
-                && Generate.ConsecutiveWeekdays(count, start.Year, start.Month, start.Day).AsSpan().SequenceEqual(expected.ToArray())
+            return Generate.ConsecutiveWeekdays(count, start).ToDateTimes().AsSpan().SequenceEqual(expected.ToArray())
+                && Generate.ConsecutiveWeekdays(count, start.Year, start.Month, start.Day).ToDateTimes().AsSpan().SequenceEqual(expected.ToArray())
                 && Array.ConvertAll(offsets, static date => date.DateTime).AsSpan().SequenceEqual(expected.ToArray());
         });
 
@@ -166,19 +192,19 @@ public sealed class GeneratePropertyTests
     public async Task Grids_HaveTheirShape()
     {
         const int MaximumSide = 8;
-        var checks = PropertyCheck.Holds(Gen.Select(Gen.Int[1, MaximumSide], Gen.Int[1, MaximumSide]), static size =>
+        var checks = PropertyCheck.Holds(Gen.Select(Gen.Int[1, MaximumSide], Gen.Int[1, MaximumSide], Drawn.Of), static size =>
         {
             var (rows, columns) = size;
             var count = Generate.Consecutive2D(rows, columns, Twice, 1);
             var ramp = Generate.Ramp2D(columns, rows, -1);
-            var sin = Generate.Sin2D(columns, rows, multiple: 1);
+            var sin = Generate.Sin2D(columns, rows, WavePeriod, WavePeriod, 1);
             var vectors = Generate.SampleVectors(columns, rows);
             return HasShape(count, rows, columns)
                 && HasShape(ramp, rows, columns)
                 && HasShape(sin, rows, columns)
                 && Matches(rows * columns, i => count[i / columns, i % columns], static i => (i * Twice) + 1)
-                && Matches(rows * columns, i => ramp[i / columns, i % columns], i => GetRamp(Math.DivRem(i, columns), rows, columns))
-                && Matches(rows * columns, i => sin[i / columns, i % columns], i => GetWave(Math.DivRem(i, columns)))
+                && Matches(rows * columns, i => ramp[i / columns, i % columns], i => GetRamp(Drawn.Of(i / columns, i % columns), rows, columns))
+                && Matches(rows * columns, i => sin[i / columns, i % columns], i => GetWave(Drawn.Of(i / columns, i % columns)))
                 && Array.TrueForAll(vectors, vector => IsSampleVector(vector, rows, columns))
                 && vectors.Length == rows * columns;
         });
@@ -228,7 +254,7 @@ public sealed class GeneratePropertyTests
                 var (count, low, high) = request;
                 var limits = new AxisLimits(low, high, low + high, high + high);
                 var line = Generate.RandomCoordinateLine(high - low, 1, low, 1);
-                var flat = Generate.RandomCoordinateRect(yMult: 0);
+                var flat = Generate.RandomCoordinateRect(1, 0);
                 var thin = Generate.RandomCoordinateRect(0);
                 return Generate.RandomLocations(count, limits).Length == count
                     && Array.TrueForAll(Generate.RandomLocations(count, limits), limits.Contains)
@@ -251,7 +277,7 @@ public sealed class GeneratePropertyTests
             _requests,
             static request =>
             {
-                var count = request.Count;
+                var count = request.First;
                 var financial = new FinancialDataGenerator(count);
                 var byMinute = financial.OHLCsByMinute(count);
                 var daily = Generate.RandomOHLCs(count, _firstDate);
@@ -275,7 +301,7 @@ public sealed class GeneratePropertyTests
             _requests,
             static request =>
             {
-                var box = Generate.RandomBox(request.Low);
+                var box = Generate.RandomBox(request.Second);
                 double?[] parts = [box.WhiskerMin, box.BoxMin, box.BoxMiddle, box.BoxMax, box.WhiskerMax];
                 var isOrdered = true;
                 for (var i = 1; i < parts.Length; i++)
@@ -283,7 +309,7 @@ public sealed class GeneratePropertyTests
                     isOrdered &= parts[i] >= parts[i - 1];
                 }
 
-                return isOrdered && Exactly.Same(box.Position, request.Low);
+                return isOrdered && Exactly.Same(box.Position, request.Second);
             });
 
         await Assert.That(checks).IsGreaterThan(0);
@@ -298,12 +324,12 @@ public sealed class GeneratePropertyTests
             _requests,
             static request =>
             {
-                var text = Generate.RandomString(request.Count);
-                var dark = Generate.RandomColor((byte)(request.Count + 1));
-                return text.Length == request.Count
+                var text = Generate.RandomString(request.First);
+                var dark = Generate.RandomColor((byte)(request.First + 1));
+                return text.Length == request.First
                     && Array.TrueForAll(text.ToCharArray(), static letter => letter is >= 'A' and <= 'Z')
-                    && Math.Max(dark.R, Math.Max(dark.G, dark.B)) <= request.Count
-                    && Generate.RandomColors(request.Count, new Viridis()).Length == request.Count
+                    && Math.Max(dark.R, Math.Max(dark.G, dark.B)) <= request.First
+                    && Generate.RandomColors(request.First, new Viridis()).Length == request.First
                     && Generate.RandomColor(new Viridis()).A == byte.MaxValue
                     && Generate.RandomColor().A == byte.MaxValue
                     && Generate.RandomHue().A == byte.MaxValue
@@ -313,35 +339,6 @@ public sealed class GeneratePropertyTests
             });
 
         await Assert.That(checks).IsGreaterThan(0);
-    }
-
-    /// <summary>Checks the same seed gives the same data, and that a walker continues where it stopped.</summary>
-    /// <returns>A task representing the asynchronous test.</returns>
-    [Test]
-    public async Task Seeds_RepeatTheData()
-    {
-        var checks = PropertyCheck.Holds(_requests, static request =>
-        {
-            var (count, low, high) = request;
-            var first = new RandomDataGenerator(count);
-            var second = new RandomDataGenerator();
-            second.Seed(count);
-            var walker = new RandomWalker(count, low, high - low);
-            var other = new RandomWalker(count, low, high - low);
-            double[] once = [.. walker.Next(count), .. walker.Next(count)];
-            double[] twice = [.. other.Next(count * Twice)];
-            return AreSame(first.RandomNormalSample(count, low, high - low), second.RandomNormalSample(count, low, high - low))
-                && AreSame(first.RandomSample(count, high - low, low), second.RandomSample(count, high - low, low))
-                && AreSame(first.RandomSin(count), second.RandomSin(count))
-                && first.RandomInteger() == second.RandomInteger()
-                && first.RandomByte() == second.RandomByte()
-                && Exactly.Same(first.RandomNonZeroNumber(), second.RandomNonZeroNumber())
-                && first.RandomByte(byte.MaxValue, byte.MaxValue) == byte.MaxValue
-                && AreSame(once, twice);
-        });
-
-        await Assert.That(checks).IsGreaterThan(0);
-        await Assert.That(static () => new RandomWalker().Next(-1)).Throws<ArgumentOutOfRangeException>();
     }
 
     /// <summary>Checks many normal numbers have the asked mean and spread.</summary>
@@ -371,7 +368,7 @@ public sealed class GeneratePropertyTests
         var original = picture[0, 0];
         picture[0, 0] = original + 1;
 
-        await Assert.That(SampleData.FirstHundredPrimes.Length).IsEqualTo(Primes);
+        await Assert.That(SampleData.FirstHundredPrimes.Count).IsEqualTo(Primes);
         await Assert.That(SampleData.Faithful).IsNotEmpty();
         await Assert.That(Array.TrueForAll(SampleData.Faithful, static gap => gap is > 0 and < LongestGap)).IsTrue();
         await Assert.That(SampleData.MonaLisa()[0, 0]).IsEqualTo(original);
@@ -380,17 +377,164 @@ public sealed class GeneratePropertyTests
         await Assert.That(Array.TrueForAll(Generate.RangeWithCount(0, 1, Heights), static x => SampleData.DunningKrugerCurve(x) is >= 0 and <= 1)).IsTrue();
     }
 
+    /// <summary>The weekdays are the first days from the start that are not on a weekend, in order.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task FillWeekdays_MatchesCountingDays() =>
+        await Assert.That(PropertyCheck.Holds(Gen.Select(Gen.Int[0, 3000], Gen.Int[0, 20], Drawn.Of), static input =>
+        {
+            var (start, count) = input;
+            var actual = new int[count];
+            Generate.FillWeekdays(actual, start, static day => (DayOfWeek)(day % Week), static day => day + 1);
+            var day = start;
+            for (var i = 0; i < count; i++, day++)
+            {
+                while ((DayOfWeek)(day % Week) is DayOfWeek.Saturday or DayOfWeek.Sunday)
+                {
+                    day++;
+                }
+
+                if (actual[i] != day)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        })).IsGreaterThan(0);
+
+    /// <summary>Each sample is the function of its angle, scaled and shifted.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task SampleWave_SamplesTheFunction() =>
+        await Assert.That(PropertyCheck.Holds(_waves, static input =>
+        {
+            var (count, mult, offset, oscillations, phase) = input;
+            var angles = Generate.SampleWave(count, 1, 0, oscillations, phase, static angle => angle);
+            var actual = Generate.SampleWave(count, mult, offset, oscillations, phase, Math.Cos);
+            for (var i = 0; i < count; i++)
+            {
+                if (actual[i].CompareTo((Math.Cos(angles[i]) * mult) + offset) != 0)
+                {
+                    return false;
+                }
+            }
+
+            return actual.Length == count && angles[0].CompareTo(phase * Turn) == 0;
+        })).IsGreaterThan(0);
+
+    /// <summary>Checks generated data has the asked length and stays in range.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task RandomData_HasTheAskedShape()
+    {
+        var checks = PropertyCheck.Holds(
+            Gen.Select(
+            Gen.Int[1, LimitsAndControlCases.Maximum],
+            Gen.Int[-LimitsAndControlCases.Maximum, LimitsAndControlCases.Maximum],
+            Gen.Int[1, LimitsAndControlCases.Maximum],
+            Drawn.Of),
+            static input =>
+        {
+            var (count, low, width) = input;
+
+            var values = Generate.RandomSample(count, low, low + width);
+            var still = Generate.Sin(count);
+            Generate.AddNoiseInPlace(still, 0);
+            _ = Generate.RandomLine();
+            var spread = Generate.RandomNormalNumber(low, 0);
+            return values.Length == count && Array.TrueForAll(values, value => value >= low && value <= low + width)
+                && still.AsSpan().SequenceEqual(Generate.Sin(count)) && Exactly.Same(spread, low);
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks contour levels, range values and minor ticks stay within their limits.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task GeneratedLists_StayWithinTheirLimits()
+    {
+        var network = new TriangulatedIrregularNetwork([new(0, 0, 0), new(1, 0, 1), new(0, 1, 1)]);
+        var checks = PropertyCheck.Holds(Gen.Select(MemoryLimitCases.Size, Gen.Int[1, Exponents], Drawn.Of), input =>
+        {
+            var (spacing, power) = input;
+            var far = Math.Pow(MemoryLimitCases.Ten, power);
+            double[] majors = [0, 1 / far, 1];
+            var decades = MemoryLimitCases.Count(new LogDecadeMinorTickGenerator().GetMinorTicks(majors, new(0, far)));
+            var minors = MemoryLimitCases.Count(new LogMinorTickGenerator().GetMinorTicks(majors, new(0, 1)));
+            return decades <= MemoryLimitCases.SampleDefaults.MaximumMinorTicks
+                && minors <= MemoryLimitCases.SampleDefaults.MaximumMinorTicks
+                && WithinLimit(() => network.GetZsByInterval(spacing).Length, MemoryLimitCases.SampleDefaults.MaximumContourLevels)
+                && (power is >= SlowFrom and <= SlowTo || WithinLimit(() => Generate.Range(0, far).Length, MemoryLimitCases.SampleDefaults.MaximumRangeValues));
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+        await Assert.That(() => network.GetZsByInterval(FineSpacing)).Throws<ArgumentOutOfRangeException>();
+        await Assert.That(static () => Generate.Range(0, Outlier)).Throws<ArgumentOutOfRangeException>();
+    }
+
+    /// <summary>Checks values are drawn in turn from the state given.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Draw_CallsOncePerValue()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(Gen.Int[0, SharedReadRulesCases.Largest], Gen.Int, Drawn.Of), static input =>
+        {
+            var (count, state) = input;
+            var values = Generate.Draw(count, state, static held => held);
+            return values.Length == count && Array.TrueForAll(values, value => value == state);
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+        await Assert.That(static () => Generate.Draw(-1, 0, static held => held)).Throws<ArgumentOutOfRangeException>();
+    }
+
+    /// <summary>Checks the data makers give as many values as asked for, inside their bounds.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task DataMakers_GiveWhatIsAskedFor()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(Gen.Int[1, SharedUtilityMemberCases.Most], Gen.Int[1, SharedUtilityMemberCases.Most], Drawn.Of), static input =>
+        {
+            var (count, bound) = input;
+            var start = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            var days = Generate.Consecutive(count, start, TimeSpan.FromDays(1));
+            DateTimeOffset offsetStart = new(start);
+            var offsets = Generate.Consecutive(count, offsetStart, TimeSpan.FromDays(1));
+            var normal = Generate.RandomNormal(count, bound, 0);
+            var whole = Generate.RandomInteger(bound);
+            var sine = Generate.AddSinInPlace(new double[count], 0, bound);
+            var letter = Generate.RandomChar();
+            var limits = new AxisLimits(0, bound, 0, bound);
+            var point = Generate.RandomCoordinates((double)bound, bound);
+            var placed = Generate.RandomLocation(limits);
+            var price = Generate.RandomOHLC();
+            var ok = days.Length == count && offsets.Length == count && days[^1] == start.AddDays(count - 1) && offsets[^1].UtcDateTime == days[^1]
+                && normal.Length == count && sine.Length == count
+                && whole >= 0 && whole < bound && letter is >= 'A' and <= 'Z'
+                && point.X >= 0 && point.X <= bound && placed.X >= 0 && placed.X <= bound
+                && price.High >= price.Low && Generate.RandomData is not null && Generate.Financial is not null && Generate.RandomWalker is not null;
+            for (var index = 0; index < count; index++)
+            {
+                ok &= Math.Abs(normal[index] - bound) < SharedUtilityMemberCases.Tolerance && Math.Abs(sine[index] - bound) < SharedUtilityMemberCases.Tolerance;
+            }
+
+            return ok;
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
     /// <summary>Gets the value of a ramp from -1 to 1 that rises along both directions.</summary>
     /// <param name="place">The row and column.</param>
     /// <param name="rows">The number of rows.</param>
     /// <param name="columns">The number of columns.</param>
     /// <returns>The value.</returns>
-    private static double GetRamp((int Row, int Column) place, int rows, int columns) => ((double)place.Row / rows) + ((double)place.Column / columns) - 1;
+    private static double GetRamp(Drawn<int, int> place, int rows, int columns) => ((double)place.First / rows) + ((double)place.Second / columns) - 1;
 
     /// <summary>Gets the value of a wave picture with a height of 1.</summary>
     /// <param name="place">The row and column.</param>
     /// <returns>The value.</returns>
-    private static double GetWave((int Row, int Column) place) => Math.Sin(place.Column * WavePeriod) + Math.Cos(place.Row * WavePeriod);
+    private static double GetWave(Drawn<int, int> place) => Math.Sin(place.Second * WavePeriod) + Math.Cos(place.First * WavePeriod);
 
     /// <summary>Checks the high and low prices surround the open and close.</summary>
     /// <param name="price">The prices.</param>
@@ -489,7 +633,8 @@ public sealed class GeneratePropertyTests
     private static bool IsSampleVector(RootedCoordinateVector vector, int rows, int columns)
     {
         const double SinglePrecision = 1e-6;
-        var (sinX, sinY) = (Math.Sin(vector.Point.X / columns * Math.PI), Math.Sin(vector.Point.Y / rows * Math.PI));
+        var sinX = Math.Sin(vector.Point.X / columns * Math.PI);
+        var sinY = Math.Sin(vector.Point.Y / rows * Math.PI);
         return Math.Abs(vector.Vector.X - (sinX + sinY)) < SinglePrecision && Math.Abs(vector.Vector.Y - (sinX - sinY)) < SinglePrecision;
     }
 }

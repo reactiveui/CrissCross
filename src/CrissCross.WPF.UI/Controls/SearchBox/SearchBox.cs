@@ -11,7 +11,7 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Represents a lightweight search input surface that projects shared SearchQueryState.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class SearchBox : Control
 {
     /// <summary>Property for <see cref="Text"/>.</summary>
@@ -83,8 +83,4 @@ public class SearchBox : Control
         get => (ICommand?)GetValue(ClearCommandProperty);
         set => SetValue(ClearCommandProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

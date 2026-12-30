@@ -2,7 +2,6 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 using System.Runtime.CompilerServices;
-using CrissCross.Plot.Triangulation;
 
 namespace CrissCross.Plot.Plottables;
 
@@ -10,11 +9,12 @@ namespace CrissCross.Plot.Plottables;
 [System.Diagnostics.DebuggerDisplay("TINPlot: {LegendText}")]
 public class TINPlot : IPlottable
 {
-    /// <summary>The triangulated network rendered by this plot.</summary>
-    private TriangulatedIrregularNetwork _triangulatedNetwork = null!;
+    /// <summary>The data.</summary>
+    private TINPlotState _state;
 
     /// <summary>Initializes a new instance of the <see cref="TINPlot"/> class.</summary>
     /// <param name="coordinates">The three-dimensional points used to create the network.</param>
+    /// <exception cref="ArgumentException">Fewer than three points are supplied, or the points lie in a line.</exception>
     public TINPlot(IEnumerable<Coordinates3d> coordinates) => Update(coordinates);
 
     /// <summary>Gets or sets the text displayed for this plot in the legend.</summary>
@@ -50,11 +50,12 @@ public class TINPlot : IPlottable
     /// <summary>Gets the axis limits occupied by the triangulated network.</summary>
     /// <returns>The two-dimensional axis limits of the network.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public AxisLimits GetAxisLimits() => _triangulatedNetwork.AxisLimits.AxisLimits2d;
+    public AxisLimits GetAxisLimits() => _state.Network.AxisLimits.AxisLimits2d;
 
     /// <summary>Replaces the current network points and rebuilds the triangulation.</summary>
     /// <param name="coordinates">The three-dimensional points used to create the network.</param>
-    public void Update(IEnumerable<Coordinates3d> coordinates) => _triangulatedNetwork = new(coordinates);
+    /// <exception cref="ArgumentException">Fewer than three points are supplied, or the points lie in a line. The plot keeps its old points.</exception>
+    public void Update(IEnumerable<Coordinates3d> coordinates) => _state = new(new(coordinates));
 
     /// <summary>Renders the triangulated network and its overlays.</summary>
     /// <param name="rp">The render context.</param>
@@ -71,7 +72,7 @@ public class TINPlot : IPlottable
     /// <param name="paint">The paint used for drawing.</param>
     private void DrawNetworkLines(RenderPack rp, Paint paint)
     {
-        foreach (var line in _triangulatedNetwork.GetLines())
+        foreach (var line in _state.Network.GetLines())
         {
             var pixelLine = Axes.GetPixelLine(line);
             Drawing.DrawLine(rp.Canvas, paint, pixelLine, NetworkLineStyle);
@@ -83,7 +84,7 @@ public class TINPlot : IPlottable
     /// <param name="paint">The paint used for drawing.</param>
     private void DrawVoronoi(RenderPack rp, Paint paint)
     {
-        foreach (var cell in _triangulatedNetwork.GetCells())
+        foreach (var cell in _state.Network.GetCells())
         {
             List<Pixel> pixels = [];
             foreach (var point in cell.Points)
@@ -102,7 +103,7 @@ public class TINPlot : IPlottable
     private void DrawMarkers(RenderPack rp, Paint paint)
     {
         List<Pixel> markerPixels = [];
-        foreach (var point in _triangulatedNetwork.Points3D)
+        foreach (var point in _state.Network.Points3D)
         {
             markerPixels.Add(Axes.GetPixel(point.Coordinates2d()));
         }
@@ -115,8 +116,8 @@ public class TINPlot : IPlottable
     /// <param name="paint">The paint used for drawing.</param>
     private void DrawContours(RenderPack rp, Paint paint)
     {
-        var contourLevels = _triangulatedNetwork.GetZsByInterval(ContourLineInterval);
-        foreach (var line in _triangulatedNetwork.GetContourLines(contourLevels))
+        var contourLevels = _state.Network.GetZsByInterval(ContourLineInterval, rp.Plot.ResourceLimits);
+        foreach (var line in _state.Network.GetContourLines(contourLevels))
         {
             List<Pixel> pixels = [];
             foreach (var point in line.Path.Points)

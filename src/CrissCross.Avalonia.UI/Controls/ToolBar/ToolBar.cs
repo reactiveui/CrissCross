@@ -11,7 +11,7 @@ namespace CrissCross.Avalonia.UI.Controls;
 #endif
 
 /// <summary>Represents a control that displays a horizontal bar of commands or tools.</summary>
-public class ToolBar : StackPanel
+public class ToolBar : global::Avalonia.Controls.StackPanel
 {
     /// <summary>Default spacing between toolbar items.</summary>
     private const double DefaultSpacing = 4D;

@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- The tests shared with WPF pick their namespace with this. -->
+    <DefineConstants>$(DefineConstants);CRISSCROSS_WINUI</DefineConstants>
+    <IsWindowsOnlyTestProject>true</IsWindowsOnlyTestProject>
+    <TargetFrameworks>$(CrissCrossWindowsTargets)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <RootNamespace>CrissCross.WinUI.UI.Tests</RootNamespace>
+    <!-- Builds the resource index that the markup of the libraries is found through. -->
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <WindowsAppSDKSelfContained Condition="$([MSBuild]::IsOsPlatform('Windows'))">true</WindowsAppSDKSelfContained>
+    <!-- The test host must match the architecture of the installed .NET runtime. -->
+    <RuntimeIdentifier Condition="$([MSBuild]::IsOSPlatform('Windows')) and $([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture) == 'Arm64'">win-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- These tests change state that the whole process shares, so only one runs at a time. -->
+    <AssemblyAttribute Include="TUnit.Core.NotInParallelAttribute" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\SerialControls\*.cs" Link="Shared\SerialControls\%(Filename).cs" />
+    <Compile Include="..\Shared\SerialCommon\*.cs" Link="Shared\SerialCommon\%(Filename).cs" />
+    <Compile Include="..\Shared\Controls\*.Fixture.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\Shared\Controls\NamedTreeItem.cs;..\Shared\Controls\TestAnimation.cs;..\Shared\Controls\ExposedSnackbarPresenter.cs;..\Shared\Gif\GifBuilder.cs;..\Shared\Gif\GifCompressor.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\CrissCross.WinUI.UI.Tests\UiProperty.cs;..\CrissCross.WinUI.UI.Tests\UiValues.cs;..\CrissCross.WinUI.UI.Tests\UiWait.cs;..\CrissCross.WinUI.UI.Tests\ObjectValues.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\CrissCross.WinUI.UI.Tests\WinUiThread.cs;..\CrissCross.WinUI.UI.Tests\TestApplication.cs;..\CrissCross.WinUI.UI.Tests\TestWindow.cs;..\CrissCross.WinUI.UI.Tests\LoopbackServer.cs;..\CrissCross.WinUI.UI.Tests\TestMessageWindow.cs;..\CrissCross.WinUI.UI.Tests\SizeAndMinimum.cs;..\CrissCross.WinUI.UI.Tests\WinUiTestExecutor.cs;..\CrissCross.WinUI.UI.Tests\OpenedWindows.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\CrissCross.WinUI.UI.Tests\LibraryTypeInfo*.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\Shared\Drawn\*.cs" LinkBase="Drawn" />
+    <Compile Include="..\Shared\Generators\*.cs" LinkBase="Generators" />
+    <Compile Include="..\CrissCross.Tests\PropertyCheck.cs;..\CrissCross.Tests\ValidValues.cs;..\CrissCross.Tests\SettingCheck.cs" Link="Fixtures\%(Filename).cs" />
+    <!-- The XAML compiler runs only on Windows, so the type information of the library exists only there. -->
+    <Compile Remove="..\CrissCross.WinUI.UI.Tests\LibraryTypeInfo.cs" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
+    <Compile Remove="..\CrissCross.WinUI.UI.Tests\LibraryTypeInfo.Windows.cs" Condition="!$([MSBuild]::IsOSPlatform('Windows'))" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\CrissCross.SourceGenerators\CrissCross.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../CrissCross.WinUI.UI/CrissCross.WinUI.UI.csproj" />
+    <Using Include="ReactiveUI.Binding" />
+    <Using Include="TUnit.Core" />
+    <Using Include="TUnit.Assertions" />
+    <Using Include="TUnit.Assertions.Extensions" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Every test runs on the thread of the WinUI application. -->
+    <AssemblyAttribute Include="TUnit.Core.Executors.TestExecutorAttribute&lt;CrissCross.WinUI.UI.Tests.WinUiTestExecutor&gt;" />
+  </ItemGroup>
+</Project>

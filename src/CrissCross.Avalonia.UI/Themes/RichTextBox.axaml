@@ -41,7 +41,7 @@
                             Text="{TemplateBinding Watermark}" />
 
                         <!--  Editing TextBox  -->
-                        <controls:TextBox
+                        <controls:RichTextEditingBox
                             Name="PART_TextBox"
                             Padding="{TemplateBinding Padding}"
                             HorizontalAlignment="Stretch"

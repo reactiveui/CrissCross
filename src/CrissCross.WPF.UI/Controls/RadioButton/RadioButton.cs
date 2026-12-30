@@ -10,10 +10,7 @@ namespace CrissCross.WPF.UI.Controls;
 
 /// <summary>Represents RadioButton.</summary>
 /// <seealso cref="System.Windows.Controls.RadioButton" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class RadioButton : System.Windows.Controls.RadioButton
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

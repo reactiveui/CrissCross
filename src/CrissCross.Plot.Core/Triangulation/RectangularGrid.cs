@@ -33,20 +33,24 @@ public static class RectangularGrid
     /// <summary>Creates contour lines for the requested Z levels on a rectangular grid.</summary>
     /// <param name="coordinateGrid">The coordinates and Z values arranged by row and column.</param>
     /// <param name="zs">The Z levels at which to extract contours.</param>
+    /// <returns>The contour lines, grouped by the order of the requested Z levels.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static List<ContourLine> GetContourLines(RectangularGrid<Coordinates3d> coordinateGrid, double[] zs) =>
+        GetContourLines(coordinateGrid, zs, true);
+
+    /// <summary>Creates contour lines for the requested Z levels on a rectangular grid.</summary>
+    /// <param name="coordinateGrid">The coordinates and Z values arranged by row and column.</param>
+    /// <param name="zs">The Z levels at which to extract contours.</param>
     /// <param name="fixContourDirections">Whether to orient closed contours from the top and open contours from the left.</param>
     /// <returns>The contour lines, grouped by the order of the requested Z levels.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "Style",
-        "SST2309",
-        Justification = "The optional default is part of the established public API and must remain for source compatibility.")]
-    public static List<ContourLine> GetContourLines(RectangularGrid<Coordinates3d> coordinateGrid, double[] zs, bool fixContourDirections = true)
+    public static List<ContourLine> GetContourLines(RectangularGrid<Coordinates3d> coordinateGrid, double[] zs, bool fixContourDirections)
     {
         var gridWidth = coordinateGrid.GetLength(1);
         List<ContourLine> result = [];
 
         foreach (var z in zs)
         {
-            Dictionary<int, EdgeLine> edgeLines = [];
+            Dictionary<int, IEdgeLine> edgeLines = [];
             foreach (var edgeLine in MarchingSquares(coordinateGrid, z))
             {
                 edgeLines.Add(edgeLine.CellID, edgeLine);
@@ -94,7 +98,7 @@ public static class RectangularGrid
     /// <param name="coordinateGrid">The coordinates and Z values arranged by row and column.</param>
     /// <param name="z">The contour level.</param>
     /// <returns>The edge lines produced by the non-empty grid cells.</returns>
-    private static IEnumerable<EdgeLine> MarchingSquares(RectangularGrid<Coordinates3d> coordinateGrid, double z)
+    private static IEnumerable<IEdgeLine> MarchingSquares(RectangularGrid<Coordinates3d> coordinateGrid, double z)
     {
         var gridWidth = coordinateGrid.GetLength(1);
         for (var j = 0; j < coordinateGrid.GetLength(0) - 1; j++)
@@ -117,7 +121,7 @@ public static class RectangularGrid
     /// <param name="j">The row of the cell's lower-left vertex.</param>
     /// <returns>The cell's edge lines, or <see langword="null"/> for an empty cell.</returns>
     /// <exception cref="InvalidOperationException">The operation is not valid in the current state.</exception>
-    private static EdgeLine? CreateCellEdgeLine(RectangularGrid<Coordinates3d> coordinateGrid, double z, int i, int j)
+    private static IEdgeLine? CreateCellEdgeLine(RectangularGrid<Coordinates3d> coordinateGrid, double z, int i, int j)
     {
         Vertex lowerLeft = new(i, j);
         Vertex upperLeft = new(i, j + 1);
@@ -138,16 +142,46 @@ public static class RectangularGrid
 
         return index switch
         {
-            BottomLeft or (AllCornersAbove - BottomLeft) => new EdgeLine(left, bottom, cellID),
-            BottomRight or (AllCornersAbove - BottomRight) => new EdgeLine(bottom, right, cellID),
-            (BottomLeft | BottomRight) or (AllCornersAbove - (BottomLeft | BottomRight)) => new EdgeLine(left, right, cellID),
-            TopRight or (AllCornersAbove - TopRight) => new EdgeLine(top, right, cellID),
             SaddleCaseA => new EdgeLinePair(left, top, bottom, right, cellID),
-            (BottomRight | TopRight) or (AllCornersAbove - (BottomRight | TopRight)) => new EdgeLine(bottom, top, cellID),
-            (BottomLeft | BottomRight | TopRight) or TopLeft => new EdgeLine(left, top, cellID),
             SaddleCaseB => new EdgeLinePair(left, bottom, top, right, cellID),
-            _ => throw new InvalidOperationException("Unexpected marching-squares case."),
+
+            // A case and its opposite, with above and below swapped, cross the same two sides.
+            _ => CreateSingleEdgeLine(Math.Min(index, AllCornersAbove - index), left, right, bottom, top, cellID),
         };
+    }
+
+    /// <summary>Creates the one edge line of a cell that is not a saddle.</summary>
+    /// <param name="corners">The smaller of the case and its opposite.</param>
+    /// <param name="left">The left side.</param>
+    /// <param name="right">The right side.</param>
+    /// <param name="bottom">The bottom side.</param>
+    /// <param name="top">The top side.</param>
+    /// <param name="cellID">The cell.</param>
+    /// <returns>The edge line.</returns>
+    private static EdgeLine CreateSingleEdgeLine(int corners, IEdge left, IEdge right, IEdge bottom, IEdge top, int cellID)
+    {
+        if (corners == BottomLeft)
+        {
+            return new(left, bottom, cellID);
+        }
+
+        if (corners == BottomRight)
+        {
+            return new(bottom, right, cellID);
+        }
+
+        if (corners == (BottomLeft | BottomRight))
+        {
+            return new(left, right, cellID);
+        }
+
+        if (corners == TopRight)
+        {
+            return new(top, right, cellID);
+        }
+
+        // Six is the right pair of corners. Seven, the only case left, is all but the top left.
+        return corners == (BottomRight | TopRight) ? new(bottom, top, cellID) : new(left, top, cellID);
     }
 
     /// <summary>Calculates the four-corner marching-squares case and resolves saddle cases.</summary>
@@ -161,22 +195,22 @@ public static class RectangularGrid
     private static int GetCellIndex(RectangularGrid<Coordinates3d> coordinateGrid, double z, Vertex lowerLeft, Vertex lowerRight, Vertex upperRight, Vertex upperLeft)
     {
         var index = 0;
-        if (coordinateGrid[lowerLeft.j, lowerLeft.i].Z > z)
+        if (coordinateGrid[lowerLeft.J, lowerLeft.I].Z > z)
         {
             index |= BottomLeft;
         }
 
-        if (coordinateGrid[lowerRight.j, lowerRight.i].Z > z)
+        if (coordinateGrid[lowerRight.J, lowerRight.I].Z > z)
         {
             index |= BottomRight;
         }
 
-        if (coordinateGrid[upperRight.j, upperRight.i].Z > z)
+        if (coordinateGrid[upperRight.J, upperRight.I].Z > z)
         {
             index |= TopRight;
         }
 
-        if (coordinateGrid[upperLeft.j, upperLeft.i].Z > z)
+        if (coordinateGrid[upperLeft.J, upperLeft.I].Z > z)
         {
             index |= TopLeft;
         }
@@ -197,10 +231,10 @@ public static class RectangularGrid
     /// <returns>The resolved saddle-case index.</returns>
     private static int ResolveSaddleCase(RectangularGrid<Coordinates3d> coordinateGrid, double z, int index, Vertex lowerLeft, Vertex lowerRight, Vertex upperRight, Vertex upperLeft)
     {
-        var midpoint = coordinateGrid[lowerLeft.j, lowerLeft.i].Z
-                       + coordinateGrid[lowerRight.j, lowerRight.i].Z
-                       + coordinateGrid[upperRight.j, upperRight.i].Z
-                       + coordinateGrid[upperLeft.j, upperLeft.i].Z;
+        var midpoint = coordinateGrid[lowerLeft.J, lowerLeft.I].Z
+                       + coordinateGrid[lowerRight.J, lowerRight.I].Z
+                       + coordinateGrid[upperRight.J, upperRight.I].Z
+                       + coordinateGrid[upperLeft.J, upperLeft.I].Z;
         midpoint /= CornerCount;
         return midpoint <= z ? AllCornersAbove - index : index;
     }
@@ -209,7 +243,7 @@ public static class RectangularGrid
     /// <param name="edgeLines">The edge lines keyed by their source cell IDs.</param>
     /// <param name="gridWidth">The number of columns in the coordinate grid.</param>
     /// <returns>The merged contour paths.</returns>
-    private static List<List<IEdge>> MergeContourParts(Dictionary<int, EdgeLine> edgeLines, int gridWidth)
+    private static List<List<IEdge>> MergeContourParts(Dictionary<int, IEdgeLine> edgeLines, int gridWidth)
     {
         List<List<IEdge>> paths = [];
         int[] cells = [.. edgeLines.Keys];
@@ -236,7 +270,7 @@ public static class RectangularGrid
     /// <param name="startCellId">The ID of the cell containing the last edge of the path.</param>
     /// <param name="edgeLines">The remaining edge lines keyed by cell ID.</param>
     /// <param name="gridWidth">The number of columns in the coordinate grid.</param>
-    private static void FollowNeighbors(List<IEdge> path, int startCellId, Dictionary<int, EdgeLine> edgeLines, int gridWidth)
+    private static void FollowNeighbors(List<IEdge> path, int startCellId, Dictionary<int, IEdgeLine> edgeLines, int gridWidth)
     {
         var current = path[^1];
         var cell = GetNeighborCell(current, startCellId, gridWidth);
@@ -253,7 +287,7 @@ public static class RectangularGrid
     /// <param name="cell">The ID of the cell.</param>
     /// <param name="current">The edge where the contour enters the cell.</param>
     /// <returns>The edge where the contour leaves the cell, or <see langword="null"/> when no line there continues it.</returns>
-    private static IEdge? TakeNextEdge(Dictionary<int, EdgeLine> edgeLines, int cell, IEdge current)
+    private static IEdge? TakeNextEdge(Dictionary<int, IEdgeLine> edgeLines, int cell, IEdge current)
     {
         if (!edgeLines.TryGetValue(cell, out var line))
         {
@@ -271,18 +305,18 @@ public static class RectangularGrid
             return null;
         }
 
-        edgeLines[cell] = new(pair.First, pair.Second, cell);
+        edgeLines[cell] = new EdgeLine(pair.First, pair.Second, cell);
         return otherEnd;
     }
 
     /// <summary>Removes the first line of a cell. The second line of a saddle cell stays.</summary>
     /// <param name="edgeLines">The remaining edge lines keyed by cell ID.</param>
     /// <param name="line">The lines of the cell.</param>
-    private static void RemoveFirstLine(Dictionary<int, EdgeLine> edgeLines, EdgeLine line)
+    private static void RemoveFirstLine(Dictionary<int, IEdgeLine> edgeLines, IEdgeLine line)
     {
         if (line is EdgeLinePair pair)
         {
-            edgeLines[line.CellID] = new(pair.First1, pair.Second1, line.CellID);
+            edgeLines[line.CellID] = new EdgeLine(pair.First1, pair.Second1, line.CellID);
             return;
         }
 
@@ -312,18 +346,18 @@ public static class RectangularGrid
     private static int GetNeighborCell(IEdge edge, int edgeCell, int gridWidth)
     {
         var step = edge is VerticalEdge ? 1 : gridWidth;
-        return (edge.First.j * gridWidth) + edge.First.i == edgeCell ? edgeCell - step : edgeCell + step;
+        return (edge.First.J * gridWidth) + edge.First.I == edgeCell ? edgeCell - step : edgeCell + step;
     }
 
     /// <summary>Rotates a closed contour so its highest point is first.</summary>
     /// <param name="contours">The contours to update.</param>
     /// <param name="contourIndex">The index of the contour to rotate.</param>
     /// <param name="points">The points of the contour to rotate.</param>
-    private static void FixClosedContourDirection(List<ContourLine> contours, int contourIndex, Coordinates[] points)
+    private static void FixClosedContourDirection(List<ContourLine> contours, int contourIndex, IReadOnlyList<Coordinates> points)
     {
         var maximumY = points[0].Y;
         var maximumIndex = 0;
-        for (var i = 0; i < points.Length; i++)
+        for (var i = 0; i < points.Count; i++)
         {
             if (!(points[i].Y > maximumY))
             {
@@ -339,9 +373,9 @@ public static class RectangularGrid
             return;
         }
 
-        var rotatedPoints = new Coordinates[points.Length];
+        var rotatedPoints = new Coordinates[points.Count];
         var destinationIndex = 0;
-        for (var i = maximumIndex; i < points.Length; i++)
+        for (var i = maximumIndex; i < points.Count; i++)
         {
             rotatedPoints[destinationIndex] = points[i];
             destinationIndex++;
@@ -361,12 +395,12 @@ public static class RectangularGrid
     /// <param name="contours">The contours to update.</param>
     /// <param name="contourIndex">The index of the contour to reverse.</param>
     /// <param name="points">The points of the contour to reverse.</param>
-    private static void ReverseOpenContour(List<ContourLine> contours, int contourIndex, Coordinates[] points)
+    private static void ReverseOpenContour(List<ContourLine> contours, int contourIndex, IReadOnlyList<Coordinates> points)
     {
-        var reversedPoints = new Coordinates[points.Length];
-        for (var i = 0; i < points.Length; i++)
+        var reversedPoints = new Coordinates[points.Count];
+        for (var i = 0; i < points.Count; i++)
         {
-            reversedPoints[i] = points[points.Length - i - 1];
+            reversedPoints[i] = points[points.Count - i - 1];
         }
 
         contours[contourIndex] = new(CoordinatePath.Open(reversedPoints), contours[contourIndex].Z);

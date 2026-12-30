@@ -79,11 +79,6 @@ public class SignalXY(ISignalXYSource dataSource) : IPlottable, IHasLine, IHasMa
         }
     }
 
-    /// <summary>Gets or sets the legacy legend label.</summary>
-    [Obsolete("use LegendText")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("RoslynCommonAnalyzers", "SST2310", Justification = "Retained for public API compatibility; callers should use LegendText.")]
-    public string Label { get => LegendText; set => LegendText = value; }
-
     /// <summary>Gets or sets the text displayed for this plot in the legend.</summary>
     public string LegendText { get; set; } = string.Empty;
 
@@ -100,17 +95,35 @@ public class SignalXY(ISignalXYSource dataSource) : IPlottable, IHasLine, IHasMa
     /// <param name="renderInfo">The render details used to map coordinates.</param>
     /// <param name="maxDistance">The maximum distance at which a point is considered.</param>
     /// <returns>The nearest data point.</returns>
-    public DataPoint GetNearest(Coordinates mouseLocation, RenderDetails renderInfo, float maxDistance = 15) => Data is IDataSource ds
-        ? DataSourceUtilities.GetNearestFast(ds, mouseLocation, renderInfo, maxDistance, Axes.XAxis, Axes.YAxis)
-        : Data.GetNearest(mouseLocation, renderInfo, maxDistance);
+    public DataPoint GetNearest(Coordinates mouseLocation, RenderDetails renderInfo, float maxDistance = 15)
+    {
+        if (Data is not IDataSource ds)
+        {
+            return Data.GetNearest(mouseLocation, renderInfo, maxDistance);
+        }
+
+        // A turned signal is not sorted across the plot, so every point is measured.
+        return Data.Rotated
+            ? DataSourceUtilities.GetNearest(ds, mouseLocation, renderInfo, maxDistance, Axes.XAxis, Axes.YAxis)
+            : DataSourceUtilities.GetNearestFast(ds, mouseLocation, renderInfo, maxDistance, Axes.XAxis, Axes.YAxis);
+    }
 
     /// <summary>Gets the data point with the nearest X coordinate to a location.</summary>
     /// <param name="mouseLocation">The location to search for, in plot coordinates.</param>
     /// <param name="renderInfo">The render details used to map coordinates.</param>
     /// <param name="maxDistance">The maximum distance at which a point is considered.</param>
     /// <returns>The nearest data point by X coordinate.</returns>
-    public DataPoint GetNearestX(Coordinates mouseLocation, RenderDetails renderInfo, float maxDistance = 15) =>
-        Data is IDataSource ds ? DataSourceUtilities.GetNearestXFast(ds, mouseLocation, renderInfo, maxDistance, Axes.XAxis) : Data.GetNearestX(mouseLocation, renderInfo, maxDistance);
+    public DataPoint GetNearestX(Coordinates mouseLocation, RenderDetails renderInfo, float maxDistance = 15)
+    {
+        if (Data is not IDataSource ds)
+        {
+            return Data.GetNearestX(mouseLocation, renderInfo, maxDistance);
+        }
+
+        return Data.Rotated
+            ? DataSourceUtilities.GetNearestX(ds, mouseLocation, renderInfo, maxDistance, Axes.XAxis)
+            : DataSourceUtilities.GetNearestXFast(ds, mouseLocation, renderInfo, maxDistance, Axes.XAxis);
+    }
 
     /// <summary>Renders the paired signal values.</summary>
     /// <param name="rp">The render context.</param>

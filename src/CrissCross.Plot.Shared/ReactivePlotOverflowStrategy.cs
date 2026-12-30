@@ -10,6 +10,10 @@ namespace CrissCross.Maui.Plot;
 namespace CrissCross.Reactive.Avalonia.Plot;
 #elif PLOT_AVALONIA
 namespace CrissCross.Avalonia.Plot;
+#elif PLOT_WINUI && REACTIVELIST_REACTIVE
+namespace CrissCross.Reactive.WinUI.Plot;
+#elif PLOT_WINUI
+namespace CrissCross.WinUI.Plot;
 #elif REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.Plot;
 #else
@@ -22,7 +26,8 @@ public enum ReactivePlotOverflowStrategy
     /// <summary>Drop the oldest retained points first.</summary>
     DropOldest = 0,
 
-    /// <summary>Drop the newest incoming points first.</summary>
+    /// <summary>Drop the newest incoming points first. A streamer series keeps a rolling window of the newest appended
+    /// samples whatever the strategy.</summary>
     DropNewest = 1,
 
     /// <summary>Keep only the latest visible points.</summary>

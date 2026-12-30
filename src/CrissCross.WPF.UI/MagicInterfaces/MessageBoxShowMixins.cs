@@ -15,20 +15,14 @@ namespace CrissCross.WPF.UI;
 /// <summary>Routes message box and busy requests from views and view models to their registered handlers.</summary>
 public static class MessageBoxShowMixins
 {
-    /// <summary>The standard message box handlers keyed by host window name.</summary>
-    private static readonly Dictionary<
-        string,
-        SingleAssign<Func<Tuple<string, string, MessageBoxButton>, Task<MessageBoxResult>>>
-    > messageBoxFunc = [];
+    /// <summary>The standard message box handlers with the window name each answers for, oldest first.</summary>
+    private static readonly List<NamedHandler<Func<StandardMessageBoxRequest, Task<MessageBoxResult>>>> messageBoxFunc = [];
 
-    /// <summary>The custom message box handlers keyed by host window name.</summary>
-    private static readonly Dictionary<
-        string,
-        SingleAssign<Func<CustomMessageBoxRequest, Task<CustomMessageBoxResult>>>
-    > messageBoxCustomFunc = [];
+    /// <summary>The custom message box handlers with the window name each answers for, oldest first.</summary>
+    private static readonly List<NamedHandler<Func<CustomMessageBoxRequest, Task<CustomMessageBoxResult>>>> messageBoxCustomFunc = [];
 
-    /// <summary>The application-wide handler for changes to busy state.</summary>
-    private static readonly SingleAssign<Action<string, bool, string>> busyFunc = new();
+    /// <summary>The handlers for changes to busy state, oldest first.</summary>
+    private static readonly List<NamedHandler<Action<string, bool, string>>> busyFunc = [];
 
     /// <summary>Lets a requester display messages and report changes to busy state.</summary>
     /// <param name="requester">The view or view model making the request.</param>
@@ -66,14 +60,9 @@ public static class MessageBoxShowMixins
         /// <exception cref="InvalidOperationException">No standard message box handler is registered for the owner.</exception>
         public Task<MessageBoxResult> MessageBoxShow(string bbcode, string title, MessageBoxButton messageBoxButton)
         {
-            var owner = GetValidatedOwner(requester);
+            var handler = GetNewest(messageBoxFunc, GetValidatedOwner(requester));
 
-            if (!messageBoxFunc.TryGetValue(owner, out var value))
-            {
-                throw new InvalidOperationException("No listener found for message box.");
-            }
-
-            return value.Value?.Invoke(new Tuple<string, string, MessageBoxButton>(bbcode, title, messageBoxButton))
+            return handler(new(bbcode, title, messageBoxButton))
                 ?? Task.FromResult(MessageBoxResult.None);
         }
 
@@ -86,14 +75,9 @@ public static class MessageBoxShowMixins
         /// <remarks>Click outside the message area to dismiss the box.</remarks>
         public Task<CustomMessageBoxResult> MessageBoxShow(CustomMessageBoxRequest request)
         {
-            var owner = GetValidatedOwner(requester);
+            var handler = GetNewest(messageBoxCustomFunc, GetValidatedOwner(requester));
 
-            if (!messageBoxCustomFunc.TryGetValue(owner, out var value))
-            {
-                throw new InvalidOperationException("No listener found for message box.");
-            }
-
-            return value.Value?.Invoke(request) ?? Task.FromResult(CustomMessageBoxResult.None);
+            return handler(request) ?? Task.FromResult(CustomMessageBoxResult.None);
         }
 
         /// <summary>Reports a change to an operation's busy state without a status message.</summary>
@@ -110,7 +94,7 @@ public static class MessageBoxShowMixins
         {
             ArgumentExceptionHelper.ThrowIfNull(requester);
 
-            busyFunc.Value?.Invoke(call, busy, message);
+            ReportBusy(busyFunc, call, busy, message);
         }
     }
 
@@ -118,62 +102,136 @@ public static class MessageBoxShowMixins
     /// <param name="dummy">The listener that hosts or forwards the requests.</param>
     extension(IListenForMessages dummy)
     {
-        /// <summary>Registers the first application-wide handler for busy state changes.</summary>
+        /// <summary>Registers a handler for busy state changes. The newest handler receives them.</summary>
         /// <param name="e">Receives the operation name, busy flag and status message.</param>
+        /// <remarks>The handler is dropped when the listener's window closes.</remarks>
         public void ListenForBusy(Action<string, bool, string> e)
         {
             ArgumentExceptionHelper.ThrowIfNull(dummy);
+            ArgumentExceptionHelper.ThrowIfNull(e);
 
-            busyFunc.Assign(e);
+            Add(busyFunc, string.Empty, dummy, dummy is DependencyObject owner ? GetListenerWindow(owner) : null, e);
         }
 
-        /// <summary>Registers the first standard message box handler for the listener's window name.</summary>
+        /// <summary>Registers a standard message box handler for the listener's window name. The newest one answers.</summary>
         /// <param name="e">Receives the message, title and buttons and returns a task with the user's choice.</param>
-        /// <remarks>The listener must be a WPF object attached to a window. Other listener types are ignored.</remarks>
-        public void ListenForMessages(Func<Tuple<string, string, MessageBoxButton>, Task<MessageBoxResult>> e)
+        /// <remarks>
+        /// The listener must be a WPF object attached to a window. Other listener types are ignored.
+        /// The handler is dropped when that window closes.
+        /// </remarks>
+        public void ListenForMessages(Func<StandardMessageBoxRequest, Task<MessageBoxResult>> e)
         {
             ArgumentExceptionHelper.ThrowIfNull(dummy);
+            ArgumentExceptionHelper.ThrowIfNull(e);
 
-            if (dummy is not DependencyObject owner)
-            {
-                return;
-            }
-
-            var window = System.Windows.Window.GetWindow(owner);
-
-            if (messageBoxFunc.ContainsKey(window.Name))
-            {
-                return;
-            }
-
-            SingleAssign<Func<Tuple<string, string, MessageBoxButton>, Task<MessageBoxResult>>> singleAssign = new();
-            singleAssign.Assign(e);
-            messageBoxFunc.Add(window.Name, singleAssign);
+            AddForWindow(messageBoxFunc, dummy, e);
         }
 
-        /// <summary>Registers the first custom message box handler for the listener's window name.</summary>
+        /// <summary>Registers a custom message box handler for the listener's window name. The newest one answers.</summary>
         /// <param name="e">Receives the custom request and returns a task with the user's choice.</param>
-        /// <remarks>The listener must be a WPF object attached to a window. Other listener types are ignored.</remarks>
+        /// <remarks>
+        /// The listener must be a WPF object attached to a window. Other listener types are ignored.
+        /// The handler is dropped when that window closes.
+        /// </remarks>
         public void ListenForCustomMessages(Func<CustomMessageBoxRequest, Task<CustomMessageBoxResult>> e)
         {
             ArgumentExceptionHelper.ThrowIfNull(dummy);
+            ArgumentExceptionHelper.ThrowIfNull(e);
 
-            if (dummy is not DependencyObject owner)
-            {
-                return;
-            }
-
-            var window = System.Windows.Window.GetWindow(owner);
-
-            if (messageBoxCustomFunc.ContainsKey(window.Name))
-            {
-                return;
-            }
-
-            SingleAssign<Func<CustomMessageBoxRequest, Task<CustomMessageBoxResult>>> singleAssign = new();
-            singleAssign.Assign(e);
-            messageBoxCustomFunc.Add(window.Name, singleAssign);
+            AddForWindow(messageBoxCustomFunc, dummy, e);
         }
+
+        /// <summary>Removes the busy and message box handlers that the listener registered.</summary>
+        /// <remarks>Call it for a listener that no window shows. Handlers of a window are also removed when it closes.</remarks>
+        public void StopListening()
+        {
+            ArgumentExceptionHelper.ThrowIfNull(dummy);
+
+            _ = busyFunc.RemoveAll(entry => ReferenceEquals(entry.Host, dummy));
+            _ = messageBoxFunc.RemoveAll(entry => ReferenceEquals(entry.Host, dummy));
+            _ = messageBoxCustomFunc.RemoveAll(entry => ReferenceEquals(entry.Host, dummy));
+        }
+    }
+
+    /// <summary>Gives a busy report to the newest handler, when there is one.</summary>
+    /// <param name="handlers">The handlers, oldest first.</param>
+    /// <param name="call">The name that identifies the operation.</param>
+    /// <param name="busy">Whether the operation is busy.</param>
+    /// <param name="message">The status message.</param>
+    internal static void ReportBusy(List<NamedHandler<Action<string, bool, string>>> handlers, string call, bool busy, string message)
+    {
+        if (handlers.Count == 0)
+        {
+            return;
+        }
+
+        handlers[^1].Handler(call, busy, message);
+    }
+
+    /// <summary>Finds the window a listener belongs to.</summary>
+    /// <param name="listener">The listener, which may be the window itself.</param>
+    /// <returns>The window, or null if the listener is in no window.</returns>
+    /// <remarks>WPF reports no window for a window that has not been shown, so the listener is checked first.</remarks>
+    private static System.Windows.Window? GetListenerWindow(DependencyObject listener) =>
+        listener as System.Windows.Window ?? System.Windows.Window.GetWindow(listener);
+
+    /// <summary>Makes a handler the newest one for the name of the listener's window.</summary>
+    /// <typeparam name="T">The type of handler.</typeparam>
+    /// <param name="handlers">The handlers, oldest first.</param>
+    /// <param name="listener">The listener. One that is in no window is ignored.</param>
+    /// <param name="handler">The handler.</param>
+    private static void AddForWindow<T>(List<NamedHandler<T>> handlers, IListenForMessages listener, T handler)
+    {
+        if (listener is not DependencyObject owner || GetListenerWindow(owner) is not { } window)
+        {
+            return;
+        }
+
+        Add(handlers, window.Name, listener, window, handler);
+    }
+
+    /// <summary>Makes a handler the newest one, in place of an earlier one from the same host.</summary>
+    /// <typeparam name="T">The type of handler.</typeparam>
+    /// <param name="handlers">The handlers, oldest first.</param>
+    /// <param name="name">The window name the handler answers for.</param>
+    /// <param name="host">What registers the handler.</param>
+    /// <param name="window">The window whose closing drops the handler, if the host is in one.</param>
+    /// <param name="handler">The handler.</param>
+    private static void Add<T>(List<NamedHandler<T>> handlers, string name, object host, System.Windows.Window? window, T handler)
+    {
+        _ = handlers.RemoveAll(entry => ReferenceEquals(entry.Host, host));
+        handlers.Add(new(name, host, handler));
+        if (window is null)
+        {
+            return;
+        }
+
+        EventHandler? closed = null;
+        closed = (_, _) =>
+        {
+            window.Closed -= closed;
+            _ = handlers.RemoveAll(entry => ReferenceEquals(entry.Host, host));
+        };
+        window.Closed += closed;
+    }
+
+    /// <summary>Gets the newest handler registered for a window name.</summary>
+    /// <typeparam name="T">The type of handler.</typeparam>
+    /// <param name="handlers">The handlers, oldest first.</param>
+    /// <param name="owner">The window name.</param>
+    /// <returns>The handler.</returns>
+    /// <exception cref="InvalidOperationException">No handler is registered for the name.</exception>
+    private static T GetNewest<T>(List<NamedHandler<T>> handlers, string owner)
+    {
+        for (var index = handlers.Count - 1; index >= 0; index--)
+        {
+            if (string.Equals(handlers[index].Name, owner, StringComparison.Ordinal))
+            {
+                return handlers[index].Handler;
+            }
+        }
+
+        throw new InvalidOperationException("No listener found for message box.");
     }
 
     /// <summary>Reads the owner name and rejects a missing or blank name.</summary>

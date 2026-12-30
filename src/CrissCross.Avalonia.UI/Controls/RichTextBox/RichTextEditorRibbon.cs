@@ -79,37 +79,46 @@ public sealed class RichTextEditorRibbon : UserControl
         set => SetValue(EditorProperty, value);
     }
 
+    /// <summary>Inserts the picture a person picks, when there is an editor for it and pictures can be picked.</summary>
+    /// <param name="target">Where the picture goes, or <see langword="null"/> when no editor is attached.</param>
+    /// <param name="canOpen">Whether the platform can show a file picker.</param>
+    /// <param name="storage">Shows the picker.</param>
+    /// <returns>A task that finishes when the picture is in the document, or nothing was to be done.</returns>
+    internal static Task PickImageAsync(RibbonImageTarget? target, bool canOpen, IStorageProvider? storage) =>
+        target is not { } place || !canOpen ? Task.CompletedTask : InsertPickedImageAsync(place, () => OpenImagePickerAsync(storage!));
+
     /// <summary>Puts the image file that the user picks in place of the text that was selected before picking.</summary>
-    /// <param name="editor">The editor. Nothing is inserted when the ribbon has moved to another one by the time a file is picked.</param>
+    /// <param name="target">Where the picture goes. Nothing is inserted when the ribbon has moved to another editor by the time a file is picked.</param>
     /// <param name="pick">Asks the user for a file.</param>
     /// <returns>A task that completes when the image is inserted or refused.</returns>
-    internal async Task InsertPickedImageAsync(RichTextBox editor, Func<Task<IReadOnlyList<IStorageFile>>> pick)
+    internal static async Task InsertPickedImageAsync(RibbonImageTarget target, Func<Task<IReadOnlyList<IStorageFile>>> pick)
     {
-        var start = editor.SelectionStart;
-        var end = editor.SelectionEnd;
+        var start = target.Editor.SelectionStart;
+        var selection = new TextSlice(start, target.Editor.SelectionEnd - start);
         var files = await pick().ConfigureAwait(true);
-        if (files.Count == 0 || !ReferenceEquals(Editor, editor))
+        if (files.Count == 0 || !ReferenceEquals(target.Ribbon.Editor, target.Editor))
         {
             return;
         }
 
-        await InsertImageAsync(editor, (start, end - start), files[0].Name, files[0].OpenReadAsync).ConfigureAwait(true);
+        await InsertImageAsync(target, selection, files[0].Name, files[0].OpenReadAsync).ConfigureAwait(true);
     }
 
     /// <summary>Puts an image file in place of a selection. A file that cannot be read is reported in the ribbon.</summary>
-    /// <param name="editor">The editor. Nothing is inserted when the ribbon has moved to another one by the time the file is read.</param>
+    /// <param name="target">Where the picture goes. Nothing is inserted when the ribbon has moved to another editor by the time the file is read.</param>
     /// <param name="selection">The text to replace.</param>
     /// <param name="name">The name of the file. Its extension gives the image type.</param>
     /// <param name="open">Opens the file.</param>
     /// <returns>A task that completes when the image is inserted or refused.</returns>
-    internal async Task InsertImageAsync(RichTextBox editor, (int Start, int Length) selection, string name, Func<Task<Stream>> open)
+    internal static async Task InsertImageAsync(RibbonImageTarget target, TextSlice selection, string name, Func<Task<Stream>> open)
     {
         try
         {
             await using var stream = await open().ConfigureAwait(true);
             await using var bytes = new MemoryStream();
             await stream.CopyToAsync(bytes).ConfigureAwait(true);
-            if (!ReferenceEquals(Editor, editor))
+            var editor = target.Editor;
+            if (!ReferenceEquals(target.Ribbon.Editor, editor))
             {
                 return;
             }
@@ -117,11 +126,11 @@ public sealed class RichTextEditorRibbon : UserControl
             _ = editor.Focus();
             editor.Select(selection.Start, selection.Length);
             editor.ReplaceSelectionWithHtml($"<img src=\"data:{RichTextBox.RichTextHelpers.GetImageMimeType(name)};base64,{Convert.ToBase64String(bytes.ToArray())}\" />");
-            _status.Text = string.Empty;
+            target.Status.Text = string.Empty;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            _status.Text = $"The image could not be read: {exception.Message}";
+            target.Status.Text = $"The image could not be read: {exception.Message}";
         }
     }
 
@@ -153,6 +162,13 @@ public sealed class RichTextEditorRibbon : UserControl
         ObserveEditor();
         base.OnDetachedFromVisualTree(e);
     }
+
+    /// <summary>Shows the system file picker for pictures.</summary>
+    /// <param name="storage">The platform storage.</param>
+    /// <returns>The picked files.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Task<IReadOnlyList<IStorageFile>> OpenImagePickerAsync(IStorageProvider storage) =>
+        storage.OpenFilePickerAsync(new() { Title = "Insert image", AllowMultiple = false, FileTypeFilter = [FilePickerFileTypes.ImageAll] });
 
     /// <summary>Adds a command button that preserves editor focus.</summary>
     /// <param name="panel">The command group.</param>
@@ -275,9 +291,9 @@ public sealed class RichTextEditorRibbon : UserControl
                 _status.Text = "Enter an absolute HTTP, HTTPS, or mail address.";
             }
         });
-        AddInsertion(insert, "Table 3 × 3", () => Editor?.InsertTable(DefaultTableDimension, DefaultTableDimension));
+        AddInsertion(insert, "Table 3 \u00D7 3", () => Editor?.InsertTable(DefaultTableDimension, DefaultTableDimension)); // multiplication sign
         AddInsertion(insert, "Page break", () => Editor?.InsertPageBreak());
-        var image = new RibbonButton { Content = "Image…", Focusable = false, Margin = new(ButtonMargin) };
+        var image = new RibbonButton { Content = "Image\u2026", Focusable = false, Margin = new(ButtonMargin) }; // ellipsis
         image.Click += OnImageClick;
         insert.Children.Add(image);
         _insertionControls.Add(image);
@@ -323,12 +339,8 @@ public sealed class RichTextEditorRibbon : UserControl
     /// <param name="e">The click event.</param>
     private async void OnImageClick(object? sender, RoutedEventArgs e)
     {
-        if (Editor is not { } editor || TopLevel.GetTopLevel(this)?.StorageProvider is not { CanOpen: true } storage)
-        {
-            return;
-        }
-
-        var options = new FilePickerOpenOptions { Title = "Insert image", AllowMultiple = false, FileTypeFilter = [FilePickerFileTypes.ImageAll] };
-        await InsertPickedImageAsync(editor, () => storage.OpenFilePickerAsync(options)).ConfigureAwait(true);
+        var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+        RibbonImageTarget? target = Editor is { } editor ? new(editor, this, _status) : null;
+        await PickImageAsync(target, storage?.CanOpen == true, storage).ConfigureAwait(true);
     }
 }

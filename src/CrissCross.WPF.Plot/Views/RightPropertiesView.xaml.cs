@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.Versioning;
 using System.Windows;
 using System.Windows.Controls;
@@ -61,6 +62,9 @@ public partial class RightPropertiesView : IViewFor<RightPropertiesViewModel>
     {
         InitializeComponent();
 
+        // The chart gives the editor a series as soon as one is chosen, which can be before the editor is first shown.
+        ViewModel = new();
+        DataContext = ViewModel;
         _ = this.WhenActivated(BindViewModel);
     }
 
@@ -110,61 +114,65 @@ public partial class RightPropertiesView : IViewFor<RightPropertiesViewModel>
     /// <param name="disposables">The activation disposables.</param>
     private void BindViewModel(ActivationDisposable disposables)
     {
-        ViewModel = new();
-        DataContext = ViewModel;
-        _ = this.BindCommand(ViewModel, static vm => vm.SaveConfiguration, static v => v.SaveBtn).DisposeWith(disposables);
+        var viewModel = ViewModel!;
+        _ = this.BindCommand(
+                viewModel,
+                [ExcludeFromCodeCoverage]
+                static (vm) => vm.SaveConfiguration,
+                static v => v.SaveBtn)
+            .DisposeWith(disposables);
 
         _ = new PropertyObservable<string?>(
-                ViewModel,
+                viewModel,
                 nameof(RightPropertiesViewModel.ItemName),
                 static source => ((RightPropertiesViewModel)source).ItemName,
                 true)
             .ObserveOn(RxSchedulers.MainThreadScheduler)
-            .Subscribe(value => ItemNameTextBox.Text = value)
+            .Subscribe(_ => ItemNameTextBox.Text = viewModel.ItemName)
             .DisposeWith(disposables);
-        _ = ObserveDependencyProperty(ItemNameTextBox, nameof(TextBox.Text), () => ViewModel.ItemName = ItemNameTextBox.Text)
+        _ = ObserveDependencyProperty(ItemNameTextBox, nameof(TextBox.Text), () => viewModel.ItemName = ItemNameTextBox.Text)
             .DisposeWith(disposables);
 
         _ = new PropertyObservable<double>(
-                ViewModel,
+                viewModel,
                 nameof(RightPropertiesViewModel.LineWidth),
                 static source => ((RightPropertiesViewModel)source).LineWidth,
                 true)
             .ObserveOn(RxSchedulers.MainThreadScheduler)
-            .Subscribe(value => LineWidthNumberBox.Value = value)
+            .Subscribe(_ => LineWidthNumberBox.Value = viewModel.LineWidth)
             .DisposeWith(disposables);
         _ = ObserveDependencyProperty(
                 LineWidthNumberBox,
                 nameof(NumberBox.Value),
-                () => ViewModel.LineWidth = LineWidthNumberBox.Value ?? 0D)
+                () => viewModel.LineWidth = LineWidthNumberBox.Value ?? 0D)
             .DisposeWith(disposables);
 
         _ = new PropertyObservable<string?>(
-                ViewModel,
+                viewModel,
                 nameof(RightPropertiesViewModel.LineColor),
                 static source => ((RightPropertiesViewModel)source).LineColor,
                 true)
             .ObserveOn(RxSchedulers.MainThreadScheduler)
-            .Subscribe(value => ColorsComboBox.SelectedItem = value)
+            .Subscribe(_ => ColorsComboBox.SelectedItem = viewModel.LineColor)
             .DisposeWith(disposables);
         _ = ObserveDependencyProperty(
                 ColorsComboBox,
                 nameof(ComboBox.SelectedItem),
-                () => ViewModel.LineColor = ColorsComboBox.SelectedItem as string)
+                () => viewModel.LineColor = ColorsComboBox.SelectedItem as string)
             .DisposeWith(disposables);
 
         _ = new PropertyObservable<string?>(
-                ViewModel,
+                viewModel,
                 nameof(RightPropertiesViewModel.ItemVisibility),
                 static source => ((RightPropertiesViewModel)source).ItemVisibility,
                 true)
             .ObserveOn(RxSchedulers.MainThreadScheduler)
-            .Subscribe(value => VisibilityComboBox.SelectedItem = value)
+            .Subscribe(_ => VisibilityComboBox.SelectedItem = viewModel.ItemVisibility)
             .DisposeWith(disposables);
         _ = ObserveDependencyProperty(
                 VisibilityComboBox,
                 nameof(ComboBox.SelectedItem),
-                () => ViewModel.ItemVisibility = VisibilityComboBox.SelectedItem as string)
+                () => viewModel.ItemVisibility = VisibilityComboBox.SelectedItem as string)
             .DisposeWith(disposables);
     }
 }

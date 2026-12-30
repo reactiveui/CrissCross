@@ -1,43 +1,14 @@
 // Copyright (c) ReactiveUI and Contributors. All rights reserved.
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
+using System.Runtime.CompilerServices;
 namespace CrissCross.Plot.Markers;
 
 /// <summary>Renders a downward-pointing open triangle marker.</summary>
 internal sealed class TriDown : IMarker
 {
-    /// <summary>The divisor used to calculate the triangle's radius from its side length.</summary>
-    private const double TriangleRadiusDivisor = 1.732D;
-
-    /// <summary>The factor used to calculate the horizontal vertex offset.</summary>
-    private const double HorizontalOffsetFactor = 0.866D;
-
-    /// <summary>The divisor used to calculate half of the triangle's radius.</summary>
-    private const float HalfSizeDivisor = 2F;
-
     /// <inheritdoc/>
-    public void Render(SKCanvas canvas, Paint paint, Pixel center, float size, MarkerStyle markerStyle)
-    {
-        // Length of each side of inscribing triangle = size
-        var radius = (float)(size / TriangleRadiusDivisor); // size / sqrt(3)
-        var horizontalOffset = (float)(radius * HorizontalOffsetFactor); // r * sqrt(3)/2
-        var verticalOffset = radius / HalfSizeDivisor;
-
-        using SKPathBuilder builder = new();
-
-        // Bottom line
-        builder.MoveTo(center.X, center.Y);
-        builder.LineTo(center.X, center.Y - radius);
-
-        // Left top line
-        builder.MoveTo(center.X, center.Y);
-        builder.LineTo(center.X - horizontalOffset, center.Y + verticalOffset);
-
-        // Right top line
-        builder.MoveTo(center.X, center.Y);
-        builder.LineTo(center.X + horizontalOffset, center.Y + verticalOffset);
-
-        using var path = builder.Detach();
-        Drawing.DrawPath(canvas, paint, path, markerStyle.LineStyle);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Render(SKCanvas canvas, Paint paint, Pixel center, float size, MarkerStyle markerStyle) =>
+        EquilateralTriangleMarker.DrawSpokes(canvas, paint, center, size, markerStyle, -1);
 }

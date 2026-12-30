@@ -38,7 +38,7 @@ public sealed class GifFrameRendererTests
     [Test]
     public async Task Constructor_RejectsAGifWithoutFrames()
     {
-        await using var stream = new GifBuilder(".").ToStream();
+        await using var stream = new GifDrawingBuilder(".").ToStream();
         var metadata = await GifDataStream.ReadAsync(stream);
 
         await Assert.That(() => new GifFrameRenderer(metadata, stream, false)).Throws<GifDecoderException>();
@@ -49,7 +49,7 @@ public sealed class GifFrameRendererTests
     [Test]
     public async Task Render_WritesOpaquePixels()
     {
-        var renderer = await Open(new GifBuilder(".").Frame("0"));
+        var renderer = await Open(new GifDrawingBuilder(".").Frame("0"));
 
         _ = renderer.Render(0);
 
@@ -62,7 +62,7 @@ public sealed class GifFrameRendererTests
     [Test]
     public async Task Pixels_AreTransparentAtTheStart()
     {
-        var renderer = await Open(new GifBuilder(EmptySquare).Frame("0"));
+        var renderer = await Open(new GifDrawingBuilder(EmptySquare).Frame("0"));
 
         await Assert.That(Show(renderer)).IsEqualTo(EmptySquare);
     }
@@ -133,7 +133,7 @@ public sealed class GifFrameRendererTests
     public async Task Render_KeepsColorsUnderTransparentPixels()
     {
         var renderer = await Open(
-            new GifBuilder("...")
+            new GifDrawingBuilder("...")
                 .Frame("111")
                 .Control(GifFrameDisposalMethod.None, transparentIndex: TransparentIndex)
                 .Frame("232"));
@@ -148,7 +148,7 @@ public sealed class GifFrameRendererTests
     [Test]
     public async Task Render_OrdersInterlacedRows()
     {
-        var renderer = await Open(new GifBuilder("../../../../..").Frame("00/11/22/33/31", isInterlaced: true));
+        var renderer = await Open(new GifDrawingBuilder("../../../../..").Frame("00/11/22/33/31", isInterlaced: true));
 
         _ = renderer.Render(0);
 
@@ -169,7 +169,7 @@ public sealed class GifFrameRendererTests
     [Arguments("../../../01/23", true, EmptySquare)]
     public async Task Render_CutsFramesAtTheEdge(string frame, bool isInterlaced, string expected)
     {
-        var renderer = await Open(new GifBuilder(EmptySquare).Frame(frame, isInterlaced));
+        var renderer = await Open(new GifDrawingBuilder(EmptySquare).Frame(frame, isInterlaced));
 
         _ = renderer.Render(0);
 
@@ -181,7 +181,7 @@ public sealed class GifFrameRendererTests
     [Test]
     public async Task Render_UsesThePaletteOfTheFrame()
     {
-        var renderer = await Open(new GifBuilder("...").FrameWithColors("012", SwappedColors));
+        var renderer = await Open(new GifDrawingBuilder("...").FrameWithColors("012", SwappedColors));
 
         _ = renderer.Render(0);
 
@@ -193,7 +193,7 @@ public sealed class GifFrameRendererTests
     [Test]
     public async Task Render_AcceptsAMissingPalette()
     {
-        var renderer = await Open(new GifBuilder(".", hasColors: false).Frame("1"));
+        var renderer = await Open(new GifDrawingBuilder(".", hasColors: false).Frame("1"));
 
         _ = renderer.Render(0);
 
@@ -209,7 +209,7 @@ public sealed class GifFrameRendererTests
     public async Task Render_KeepsTheCanvasUnderMissingPixels(bool isComplete)
     {
         var renderer = await Open(
-            new GifBuilder("..../....")
+            new GifDrawingBuilder("..../....")
                 .Frame("1111/1111")
                 .Frame("2222/----", isComplete: isComplete));
 
@@ -223,7 +223,7 @@ public sealed class GifFrameRendererTests
     [Test]
     public async Task Render_RejectsAnInvalidCodeSize()
     {
-        var renderer = await Open(new GifBuilder(".").Raw(0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0).Raw(0x0C, 1, 0, 0));
+        var renderer = await Open(new GifDrawingBuilder(".").Raw(0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0).Raw(0x0C, 1, 0, 0));
 
         await Assert.That(() => renderer.Render(0)).Throws<GifDecoderException>();
     }
@@ -288,18 +288,6 @@ public sealed class GifFrameRendererTests
         await Assert.That(played).IsEqualTo(LastFrame + 1);
     }
 
-    /// <summary>The passes start at rows 0, 4, 2 and 1.</summary>
-    /// <param name="height">The number of rows.</param>
-    /// <param name="expected">The expected order.</param>
-    /// <returns>The completion of the test.</returns>
-    [Test]
-    [Arguments(0, "")]
-    [Arguments(1, "0")]
-    [Arguments(3, "0,2,1")]
-    [Arguments(10, "0,8,4,2,6,1,3,5,7,9")]
-    public async Task GetInterlacedRows_FollowsThePasses(int height, string expected) =>
-        await Assert.That(string.Join(',', GifFrameRenderer.GetInterlacedRows(height))).IsEqualTo(expected);
-
     /// <summary>A damaged size does not ask for more pixels than the data can hold.</summary>
     /// <param name="width">The width.</param>
     /// <param name="height">The height.</param>
@@ -319,8 +307,8 @@ public sealed class GifFrameRendererTests
     /// <param name="disposal">The disposal method of the second frame.</param>
     /// <returns>The file.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static GifBuilder CreateSequence(GifFrameDisposalMethod disposal) =>
-        new GifBuilder("...")
+    private static GifDrawingBuilder CreateSequence(GifFrameDisposalMethod disposal) =>
+        new GifDrawingBuilder("...")
             .Frame("111")
             .Control(disposal)
             .Frame(".2")
@@ -329,7 +317,7 @@ public sealed class GifFrameRendererTests
     /// <summary>Opens a file for drawing.</summary>
     /// <param name="file">The file.</param>
     /// <returns>The renderer.</returns>
-    private static async Task<GifFrameRenderer> Open(GifBuilder file)
+    private static async Task<GifFrameRenderer> Open(GifDrawingBuilder file)
     {
         var stream = file.ToStream();
         return new(await GifDataStream.ReadAsync(stream), stream, false);

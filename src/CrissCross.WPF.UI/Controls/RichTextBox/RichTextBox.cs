@@ -9,7 +9,7 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Represents the RichTextBox type.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class RichTextBox : System.Windows.Controls.RichTextBox
 {
     /// <summary>Property for <see cref="IsTextSelectionEnabledProperty"/>.</summary>
@@ -28,8 +28,4 @@ public class RichTextBox : System.Windows.Controls.RichTextBox
         get => (bool)GetValue(IsTextSelectionEnabledProperty);
         set => SetValue(IsTextSelectionEnabledProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

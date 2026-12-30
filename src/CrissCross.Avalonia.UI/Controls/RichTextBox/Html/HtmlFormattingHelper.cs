@@ -13,19 +13,17 @@ namespace CrissCross.Avalonia.UI.Controls;
 /// <summary>Applies effective formatting to selected HTML leaves without crossing element boundaries.</summary>
 internal static class HtmlFormattingHelper
 {
-    /// <summary>Element names whose contents are not rendered.</summary>
-    private static readonly string[] OpaqueElementNames = ["script", "style", "head", "template"];
-
     /// <summary>Wraps selected HTML text leaves without crossing existing element boundaries.</summary>
     /// <param name="source">The source HTML.</param>
     /// <param name="start">The rendered start.</param>
     /// <param name="length">The rendered length.</param>
     /// <param name="opening">The opening annotation markup.</param>
     /// <param name="closing">The closing annotation markup.</param>
+    /// <param name="limits">The limits.</param>
     /// <returns>The annotated source.</returns>
-    internal static string WrapMarkup(string source, int start, int length, string opening, string closing)
+    internal static string WrapMarkup(string source, int start, int length, string opening, string closing, ControlResourceLimits limits)
     {
-        var (sourceStart, sourceLength) = HtmlTextProjection.Create(source).GetSourceRange(start, length);
+        var (sourceStart, sourceLength) = HtmlTextProjection.Create(source, limits).GetSourceRange(start, length);
         var result = new StringBuilder(source.Length);
         var position = 0;
         while (position < source.Length)
@@ -33,8 +31,7 @@ internal static class HtmlFormattingHelper
             var end = GetTokenEnd(source, position);
             var selectedStart = Math.Max(position, sourceStart);
             var selectedEnd = Math.Min(end, sourceStart + sourceLength);
-            var image = source.AsSpan(position, end - position).StartsWith("<img", StringComparison.OrdinalIgnoreCase);
-            if ((source[position] == '<' && !image) || selectedEnd <= selectedStart)
+            if (selectedEnd <= selectedStart || !IsDrawn(source, position))
             {
                 _ = result.Append(source, position, end - position);
             }
@@ -56,24 +53,25 @@ internal static class HtmlFormattingHelper
     /// <param name="start">The rendered selection start.</param>
     /// <param name="length">The rendered selection length.</param>
     /// <param name="formatType">The requested formatting.</param>
+    /// <param name="limits">The limits.</param>
     /// <returns>The updated HTML and effective formatting state.</returns>
-    internal static (string? Content, bool Applied) Toggle(string source, int start, int length, TextFormatType formatType)
+    internal static FormattingToggle Toggle(string source, int start, int length, TextFormatType formatType, ControlResourceLimits limits)
     {
-        var projection = HtmlTextProjection.Create(source);
+        var projection = HtmlTextProjection.Create(source, limits);
         var tag = GetTag(formatType);
         if (length <= 0 || start < 0 || start >= projection.Length || tag.Length == 0)
         {
-            return (source, false);
+            return new(source, false);
         }
 
-        var (hasContent, applied) = GetSelectionState(source, start, length, formatType);
+        var (hasContent, applied) = GetSelectionState(source, start, length, formatType, limits);
         if (!hasContent)
         {
-            return (source, false);
+            return new(source, false);
         }
 
         var (sourceStart, sourceLength) = projection.GetSourceRange(start, length);
-        return (ApplyToLeaves(source, (sourceStart, sourceStart + sourceLength), formatType, applied), applied);
+        return new(ApplyToLeaves(source, new(sourceStart, sourceStart + sourceLength), formatType, applied, limits), applied);
     }
 
     /// <summary>Reads the effective format of selected text.</summary>
@@ -81,10 +79,11 @@ internal static class HtmlFormattingHelper
     /// <param name="start">The rendered start.</param>
     /// <param name="length">The rendered length.</param>
     /// <param name="formatType">The requested format.</param>
+    /// <param name="limits">The limits.</param>
     /// <returns>Whether text exists and whether formatting should be applied.</returns>
-    private static (bool HasContent, bool Applied) GetSelectionState(string source, int start, int length, TextFormatType formatType)
+    private static SelectionFormatting GetSelectionState(string source, int start, int length, TextFormatType formatType, ControlResourceLimits limits)
     {
-        var segments = HtmlContentParser.Parse(HtmlSelectionFragment.Create(source, start, length));
+        var segments = HtmlContentParser.Parse(HtmlSelectionFragment.Create(source, start, length, limits), limits);
         var hasContent = false;
         var applied = false;
         foreach (var segment in GetTextLeaves(segments))
@@ -98,7 +97,7 @@ internal static class HtmlFormattingHelper
             applied |= !HasFormatting(segment, formatType);
         }
 
-        return (hasContent, applied);
+        return new(hasContent, applied);
     }
 
     /// <summary>Applies the requested state to selected source leaves.</summary>
@@ -106,15 +105,16 @@ internal static class HtmlFormattingHelper
     /// <param name="selection">The selected source boundaries.</param>
     /// <param name="formatType">The requested format.</param>
     /// <param name="applied">Whether the format is being applied.</param>
+    /// <param name="limits">The limits.</param>
     /// <returns>The updated source markup.</returns>
-    private static string ApplyToLeaves(string source, (int Start, int End) selection, TextFormatType formatType, bool applied)
+    private static string ApplyToLeaves(string source, SourceRange selection, TextFormatType formatType, bool applied, ControlResourceLimits limits)
     {
         var result = new StringBuilder(source.Length);
         var position = 0;
         while (position < source.Length)
         {
             var end = GetTokenEnd(source, position);
-            AppendToken(result, source, position, end, selection, formatType, applied);
+            AppendToken(result, source, new(position, end), selection, formatType, applied, limits);
             position = end;
         }
 
@@ -127,30 +127,41 @@ internal static class HtmlFormattingHelper
     /// <returns>The token end.</returns>
     private static int GetTokenEnd(string source, int start)
     {
-        if (source[start] != '<')
+        if (HtmlMarkup.IsMarkup(source, start))
         {
-            var next = source.IndexOf('<', start);
-            return next < 0 ? source.Length : next;
+            return HtmlMarkup.GetEnd(source, start);
         }
 
-        var end = FindTagEnd(source, start) + 1;
-        return end <= start ? source.Length : GetOpaqueEnd(source, start, end);
+        var end = start + 1;
+        while (end < source.Length && !HtmlMarkup.IsMarkup(source, end))
+        {
+            end++;
+        }
+
+        return end;
     }
 
     /// <summary>Copies a token and overrides selected leaf formatting.</summary>
     /// <param name="result">The output buffer.</param>
     /// <param name="source">The source markup.</param>
-    /// <param name="start">The token start.</param>
-    /// <param name="end">The token end.</param>
+    /// <param name="token">The token boundaries.</param>
     /// <param name="selection">The selected source boundaries.</param>
     /// <param name="formatType">The requested format.</param>
     /// <param name="applied">Whether the format is being applied.</param>
-    private static void AppendToken(StringBuilder result, string source, int start, int end, (int Start, int End) selection, TextFormatType formatType, bool applied)
+    /// <param name="limits">The limits.</param>
+    private static void AppendToken(
+        StringBuilder result,
+        string source,
+        SourceRange token,
+        SourceRange selection,
+        TextFormatType formatType,
+        bool applied,
+        ControlResourceLimits limits)
     {
-        var image = source.AsSpan(start, end - start).StartsWith("<img", StringComparison.OrdinalIgnoreCase);
+        var (start, end) = token;
         var selectedStart = Math.Max(start, selection.Start);
         var selectedEnd = Math.Min(end, selection.End);
-        if ((source[start] == '<' && !image) || selectedEnd <= selectedStart)
+        if (selectedEnd <= selectedStart || !IsDrawn(source, start))
         {
             _ = result.Append(source, start, end - start);
             return;
@@ -158,7 +169,7 @@ internal static class HtmlFormattingHelper
 
         var tag = GetTag(formatType);
         _ = result.Append(source, start, selectedStart - start);
-        var opening = applied ? $"<{tag}>" : GetResetTag(source, selectedStart, selectedEnd - selectedStart, formatType);
+        var opening = applied ? $"<{tag}>" : GetResetTag(source, selectedStart, selectedEnd - selectedStart, formatType, limits);
         _ = result.Append(opening).Append(source, selectedStart, selectedEnd - selectedStart);
         _ = result.Append(applied ? $"</{tag}>" : "</span>");
         _ = result.Append(source, selectedEnd, end - selectedEnd);
@@ -173,8 +184,9 @@ internal static class HtmlFormattingHelper
         TextFormatType.Bold => segment.IsBold,
         TextFormatType.Italic => segment.IsItalic,
         TextFormatType.Underline => segment.IsUnderline,
-        TextFormatType.Strikethrough => segment.IsStrikethrough,
-        _ => false,
+
+        // A format with no name is refused before anything asks this.
+        _ => segment.IsStrikethrough,
     };
 
     /// <summary>Gets the canonical HTML formatting element.</summary>
@@ -194,8 +206,9 @@ internal static class HtmlFormattingHelper
     /// <param name="start">The source leaf start.</param>
     /// <param name="length">The source leaf length.</param>
     /// <param name="formatType">The format to remove.</param>
+    /// <param name="limits">The limits.</param>
     /// <returns>The opening reset span.</returns>
-    private static string GetResetTag(string source, int start, int length, TextFormatType formatType)
+    private static string GetResetTag(string source, int start, int length, TextFormatType formatType, ControlResourceLimits limits)
     {
         if (formatType == TextFormatType.Bold)
         {
@@ -207,9 +220,10 @@ internal static class HtmlFormattingHelper
             return "<span style=\"font-style:normal\">";
         }
 
-        var renderedStart = HtmlTextProjection.Create(source[..start]).Length;
-        var renderedLength = HtmlTextProjection.Create(source[start..(start + length)]).Length;
-        var segments = HtmlContentParser.Parse(HtmlSelectionFragment.Create(source, renderedStart, renderedLength));
+        var projection = HtmlTextProjection.Create(source, limits);
+        var renderedStart = projection.GetTextOffset(start);
+        var renderedLength = projection.GetTextOffset(start + length) - renderedStart;
+        var segments = HtmlContentParser.Parse(HtmlSelectionFragment.Create(source, renderedStart, renderedLength, limits), limits);
         var otherDecoration = false;
         foreach (var segment in GetTextLeaves(segments))
         {
@@ -245,74 +259,9 @@ internal static class HtmlFormattingHelper
         }
     }
 
-    /// <summary>Skips comments and non-rendered content as a single unchanged token.</summary>
+    /// <summary>Determines whether a token is drawn.</summary>
     /// <param name="source">The source markup.</param>
     /// <param name="start">The token start.</param>
-    /// <param name="end">The opening tag end.</param>
-    /// <returns>The complete opaque token end.</returns>
-    private static int GetOpaqueEnd(string source, int start, int end)
-    {
-        var remaining = source.AsSpan(start);
-        if (remaining.StartsWith("<!--", StringComparison.Ordinal))
-        {
-            var commentEnd = source.IndexOf("-->", start + "<!--".Length, StringComparison.Ordinal);
-            return commentEnd < 0 ? source.Length : commentEnd + "-->".Length;
-        }
-
-        var name = GetOpaqueName(remaining);
-        if (name.Length == 0)
-        {
-            return end;
-        }
-
-        var closing = source.IndexOf($"</{name}", end, StringComparison.OrdinalIgnoreCase);
-        var closeEnd = closing < 0 ? -1 : FindTagEnd(source, closing);
-        return closeEnd < 0 ? source.Length : closeEnd + 1;
-    }
-
-    /// <summary>Identifies an opening tag for hidden content.</summary>
-    /// <param name="markup">The source from the opening tag.</param>
-    /// <returns>The hidden element name, or an empty string.</returns>
-    private static string GetOpaqueName(ReadOnlySpan<char> markup)
-    {
-        foreach (var name in OpaqueElementNames)
-        {
-            if (markup.StartsWith($"<{name}", StringComparison.OrdinalIgnoreCase))
-            {
-                return name;
-            }
-        }
-
-        return string.Empty;
-    }
-
-    /// <summary>Finds a tag boundary outside quoted attributes.</summary>
-    /// <param name="source">The source markup.</param>
-    /// <param name="start">The tag start.</param>
-    /// <returns>The closing bracket offset, or minus one.</returns>
-    private static int FindTagEnd(string source, int start)
-    {
-        var quote = '\0';
-        for (var index = start + 1; index < source.Length; index++)
-        {
-            var character = source[index];
-            if (quote != '\0')
-            {
-                if (character == quote)
-                {
-                    quote = '\0';
-                }
-            }
-            else if (character is '\'' or '"')
-            {
-                quote = character;
-            }
-            else if (character == '>')
-            {
-                return index;
-            }
-        }
-
-        return -1;
-    }
+    /// <returns><see langword="true"/> for text and pictures.</returns>
+    private static bool IsDrawn(string source, int start) => !HtmlMarkup.IsMarkup(source, start) || HtmlMarkup.IsPicture(source, start);
 }

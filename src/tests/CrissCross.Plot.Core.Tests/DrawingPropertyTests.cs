@@ -3,14 +3,19 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using CrissCross.Plot.Plottables;
 using CrissCross.Tests;
 using CsCheck;
 using SkiaSharp;
+using static CrissCross.Plot.Core.Tests.AutoScalerCases;
+using static CrissCross.Plot.Core.Tests.DrawingPrimitiveCases;
+using static CrissCross.Plot.Core.Tests.ReportedFaultCases;
+using static CrissCross.Plot.Core.Tests.SharedBranchContractCases;
 
 namespace CrissCross.Plot.Core.Tests;
 
 /// <summary>Compares drawn shapes with plain geometry, and checks each shape respects its style.</summary>
-public sealed class DrawingPropertyTests
+public sealed partial class DrawingPropertyTests
 {
     /// <summary>The size of the canvas, in pixels.</summary>
     private const int Size = 80;
@@ -174,6 +179,321 @@ public sealed class DrawingPropertyTests
         await Assert.That(IsBlank(Draw(fill, new(Colors.Black) { IsVisible = false }))).IsTrue();
     }
 
+    /// <summary>Checks every way of scaling works on items just added, which have no axes until something gives them some.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Scaling_WorksBeforeTheFirstDrawing()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(Gen.Int[0, Scalings.Length - 1], Gen.Int[0, AutoScalerCases.Most], Gen.Int[0, AutoScalerCases.Most], Drawn.Of), static input =>
+        {
+            var (way, x, y) = input;
+            using var plot = new Plot();
+            var left = (double)x + Past;
+            var bottom = (double)y + Past;
+            _ = plot.Add.Marker(left, bottom);
+            _ = plot.Add.Marker(left + 1, bottom + 1);
+            var (scale, scalesX, scalesY) = Scalings[way];
+            scale(plot.Axes);
+            var limits = plot.Axes.GetLimits();
+            var across = !scalesX || (limits.Left <= left && limits.Right >= left + 1);
+            var up = !scalesY || (limits.Bottom <= bottom && limits.Top >= bottom + 1);
+            return across && up;
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks items added but not yet drawn are scaled on the plot's default axes.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task AutoScaleAll_UsesTheDefaultAxesBeforeTheFirstDrawing()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(Gen.Int[1, Past], Gen.Int[1, Past], Drawn.Of), static input =>
+        {
+            var (x, y) = input;
+            using var plot = new Plot();
+            using var expected = new Plot();
+            var added = plot.Add.Marker(x, y);
+            _ = plot.Add.Scatter(-x, -y);
+            _ = expected.Add.Marker(x, y);
+            _ = expected.Add.Scatter(-x, -y);
+            plot.Axes.AutoScaler.AutoScaleAll(plot.PlottableList);
+            expected.Axes.AutoScale();
+            return added.Axes.XAxis == plot.Axes.Bottom
+                && added.Axes.YAxis == plot.Axes.Left
+                && plot.Axes.GetLimits() == expected.Axes.GetLimits();
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks every way of drawing a line leaves a mark.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Lines_AreDrawn()
+    {
+        var checks = PropertyCheck.Holds(Rect, static rect =>
+        {
+            Pixel from = new(rect.Left, rect.Top);
+            Pixel to = new(rect.Right, rect.Bottom);
+            PixelLine line = new(from, to);
+            LineStyle style = new(DrawingPrimitiveCases.Width, Colors.Black);
+            Pixel[] pixels = [from, to];
+            PixelLine[] lines = [line];
+            return DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.DrawLine(canvas, paint, line, style))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.DrawLine(canvas, paint, from, to, style))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.DrawLine(canvas, paint, new(from, to), Colors.Black, DrawingPrimitiveCases.Width, true, LinePattern.Solid))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.DrawLines(canvas, paint, lines, style))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.DrawLines(canvas, paint, pixels, style))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Inked(paint, () => Drawing.DrawLine(canvas, paint, line)))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Inked(paint, () => Drawing.DrawLine(canvas, paint, from, to)))
+                && LineStylesMark(style, line, rect);
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks every way of drawing a path leaves a mark.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Paths_AreDrawn()
+    {
+        var checks = PropertyCheck.Holds(Rect, static rect =>
+        {
+            Pixel[] pixels = [new(rect.Left, rect.Top), new(rect.Right, rect.Top), new(rect.Right, rect.Bottom)];
+            var outline = new PixelPath(pixels, true);
+            LineStyle line = new(DrawingPrimitiveCases.Width, Colors.Black);
+            FillStyle fill = new() { Color = Colors.Black };
+            LabelStyle label = new() { ForeColor = Colors.Black };
+            ArrowStyle arrow = new();
+            arrow.LineStyle.Color = Colors.Black;
+            arrow.LineStyle.Width = DrawingPrimitiveCases.Width;
+            arrow.FillStyle.Color = Colors.Black;
+            using SKPathBuilder builder = new();
+            builder.MoveTo(rect.Left, rect.Top);
+            builder.LineTo(rect.Right, rect.Top);
+            builder.LineTo(rect.Right, rect.Bottom);
+            builder.Close();
+            using var path = builder.Detach();
+            return DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.DrawLines(canvas, paint, path, line))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.DrawArrow(canvas, paint, path, arrow))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.DrawPath(canvas, paint, outline, line, "a", label))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.DrawPath(canvas, paint, path, line))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.FillPath(canvas, paint, path, fill))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.FillPath(canvas, paint, path, fill, rect))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Inked(paint, () => Drawing.DrawTextOnPath(canvas, paint, path, "abc", 0, 0)))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => line.Render(canvas, path, paint));
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks every way of drawing a rectangle or a round shape leaves a mark.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Shapes_AreDrawn()
+    {
+        var checks = PropertyCheck.Holds(Rect, static rect =>
+        {
+            LineStyle line = new(DrawingPrimitiveCases.Width, Colors.Black);
+            FillStyle fill = new() { Color = Colors.Black };
+            var middle = rect.Center;
+            var radius = rect.Width / DrawingPrimitiveCases.Halves;
+            PixelRect inner = new(
+                rect.Left + DrawingPrimitiveCases.Width,
+                rect.Right - DrawingPrimitiveCases.Width,
+                rect.Bottom - DrawingPrimitiveCases.Width,
+                rect.Top + DrawingPrimitiveCases.Width);
+            return DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.FillRectangle(canvas, rect, paint, fill))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Inked(paint, () => Drawing.DrawRoundRectangle(canvas, rect, paint, DrawingPrimitiveCases.Width, DrawingPrimitiveCases.Width)))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.DrawRectangle(canvas, rect, paint, line))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.DrawDebugRectangle(canvas, paint, rect, middle, Colors.Black))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.DrawCircle(canvas, middle, radius, line, paint))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.FillCircle(canvas, middle, radius, fill, paint))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.DrawOval(canvas, paint, line, rect))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.FillOval(canvas, paint, fill, rect))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.DrawArc(canvas, paint, line, rect, 0, Sweep))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.DrawEllipticalArc(canvas, paint, line, rect, 0, Sweep))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.DrawAnnularSector(canvas, paint, line, rect, inner, 0, Sweep))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.DrawEllipticalAnnulus(canvas, paint, line, rect, inner))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.FillEllipticalAnnulus(canvas, paint, fill, rect, inner))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.DrawSector(canvas, paint, line, rect, 0, Sweep));
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks a vector drawing refuses use once it has been turned into text, and can be released twice.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task VectorDrawings_EndOnce()
+    {
+        var checks = PropertyCheck.Holds(Gen.Int[1, EdgeCases.Most], static size =>
+        {
+            SvgImage image = new(size, size);
+            var text = image.GetXml();
+            var again = image.GetXml();
+            var refused = false;
+            try
+            {
+                _ = image.Canvas;
+            }
+            catch (InvalidOperationException)
+            {
+                refused = true;
+            }
+
+            image.Dispose();
+            image.Dispose();
+            return refused && text.Length > 0 && again.Length >= text.Length;
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks switches that change how things are drawn leave a plot drawable.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [Cultures]
+    public async Task DrawingSwitches_AreFollowed()
+    {
+        var checks = PropertyCheck.HoldsForSlowRule(Gen.Select(Gen.Int[1, OptionCases.Most], Gen.Bool, Drawn.Of), static input =>
+        {
+            var (size, on) = input;
+            using var plot = new Plot();
+            double[] values = [0, size, 0];
+            var line = plot.Add.Line(0, 0, size, size);
+            line.LineOnTop = on;
+            var symbol = plot.Add.Population([0, size, size]);
+            symbol.Marker.IsVisible = on;
+            symbol.Bar.IsVisible = on;
+            var radar = plot.Add.Radar([[1, size, 1]]);
+            radar.PolarAxis.IsVisible = true;
+            radar.IsAxisAboveData = on;
+            radar.Axes = new Axes { XAxis = plot.Axes.Bottom, YAxis = plot.Axes.Left };
+            var coxcomb = plot.Add.Coxcomb([size]);
+            var arrow = plot.Add.Arrow(new(0, 0), new(size, size));
+            arrow.ArrowOffset = on ? size : 0;
+            var axisLine = plot.Add.HorizontalLine(size);
+            axisLine.LegendText = "line";
+            axisLine.ExcludeFromLegend = on;
+            List<OHLC> prices = [new(1, size + 1, 0, size, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Unspecified), TimeSpan.FromDays(1))];
+            var candles = plot.Add.Candlestick(prices);
+            var fill = plot.Add.FillY((double[])[], [], []);
+            var lollipop = plot.Add.Lollipop(values);
+            lollipop.Orientation = on ? Orientation.Horizontal : Orientation.Vertical;
+            var gauge = plot.Add.RadialGaugePlot([1, size]);
+            gauge.CircularBackground = on;
+            var vectors = plot.Add.VectorField([new RootedCoordinateVector(new(0, 0), new(0, 0))]);
+            var triangle = plot.Add.TriangularAxis(on);
+            var open = plot.Add.Marker(size, size, MarkerShape.OpenCircleWithDot);
+            open.MarkerStyle.LineStyle.Width = on ? 1 : 0;
+
+            // The circular charts above hide the axes.
+            plot.Axes.Bottom.IsVisible = true;
+            plot.Axes.Left.IsVisible = true;
+            plot.Axes.Bottom.ShowDebugInformation = on;
+            plot.Axes.Left.ShowDebugInformation = on;
+            ((IStandardAxis)plot.Axes.Bottom).ClipLabel = on;
+            ((IStandardAxis)plot.Axes.Left).ClipLabel = on;
+            plot.Axes.Title.Label.Text = "title";
+            plot.Axes.Bottom.Label.Text = "across";
+            plot.Axes.Left.Label.Text = "up";
+            plot.Axes.Bottom.MajorTickStyle.Hairline = on;
+            plot.Grid.XAxisStyle.MajorLineStyle.Hairline = on;
+            plot.Grid.IsBeneathPlottables = on;
+            plot.RenderManager.ClearCanvasBeforeEachRender = true;
+            plot.FigureBackground.Color = on ? Colors.Red.WithAlpha((byte)size) : Colors.White;
+            plot.Axes.SetLimits(-size, size + size, -size, size + size);
+            plot.RenderInMemory(OptionCases.Side, OptionCases.Side);
+            if (on)
+            {
+                // A view narrower than a candle's pixel draws only its wick.
+                plot.Axes.SetLimitsX(-OptionCases.Side * OptionCases.Side, OptionCases.Side * OptionCases.Side);
+                plot.RenderInMemory(OptionCases.Side, OptionCases.Side);
+            }
+
+            return coxcomb is not null && candles is not null && fill.GetAxisLimits().Equals(AxisLimits.NoLimits) && vectors is not null && triangle is not null;
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks a renderer can be switched off, and a multiplot runs its steps before drawing.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Renderers_CopeWithMissingParts()
+    {
+        var checks = PropertyCheck.HoldsForSlowRule(Gen.Int[1, SharedBranchContractCases.Most], static size =>
+        {
+            var plot = new Plot();
+            _ = plot.Add.Marker(size, size);
+            plot.RenderInMemory(SharedBranchContractCases.Side, SharedBranchContractCases.Side);
+            var drawn = plot.RenderManager.RenderCount;
+            plot.RenderManager.EnableRendering = false;
+            plot.RenderInMemory(SharedBranchContractCases.Side, SharedBranchContractCases.Side);
+            var skipped = plot.RenderManager.RenderCount == drawn;
+            plot.Dispose();
+
+            Multiplot multiplot = new();
+            var ran = 0;
+            CountingAction counting = new();
+            multiplot.PreRenderActions.Add(counting);
+            using var surface = Drawing.CreateSurface(SharedBranchContractCases.Side, SharedBranchContractCases.Side);
+            PixelRect figure = new(0, SharedBranchContractCases.Side, SharedBranchContractCases.Side, 0);
+            multiplot.Render(surface.Canvas, figure);
+            ran += counting.Runs;
+            return skipped && ran == 1;
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks markers, pictures and text leave a mark, and a saved surface is a PNG file.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task MarkersPicturesAndText_AreDrawn()
+    {
+        var checks = PropertyCheck.Holds(Rect, static rect =>
+        {
+            var middle = rect.Center;
+            MarkerStyle marker = new(MarkerShape.FilledCircle, DrawingPrimitiveCases.Least) { FillColor = Colors.Black, LineColor = Colors.Black };
+            Pixel[] pixels = [middle];
+            uint[] argbs = [0xFF000000, 0xFF000000, 0xFF000000, 0xFF000000];
+            using var bitmap = Drawing.BitmapFromArgbs(argbs, DrawingPrimitiveCases.Halves, DrawingPrimitiveCases.Halves);
+            using var picture = SKImage.FromBitmap(bitmap);
+            using Image image = new(bitmap);
+            using var mask = Drawing.GetMaskColorFilter(Colors.Black, Colors.White);
+            return mask is not null
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.DrawMarker(canvas, paint, middle, marker))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.DrawMarkers(canvas, paint, pixels, marker))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.DrawMarkers(canvas, paint, (IReadOnlyList<Pixel>)pixels, marker, new Colormaps.Viridis()))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.DrawImage(canvas, bitmap, rect, paint))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.DrawImage(canvas, picture, rect, paint))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Drawing.DrawImage(canvas, image, rect, paint))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Inked(paint, () => Drawing.DrawText(canvas, "abc", middle, paint)))
+                && DrawingPrimitiveCases.Marks((canvas, paint) => Inked(paint, () => DrawShaped(canvas, middle, paint)));
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks drawing or filling a path of no points does nothing.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Paths_OfNoPointsDrawNothing()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(Gen.UInt, Gen.Bool, Drawn.Of), static input =>
+        {
+            var (argb, close) = input;
+            using SKBitmap bitmap = new(ReportedFaultCases.Maximum, ReportedFaultCases.Maximum);
+            using SKCanvas canvas = new(bitmap);
+            using var paint = Paint.NewDisposablePaint();
+            var color = Color.FromARGB(argb | Opaque);
+            LineStyle line = new() { Width = 1, Color = color };
+            FillStyle fill = new() { Color = color };
+            Pixel[] none = [];
+            Drawing.DrawPath(canvas, paint, none, line, close);
+            Drawing.DrawPath(canvas, paint, none, line, "label", new(), close);
+            Drawing.FillPath(canvas, paint, none, fill);
+            Drawing.FillPath(canvas, paint, none, fill, new(0, ReportedFaultCases.Maximum, ReportedFaultCases.Maximum, 0));
+            return bitmap.GetPixel(0, 0).Alpha == 0;
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
     /// <summary>Compares every pixel of a slice with the slice's geometry, apart from those too near an edge to tell.</summary>
     /// <param name="slice">The slice.</param>
     /// <param name="hole">The size of its hole, as a part of the whole.</param>
@@ -185,7 +505,7 @@ public sealed class DrawingPropertyTests
         for (var index = 0; index < Size * Size; index++)
         {
             var isFilled = pixels[(index * BytesPerPixel) + BytesPerPixel - 1] > byte.MaxValue / EdgeMargin;
-            var (row, column) = Math.DivRem(index, Size);
+            var row = Math.DivRem(index, Size, out var column);
             if (slice.Contains(column + PixelCenter, row + PixelCenter, hole) is { } expected && expected != isFilled)
             {
                 return false;
@@ -232,7 +552,8 @@ public sealed class DrawingPropertyTests
         /// <returns>The area.</returns>
         internal PixelRect GetArea(double size)
         {
-            var (width, height) = ((float)(RadiusX * size), (float)(RadiusY * size));
+            var width = (float)(RadiusX * size);
+            var height = (float)(RadiusY * size);
             return new(X - width, X + width, Y + height, Y - height);
         }
 
@@ -243,7 +564,8 @@ public sealed class DrawingPropertyTests
         /// <returns>The answer, or <see langword="null"/> too near an edge to tell.</returns>
         internal bool? Contains(double x, double y, double hole)
         {
-            var (across, down) = (x - X, y - Y);
+            var across = x - X;
+            var down = y - Y;
             var distance = Math.Sqrt((across * across) + (down * down));
             var size = Math.Sqrt((across * across / (RadiusX * RadiusX)) + (down * down / (RadiusY * RadiusY)));
             var margin = EdgeMargin / Math.Min(RadiusX, RadiusY);

@@ -1,13 +1,12 @@
 // Copyright (c) ReactiveUI and Contributors. All rights reserved.
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
-using System.Runtime.CompilerServices;
 
 namespace CrissCross.Plot.Plottables;
 
 /// <summary>Renders text at a position within the plot data area.</summary>
 [System.Diagnostics.DebuggerDisplay("Annotation: {IsVisible}")]
-public class Annotation : LabelStyleProperties, IPlottable, IHasLabel
+public partial class Annotation : IHasLabel, IPlottable
 {
     /// <summary>The default alpha of the annotation shadow.</summary>
     private const float DefaultShadowAlpha = 0.2F;
@@ -25,15 +24,7 @@ public class Annotation : LabelStyleProperties, IPlottable, IHasLabel
     public IEnumerable<LegendItem> LegendItems => LegendItem.None;
 
     /// <summary>Gets or sets the style used to render the annotation label.</summary>
-    public sealed override LabelStyle LabelStyle { get; set; } = new() { ShadowColor = Colors.Black.WithAlpha(DefaultShadowAlpha) };
-
-    /// <summary>Gets or sets the label style.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2310",
-        Justification = "The obsolete public property is retained for compatibility with existing annotation consumers.")]
-    [Obsolete("Interact properties in this class (e.g., LabelFontColor) or properties of LabelStyle")]
-    public LabelStyle Label { get => LabelStyle; set => LabelStyle = value; }
+    public LabelStyle LabelStyle { get; set; } = new() { ShadowColor = Colors.Black.WithAlpha(DefaultShadowAlpha) };
 
     /// <summary>Gets or sets the annotation text.</summary>
     public string Text { get => LabelText; set => LabelText = value; }
@@ -60,11 +51,6 @@ public class Annotation : LabelStyleProperties, IPlottable, IHasLabel
 
     /// <summary>Gets or sets the fractional area of the data rectangle used to position the annotation.</summary>
     public FractionRect FractionRect { get; set; } = FractionRect.Full;
-
-    /// <summary>Gets the axis limits required by this annotation. Annotations do not impose limits.</summary>
-    /// <returns>No axis limits.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public AxisLimits GetAxisLimits() => AxisLimits.NoLimits;
 
     /// <summary>Renders the annotation when it is visible.</summary>
     /// <param name="rp">The render context.</param>

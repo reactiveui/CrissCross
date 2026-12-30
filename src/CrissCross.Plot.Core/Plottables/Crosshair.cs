@@ -7,12 +7,6 @@ namespace CrissCross.Plot.Plottables;
 [System.Diagnostics.DebuggerDisplay("Crosshair: {HorizontalLine}")]
 public class Crosshair : IPlottable, IRenderLast, IHasMarker
 {
-    /// <summary>Gets or sets the obsolete font color field.</summary>
-    [Obsolete("Use TextColor and TextBackgroundColor instead", true)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2310", Justification = "Retained obsolete field for source and binary compatibility.")]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public Color FontColor { get; set; }
-
     /// <summary>Gets the horizontal line of the crosshair.</summary>
     public HorizontalLine HorizontalLine { get; } = new();
 
@@ -144,15 +138,6 @@ public class Crosshair : IPlottable, IRenderLast, IHasMarker
 
     /// <summary>Gets or sets the marker line width.</summary>
     public float MarkerLineWidth { get => MarkerStyle.LineWidth; set => MarkerStyle.LineWidth = value; }
-
-    /// <summary>Gets or sets the obsolete line style property.</summary>
-    [Obsolete(
-        "Assign values to LineColor, LineWidth, or LinePattern properties to set style for both lines. "
-        + "HorizontalLine and VerticalLine have properties that can be set individually as well.",
-        true)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2310", Justification = "Retained obsolete property for source and binary compatibility.")]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public LineStyle LineStyle { get; set; } = new();
 
     /// <summary>Gets or sets whether the crosshair contributes to autoscaling.</summary>
     public bool EnableAutoscale { get; set; }

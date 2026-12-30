@@ -3,13 +3,17 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using CrissCross.Plot.Plottables;
 using CrissCross.Tests;
 using CsCheck;
+using SkiaSharp;
+using static CrissCross.Plot.Core.Tests.LegendCases;
+using static CrissCross.Plot.Core.Tests.PlottableContractCases;
 
 namespace CrissCross.Plot.Core.Tests;
 
 /// <summary>Checks legends place their items without overlaps, and never change the plots they describe.</summary>
-public sealed class LegendPropertyTests
+public sealed partial class LegendPropertyTests
 {
     /// <summary>The most items in a legend.</summary>
     private const int MaximumItems = 12;
@@ -39,14 +43,14 @@ public sealed class LegendPropertyTests
     private static readonly double[] _falling = [1, 0];
 
     /// <summary>Makes legends, and the space each one has.</summary>
-    private static readonly Gen<(string[] Labels, int[] Markers, Orientation Orientation, bool Tight, PixelSize Space)> _legends =
+    private static readonly Gen<Drawn<string[], int[], Orientation, bool, PixelSize>> _legends =
         from labels in Gen.String[Gen.Char.AlphaNumeric, 1, MaximumLabel].Array[1, MaximumItems]
         from markers in Gen.Int[0, MaximumMarker].Array[labels.Length]
         from orientation in Gen.Enum<Orientation>()
         from tight in Gen.Bool
         from width in Gen.Int[1, MaximumSide]
         from height in Gen.Int[1, MaximumSide]
-        select (labels, markers, orientation, tight, new PixelSize((float)width, height));
+        select Drawn.Of(labels, markers, orientation, tight, new PixelSize((float)width, height));
 
     /// <summary>Checks a legend has a real size that fits its space, whatever its items need.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
@@ -58,10 +62,10 @@ public sealed class LegendPropertyTests
             using var plot = new Plot();
             using var paint = Paint.NewDisposablePaint();
             var legend = Configure(plot, input);
-            var layout = legend.GetLayout(input.Space, paint);
-            return layout.LegendItems.Length == input.Labels.Length
-                && layout.LegendRect.Width <= Math.Max(input.Space.Width, legend.Padding.Horizontal) + Tolerance
-                && layout.LegendRect.Height <= Math.Max(input.Space.Height, legend.Padding.Vertical) + Tolerance;
+            var layout = legend.GetLayout(input.Fifth, paint);
+            return layout.LegendItems.Length == input.First.Length
+                && layout.LegendRect.Width <= Math.Max(input.Fifth.Width, legend.Padding.Horizontal) + Tolerance
+                && layout.LegendRect.Height <= Math.Max(input.Fifth.Height, legend.Padding.Vertical) + Tolerance;
         });
 
         await Assert.That(checks).IsGreaterThan(0);
@@ -77,7 +81,7 @@ public sealed class LegendPropertyTests
             using var plot = new Plot();
             using var paint = Paint.NewDisposablePaint();
             var legend = Configure(plot, input);
-            var limited = legend.GetLayout(input.Space, paint);
+            var limited = legend.GetLayout(input.Fifth, paint);
             var free = legend.GetLayout(PixelSize.Infinity, paint);
             return AreSeparate(limited) && AreSeparate(free) && LabelsHaveRoom(free, paint);
         });
@@ -93,7 +97,9 @@ public sealed class LegendPropertyTests
         using var plot = new Plot();
         var scatter = plot.Add.Scatter(_rising, _rising);
         scatter.LegendText = "line";
-        var (shape, size, color) = (scatter.MarkerStyle.Shape, scatter.MarkerStyle.Size, scatter.MarkerStyle.FillColor);
+        var shape = scatter.MarkerStyle.Shape;
+        var size = scatter.MarkerStyle.Size;
+        var color = scatter.MarkerStyle.FillColor;
         var legend = plot.ShowLegend();
         legend.ManualItems.Add(new() { LabelText = "fill", FillColor = Colors.Red, MarkerColor = Colors.Transparent });
         legend.MarkerShapeOverride = MarkerShape.FilledSquare;
@@ -181,18 +187,119 @@ public sealed class LegendPropertyTests
         await Assert.That(legend.GetAxisLimits()).IsEqualTo(AxisLimits.NoLimits);
     }
 
+    /// <summary>Checks each change shows in the picture of the plot.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task EveryChange_ShowsInThePicture()
+    {
+        for (var which = 0; which < LegendCases.Changes.Length; which++)
+        {
+            await Assert.That(LegendCases.Shows(which, LegendCases.Size)).IsTrue().Because($"change {which} has to show, with {LegendCases.FontsInUse}");
+        }
+
+        var checks = PropertyCheck.HoldsForSlowRule(Gen.Select(Gen.Int[0, LegendCases.Changes.Length - 1], Gen.Int[0, LegendCases.Wide], Drawn.Of), static input => LegendCases.Shows(
+            input.First,
+            LegendCases.Size + input.Second));
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks the legend as a plot item is its own: it takes no room, lists nothing of its own, and can be hidden and drawn on a canvas.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Legend_TakesNoRoomAndDrawsAnywhere()
+    {
+        var checks = PropertyCheck.HoldsForSlowRule(Gen.Select(Gen.Int[1, Entries], Gen.Bool, Gen.Bool, Drawn.Of), static input =>
+        {
+            var (count, visible, multiline) = input;
+            using var plot = new Plot();
+            var legend = new Legend(plot) { TightHorizontalWrapping = multiline, SetBestFontOnEachRender = true, ShowItemRectangles_DEBUG = !visible };
+            for (var index = 0; index < count; index++)
+            {
+                legend.ManualItems.Add(new() { LabelText = "first\nsecond" });
+            }
+
+            legend.IsVisible = visible;
+            var before = double.IsNaN(legend.LastRenderSize.Width);
+            using SKBitmap bitmap = new(LegendCases.Size, LegendCases.Size);
+            using SKCanvas canvas = new(bitmap);
+            using var paint = Paint.NewDisposablePaint();
+            PixelRect whole = new(0, LegendCases.Size, LegendCases.Size, 0);
+            legend.Render(canvas, paint, whole, Alignment.UpperLeft);
+            LegendItem[] own = [.. legend.LegendItems];
+            using var image = legend.GetImage();
+            var listed = legend.GetItems().Length == count;
+            return legend.Plot == plot && before && listed && legend.LastRenderSize.Width > 0 && own.Length == 0
+                && legend.GetAxisLimits().Equals(AxisLimits.NoLimits)
+                && image.Width > 0
+                && legend.GetSvgXml().Contains("<svg", StringComparison.Ordinal)
+                && legend.GetLayout(new(LegendCases.Size, LegendCases.Size), paint).LegendItems.Length == count;
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks the text given to an item for the legend is listed there while the item is shown, and not while it is hidden.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [Cultures]
+    public async Task EveryItem_ListsItsLegendText()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(Gen.Int[0, PlottableCatalogue.Items.Count - 1], Gen.String[Gen.Char.AlphaNumeric, 1, MaximumText], Drawn.Of), static input =>
+        {
+            var (which, text) = input;
+            using var plot = new Plot();
+            var item = PlottableContractCases.Add(which, plot);
+            var before = plot.Legend.GetItems().Length;
+            if (item is not IHasLegendText named)
+            {
+                item.IsVisible = false;
+                return plot.Legend.GetItems().Length == 0 && before >= 0;
+            }
+
+            named.LegendText = text;
+            LegendItem[] own = [.. item.LegendItems];
+            var listed = Array.Exists(plot.Legend.GetItems(), entry => entry.LabelText == text)
+                && Array.Exists(own, entry => entry.LabelText == text);
+            item.IsVisible = false;
+            return named.LegendText == text && listed && plot.Legend.GetItems().Length == 0;
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks showing a legend with its own list of entries keeps them.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task ShowLegend_KeepsItsOwnEntries()
+    {
+        var checks = PropertyCheck.Holds(Gen.Int[0, ReportedFaultCases.Maximum], static count =>
+        {
+            using var plot = new Plot();
+            for (var index = 0; index < count; index++)
+            {
+                plot.Legend.ManualItems.Add(new());
+            }
+
+            var legend = plot.ShowLegend(plot.Legend.ManualItems);
+            return legend.ManualItems.Count == count;
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
     /// <summary>Sets up a legend.</summary>
     /// <param name="plot">The plot that owns it.</param>
     /// <param name="input">The items and layout.</param>
     /// <returns>The legend.</returns>
-    private static Legend Configure(Plot plot, (string[] Labels, int[] Markers, Orientation Orientation, bool Tight, PixelSize Space) input)
+    private static Legend Configure(Plot plot, in Drawn<string[], int[], Orientation, bool, PixelSize> input)
     {
         var legend = plot.Legend;
-        legend.Orientation = input.Orientation;
-        legend.TightHorizontalWrapping = input.Tight;
-        for (int i = 0; i < input.Labels.Length; i++)
+        legend.Orientation = input.Third;
+        legend.TightHorizontalWrapping = input.Fourth;
+        for (int i = 0; i < input.First.Length; i++)
         {
-            legend.ManualItems.Add(new() { LabelText = input.Labels[i], MarkerSize = input.Markers[i] });
+            legend.ManualItems.Add(new() { LabelText = input.First[i], MarkerSize = input.Second[i] });
         }
 
         return legend;

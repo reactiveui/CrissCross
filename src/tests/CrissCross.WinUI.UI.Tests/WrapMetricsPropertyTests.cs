@@ -38,13 +38,13 @@ public sealed class WrapMetricsPropertyTests
     public async Task GetSpacing_FillsTheRow()
     {
         var modes = Gen.OneOf(SpacingMode.Uniform, SpacingMode.StartAndEndOnly);
-        var inputs = Gen.Select(modes, Gen.Int[1, MaximumLength], Gen.Int[1, MaximumItemSize]);
+        var inputs = Gen.Select(modes, Gen.Int[1, MaximumLength], Gen.Int[1, MaximumItemSize], Drawn.Of);
 
         await Assert.That(() => inputs.Sample(
             static (mode, rowWidth, itemWidth) =>
             {
                 var count = WrapMetrics.GetItemsPerRow(rowWidth, itemWidth, MaximumCount);
-                var (inner, outer) = WrapMetrics.GetSpacing(mode, rowWidth, itemWidth, count);
+                var (inner, outer) = WrapRows.Spacing(mode, rowWidth, itemWidth, count);
                 var used = (count * itemWidth) + ((count - 1) * inner) + outer + outer;
                 return inner >= 0D && outer >= 0D && Math.Abs(used - Math.Max(rowWidth, itemWidth)) < Tolerance;
             },
@@ -61,7 +61,8 @@ public sealed class WrapMetricsPropertyTests
             Gen.Int[0, MaximumLength],
             Gen.Int[1, MaximumItemSize],
             Gen.Int[1, MaximumPerRow],
-            Gen.Int[1, MaximumCount]);
+            Gen.Int[1, MaximumCount],
+            Drawn.Of);
 
         await Assert.That(() => inputs.Sample(
             static (offset, length, itemHeight, itemsPerRow, itemCount) =>

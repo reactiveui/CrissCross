@@ -195,7 +195,7 @@ public static class MauiUiAppBuilderExtensions
         dictionary is CrissCrossMauiLightTheme or CrissCrossMauiDarkTheme or CrissCrossMauiHighContrastTheme;
 
     /// <summary>Updates one resource dictionary when the application's requested theme changes, without keeping the dictionary in memory.</summary>
-    private sealed class MauiUiThemeSubscription : IDisposable
+    internal sealed class MauiUiThemeSubscription : IDisposable
     {
         /// <summary>A weak reference to the resource dictionary, so that it can still be garbage collected.</summary>
         private readonly WeakReference<ResourceDictionary> _resources;
@@ -207,10 +207,16 @@ public static class MauiUiAppBuilderExtensions
         /// <param name="resources">The resource dictionary to update when the theme changes.</param>
         /// <param name="application">The application that raises requested theme changes.</param>
         public MauiUiThemeSubscription(ResourceDictionary resources, Application application)
-        {
-            _resources = new(resources);
-            _application = new(application);
+            : this(new WeakReference<ResourceDictionary>(resources), new WeakReference<Application>(application)) =>
             application.RequestedThemeChanged += HandleRequestedThemeChanged;
+
+        /// <summary>Initializes a new instance of the <see cref="MauiUiThemeSubscription"/> class without subscribing.</summary>
+        /// <param name="resources">The weak reference to the resource dictionary.</param>
+        /// <param name="application">The weak reference to the application.</param>
+        internal MauiUiThemeSubscription(WeakReference<ResourceDictionary> resources, WeakReference<Application> application)
+        {
+            _resources = resources;
+            _application = application;
         }
 
         /// <summary>Unsubscribes from the requested theme change event, if the application still exists.</summary>
@@ -227,17 +233,15 @@ public static class MauiUiAppBuilderExtensions
         /// <summary>Applies the light or dark theme when the requested theme changes. Unsubscribes if the resource dictionary has been garbage collected.</summary>
         /// <param name="sender">The application that raised the event.</param>
         /// <param name="args">The event data. This method does not use it.</param>
-        private void HandleRequestedThemeChanged(object? sender, AppThemeChangedEventArgs args)
+        internal void HandleRequestedThemeChanged(object? sender, AppThemeChangedEventArgs args)
         {
-            _ = args;
             if (!_resources.TryGetTarget(out var resources))
             {
                 Dispose();
                 return;
             }
 
-            var theme = sender is Application application ? application.RequestedTheme : AppTheme.Unspecified;
-            ApplyThemeResources(resources, ResolveThemeChoice(theme));
+            ApplyThemeResources(resources, ResolveThemeChoice(args.RequestedTheme));
         }
     }
 }

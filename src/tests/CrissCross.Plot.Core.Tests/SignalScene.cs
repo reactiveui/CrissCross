@@ -2,7 +2,6 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using CrissCross.Plot.DataSources;
 using CsCheck;
 using SkiaSharp;
 
@@ -65,9 +64,11 @@ internal sealed record SignalScene(double[] Xs, double[] Ys, double Scale, doubl
             reversed ? start : start + length);
 
     /// <summary>Gives a source the same view of the values as this scene.</summary>
+    /// <typeparam name="TSource">The kind of source.</typeparam>
     /// <param name="source">The source.</param>
     /// <returns>The same source.</returns>
-    internal SignalXYSourceBase Configure(SignalXYSourceBase source)
+    internal TSource Configure<TSource>(TSource source)
+        where TSource : ISignalXYSource
     {
         source.XScale = Scale;
         source.YScale = Scale;

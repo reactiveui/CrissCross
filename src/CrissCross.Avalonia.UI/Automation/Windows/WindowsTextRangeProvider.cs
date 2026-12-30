@@ -5,6 +5,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using System.Runtime.Versioning;
 using Avalonia.Automation.Peers;
 
@@ -15,11 +16,8 @@ namespace CrissCross.Avalonia.UI.Controls.Automation.Windows;
 #endif
 
 /// <summary>A Windows UI Automation text range, which is a span of a rich document between a start and an end insertion position.</summary>
-[ComVisible(true)]
-[ClassInterface(ClassInterfaceType.None)]
 [SupportedOSPlatform("windows")]
-[RequiresDynamicCode("Windows UI Automation uses built-in COM callable wrappers and VARIANT marshaling.")]
-[RequiresUnreferencedCode("Built-in COM callable wrappers require the public provider interface metadata.")]
+[GeneratedComClass]
 internal sealed partial class WindowsTextRangeProvider : IWindowsTextRangeProvider
 {
     /// <summary>The number of boundaries that surround one text unit, a start and an end.</summary>
@@ -37,11 +35,8 @@ internal sealed partial class WindowsTextRangeProvider : IWindowsTextRangeProvid
     /// <summary>The automation node that owns the rich document and runs calls on the editor thread.</summary>
     private readonly WindowsAutomationNode _node;
 
-    /// <summary>The stored start position of the range. It may be outside the document after the text changes.</summary>
-    private int _start;
-
-    /// <summary>The stored end position of the range. It may be outside the document after the text changes.</summary>
-    private int _end;
+    /// <summary>The stored range. Its positions may be outside the document after the text changes.</summary>
+    private DocumentRange _range;
 
     /// <summary>Initializes a new instance of the <see cref="WindowsTextRangeProvider"/> class.</summary>
     /// <param name="node">The automation node for the document that owns the range.</param>
@@ -50,19 +45,18 @@ internal sealed partial class WindowsTextRangeProvider : IWindowsTextRangeProvid
     internal WindowsTextRangeProvider(WindowsAutomationNode node, int start, int end)
     {
         _node = node;
-        _start = Math.Min(start, end);
-        _end = Math.Max(start, end);
+        _range = new(Math.Min(start, end), Math.Max(start, end));
     }
 
     /// <summary>Gets the rich text editor that holds the document.</summary>
-    /// <exception cref="InvalidOperationException">The automation node does not own a rich document.</exception>
-    private RichTextBox Editor => _node.Editor ?? throw new InvalidOperationException("The node does not own a rich document.");
+    /// <remarks>A range is only made for a node with an editor.</remarks>
+    private RichTextBox Editor => _node.Editor!;
 
     /// <summary>Gets the start position of the range, limited to the current length of the document.</summary>
-    private int Start => Math.Clamp(_start, 0, Editor.Document.Length);
+    private int Start => Math.Clamp(_range.Start, 0, Editor.Document.Length);
 
     /// <summary>Gets the end position of the range. It is never before the start or past the end of the document.</summary>
-    private int End => Math.Clamp(_end, Start, Editor.Document.Length);
+    private int End => Math.Clamp(_range.End, Start, Editor.Document.Length);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -191,8 +185,9 @@ internal sealed partial class WindowsTextRangeProvider : IWindowsTextRangeProvid
         var start = Start;
         var end = End;
         _ = GetEndpoint(endpoint);
-        _start = endpoint == WindowsTextPatternRangeEndpoint.Start ? offset : Math.Min(start, offset);
-        _end = endpoint == WindowsTextPatternRangeEndpoint.End ? offset : Math.Max(end, offset);
+        _range = endpoint == WindowsTextPatternRangeEndpoint.Start
+            ? new(offset, Math.Max(end, offset))
+            : new(Math.Min(start, offset), offset);
     }
 
     /// <summary>Changes the range to cover the whole text unit that contains its start. A text unit is a span such as a character or word.</summary>
@@ -201,8 +196,7 @@ internal sealed partial class WindowsTextRangeProvider : IWindowsTextRangeProvid
     {
         var boundaries = WindowsTextUnits.GetBoundaries(Editor, unit);
         var index = WindowsTextUnits.GetUnitIndex(boundaries, Start);
-        _start = boundaries[index];
-        _end = boundaries[Math.Min(index + 1, boundaries.Count - 1)];
+        _range = new(boundaries[index], boundaries[Math.Min(index + 1, boundaries.Count - 1)]);
     }
 
     /// <summary>Moves the range by a number of text units. An empty range stays empty. Other ranges end up covering one text unit.</summary>
@@ -220,15 +214,13 @@ internal sealed partial class WindowsTextRangeProvider : IWindowsTextRangeProvid
         if (Start == End)
         {
             var moved = WindowsTextUnits.MoveEndpoint(boundaries, Start, count);
-            _start = moved.Offset;
-            _end = moved.Offset;
+            _range = new(moved.Offset, moved.Offset);
             return moved.Moved;
         }
 
         var origin = WindowsTextUnits.GetUnitIndex(boundaries, Start);
         var target = (int)Math.Clamp((long)origin + count, 0, Math.Max(0, boundaries.Count - EndpointCount));
-        _start = boundaries[target];
-        _end = boundaries[Math.Min(target + 1, boundaries.Count - 1)];
+        _range = new(boundaries[target], boundaries[Math.Min(target + 1, boundaries.Count - 1)]);
         return target - origin;
     }
 

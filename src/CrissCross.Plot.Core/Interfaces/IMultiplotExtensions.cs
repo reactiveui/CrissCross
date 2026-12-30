@@ -8,6 +8,12 @@ namespace CrissCross.Plot;
 /// <summary>Provides convenience operations for multiplots.</summary>
 public static class IMultiplotExtensions
 {
+    /// <summary>The width used when none is given.</summary>
+    private const int DefaultWidth = 800;
+
+    /// <summary>The height used when none is given.</summary>
+    private const int DefaultHeight = 600;
+
     /// <summary>Collapses axes adjacent to the specified edge.</summary>
     /// <param name="plot">The plot whose axes should be collapsed.</param>
     /// <param name="edge">The edge whose axes should be collapsed.</param>
@@ -43,29 +49,63 @@ public static class IMultiplotExtensions
         /// <param name="width">The image width in pixels.</param>
         /// <param name="height">The image height in pixels.</param>
         /// <returns>The rendered multiplot image.</returns>
-        public Image Render(int width, int height)
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public Image Render(int width, int height) => multiplot.Render(width, height, null);
+
+        /// <summary>Creates an image within limits of its own and renders the multiplot onto it.</summary>
+        /// <param name="width">The image width in pixels.</param>
+        /// <param name="height">The image height in pixels.</param>
+        /// <param name="limits">The limits, or <see langword="null"/> to follow <see cref="PlotResourceLimits.Default"/>.</param>
+        /// <returns>The rendered multiplot image.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">The image would have too many pixels.</exception>
+        public Image Render(int width, int height, PlotResourceLimits? limits)
         {
+            (limits ?? PlotResourceLimits.Default).ThrowIfTooManyPixels(width, height, nameof(width));
             SKImageInfo imageInfo = new(width, height, SKColorType.Rgba8888, SKAlphaType.Premul);
-            using var surface = SKSurface.Create(imageInfo);
+            using var surface = Surfaces.Create(imageInfo);
             PixelRect rect = new(0, width, height, 0);
             multiplot.Render(surface.Canvas, rect);
-            return new(surface);
+            return new(surface, limits);
         }
 
         /// <summary>Renders the multiplot into the clip boundary of a surface.</summary>
         /// <param name="surface">The surface to render into.</param>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void Render(SKSurface surface) => multiplot.Render(surface.Canvas, surface.Canvas.DeviceClipBounds.ToPixelRect());
+        public void Render(SKSurface surface) => multiplot.Render(surface.Canvas, CanvasClip.InCanvasUnits(surface.Canvas));
+
+        /// <summary>Saves the multiplot as a PNG image file.</summary>
+        /// <param name="filename">The destination file path.</param>
+        /// <returns>Information about the saved image.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public SavedImageInfo SavePng(string filename) =>
+            multiplot.SavePng(filename, DefaultWidth, DefaultHeight);
+
+        /// <summary>Saves the multiplot as a PNG image file.</summary>
+        /// <param name="filename">The destination file path.</param>
+        /// <param name="width">The image width in pixels.</param>
+        /// <returns>Information about the saved image.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public SavedImageInfo SavePng(string filename, int width) =>
+            multiplot.SavePng(filename, width, DefaultHeight);
 
         /// <summary>Saves the multiplot as a PNG image file.</summary>
         /// <param name="filename">The destination file path.</param>
         /// <param name="width">The image width in pixels.</param>
         /// <param name="height">The image height in pixels.</param>
         /// <returns>Information about the saved image.</returns>
-        [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Existing optional dimensions are retained for source and binary compatibility.")]
-        public SavedImageInfo SavePng(string filename, int width = 800, int height = 600)
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public SavedImageInfo SavePng(string filename, int width, int height) => multiplot.SavePng(filename, width, height, null);
+
+        /// <summary>Saves the multiplot as a PNG image file, within limits of its own.</summary>
+        /// <param name="filename">The destination file path.</param>
+        /// <param name="width">The image width in pixels.</param>
+        /// <param name="height">The image height in pixels.</param>
+        /// <param name="limits">The limits, or <see langword="null"/> to follow <see cref="PlotResourceLimits.Default"/>.</param>
+        /// <returns>Information about the saved image.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">The image would have too many pixels.</exception>
+        public SavedImageInfo SavePng(string filename, int width, int height, PlotResourceLimits? limits)
         {
-            using var image = multiplot.Render(width, height);
+            using var image = multiplot.Render(width, height, limits);
             return image.SavePng(filename);
         }
 

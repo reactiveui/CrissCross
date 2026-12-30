@@ -6,11 +6,12 @@ using CrissCross.Plot.Plottables;
 using CrissCross.Tests;
 using CsCheck;
 using SkiaSharp;
+using static CrissCross.Plot.Core.Tests.ForwardedCases;
 
 namespace CrissCross.Plot.Core.Tests;
 
 /// <summary>Checks spans keep their edges in order, follow the pointer and stay visible.</summary>
-public sealed class AxisSpanPropertyTests
+public sealed partial class AxisSpanPropertyTests
 {
     /// <summary>The largest coordinate.</summary>
     private const int Maximum = 20;
@@ -34,12 +35,13 @@ public sealed class AxisSpanPropertyTests
             from isResizable in Gen.Bool
             from isDraggable in Gen.Bool
             from isVertical in Gen.Bool
-            select (First: first, Second: second, Pointer: pointer, Target: target, IsResizable: isResizable, IsDraggable: isDraggable, IsVertical: isVertical);
+            select new SpanDrag(first, second, pointer, target, isResizable, isDraggable, isVertical);
 
         var checks = PropertyCheck.Holds(inputs, static input =>
         {
             var span = Create(input.First, input.Second, input.IsVertical);
-            (span.IsResizable, span.IsDraggable) = (input.IsResizable, input.IsDraggable);
+            span.IsResizable = input.IsResizable;
+            span.IsDraggable = input.IsDraggable;
             var held = span.UnderMouse(CreatePointer(input.Pointer));
             var isOnEdge = input.IsResizable && (input.Pointer == input.First || input.Pointer == input.Second);
             var isInside = input.Pointer >= Math.Min(input.First, input.Second) && input.Pointer <= Math.Max(input.First, input.Second);
@@ -80,8 +82,8 @@ public sealed class AxisSpanPropertyTests
     {
         var span = Create(Maximum, 1, isVertical);
         var limits = span.GetAxisLimits();
-        var (own, other) = isVertical ? (limits.YRange, limits.XRange) : (limits.XRange, limits.YRange);
-        await Assert.That((own.Min, own.Max)).IsEqualTo((1D, (double)Maximum));
+        var (own, other) = isVertical ? Drawn.Of(limits.YRange, limits.XRange) : Drawn.Of(limits.XRange, limits.YRange);
+        await Assert.That(Drawn.Of(own.Min, own.Max)).IsEqualTo(Drawn.Of(1D, (double)Maximum));
         await Assert.That(double.IsFinite(other.Span)).IsFalse();
 
         span.EnableAutoscale = false;
@@ -99,9 +101,10 @@ public sealed class AxisSpanPropertyTests
         using var plot = new Plot();
         plot.HideAxesAndGrid();
         var span = Create(0, 0, isVertical);
-        (span.FillColor, span.LineWidth) = (Colors.Red, 0);
+        span.FillColor = Colors.Red;
+        span.LineWidth = 0;
         _ = plot.Add.Plottable(span);
-        var (low, high) = isReversed ? (1, -1) : (-1, 1);
+        var (low, high) = isReversed ? Drawn.Of(1, -1) : Drawn.Of(-1, 1);
         plot.Axes.SetLimits(low, high, low, high);
         using var picture = new SKBitmap(Size, Size);
         using var canvas = new SKCanvas(picture);
@@ -117,21 +120,56 @@ public sealed class AxisSpanPropertyTests
         await Assert.That(changed).IsBetween(Size, Size + Size);
     }
 
+    /// <summary>Checks the fill shortcuts and the other members a derived span and line get.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task DerivedSpanAndLine_KeepWhatIsSet()
+    {
+        var checks = PropertyCheck.Holds(ForwardedCases.SampleValues, static values =>
+        {
+            PlainSpan span = new() { LegendText = values.Text, IsVisible = values.Flag, IsDraggable = values.Flag, IsResizable = values.Flag };
+            span.EnableAutoscale = values.Flag;
+            span.FillColor = values.Color;
+            var filled = span.FillStyle.Color == values.Color && span.FillColor == values.Color;
+            span.FillHatchColor = values.Color;
+            span.FillHatch = null;
+            filled = filled && span.FillStyle.HatchColor == values.Color && span.FillHatchColor == values.Color && span.FillHatch is null;
+            var items = (List<LegendItem>)[.. span.LegendItems];
+
+            PlainLine line = new() { LegendText = values.Text, IsVisible = values.Flag, IsDraggable = values.Flag, Position = values.Number };
+            line.ExcludeFromLegend = false;
+            line.EnableAutoscale = values.Flag;
+            line.Color = values.Color;
+
+            return filled
+                && items.Count == 1
+                && items[0].LabelText == values.Text
+                && !span.IsUnderMouse(default)
+                && span.Axes is not null
+                && line.LineStyle.Color == values.Color
+                && line.Color == values.Color
+                && Only(line.LegendItems).LabelText == values.Text
+                && Exactly.Same(line.Position, values.Number);
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
     /// <summary>Creates a span.</summary>
     /// <param name="first">The first edge.</param>
     /// <param name="second">The second edge.</param>
     /// <param name="isVertical">Whether the span is vertical.</param>
     /// <returns>The span.</returns>
-    private static AxisSpan Create(double first, double second, bool isVertical) =>
+    private static IAxisSpan Create(double first, double second, bool isVertical) =>
         isVertical ? new VerticalSpan { Bottom = first, Top = second } : new HorizontalSpan { Left = first, Right = second };
 
     /// <summary>Gets the edges of a span in order.</summary>
     /// <param name="span">The span.</param>
     /// <returns>The lower and upper edges.</returns>
-    private static (double Low, double High) GetEdges(AxisSpan span)
+    private static Drawn<double, double> GetEdges(IAxisSpan span)
     {
         var range = span is VerticalSpan vertical ? vertical.YRange : ((HorizontalSpan)span).XRange;
-        return (range.Min, range.Max);
+        return new(range.Min, range.Max);
     }
 
     /// <summary>Creates the area around the pointer, which is smaller than the distance between whole numbers.</summary>

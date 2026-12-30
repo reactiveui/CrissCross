@@ -15,7 +15,7 @@ namespace CrissCross.Avalonia.UI.Controls;
 
 /// <summary>A window for showing a message and collecting the user's choice. It stays on top of other windows.</summary>
 [System.Diagnostics.DebuggerDisplay("MessageBox: {ShowTitle}")]
-public class MessageBox : Window
+public class MessageBox : global::Avalonia.Controls.Window
 {
     /// <summary>Identifies the <see cref="ShowTitle"/> styled property.</summary>
     public static readonly StyledProperty<bool> ShowTitleProperty = AvaloniaProperty.Register<MessageBox, bool>(
@@ -52,11 +52,8 @@ public class MessageBox : Window
         bool
     >(nameof(IsSecondaryButtonEnabled), true);
 
-    /// <summary>Completes the task returned by <c>ShowDialogAsync</c> with the chosen result.</summary>
-    private TaskCompletionSource<MessageBoxResult>? _tcs;
-
-    /// <summary>The result to give when the window has closed.</summary>
-    private MessageBoxResult _result;
+    /// <summary>The showing of the message box.</summary>
+    private MessageBoxState _state;
 
     /// <summary>Initializes a new instance of the <see cref="MessageBox"/> class. The window is set to stay on top.</summary>
     public MessageBox()
@@ -107,6 +104,9 @@ public class MessageBox : Window
         set => SetValue(IsSecondaryButtonEnabledProperty, value);
     }
 
+    /// <inheritdoc />
+    protected override Type StyleKeyOverride => GetType();
+
     /// <summary>Shows the message box with no owner window and waits for a result.</summary>
     /// <returns>A task that gives the chosen result, or <see cref="MessageBoxResult.None"/> if the window is closed without a choice.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -116,7 +116,7 @@ public class MessageBox : Window
     /// <param name="owner">The owner window, or null to show the message box without an owner.</param>
     /// <returns>A task that gives the chosen result, or <see cref="MessageBoxResult.None"/> if the window is closed without a choice.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Task<MessageBoxResult> ShowDialogAsync(Window? owner) => ShowDialogAsync(owner, CancellationToken.None);
+    public Task<MessageBoxResult> ShowDialogAsync(global::Avalonia.Controls.Window? owner) => ShowDialogAsync(owner, CancellationToken.None);
 
     /// <summary>Shows the message box with no owner window and waits for a result.</summary>
     /// <param name="cancellationToken">A token that closes the message box.</param>
@@ -131,12 +131,12 @@ public class MessageBox : Window
     /// <param name="cancellationToken">A token that closes the message box.</param>
     /// <returns>A task that gives the chosen result, or <see cref="MessageBoxResult.None"/> if the window is closed without a choice.</returns>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is cancelled before the window closes.</exception>
-    public async Task<MessageBoxResult> ShowDialogAsync(Window? owner, CancellationToken cancellationToken)
+    public async Task<MessageBoxResult> ShowDialogAsync(global::Avalonia.Controls.Window? owner, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
         var completion = new TaskCompletionSource<MessageBoxResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _tcs = completion;
+        _state = _state with { Completion = completion };
 
         var tokenRegistration = cancellationToken.UnsafeRegister(
             o => completion.TrySetCanceled((CancellationToken)o!),
@@ -171,7 +171,7 @@ public class MessageBox : Window
     /// <param name="result">The result that the waiting <c>ShowDialogAsync</c> task returns.</param>
     public void Close(MessageBoxResult result)
     {
-        _result = result;
+        _state = _state with { Result = result };
         Close();
     }
 
@@ -187,14 +187,14 @@ public class MessageBox : Window
             return;
         }
 
-        _result = MessageBoxResult.None;
+        _state = _state with { Result = MessageBoxResult.None };
     }
 
     /// <inheritdoc/>
     protected override void OnClosed(EventArgs e)
     {
         base.OnClosed(e);
-        _tcs?.TrySetResult(_result);
+        _state.Completion?.TrySetResult(_state.Result);
     }
 
     /// <summary>Handles a button click by closing the message box with the matching result.</summary>
@@ -216,30 +216,9 @@ public class MessageBox : Window
     /// <param name="e">The click.</param>
     private void OnTemplateButtonClick(object? sender, RoutedEventArgs e)
     {
-        if (e.Source is not Control source || !ReferenceEquals(source.TemplatedParent, this))
+        if (TemplateButtonSource.Find(e.Source, this, MessageBoxButton.Primary, MessageBoxButton.Secondary, MessageBoxButton.Close) is { } button)
         {
-            return;
-        }
-
-        switch (source.Name)
-        {
-            case "PART_PrimaryButton":
-                {
-                    OnButtonClick(MessageBoxButton.Primary);
-                    break;
-                }
-
-            case "PART_SecondaryButton":
-                {
-                    OnButtonClick(MessageBoxButton.Secondary);
-                    break;
-                }
-
-            case "PART_CloseButton":
-                {
-                    OnButtonClick(MessageBoxButton.Close);
-                    break;
-                }
+            OnButtonClick(button);
         }
     }
 }

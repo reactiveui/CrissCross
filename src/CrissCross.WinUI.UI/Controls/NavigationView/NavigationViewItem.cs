@@ -5,6 +5,7 @@
 using System.Collections;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml.Controls;
@@ -97,9 +98,6 @@ public partial class NavigationViewItem
         typeof(NavigationViewItem),
         new(NavigationCacheMode.Disabled));
 
-    /// <summary>The template element chevron grid.</summary>
-    private const string TemplateElementChevronGrid = "PART_ChevronGrid";
-
     /// <summary>The name of the element that shows the item without its child menu.</summary>
     private const string TemplateElementMainBorder = "MainBorder";
 
@@ -119,28 +117,10 @@ public partial class NavigationViewItem
     /// <summary>The parts of the current template that show elements of the application.</summary>
     private readonly TemplateContent _templateContent = new();
 
-    /// <summary>The element that shows the item without its child menu.</summary>
-    private Microsoft.UI.Xaml.Controls.Border? _mainBorder;
-
-    /// <summary>The popup with the child menu, in the templates that use one.</summary>
-    private Microsoft.UI.Xaml.Controls.Primitives.Popup? _subMenuPopup;
-
-    /// <summary>The element that shows the icon.</summary>
-    private ContentPresenter? _iconPresenter;
-
-    /// <summary>The icon whose size comes from the template.</summary>
-    private Microsoft.UI.Xaml.Controls.FontIcon? _sizedIcon;
-
-    /// <summary>True while the pointer is over the item itself and not over its child menu.</summary>
-    private bool _isPointerOver;
-
-    /// <summary>Prevents repeated disposal of the item's subscriptions.</summary>
-    private int _disposed;
-
     /// <summary>Initializes a new instance of the <see cref="NavigationViewItem"/> class.</summary>
     public NavigationViewItem()
     {
-        DefaultStyleKey = typeof(NavigationViewItem);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(NavigationViewItem));
         Id = Guid.NewGuid().ToString("n");
         ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.Hand);
 
@@ -148,33 +128,16 @@ public partial class NavigationViewItem
         menuItems.CollectionChanged += OnMenuItems_CollectionChanged;
         SetValue(MenuItemsProperty, menuItems);
 
-        Click += static (sender, _) => ((NavigationViewItem)sender).OnClick();
+        Click += OnItemClick;
         Loaded += static (sender, _) => ((NavigationViewItem)sender).EnsureTargetPageTag();
         IsEnabledChanged += static (sender, _) => ((NavigationViewItem)sender).UpdateVisualStates(true);
-        _ = RegisterPropertyChangedCallback(IsPressedProperty, static (sender, _) => ((NavigationViewItem)sender).UpdateVisualStates(true));
-        _ = RegisterPropertyChangedCallback(ContentProperty, static (sender, _) => ((NavigationViewItem)sender).UpdateVisualStates(false));
-    }
-
-    /// <summary>Initializes a new instance of the <see cref="NavigationViewItem"/> class.</summary>
-    /// <param name="targetPageType">Target page type.</param>
-    public NavigationViewItem(Type targetPageType)
-        : this() => SetValue(TargetPageTypeProperty, targetPageType);
-
-    /// <summary>Initializes a new instance of the <see cref="NavigationViewItem"/> class.</summary>
-    /// <param name="name">Display name.</param>
-    /// <param name="targetPageType">Target page type.</param>
-    public NavigationViewItem(string name, Type targetPageType)
-        : this(targetPageType) => SetValue(ContentProperty, name);
-
-    /// <summary>Initializes a new instance of the <see cref="NavigationViewItem"/> class.</summary>
-    /// <param name="name">Display name.</param>
-    /// <param name="icon">Symbol icon.</param>
-    /// <param name="targetPageType">Target page type.</param>
-    public NavigationViewItem(string name, SymbolRegular icon, Type targetPageType)
-        : this(targetPageType)
-    {
-        SetValue(ContentProperty, name);
-        SetValue(IconProperty, new SymbolIcon { Symbol = icon });
+        _ = RegisterPropertyChangedCallback(IsPressedProperty, OnIsPressedChanged);
+        _ = RegisterPropertyChangedCallback(ContentProperty, static (sender, _) =>
+        {
+            var item = (NavigationViewItem)sender;
+            item.UpdateVisualStates(false);
+            item.ParentView?.RefreshSuggestions();
+        });
     }
 
     /// <summary>Initializes a new instance of the <see cref="NavigationViewItem"/> class.</summary>
@@ -192,27 +155,98 @@ public partial class NavigationViewItem
         }
     }
 
-    /// <summary>Initializes a new instance of the <see cref="NavigationViewItem"/> class.</summary>
-    /// <param name="name">The label to display in the menu.</param>
-    /// <param name="targetPageTag">The key used to open the destination by name.</param>
-    /// <param name="targetPageType">The page type to create for the destination.</param>
-    internal NavigationViewItem(string name, string targetPageTag, Type targetPageType)
-        : this(name, targetPageType) => TargetPageTag = targetPageTag;
-
     /// <summary>Gets a value indicating whether a click opens a page or a view model.</summary>
     internal bool HasDestination => TargetPageType is not null || TargetViewModelType is not null;
 
     /// <summary>Gets or sets the view that shows this item.</summary>
-    internal NavigationView? ParentView { get; set; }
+    internal NavigationView? ParentView
+    {
+        get => _state.ParentView;
+        set => _state = _state with { ParentView = value };
+    }
 
     /// <summary>Gets or sets the chevron grid element from template.</summary>
     protected Microsoft.UI.Xaml.Controls.Grid? ChevronGrid { get; set; }
 
-    /// <summary>Releases the links to the view and to the parent item.</summary>
-    public void Dispose()
+    /// <summary>Decides whether a press is on the arrow that opens the child menu.</summary>
+    /// <param name="canToggle">Whether the item has a child menu, the left button is pressed and the left pane is open.</param>
+    /// <param name="x">The horizontal position of the press within the item.</param>
+    /// <param name="width">The width of the item.</param>
+    /// <param name="chevronWidth">The width of the arrow, or <see langword="null"/> when the template has none.</param>
+    /// <returns>Whether the press is on the arrow.</returns>
+    internal static bool IsChevronPress(bool canToggle, double x, double width, double? chevronWidth) =>
+        canToggle && x > width - chevronWidth;
+
+    /// <summary>Opens or closes the child menu for a press on the arrow.</summary>
+    /// <param name="item">The pressed item.</param>
+    /// <param name="position">The position of the press within the item.</param>
+    /// <param name="isLeftButton">Whether the left button is pressed.</param>
+    /// <returns>What the press did.</returns>
+    internal static NavigationViewItemPress HandlePress(NavigationViewItem item, Windows.Foundation.Point position, bool isLeftButton)
     {
-        Dispose(true);
-        GC.SuppressFinalize(this);
+        // The child menu is part of this control, so a press between its items must not press this item.
+        if (item._state.MainBorder is not null && position.Y > item._state.MainBorder.ActualHeight)
+        {
+            return NavigationViewItemPress.Ignored;
+        }
+
+        var navigationView = NavigationView.GetNavigationParent(item);
+        var isOpenLeftPane = navigationView is { IsPaneOpen: true, PaneDisplayMode: NavigationViewPaneDisplayMode.Left };
+        if (!IsChevronPress(item.HasMenuItems && isLeftButton && isOpenLeftPane, position.X, item.ActualWidth, item.ChevronGrid?.ActualWidth))
+        {
+            return NavigationViewItemPress.PressItem;
+        }
+
+        item.IsExpanded = !item.IsExpanded;
+        UpdateActiveChildExpansion(item, item.IsExpanded, navigationView!);
+        return NavigationViewItemPress.Toggled;
+    }
+
+    /// <summary>Moves the mark between an item and its active child after the child menu opens or closes.</summary>
+    /// <param name="item">The item with the child menu.</param>
+    /// <param name="isExpanded">Whether the child menu is now open.</param>
+    /// <param name="navigationView">The navigation view.</param>
+    internal static void UpdateActiveChildExpansion(INavigationViewItem item, bool isExpanded, INavigationView navigationView)
+    {
+        foreach (var menuItem in item.MenuItems)
+        {
+            if (menuItem is not INavigationViewItem { IsActive: true })
+            {
+                continue;
+            }
+
+            if (isExpanded)
+            {
+                item.Deactivate(navigationView);
+            }
+            else
+            {
+                item.Activate(navigationView);
+            }
+
+            return;
+        }
+    }
+
+    /// <summary>Handles a click on an item.</summary>
+    /// <param name="sender">The clicked item.</param>
+    /// <param name="e">The event data.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void OnItemClick(object sender, RoutedEventArgs e) => ((NavigationViewItem)sender).OnClick();
+
+    /// <summary>Shows the pressed or released state of an item.</summary>
+    /// <param name="sender">The item.</param>
+    /// <param name="property">The pressed property.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void OnIsPressedChanged(DependencyObject sender, DependencyProperty property) =>
+        ((NavigationViewItem)sender).UpdateVisualStates(true);
+
+    /// <summary>Tracks the pointer over the element that shows this item.</summary>
+    /// <param name="isPointerOver">True if the pointer is over the element.</param>
+    internal void SetPointerOver(bool isPointerOver)
+    {
+        _state = _state with { IsPointerOver = isPointerOver };
+        UpdateVisualStates(true);
     }
 
     /// <summary>Takes the icon, the label, the badge and the child menu out of a template that will be replaced.</summary>
@@ -243,23 +277,22 @@ public partial class NavigationViewItem
 
         ChevronGrid = GetTemplateChild(TemplateElementChevronGrid) as Microsoft.UI.Xaml.Controls.Grid;
 
-        if (_mainBorder is not null)
+        if (_state.MainBorder is not null)
         {
-            _mainBorder.PointerEntered -= OnMainBorderPointerEntered;
-            _mainBorder.PointerExited -= OnMainBorderPointerExited;
+            _state.MainBorder.PointerEntered -= OnMainBorderPointerEntered;
+            _state.MainBorder.PointerExited -= OnMainBorderPointerExited;
         }
 
         AttachSubMenuPopup(GetTemplateChild("SubMenuPopup") as Microsoft.UI.Xaml.Controls.Primitives.Popup);
 
-        _isPointerOver = false;
-        _mainBorder = GetTemplateChild(TemplateElementMainBorder) as Microsoft.UI.Xaml.Controls.Border;
-        if (_mainBorder is not null)
+        _state = _state with { IsPointerOver = false, MainBorder = GetTemplateChild(TemplateElementMainBorder) as Microsoft.UI.Xaml.Controls.Border };
+        if (_state.MainBorder is not null)
         {
-            _mainBorder.PointerEntered += OnMainBorderPointerEntered;
-            _mainBorder.PointerExited += OnMainBorderPointerExited;
+            _state.MainBorder.PointerEntered += OnMainBorderPointerEntered;
+            _state.MainBorder.PointerExited += OnMainBorderPointerExited;
         }
 
-        _iconPresenter = GetTemplateChild(TemplateElementIconPresenter) as ContentPresenter;
+        _state = _state with { IconPresenter = GetTemplateChild(TemplateElementIconPresenter) as ContentPresenter };
         UpdateIconSize();
         UpdateVisualStates(false);
     }
@@ -273,6 +306,7 @@ public partial class NavigationViewItem
             return;
         }
 
+        ReleaseChildren(MenuItems);
         NavigationViewItemParent = null;
         ParentView = null;
     }
@@ -295,39 +329,37 @@ public partial class NavigationViewItem
 
     /// <summary>Expands or collapses the child menu when the arrow is pressed.</summary>
     /// <param name="e">The pointer data.</param>
+    [ExcludeFromCodeCoverage]
     protected override void OnPointerPressed(PointerRoutedEventArgs e)
     {
         ArgumentExceptionHelper.ThrowIfNull(e);
 
         var point = e.GetCurrentPoint(this);
-
-        // The child menu is part of this control, so a press between its items must not press this item.
-        if (_mainBorder is not null && point.Position.Y > _mainBorder.ActualHeight)
-        {
-            return;
-        }
-
-        if (!HasMenuItems
-            || !point.Properties.IsLeftButtonPressed
-            || ChevronGrid is null
-            || NavigationView.GetNavigationParent(this) is not { IsPaneOpen: true, PaneDisplayMode: NavigationViewPaneDisplayMode.Left } navigationView
-            || point.Position.X <= ActualWidth - ChevronGrid.ActualWidth)
+        var press = HandlePress(this, point.Position, point.Properties.IsLeftButtonPressed);
+        if (press == NavigationViewItemPress.PressItem)
         {
             base.OnPointerPressed(e);
-            return;
         }
 
-        IsExpanded = !IsExpanded;
-        UpdateActiveChildExpansion(navigationView);
-        e.Handled = true;
+        e.Handled |= press == NavigationViewItemPress.Toggled;
     }
 
     /// <summary>Replaces the child menu entries with the new source.</summary>
     /// <param name="d">The item whose child menu source changed.</param>
     /// <param name="e">The property change. The new source can be a collection, a single item or null.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void OnMenuItemsSourceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
-        NavigationView.ReplaceItems(((NavigationViewItem)d).MenuItems, e.NewValue);
+    private static void OnMenuItemsSourceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        // The property system lets any object hold the value, and only an item has child items to replace.
+        if (d is not NavigationViewItem item)
+        {
+            return;
+        }
+
+        // Clearing the list names no old items, so the children let go of this item first.
+        item.ReleaseChildren(item.MenuItems);
+        NavigationView.ReplaceItems(item.MenuItems, e.NewValue);
+    }
 
     /// <summary>Shows the state that a property describes.</summary>
     /// <param name="d">The item whose property changed.</param>
@@ -351,12 +383,30 @@ public partial class NavigationViewItem
         item.UpdateVisualStates(false);
     }
 
+    /// <summary>Unlinks child items from this item. A child that moved elsewhere keeps its new parent.</summary>
+    /// <param name="children">The items that leave the child menu.</param>
+    private void ReleaseChildren(IList children)
+    {
+        foreach (var candidate in children)
+        {
+            if (candidate is INavigationViewItem child && ReferenceEquals(child.NavigationViewItemParent, this))
+            {
+                child.NavigationViewItemParent = null;
+            }
+        }
+    }
+
     /// <summary>Updates the child-menu flag and links the children to this item and its view.</summary>
     /// <param name="sender">The changed child-menu collection.</param>
     /// <param name="e">The change notification. The handler reads the current collection.</param>
     private void OnMenuItems_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         SetValue(HasMenuItemsProperty, MenuItems.Count > 0);
+
+        if (e.OldItems is { } removed)
+        {
+            ReleaseChildren(removed);
+        }
 
         foreach (var candidate in MenuItems)
         {
@@ -373,14 +423,14 @@ public partial class NavigationViewItem
     /// <param name="popup">The popup, or null if the template has none.</param>
     private void AttachSubMenuPopup(Microsoft.UI.Xaml.Controls.Primitives.Popup? popup)
     {
-        if (_subMenuPopup is not null)
+        if (_state.SubMenuPopup is not null)
         {
-            _subMenuPopup.Loaded -= OnSubMenuPopupLoaded;
-            _subMenuPopup.Closed -= OnSubMenuPopupClosed;
-            _subMenuPopup.IsOpen = false;
+            _state.SubMenuPopup.Loaded -= OnSubMenuPopupLoaded;
+            _state.SubMenuPopup.Closed -= OnSubMenuPopupClosed;
+            _state.SubMenuPopup.IsOpen = false;
         }
 
-        _subMenuPopup = popup;
+        _state = _state with { SubMenuPopup = popup };
         if (popup is null)
         {
             return;
@@ -394,7 +444,7 @@ public partial class NavigationViewItem
     /// <remarks>WinUI ends the process if a popup opens while its template is being applied, so the popup waits until it is loaded.</remarks>
     private void UpdateSubMenuPopup()
     {
-        if (_subMenuPopup is not { IsLoaded: true } popup)
+        if (_state.SubMenuPopup is not { IsLoaded: true } popup)
         {
             return;
         }
@@ -414,7 +464,7 @@ public partial class NavigationViewItem
     /// <remarks>The item stays expanded if it opened the popup again before the event arrived, or if the popup closed because the item got a new template.</remarks>
     private void OnSubMenuPopupClosed(object? sender, object e)
     {
-        if (_subMenuPopup is not { IsOpen: false, IsLoaded: true })
+        if (_state.SubMenuPopup is not { IsOpen: false, IsLoaded: true })
         {
             return;
         }
@@ -425,31 +475,27 @@ public partial class NavigationViewItem
     /// <summary>Draws the icon in the size that the template chose.</summary>
     private void UpdateIconSize()
     {
-        if (_iconPresenter is not { } presenter)
+        if (_state.IconPresenter is not { } presenter)
         {
             return;
         }
 
-        IconValue.ApplySize(Icon, ref _sizedIcon, presenter.FontSize);
-    }
-
-    /// <summary>Tracks the pointer over the element that shows this item.</summary>
-    /// <param name="isPointerOver">True if the pointer is over the element.</param>
-    private void SetPointerOver(bool isPointerOver)
-    {
-        _isPointerOver = isPointerOver;
-        UpdateVisualStates(true);
+        var sizedIcon = _state.SizedIcon;
+        IconValue.ApplySize(Icon, ref sizedIcon, presenter.FontSize);
+        _state = _state with { SizedIcon = sizedIcon };
     }
 
     /// <summary>Handles the pointer entering the item.</summary>
     /// <param name="sender">The element that shows the item.</param>
     /// <param name="e">The pointer data.</param>
+    [ExcludeFromCodeCoverage]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void OnMainBorderPointerEntered(object sender, PointerRoutedEventArgs e) => SetPointerOver(true);
 
     /// <summary>Handles the pointer leaving the item.</summary>
     /// <param name="sender">The element that shows the item.</param>
     /// <param name="e">The pointer data.</param>
+    [ExcludeFromCodeCoverage]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void OnMainBorderPointerExited(object sender, PointerRoutedEventArgs e) => SetPointerOver(false);
 
@@ -459,7 +505,7 @@ public partial class NavigationViewItem
     {
         UpdateSubMenuPopup();
         IconStates.Update(this, Icon, Content);
-        GoToState(NavigationViewItemStates.GetCommonState(IsEnabled, IsActive, _isPointerOver, IsPressed), useTransitions);
+        GoToState(NavigationViewItemStates.GetCommonState(IsEnabled, IsActive, _state.IsPointerOver, IsPressed), useTransitions);
         GoToState(IsActive ? NavigationViewItemStates.Selected : NavigationViewItemStates.Unselected, useTransitions);
         GoToState(NavigationViewItemStates.GetInfoBadgeState(InfoBadge is not null, IsPaneOpen), useTransitions);
         GoToState(HasMenuItems ? NavigationViewItemStates.HasMenuItems : NavigationViewItemStates.NoMenuItems, useTransitions);

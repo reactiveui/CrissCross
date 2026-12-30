@@ -13,7 +13,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="controls:PersonPicture">
-          <Grid x:Name="RootGrid">
+          <Grid x:DataType="controls:PersonPicture" x:Name="RootGrid">
             <VisualStateManager.VisualStateGroups>
               <VisualStateGroup x:Name="CommonStates">
                 <VisualState x:Name="Photo">

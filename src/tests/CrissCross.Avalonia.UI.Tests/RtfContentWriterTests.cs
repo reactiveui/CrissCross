@@ -24,6 +24,10 @@ public sealed class RtfContentWriterTests
     {
         await Assert.That(RtfDocumentConverter.ToRtf(string.Empty)).StartsWith("{\\rtf1");
         HtmlDocuments.Any.Sample(static html => Write(html) is not { } rtf || RtfDocumentConverter.ToHtml(rtf) is not null, iter: Iterations);
+
+        // A block after text in a nested cell once closed that cell's table before its row had ended.
+        var nested = RtfDocumentConverter.ToHtml(RtfDocumentConverter.ToRtf("<table><tr><td><table><tr><th>x<div>y</div></th></tr></table></td></tr></table>"));
+        await Assert.That(HtmlContentParser.ToPlainText(nested)).IsEqualTo("xy");
     }
 
     /// <summary>Checks each kind of formatting has its control words.</summary>

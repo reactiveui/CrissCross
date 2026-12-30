@@ -17,10 +17,32 @@ public class GridCell
     /// <param name="colIndex">The zero-based index of the cell's column.</param>
     /// <param name="rowCount">The number of rows in the grid.</param>
     /// <param name="colCount">The number of columns in the grid.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public GridCell(int rowIndex, int colIndex, int rowCount, int colCount)
+        : this(rowIndex, colIndex, rowCount, colCount, 1, 1)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="GridCell"/> class.</summary>
+    /// <param name="rowIndex">The zero-based index of the cell's row.</param>
+    /// <param name="colIndex">The zero-based index of the cell's column.</param>
+    /// <param name="rowCount">The number of rows in the grid.</param>
+    /// <param name="colCount">The number of columns in the grid.</param>
+    /// <param name="rowSpan">The number of rows occupied by the cell.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public GridCell(int rowIndex, int colIndex, int rowCount, int colCount, int rowSpan)
+        : this(rowIndex, colIndex, rowCount, colCount, rowSpan, 1)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="GridCell"/> class.</summary>
+    /// <param name="rowIndex">The zero-based index of the cell's row.</param>
+    /// <param name="colIndex">The zero-based index of the cell's column.</param>
+    /// <param name="rowCount">The number of rows in the grid.</param>
+    /// <param name="colCount">The number of columns in the grid.</param>
     /// <param name="rowSpan">The number of rows occupied by the cell.</param>
     /// <param name="colSpan">The number of columns occupied by the cell.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The optional span defaults are part of the existing public constructor API.")]
-    public GridCell(int rowIndex, int colIndex, int rowCount, int colCount, int rowSpan = 1, int colSpan = 1)
+    public GridCell(int rowIndex, int colIndex, int rowCount, int colCount, int rowSpan, int colSpan)
     {
         var unitWidth = 1.0 / colCount;
         var unitHeight = 1.0 / rowCount;

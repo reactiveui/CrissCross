@@ -14,10 +14,7 @@ namespace CrissCross.WPF.UI.Controls;
 /// Initializes a new instance of the <see cref="AnimationStartedEventArgs"/> class.
 /// </remarks>
 /// <seealso cref="System.Windows.RoutedEventArgs" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class AnimationStartedEventArgs(object source) : RoutedEventArgs(AnimationBehavior.AnimationStartedEvent, source)
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

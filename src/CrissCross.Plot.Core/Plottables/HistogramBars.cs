@@ -22,14 +22,15 @@ public class HistogramBars : IPlottable
     {
         ArgumentExceptionHelper.ThrowIfNull(histogram);
         _histogram = histogram;
-        Bars = new Bar[histogram.Bins.Length];
+        var bars = new Bar[histogram.Bins.Length];
         for (int i = 0; i < histogram.Bins.Length; i++)
         {
             var left = histogram.Edges[i];
             var right = histogram.Edges[i + 1];
-            Bars[i] = new() { Position = (left + right) / Half };
+            bars[i] = new() { Position = (left + right) / Half };
         }
 
+        Bars = bars;
         BarWidthFraction = 1.0;
     }
 
@@ -43,11 +44,7 @@ public class HistogramBars : IPlottable
     public IEnumerable<LegendItem> LegendItems => LegendItem.None;
 
     /// <summary>Gets or sets the bars rendered for histogram bins.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2305",
-        Justification = "The public setter is retained for compatibility with callers that replace the histogram bar collection.")]
-    public Bar[] Bars { get; set; }
+    public IReadOnlyList<Bar> Bars { get; set; }
 
     /// <summary>Gets or sets the label style applied to the bars.</summary>
     public LabelStyle LabelStyle { get; set; } = new() { IsVisible = false };
@@ -71,8 +68,8 @@ public class HistogramBars : IPlottable
     /// <summary>Gets the axis limits required to display the bars.</summary>
     /// <returns>The horizontal bin range and vertical count range.</returns>
     public AxisLimits GetAxisLimits() => new(
-            left: _histogram.Bins[0],
-            right: _histogram.Bins[_histogram.Bins.Length - 1],
+            left: _histogram.Edges[0],
+            right: _histogram.Edges[_histogram.Edges.Length - 1],
             bottom: 0,
             top: GetMaximumCount(_histogram.Counts));
 
@@ -88,16 +85,10 @@ public class HistogramBars : IPlottable
     }
 
     /// <summary>Finds the maximum count in a histogram.</summary>
-    /// <param name="counts">The bin counts.</param>
+    /// <param name="counts">The bin counts, of which a histogram has at least one.</param>
     /// <returns>The largest bin count.</returns>
-    /// <exception cref="InvalidOperationException">Thrown when <c>counts.Length == 0</c>.</exception>
     private static int GetMaximumCount(int[] counts)
     {
-        if (counts.Length == 0)
-        {
-            throw new InvalidOperationException("Sequence contains no elements");
-        }
-
         var maximumCount = counts[0];
         for (int i = 1; i < counts.Length; i++)
         {

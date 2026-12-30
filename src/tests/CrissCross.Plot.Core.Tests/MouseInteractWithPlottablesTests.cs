@@ -136,7 +136,7 @@ public sealed class MouseInteractWithPlottablesTests
     /// <returns>The control.</returns>
     private static MockPlotControl Open(out List<string> events)
     {
-        var control = new MockPlotControl();
+        var control = MockPlotControl.Create();
         var seen = new List<string>();
         control.Plot.Axes.SetLimits(-Limit, Limit, -Limit, Limit);
         control.Plot.HandlePressed += (_, _) => seen.Add(Pressed);

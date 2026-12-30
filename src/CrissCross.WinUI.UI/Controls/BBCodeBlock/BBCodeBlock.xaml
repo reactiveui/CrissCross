@@ -38,7 +38,15 @@
     <Setter Property="Margin" Value="0,8,0,8" />
   </Style>
 
-  <Style x:Key="DefaultBBCodeBlockStyle" BasedOn="{StaticResource DefaultUiTextBlockStyle}" TargetType="controls:BBCodeBlock">
+  <Style x:Key="DefaultBBCodeBlockStyle" TargetType="controls:BBCodeBlock">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="IsTabStop" Value="False" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    <Setter Property="Template" Value="{StaticResource DefaultUiTextBlockTemplate}" />
     <Setter Property="LinkForeground" Value="{ThemeResource HyperlinkButtonForeground}" />
     <Setter Property="TextWrapping" Value="Wrap" />
     <Setter Property="TextTrimming" Value="None" />

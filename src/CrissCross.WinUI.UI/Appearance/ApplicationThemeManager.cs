@@ -17,15 +17,15 @@ namespace CrissCross.WinUI.UI.Appearance;
 /// <summary>Reads and changes the theme of the application.</summary>
 public static class ApplicationThemeManager
 {
-    /// <summary>The last theme that was applied, or Unknown before that.</summary>
-    private static ApplicationTheme _cachedApplicationTheme;
+    /// <summary>The values that change.</summary>
+    private static ApplicationThemeManagerState _state;
 
     /// <summary>Occurs after the application theme has changed.</summary>
     public static event EventHandler<ThemeChangedEventArgs>? Changed;
 
     /// <summary>Checks the application theme without reading the system settings.</summary>
     /// <returns><c>true</c> if the application uses high contrast; otherwise, <c>false</c>.</returns>
-    public static bool IsHighContrast() => _cachedApplicationTheme == ApplicationTheme.HighContrast;
+    public static bool IsHighContrast() => _state.CachedApplicationTheme == ApplicationTheme.HighContrast;
 
     /// <summary>Checks the Windows high contrast setting.</summary>
     /// <returns><c>true</c> if Windows uses high contrast; otherwise, <c>false</c>.</returns>
@@ -52,7 +52,7 @@ public static class ApplicationThemeManager
     {
         if (applicationTheme != ApplicationTheme.Unknown)
         {
-            _cachedApplicationTheme = applicationTheme;
+            _state = _state with { CachedApplicationTheme = applicationTheme };
         }
 
         if (updateAccent)
@@ -116,14 +116,14 @@ public static class ApplicationThemeManager
     /// <returns>The applied theme, the theme of the resources, or the theme that WinUI started with.</returns>
     public static ApplicationTheme GetAppTheme()
     {
-        if (_cachedApplicationTheme != ApplicationTheme.Unknown || !UiApplication.Current.IsApplication)
+        if (_state.CachedApplicationTheme != ApplicationTheme.Unknown || !UiApplication.Current.IsApplication)
         {
-            return _cachedApplicationTheme;
+            return _state.CachedApplicationTheme;
         }
 
-        _cachedApplicationTheme = FindThemesDictionary(UiApplication.Current.Resources)?.Theme
-            ?? (Application.Current.RequestedTheme == Microsoft.UI.Xaml.ApplicationTheme.Dark ? ApplicationTheme.Dark : ApplicationTheme.Light);
-        return _cachedApplicationTheme;
+        var cachedApplicationTheme = ReadStartTheme(UiApplication.Current.Resources, Application.Current.RequestedTheme);
+        _state = _state with { CachedApplicationTheme = cachedApplicationTheme };
+        return _state.CachedApplicationTheme;
     }
 
     /// <summary>Gets the Windows theme. Reads the Windows settings if no theme is known yet.</summary>
@@ -152,6 +152,14 @@ public static class ApplicationThemeManager
         SystemTheme.HC1 or SystemTheme.HC2 or SystemTheme.HCBlack or SystemTheme.HCWhite => ApplicationTheme.HighContrast,
         _ => ApplicationTheme.Light,
     };
+
+    /// <summary>Finds the theme that an application starts with.</summary>
+    /// <param name="resources">The resources of the application.</param>
+    /// <param name="requested">The theme that WinUI started with.</param>
+    /// <returns>The theme of the theme resources, or else the theme that WinUI started with.</returns>
+    internal static ApplicationTheme ReadStartTheme(ResourceDictionary resources, Microsoft.UI.Xaml.ApplicationTheme requested) =>
+        FindThemesDictionary(resources)?.Theme
+        ?? (requested == Microsoft.UI.Xaml.ApplicationTheme.Dark ? ApplicationTheme.Dark : ApplicationTheme.Light);
 
     /// <summary>Finds the WinUI theme of an element for an application theme.</summary>
     /// <param name="applicationTheme">The application theme.</param>

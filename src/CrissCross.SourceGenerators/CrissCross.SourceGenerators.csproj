@@ -13,8 +13,7 @@
     <PackageReference Remove="ReactiveUI.Disposables" />
     <PackageReference Remove="ReactiveUI.Primitives" />
     <PackageReference Remove="ReactiveUI.Primitives.Core" />
-    <!-- The compiler in the first .NET 10 SDK, the oldest that can build a project using CrissCross. A newer one would not load there. -->
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="5.0.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
@@ -35,5 +34,9 @@
 
   <ItemGroup>
     <Compile Include="..\Polyfills\IsExternalInit.cs" Link="Polyfills\IsExternalInit.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CrissCross.SourceGenerators.Tests" />
   </ItemGroup>
 </Project>

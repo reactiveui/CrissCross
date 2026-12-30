@@ -1,0 +1,15 @@
+// Copyright (c) ReactiveUI and Contributors. All rights reserved.
+// ReactiveUI and Contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+#if REACTIVE_SHIM
+namespace CrissCross.Reactive.WinUI.UI.Tests;
+#else
+namespace CrissCross.WinUI.UI.Tests;
+#endif
+
+/// <summary>What <c>ItemClickedReportsTheItemAndItsPosition</c> and the tests like it compare: item and index.</summary>
+/// <param name="Item">The item.</param>
+/// <param name="Index">The index.</param>
+[System.Diagnostics.DebuggerDisplay("ItemAndIndex: {ToString(),nq}")]
+internal readonly record struct ItemAndIndex(object Item, int Index);

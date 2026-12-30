@@ -2,18 +2,13 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Runtime.InteropServices;
-
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls.Automation.Windows;
 #else
 namespace CrissCross.Avalonia.UI.Controls.Automation.Windows;
 #endif
 
-/// <summary>Declares the native UI Automation ToggleProvider ABI.</summary>
-[ComVisible(true)]
-[Guid("56d00bd0-c4f4-433c-a836-1a52a57e0892")]
-[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+/// <summary>The managed contract of the UI Automation ToggleProvider pattern.</summary>
 public interface IWindowsToggleProvider
 {
     /// <summary>Exposes the corresponding native UI Automation operation.</summary>

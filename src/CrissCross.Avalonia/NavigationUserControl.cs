@@ -2,11 +2,9 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
-using Avalonia.Layout;
 using ReactiveUI;
 
 #if REACTIVELIST_REACTIVE
@@ -26,7 +24,7 @@ namespace CrissCross.Avalonia;
 /// <seealso cref="IUseNavigation" />
 /// <seealso cref="IActivatableView" />
 [System.Diagnostics.DebuggerDisplay("NavigationUserControl: {CanNavigateBack}")]
-public class NavigationUserControl : UserControl, ISetNavigation, IUseNavigation, IActivatableView
+public class NavigationUserControl : UserControl, INavigationHostControl, IActivatableView
 {
     /// <summary>Identifies the XAML-addressable view-model property shared by all navigation control types.</summary>
     public static readonly StyledProperty<object?> ViewModelProperty =
@@ -44,23 +42,8 @@ public class NavigationUserControl : UserControl, ISetNavigation, IUseNavigation
         ViewModelRoutedViewHost?
     >(nameof(NavigationFrame));
 
-    /// <summary>The resolved navigation host name, or <see langword="null"/> before it is resolved.</summary>
-    private string? _navigationHostName;
-
-    /// <summary>Initializes static members of the <see cref="NavigationUserControl"/> class.</summary>
-    static NavigationUserControl() =>
-        _ = NavigationFrameProperty.Changed.Subscribe(
-            static (e) =>
-            {
-                if (
-                    e.Sender is not NavigationUserControl navigationWindow
-                    || e.NewValue.Value is not ViewModelRoutedViewHost host)
-                {
-                    return;
-                }
-
-                navigationWindow.ConfigureNavigationHost(host, nameof(NavigationUserControl));
-            });
+    /// <summary>The navigation host name, which is <see langword="null"/> before it is resolved.</summary>
+    private NavigationHostNameState _state;
 
     /// <summary>Gets a stream that reports whether the navigation frame can go back.</summary>
     /// <value>
@@ -97,25 +80,31 @@ public class NavigationUserControl : UserControl, ISetNavigation, IUseNavigation
     }
 
     /// <inheritdoc/>
-    string? ISetNavigation.Name => _navigationHostName ?? Name;
+    string? ISetNavigation.Name => _state.Name ?? Name;
 
     /// <inheritdoc/>
-    string? IUseNavigation.Name => _navigationHostName ?? Name;
+    string? IUseNavigation.Name => _state.Name ?? Name;
+
+    /// <inheritdoc/>
+    string? INavigationHostControl.Name => _state.Name ?? Name;
 
     /// <summary>Creates the navigation frame when the control finishes initialization, and registers it as the main navigation host.</summary>
     protected override void OnInitialized()
     {
         base.OnInitialized();
-        var hostName = ResolveNavigationHostName(nameof(NavigationUserControl));
-        var navigateBackIsEnabled = NavigateBackIsEnabled;
-        _navigationHostName = hostName;
-        NavigationFrame = new()
+        NavigationFrame = NavigationHosting.CreateFrame(this, ref _state, nameof(NavigationUserControl), NavigateBackIsEnabled);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property != NavigationFrameProperty || NavigationFrame is not { } created)
         {
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
-            HostName = hostName,
-            NavigateBackIsEnabled = navigateBackIsEnabled,
-        };
+            return;
+        }
+
+        NavigationHosting.Register(this, created, ref _state, nameof(NavigationUserControl));
     }
 
     /// <summary>Puts the navigation frame into the empty <c>PART_ContentPresenter</c> presenter, then registers the presenter.</summary>
@@ -128,43 +117,7 @@ public class NavigationUserControl : UserControl, ISetNavigation, IUseNavigation
             return false;
         }
 
-        if (presenter.Name == "PART_ContentPresenter" && presenter.Content is null)
-        {
-            presenter.Content = NavigationFrame;
-        }
-
+        NavigationHosting.Present(presenter, NavigationFrame);
         return base.RegisterContentPresenter(presenter);
-    }
-
-    /// <summary>Gives the host its name and registers it as the main navigation host of this control.</summary>
-    /// <param name="host">The navigation host.</param>
-    /// <param name="fallbackPrefix">The fallback host-name prefix.</param>
-    private void ConfigureNavigationHost(ViewModelRoutedViewHost host, string fallbackPrefix)
-    {
-        var hostName = ResolveNavigationHostName(fallbackPrefix);
-        _navigationHostName = hostName;
-        host.HostName = hostName;
-
-        if (string.IsNullOrWhiteSpace(host.Name))
-        {
-            host.Name = hostName;
-        }
-
-        this.SetMainNavigationHost(host);
-    }
-
-    /// <summary>Returns the stored host name, else the control name, else a generated name that is unique to this instance.</summary>
-    /// <param name="fallbackPrefix">The fallback host-name prefix.</param>
-    /// <returns>The resolved host name.</returns>
-    private string ResolveNavigationHostName(string fallbackPrefix)
-    {
-        if (!string.IsNullOrWhiteSpace(_navigationHostName))
-        {
-            return _navigationHostName!;
-        }
-
-        return !string.IsNullOrWhiteSpace(Name)
-            ? Name!
-            : $"__crisscross_navhost_{fallbackPrefix}_{RuntimeHelpers.GetHashCode(this):X8}";
     }
 }

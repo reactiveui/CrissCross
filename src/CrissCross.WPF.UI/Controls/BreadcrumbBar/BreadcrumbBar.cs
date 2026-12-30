@@ -6,6 +6,7 @@ using System.Collections.Specialized;
 using System.Runtime.CompilerServices;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using CrissCross.ControlRules;
 using ReactiveUI;
 
 #if REACTIVELIST_REACTIVE
@@ -21,7 +22,7 @@ namespace CrissCross.WPF.UI.Controls;
 /// </code>
 /// </example>
 [StyleTypedProperty(Property = nameof(ItemContainerStyle), StyleTargetType = typeof(BreadcrumbBarItem))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public partial class BreadcrumbBar : System.Windows.Controls.ItemsControl, IUseHostedNavigation
 {
     /// <summary>Property for <see cref="ItemClicked"/>.</summary>
@@ -58,133 +59,6 @@ public partial class BreadcrumbBar : System.Windows.Controls.ItemsControl, IUseH
     {
         get => (ICommand)GetValue(CommandProperty);
         set => SetValue(CommandProperty, value);
-    }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
-    /// <summary>Connects the bar to a navigation host and enables navigation when users click a breadcrumb item.</summary>
-    /// <param name="hostName">The name registered for the navigation host.</param>
-    /// <remarks>Call once per bar. Every call adds a click handler.</remarks>
-    public void SetupNavigation(string hostName)
-    {
-        _hostName = hostName;
-        ItemClicked += (_, args) =>
-        {
-            if (args.Item is not BreadcrumbBarItem item)
-            {
-                return;
-            }
-
-            NavigateTo(item.NavigationType);
-        };
-    }
-
-    /// <summary>Navigates to the specified view and updates the breadcrumb.</summary>
-    /// <param name="type">The view model type registered for the destination.</param>
-    /// <param name="contract">The registration key for the view, or null to use the default registration.</param>
-    /// <param name="parameter">The value passed with the navigation request. It may be null.</param>
-    /// <param name="breadcrumbItemContent">The label for a new item. If null, the label is the destination type name.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
-    /// <exception cref="InvalidOperationException">The bar has no navigation host name.</exception>
-    /// <remarks>If an item for the destination type exists, the bar keeps its label and removes the items after it.</remarks>
-    public void NavigateTo(Type type, string? contract, object? parameter, string? breadcrumbItemContent)
-    {
-        if (string.IsNullOrEmpty(_hostName))
-        {
-            throw new InvalidOperationException(HostNotConfiguredMessage);
-        }
-
-        ArgumentExceptionHelper.ThrowIfNull(type);
-
-        UpdateItems(type, breadcrumbItemContent);
-
-        this.NavigateToView(
-            type,
-            new NavigationRequestOptions { HostName = _hostName, Contract = contract, Parameter = parameter, });
-    }
-
-    /// <summary>Navigates back and updates the bar if the host returns a destination.</summary>
-    /// <param name="parameter">The value passed with the navigation request. It may be null.</param>
-    /// <returns>The destination view model, or null if the bar is empty or the host returns no destination.</returns>
-    /// <exception cref="InvalidOperationException">The bar has no navigation host name. Call <see cref="SetupNavigation"/> first.</exception>
-    public IRxObject? NavigateBack(object? parameter)
-    {
-        if (string.IsNullOrEmpty(_hostName))
-        {
-            throw new InvalidOperationException(HostNotConfiguredMessage);
-        }
-
-        if (Items.IsEmpty)
-        {
-            return null;
-        }
-
-        var vm = this.NavigateBack(_hostName, parameter);
-        if (vm is not null)
-        {
-            UpdateItems(vm.GetType(), vm.DisplayName);
-        }
-
-        return vm;
-    }
-
-    /// <summary>Raises <see cref="ItemClicked"/> and then runs <see cref="Command"/> once, with the item, or with null if the command does not accept the item.</summary>
-    /// <param name="item">The item that was clicked.</param>
-    /// <param name="index">The position of the clicked item, starting at zero.</param>
-    protected virtual void OnItemClicked(object item, int index)
-    {
-        RaiseEvent(new BreadcrumbBarItemClickedEventArgs(ItemClickedRoutedEvent, this, item, index));
-        if (Command is not { } command)
-        {
-            return;
-        }
-
-        if (command.CanExecute(item))
-        {
-            command.Execute(item);
-        }
-        else if (command.CanExecute(null))
-        {
-            command.Execute(null);
-        }
-    }
-
-    /// <summary>Finds the item that navigates to a type.</summary>
-    /// <param name="typeName">The navigation type.</param>
-    /// <returns>The item, or null when no item navigates to the type.</returns>
-    private BreadcrumbBarItem? FindItem(Type typeName)
-    {
-        foreach (var item in Items)
-        {
-            if (item is BreadcrumbBarItem navigationItem && navigationItem.NavigationType == typeName)
-            {
-                return navigationItem;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>Trims the path after an existing destination or appends an item for a new destination.</summary>
-    /// <param name="typeName">The destination view model type.</param>
-    /// <param name="content">The label for a new item, or null to use the type name.</param>
-    private void UpdateItems(Type typeName, string? content = null)
-    {
-        var existingItem = FindItem(typeName);
-        if (existingItem is not null)
-        {
-            var index = Items.IndexOf(existingItem);
-            for (var i = Items.Count - 1; i > index; i--)
-            {
-                Items.RemoveAt(i);
-            }
-        }
-        else
-        {
-            _ = Items.Add(new BreadcrumbBarItem { NavigationType = typeName, Content = content ?? typeName.Name });
-        }
     }
 
     /// <summary>Tracks item containers while the bar is loaded and marks its last item.</summary>
@@ -240,7 +114,7 @@ public partial class BreadcrumbBar : System.Windows.Controls.ItemsControl, IUseH
         UpdateLastContainer();
     }
 
-    /// <summary>Finds the clicked item's position and passes both to <see cref="OnItemClicked"/>.</summary>
+    /// <summary>Findsthe clicked item's position and passes both to <see cref="OnItemClicked"/>.</summary>
     /// <param name="obj">The item supplied by the clicked button.</param>
     /// <exception cref="ArgumentNullException">The clicked button supplied no item.</exception>
     private void OnTemplateButtonClick(object? obj)

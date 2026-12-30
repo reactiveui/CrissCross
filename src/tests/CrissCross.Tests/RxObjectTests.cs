@@ -222,6 +222,26 @@ public class RxObjectTests
         await Assert.That(rxObject).IsAssignableTo<IDisposable>();
     }
 
+    /// <summary>Verifies disposal paths stay idempotent and protected false-dispose leaves owned disposables alive.</summary>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    [Test]
+    public async Task DisposalLifetime_PublicAndProtectedPathsRemainIdempotent()
+    {
+        var rxObject = new ExposedDisposeRxObject();
+        var wasDisposed = false;
+        rxObject.GetDisposables().Add(new ActionDisposable(() => wasDisposed = true));
+
+        rxObject.DisposeFromTest(false);
+        var disposedAfterFalsePath = rxObject.IsDisposed;
+
+        rxObject.DisposeFromTest(true);
+        rxObject.DisposeFromTest(true);
+
+        await Assert.That(disposedAfterFalsePath).IsFalse();
+        await Assert.That(wasDisposed).IsTrue();
+        await Assert.That(rxObject.IsDisposed).IsTrue();
+    }
+
     /// <summary>Test implementation of RxObject.</summary>
     private sealed class TestRxObject : RxObject
     {
@@ -229,5 +249,28 @@ public class RxObjectTests
         /// <returns>The collection disposed with the reactive object.</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public CompositeDisposable GetDisposables() => Disposables;
+    }
+
+    /// <summary>Exposes protected disposal for lifecycle branch testing.</summary>
+    private sealed class ExposedDisposeRxObject : RxObject
+    {
+        /// <summary>Gets the disposable collection owned by the object.</summary>
+        /// <returns>The owned disposable collection.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public CompositeDisposable GetDisposables() => Disposables;
+
+        /// <summary>Invokes the protected dispose path with the supplied flag.</summary>
+        /// <param name="disposing">A value indicating whether managed resources should be disposed.</param>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void DisposeFromTest(bool disposing) => Dispose(disposing);
+    }
+
+    /// <summary>Provides a delegate-backed disposable for disposal assertions.</summary>
+    /// <param name="onDispose">The callback to invoke on disposal.</param>
+    private sealed class ActionDisposable(Action onDispose) : IDisposable
+    {
+        /// <summary>Invokes the configured disposal callback.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void Dispose() => onDispose();
     }
 }

@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>$(CrissCrossModernTargets)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <DefineConstants>$(DefineConstants);CRISSCROSS_MAUI</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\examples\CrissCross.Maui.UI.Gallery\GalleryViewModel.cs" Link="Gallery\GalleryViewModel.cs" />
+    <Compile Include="..\CrissCross.Tests\PropertyCheck.cs" Link="PropertyCheck.cs" />
+    <Compile Include="..\Shared\Common\RuleCommand.cs;..\Shared\Common\CommandExecution*Tests.cs;..\Shared\Common\StateCommand*Tests.cs;..\Shared\Common\PagingRules*Tests.cs;..\Shared\Common\QuerySnapshots*Tests.cs;..\Shared\Common\StepTransitions*Tests.cs" LinkBase="Shared" />
+    <Compile Include="..\Shared\Common\AlwaysAvailableCommand*Tests.cs;..\Shared\Common\BreadcrumbTrail*Tests.cs;..\Shared\Common\ProgressArc*Tests.cs;..\Shared\Common\ListContents*Tests.cs;..\Shared\Common\BoundedQueue*Tests.cs;..\Shared\Common\ColorConversions*Tests.cs;..\Shared\Common\DepthGuard*Tests.cs;..\Shared\Common\InitialsGeneratorExtensions*.cs;..\Shared\Common\DateRangePresets*Tests.cs;..\Shared\Common\EnumText*Tests.cs;..\Shared\Common\RatingScale*Tests.cs;..\Shared\Common\StepRequestCommand*Tests.cs;..\Shared\Common\SymbolText*Tests.cs" LinkBase="Shared" />
+    <Compile Include="..\Shared\Common\CommandButtonTransitions*Tests.cs;..\Shared\Common\NavigationPages*Tests.cs;..\Shared\Common\LinkStart*Tests.cs;..\Shared\Common\ChipCommands*Tests.cs;..\Shared\Common\ThumbChoice*Tests.cs;..\Shared\Common\PersonText*Tests.cs" LinkBase="Shared" />
+    <!-- Runs ReactiveUI main thread work at once, so command events do not change controls from a pool thread. -->
+    <Compile Include="..\CrissCross.Maui.Tests\MauiReactiveUiTestExecutor.cs" Link="MauiReactiveUiTestExecutor.cs" />
+    <ProjectReference Include="..\..\CrissCross.Maui.UI\CrissCross.Maui.UI.csproj" />
+    <!-- The library namespaces are Using items, so the .Reactive tests can share these files. -->
+    <Using Include="CrissCross.Maui.UI" />
+    <Using Include="CrissCross.Maui.UI.Controls" />
+    <Using Include="CrissCross.Maui.UI.Resources.Styles" />
+    <Using Include="CrissCross.Maui.UI.Controls.Stepper" Alias="CrissCrossStepper" />
+    <Using Include="CrissCross.Maui.UI.Controls.Stepper" Alias="StepperControl" />
+    <Using Include="CrissCross.Maui.UI.Resources.Styles.Controls" Alias="ControlStyles" />
+    <Using Include="TUnit.Core" />
+    <Using Include="TUnit.Assertions" />
+    <Using Include="TUnit.Assertions.Extensions" />
+  </ItemGroup>
+
+
+  <ItemGroup>
+    <Compile Include="..\Shared\Drawn\*.cs" LinkBase="Drawn" />
+  </ItemGroup>
+
+
+  <ItemGroup>
+    <Compile Include="..\Shared\Executors\SharedInstallation.cs" Link="Helpers\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
+

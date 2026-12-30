@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <Import Project="..\ReactiveShim.props" />
-  <Import Project="..\CrissCross.UI.Shared\CrissCross.UI.Shared.props" />
 
   <PropertyGroup>
     <TargetFrameworks>$(CrissCrossWindowsTargets)</TargetFrameworks>
@@ -18,12 +17,29 @@
     <ProduceReferenceAssembly>true</ProduceReferenceAssembly>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <DefineConstants>$(DefineConstants);CRISSCROSS_WINUI</DefineConstants>
+    <!-- Native AOT needs the code for generic WinRT collections, which only this mode writes for all of them. -->
+    <CsWinRTAotOptimizerEnabled>auto</CsWinRTAotOptimizerEnabled>
   </PropertyGroup>
 
   <ItemGroup>
     <Compile Include="..\CrissCross.WinUI.UI\**\*.cs"
              Exclude="..\CrissCross.WinUI.UI\bin\**;..\CrissCross.WinUI.UI\obj\**"
              LinkBase="CrissCross.WinUI.UI" />
+    <Compile Include="..\Shared\SettingsStore\NumbersJsonConverter.cs" Link="SettingsStore\Storage\NumbersJsonConverter.cs" />
+    <Compile Include="..\Shared\SettingsStore\DurationJsonConverter.cs" Link="SettingsStore\Storage\DurationJsonConverter.cs" />
+    <Compile Include="..\Shared\SettingsStore\SettingsFile.cs" Link="SettingsStore\Storage\SettingsFile.cs" />
+    <Compile Include="..\Shared\SettingsStore\IPAddressJsonConverter.cs" Link="SettingsStore\Storage\IPAddressJsonConverter.cs" />
+    <Compile Include="..\Shared\Rules\*.cs" Link="Shared\Rules\%(Filename).cs" />
+    <Compile Include="..\Shared\Gauges\*.cs" LinkBase="Controls\Gauges\Shared" />
+    <Compile Include="..\Shared\Gif\*.cs" Link="Controls\GifImage\Decoding\%(Filename).cs" />
+    <Compile Include="..\Shared\Color\*.cs" Link="Shared\Color\%(Filename).cs" />
+    <Compile Include="..\Shared\Common\*.cs" Link="Shared\Common\%(Filename).cs" />
+    <Compile Include="..\Shared\Ui\**\*.cs" Link="Shared\Ui\%(RecursiveDir)%(Filename).cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CrissCross.WinUI.UI.Reactive.Tests" />
+    <InternalsVisibleTo Include="CrissCross.WinUI.UI.Reactive.Serial.Tests" />
   </ItemGroup>
 
   <ItemGroup>
@@ -36,8 +52,13 @@
     <PackageReference Include="ReactiveUI.WinUI.Reactive" />
     <PackageReference Include="ReactiveUI.SourceGenerators" PrivateAssets="all" />
     <Using Include="ReactiveUI.Binding.Reactive" />
+    <Using Include="CrissCross.Reactive" />
     <Using Include="ReactiveUI.Reactive" />
     <Using Include="ReactiveUI.Reactive.ICanActivate" Alias="ICanActivate" />
+  </ItemGroup>
+
+  <!-- Turns the run time type lookups off in the applications that use the package and trim. -->
+  <ItemGroup>
   </ItemGroup>
 
   <!-- Ships the generator that replaces reflection for [Trackable] settings in the user's own types. -->

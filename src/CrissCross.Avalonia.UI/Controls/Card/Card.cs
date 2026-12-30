@@ -50,7 +50,6 @@ public class Card : global::Avalonia.Controls.ContentControl
     public bool HasFooter
     {
         get => GetValue(HasFooterProperty);
-        private set => SetValue(HasFooterProperty, value);
     }
 
     /// <summary>Gets or sets additional content displayed at the top, or <see langword="null"/> for no header.</summary>
@@ -64,6 +63,5 @@ public class Card : global::Avalonia.Controls.ContentControl
     public bool HasHeader
     {
         get => GetValue(HasHeaderProperty);
-        private set => SetValue(HasHeaderProperty, value);
     }
 }

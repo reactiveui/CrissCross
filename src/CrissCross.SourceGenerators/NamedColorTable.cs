@@ -5,24 +5,22 @@
 namespace CrissCross.SourceGenerators;
 
 /// <summary>Describes a color table. Name lists are joined into one string so that equal tables compare equal.</summary>
-/// <param name="Namespace">The namespace of the class.</param>
+/// <param name="Namespace">The namespace of the class, or an empty string for the global namespace.</param>
 /// <param name="ContainingTypes">The declarations of the enclosing types, outermost first, one to a line.</param>
-/// <param name="Name">The class name.</param>
-/// <param name="IsStatic">Whether the class is static.</param>
-/// <param name="OverridesLookup">Whether the class derives from the base that looks colors up.</param>
-/// <param name="DeclaresColors">Whether the class declares colors itself, rather than only inheriting them.</param>
+/// <param name="Declaration">The declaration that reopens the class.</param>
+/// <param name="TypeName">The fully qualified name of the class.</param>
+/// <param name="HintName">The generated file's unique name.</param>
+/// <param name="ListsColors">Whether the class implements the lookup of every color.</param>
+/// <param name="Overridable">Whether users can derive from the class, so the lookup is virtual.</param>
+/// <param name="SourceTypeName">The fully qualified class whose colors are forwarded, or an empty string.</param>
 /// <param name="Colors">The color property names, one to a line.</param>
-internal sealed record NamedColorTable(
+internal readonly record struct NamedColorTable(
     string Namespace,
     string ContainingTypes,
-    string Name,
-    bool IsStatic,
-    bool OverridesLookup,
-    bool DeclaresColors,
-    string Colors)
-{
-    /// <summary>Gets the generated file's unique name.</summary>
-    public string HintName =>
-        (ContainingTypes.Length == 0 ? $"{Namespace}.{Name}" : $"{Namespace}.{ContainingTypes.Replace("static ", string.Empty).Replace("partial class ", string.Empty).Replace('\n', '.')}.{Name}")
-        + ".g.cs";
-}
+    string Declaration,
+    string TypeName,
+    string HintName,
+    bool ListsColors,
+    bool Overridable,
+    string SourceTypeName,
+    string Colors);

@@ -9,13 +9,9 @@ using SkiaSharp;
 
 namespace CrissCross.Plot.Core.Tests;
 
-/// <summary>Checks fonts are found by name, from a file and by the characters they must show. The font list is shared, so these run alone.</summary>
-[NotInParallel]
-public sealed class FontsTests
+/// <summary>Checks fonts are found by name, from a file and by the characters they must show.</summary>
+public sealed partial class FontsTests
 {
-    /// <summary>A name that no installed font has.</summary>
-    private const string MissingName = "No Such Font 7f3a";
-
     /// <summary>A value that no font setting has.</summary>
     private const int Unknown = -1;
 
@@ -27,39 +23,6 @@ public sealed class FontsTests
 
     /// <summary>A letter with a separate accent, which is one text element made from two code points.</summary>
     private const string AccentedLetter = "e\u0301";
-
-    /// <summary>Checks a font added from a file is used even when its name was asked for before.</summary>
-    /// <returns>A task representing the asynchronous test.</returns>
-    [Test]
-    public async Task AddFontFile_ReplacesAnEarlierDefault()
-    {
-        var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
-        var count = Fonts.FontResolvers.Count;
-        try
-        {
-            await WriteFontAsync(path);
-            var fallback = Fonts.GetTypeface(MissingName, false, false);
-            Fonts.AddFontFile(MissingName, path);
-            var added = Fonts.GetTypeface(MissingName, false, false);
-
-            await Assert.That(ReferenceEquals(added, fallback)).IsFalse();
-            await Assert.That(ReferenceEquals(added, Fonts.GetTypeface(MissingName, false, false, FontSpacing.Normal))).IsTrue();
-            Fonts.AddFontFile(MissingName, path, true);
-            Fonts.AddFontFile(MissingName, path, true, true);
-            var resolver = (FileFontResolver)Fonts.FontResolvers[^1];
-            await Assert.That(resolver.CreateTypeface(MissingName, true, true)).IsNotNull();
-            await Assert.That(resolver.CreateTypeface(MissingName, false, true)).IsNull();
-            await Assert.That(resolver.CreateTypeface(MissingName, true, false, FontSpacing.Condensed)).IsNull();
-            await Assert.That(resolver.ToString()).Contains(MissingName);
-        }
-        finally
-        {
-            Fonts.FontResolvers.RemoveRange(count, Fonts.FontResolvers.Count - count);
-            File.Delete(path);
-        }
-
-        await Assert.That(() => new FileFontResolver(MissingName, path, FontWeight.Normal, FontSlant.Upright, FontSpacing.Normal)).Throws<FileNotFoundException>();
-    }
 
     /// <summary>Checks the system fonts can be made in each style, and a missing one gives nothing.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
@@ -137,36 +100,5 @@ public sealed class FontsTests
         await Assert.That(static () => FontSpacing.None.ToSKFontStyleWidth()).Throws<ArgumentOutOfRangeException>();
         await Assert.That(static () => ((FontSpacing)Unknown).ToSKFontStyleWidth()).Throws<ArgumentOutOfRangeException>();
         await Assert.That(static () => ((FontWeight)Unknown).ToSKFontStyleWeight()).Throws<ArgumentOutOfRangeException>();
-    }
-
-    /// <summary>Checks a reset puts back every default.</summary>
-    /// <returns>A task representing the asynchronous test.</returns>
-    [Test]
-    public async Task Reset_RestoresEveryDefault()
-    {
-        var expected = (Fonts.Default, Fonts.Sans, Fonts.Serif, Fonts.Monospace);
-        Fonts.Default = MissingName;
-        Fonts.Sans = MissingName;
-        Fonts.Serif = MissingName;
-        Fonts.Monospace = MissingName;
-        Fonts.DefaultWeight = FontWeight.Bold;
-        Fonts.DefaultSlant = FontSlant.Italic;
-        Fonts.DefaultWidth = FontSpacing.Condensed;
-        Fonts.DefaultFontStyle = SKTypeface.Default;
-        Fonts.Reset();
-
-        await Assert.That((Fonts.Default, Fonts.Sans, Fonts.Serif, Fonts.Monospace)).IsEqualTo(expected);
-        await Assert.That(Fonts.DefaultWeight is null && Fonts.DefaultSlant is null && Fonts.DefaultWidth is null && Fonts.DefaultFontStyle is null).IsTrue();
-    }
-
-    /// <summary>Saves the system's default font to a file.</summary>
-    /// <param name="path">The file.</param>
-    /// <returns>A task that ends when the file is written.</returns>
-    private static async Task WriteFontAsync(string path)
-    {
-        using var stream = SKTypeface.Default.OpenStream();
-        var bytes = new byte[stream.Length];
-        _ = stream.Read(bytes, bytes.Length);
-        await File.WriteAllBytesAsync(path, bytes);
     }
 }

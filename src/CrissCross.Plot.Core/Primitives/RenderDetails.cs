@@ -11,18 +11,14 @@ public readonly record struct RenderDetails
     /// <param name="rp">The render pack containing the completed render data.</param>
     /// <param name="actionTimes">The render actions and their elapsed times.</param>
     /// <param name="lastRender">The details from the preceding render.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2010",
-        Justification = "RenderDetails records completion at construction; adding a TimeProvider parameter would change the existing public constructor API.")]
-    public RenderDetails(RenderPack rp, (string ActionName, TimeSpan Duration)[] actionTimes, RenderDetails lastRender)
+    public RenderDetails(RenderPack rp, TimedAction[] actionTimes, RenderDetails lastRender)
     {
         // TODO: extend actionTimes report individual plottables, axes, etc.
         FigureRect = rp.FigureRect;
         DataRect = rp.DataRect;
         Padding = new(rp.FigureRect.Size, rp.DataRect);
         Elapsed = rp.Elapsed;
-        Timestamp = DateTime.UtcNow;
+        Timestamp = TimeProvider.System.GetUtcNow();
         TimedActions = actionTimes;
         AxisLimits = rp.Plot.Axes.GetLimits();
         PreviousAxisLimits = lastRender.AxisLimits;
@@ -31,7 +27,7 @@ public readonly record struct RenderDetails
         var axisLimitsByAxis = new Dictionary<IAxis, CoordinateRange>();
         foreach (var axis in rp.Plot.Axes.GetAxes())
         {
-            axisLimitsByAxis.Add(axis, axis.Range.ToCoordinateRange);
+            axisLimitsByAxis.Add(axis, axis.Range);
         }
 
         AxisLimitsByAxis = axisLimitsByAxis;
@@ -54,18 +50,10 @@ public readonly record struct RenderDetails
     public TimeSpan Elapsed { get; }
 
     /// <summary>Gets the time the render was completed.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2016",
-        Justification = "Changing the public field type from DateTime to DateTimeOffset would break the existing API.")]
-    public DateTime Timestamp { get; }
+    public DateTimeOffset Timestamp { get; }
 
     /// <summary>Gets each step of the render and how long it took to execute.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2322",
-        Justification = "Changing this public array to a read-only collection would alter the existing caller-visible API.")]
-    public (string ActionName, TimeSpan Duration)[] TimedActions { get; }
+    public IReadOnlyList<TimedAction> TimedActions { get; }
 
     /// <summary>Gets axis limits of the primary axes for this render.</summary>
     public AxisLimits AxisLimits { get; }
@@ -74,18 +62,10 @@ public readonly record struct RenderDetails
     public AxisLimits PreviousAxisLimits { get; }
 
     /// <summary>Gets axis limits for every axis.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2322",
-        Justification = "Changing this public dictionary to a read-only collection would alter the existing caller-visible API.")]
-    public Dictionary<IAxis, CoordinateRange> AxisLimitsByAxis { get; }
+    public IReadOnlyDictionary<IAxis, CoordinateRange> AxisLimitsByAxis { get; }
 
     /// <summary>Gets axis limits of all axes from the previous render.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2322",
-        Justification = "Changing this public dictionary to a read-only collection would alter the existing caller-visible API.")]
-    public Dictionary<IAxis, CoordinateRange> PreviousAxisLimitsByAxis { get; }
+    public IReadOnlyDictionary<IAxis, CoordinateRange> PreviousAxisLimitsByAxis { get; }
 
     /// <summary>Gets arrangement of all panels.</summary>
     public Layout Layout { get; }
@@ -118,18 +98,9 @@ public readonly record struct RenderDetails
     /// <see langword="true"/> if the axis was in the collection and a result was calculated. Otherwise <see langword="false"/>
     /// <br/> When false, the <paramref name="value"/> will be set to <see cref="PxPerUnitX"/>
     /// </returns>
-    public bool TryGetPixelPerUnitX(IXAxis? axis, out double value)
-    {
-        // To-DO : Convert to 'GetPixelPerUnitX' ? Throw if axis not found ?
-        if (axis is not null && AxisLimitsByAxis.TryGetValue(axis, out var range) && range.Span != 0)
-        {
-            value = DataRect.Width / range.Span;
-            return true;
-        }
-
-        value = PxPerUnitX;
-        return false;
-    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public bool TryGetPixelPerUnitX(IXAxis? axis, out double value) =>
+        TryPixelsPerUnit(RangeOf(axis), DataRect.Width, PxPerUnitX, out value);
 
     /// <summary>Search the <see cref="AxisLimitsByAxis"/> for the specified <paramref name="axis"/> and calculate the pixels per unit.</summary>
     /// <param name="axis">the Y-Axis to search for</param>
@@ -138,17 +109,9 @@ public readonly record struct RenderDetails
     /// <see langword="true"/> if the axis was in the collection and a result was calculated. Otherwise <see langword="false"/>
     /// <br/> When false, the <paramref name="value"/> will be set to <see cref="PxPerUnitY"/>
     /// </returns>
-    public bool TryGetPixelPerUnitY(IYAxis? axis, out double value)
-    {
-        if (axis is not null && AxisLimitsByAxis.TryGetValue(axis, out var range) && range.Span != 0)
-        {
-            value = DataRect.Height / range.Span;
-            return true;
-        }
-
-        value = PxPerUnitY;
-        return false;
-    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public bool TryGetPixelPerUnitY(IYAxis? axis, out double value) =>
+        TryPixelsPerUnit(RangeOf(axis), DataRect.Height, PxPerUnitY, out value);
 
     /// <summary>Search the <see cref="AxisLimitsByAxis"/> for the specified <paramref name="axis"/> and calculate the units per pixel.</summary>
     /// <param name="axis">the X-Axis to search for</param>
@@ -157,17 +120,9 @@ public readonly record struct RenderDetails
     /// <see langword="true"/> if the axis was in the collection and a result was calculated. Otherwise <see langword="false"/>
     /// <br/> When false, the <paramref name="value"/> will be set to <see cref="UnitsPerPxX"/>
     /// </returns>
-    public bool TryGetUnitPerPixelX(IXAxis? axis, out double value)
-    {
-        if (axis is not null && AxisLimitsByAxis.TryGetValue(axis, out var range))
-        {
-            value = range.Span / DataRect.Width;
-            return true;
-        }
-
-        value = UnitsPerPxX;
-        return false;
-    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public bool TryGetUnitPerPixelX(IXAxis? axis, out double value) =>
+        TryUnitsPerPixel(RangeOf(axis), DataRect.Width, UnitsPerPxX, out value);
 
     /// <summary>Search the <see cref="AxisLimitsByAxis"/> for the specified <paramref name="axis"/> and calculate the units per pixel.</summary>
     /// <param name="axis">the Y-Axis to search for</param>
@@ -176,17 +131,51 @@ public readonly record struct RenderDetails
     /// <see langword="true"/> if the axis was in the collection and a result was calculated. Otherwise <see langword="false"/>
     /// <br/> When false, the <paramref name="value"/> will be set to <see cref="UnitsPerPxY"/>
     /// </returns>
-    public bool TryGetUnitPerPixelY(IYAxis? axis, out double value)
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public bool TryGetUnitPerPixelY(IYAxis? axis, out double value) =>
+        TryUnitsPerPixel(RangeOf(axis), DataRect.Height, UnitsPerPxY, out value);
+
+    /// <summary>Gets how many pixels a unit takes on an axis of a drawing.</summary>
+    /// <param name="range">The range of the axis, or <see langword="null"/> when it was not drawn.</param>
+    /// <param name="pixels">The length of the data area along the axis.</param>
+    /// <param name="otherwise">The value given when there is no range to measure.</param>
+    /// <param name="value">The pixels per unit.</param>
+    /// <returns>Whether the axis was drawn with a length to measure.</returns>
+    internal static bool TryPixelsPerUnit(CoordinateRange? range, float pixels, double otherwise, out double value)
     {
-        if (axis is not null && AxisLimitsByAxis.TryGetValue(axis, out var range))
+        if (range is { } drawn && drawn.Span != 0)
         {
-            value = range.Span / DataRect.Height;
+            value = pixels / drawn.Span;
             return true;
         }
 
-        value = UnitsPerPxY;
+        value = otherwise;
         return false;
     }
+
+    /// <summary>Gets how many units a pixel takes on an axis of a drawing.</summary>
+    /// <param name="range">The range of the axis, or <see langword="null"/> when it was not drawn.</param>
+    /// <param name="pixels">The length of the data area along the axis.</param>
+    /// <param name="otherwise">The value given when the axis was not drawn.</param>
+    /// <param name="value">The units per pixel.</param>
+    /// <returns>Whether the axis was drawn.</returns>
+    internal static bool TryUnitsPerPixel(CoordinateRange? range, float pixels, double otherwise, out double value)
+    {
+        if (range is { } drawn)
+        {
+            value = drawn.Span / pixels;
+            return true;
+        }
+
+        value = otherwise;
+        return false;
+    }
+
+    /// <summary>Gets the range an axis was drawn with.</summary>
+    /// <param name="axis">The axis.</param>
+    /// <returns>The range, or <see langword="null"/> when the axis was not drawn.</returns>
+    private CoordinateRange? RangeOf(IAxis? axis) =>
+        axis is not null && AxisLimitsByAxis.TryGetValue(axis, out var range) ? range : null;
 
     /// <summary>Determines whether any axis limit changed since the preceding render.</summary>
     /// <returns><see langword="true"/> when the axis limits changed; otherwise, <see langword="false"/>.</returns>

@@ -154,7 +154,7 @@ public sealed class TechnicalIndicatorsTests
         PlotSeriesKey key = new("Live", 1);
         var source = ReactivePlotSource.FromDateTimeLive(
             key,
-            Observable.Return((timestamp, TimestampedSampleValue)),
+            Observable.Return(new TimestampedValue(timestamp, TimestampedSampleValue)),
             maxPoints: retainedPointCount,
             style: style);
 

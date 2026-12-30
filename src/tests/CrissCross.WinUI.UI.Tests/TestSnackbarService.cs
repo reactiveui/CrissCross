@@ -22,7 +22,7 @@ internal sealed class TestSnackbarService : ISnackbarService
     public TimeSpan DefaultTimeOut { get; set; } = TimeSpan.FromSeconds(1);
 
     /// <summary>Gets the title, text, appearance and duration of the last message.</summary>
-    internal (string Title, string Message, ControlAppearance Appearance, TimeSpan Timeout)? Shown { get; private set; }
+    internal ShownSnackbar? Shown { get; private set; }
 
     /// <inheritdoc />
     public void SetSnackbarPresenter(SnackbarPresenter contentPresenter) => throw new NotSupportedException();
@@ -32,5 +32,5 @@ internal sealed class TestSnackbarService : ISnackbarService
 
     /// <inheritdoc />
     public void Show(string title, string message, ControlAppearance appearance, IconElement? icon, TimeSpan timeout) =>
-        Shown = (title, message, appearance, timeout);
+        Shown = new ShownSnackbar(title, message, appearance, timeout);
 }

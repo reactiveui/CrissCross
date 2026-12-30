@@ -17,6 +17,7 @@ public class InfoBar : ContentView
         nameof(Title),
         typeof(string),
         typeof(InfoBar),
+        string.Empty,
         propertyChanged: static (view, _, _) => ((InfoBar)view).Refresh());
 
     /// <summary>Bindable property for <see cref="Message"/>.</summary>
@@ -24,6 +25,7 @@ public class InfoBar : ContentView
         nameof(Message),
         typeof(string),
         typeof(InfoBar),
+        string.Empty,
         propertyChanged: static (view, _, _) => ((InfoBar)view).Refresh());
 
     /// <summary>Bindable property for <see cref="Severity"/>.</summary>

@@ -9,11 +9,19 @@ public static class Arrows // TODO: use an interface to let users inject custom 
     /// <summary>Creates a path containing arrows for the specified vectors.</summary>
     /// <param name="vectors">The vectors to render as arrows.</param>
     /// <param name="style">The anchor and line style used for the arrows.</param>
+    /// <returns>A path containing the arrow geometry.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">An argument is outside its allowed range.</exception>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static SKPath GetPath(IEnumerable<RootedPixelVector> vectors, ArrowStyle style) =>
+        GetPath(vectors, style, float.PositiveInfinity);
+
+    /// <summary>Creates a path containing arrows for the specified vectors.</summary>
+    /// <param name="vectors">The vectors to render as arrows.</param>
+    /// <param name="style">The anchor and line style used for the arrows.</param>
     /// <param name="maxBladeWidth">The maximum width of each arrowhead.</param>
     /// <returns>A path containing the arrow geometry.</returns>
     /// <exception cref="ArgumentOutOfRangeException">An argument is outside its allowed range.</exception>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The optional blade-width default is part of the existing public API.")]
-    public static SKPath GetPath(IEnumerable<RootedPixelVector> vectors, ArrowStyle style, float maxBladeWidth = float.PositiveInfinity)
+    public static SKPath GetPath(IEnumerable<RootedPixelVector> vectors, ArrowStyle style, float maxBladeWidth)
     {
         const float centerAnchorOffset = 0.5F;
         const float bladeLengthFactor = 0.35F; // How long the arrowhead is as a proportion of arrow length

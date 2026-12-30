@@ -37,22 +37,22 @@ public sealed class SnackbarServiceExtensionsTests
         const IconElement icon = null!;
 
         service.Show(Title, Message);
-        await Assert.That(service.Shown).IsEqualTo((Title, Message, ControlAppearance.Secondary, service.DefaultTimeOut));
+        await Assert.That(service.Shown).IsEqualTo(new ShownSnackbar(Title, Message, ControlAppearance.Secondary, service.DefaultTimeOut));
 
         service.Show(Title, Message, ControlAppearance.Danger);
-        await Assert.That(service.Shown).IsEqualTo((Title, Message, ControlAppearance.Danger, service.DefaultTimeOut));
+        await Assert.That(service.Shown).IsEqualTo(new ShownSnackbar(Title, Message, ControlAppearance.Danger, service.DefaultTimeOut));
 
         service.Show(Title, Message, _timeout);
-        await Assert.That(service.Shown).IsEqualTo((Title, Message, ControlAppearance.Secondary, _timeout));
+        await Assert.That(service.Shown).IsEqualTo(new ShownSnackbar(Title, Message, ControlAppearance.Secondary, _timeout));
 
         service.Show(Title, Message, icon);
-        await Assert.That(service.Shown).IsEqualTo((Title, Message, ControlAppearance.Secondary, service.DefaultTimeOut));
+        await Assert.That(service.Shown).IsEqualTo(new ShownSnackbar(Title, Message, ControlAppearance.Secondary, service.DefaultTimeOut));
 
         service.Show(Title, Message, ControlAppearance.Danger, _timeout);
-        await Assert.That(service.Shown).IsEqualTo((Title, Message, ControlAppearance.Danger, _timeout));
+        await Assert.That(service.Shown).IsEqualTo(new ShownSnackbar(Title, Message, ControlAppearance.Danger, _timeout));
 
         service.Show(Title, Message, icon, _timeout);
-        await Assert.That(service.Shown).IsEqualTo((Title, Message, ControlAppearance.Secondary, _timeout));
+        await Assert.That(service.Shown).IsEqualTo(new ShownSnackbar(Title, Message, ControlAppearance.Secondary, _timeout));
     }
 
     /// <summary>Without a service, no message is shown.</summary>

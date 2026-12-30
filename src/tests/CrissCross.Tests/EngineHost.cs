@@ -3,16 +3,18 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Collections.ObjectModel;
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace CrissCross.Tests;
 
 /// <summary>Hosts an engine without any UI framework.</summary>
-internal sealed class EngineHost : IViewModelRoutedViewHost, IRoutedNavigationSurface, ISetNavigation, IDisposable
+internal sealed class EngineHost : IViewModelRoutedViewHost, IRoutedNavigationHistorySurface, ISetNavigation, IDisposable
 {
     /// <summary>Gets the engine under test.</summary>
     public RoutedNavigationEngine Engine => field ??= new(this, this);
+
+    /// <summary>Gets the views the history has let go, oldest first.</summary>
+    public List<IViewFor> Released { get; } = [];
 
     /// <summary>Gets or sets the view on screen.</summary>
     public IViewFor? Shown { get; set; }
@@ -66,8 +68,6 @@ internal sealed class EngineHost : IViewModelRoutedViewHost, IRoutedNavigationSu
         where TViewModel : class, IRxObject => throw new NotSupportedException();
 
     /// <inheritdoc/>
-    [RequiresDynamicCode("The interface requires it.")]
-    [RequiresUnreferencedCode("The interface requires it.")]
     public void Navigate(IRxObject viewModel, string? contract, object? parameter) => throw new NotSupportedException();
 
     /// <inheritdoc/>
@@ -75,8 +75,6 @@ internal sealed class EngineHost : IViewModelRoutedViewHost, IRoutedNavigationSu
         where TViewModel : class, IRxObject => throw new NotSupportedException();
 
     /// <inheritdoc/>
-    [RequiresDynamicCode("The interface requires it.")]
-    [RequiresUnreferencedCode("The interface requires it.")]
     public void NavigateAndReset(IRxObject viewModel, string? contract, object? parameter) => throw new NotSupportedException();
 
     /// <inheritdoc/>
@@ -108,6 +106,10 @@ internal sealed class EngineHost : IViewModelRoutedViewHost, IRoutedNavigationSu
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Dispose() => Engine.Dispose();
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void ReleaseViews(IReadOnlyList<IViewFor> views) => Released.AddRange(views);
 
     /// <summary>Creates a host and registers it under a unique name.</summary>
     /// <param name="navigateBackIsEnabled">Whether back navigation is enabled.</param>

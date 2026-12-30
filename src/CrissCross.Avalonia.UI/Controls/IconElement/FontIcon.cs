@@ -3,6 +3,8 @@
 // See the LICENSE file in the project root for full license information.
 
 using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Media;
 
 #if REACTIVELIST_REACTIVE
@@ -13,8 +15,12 @@ namespace CrissCross.Avalonia.UI.Controls;
 
 /// <summary>An icon drawn from a glyph, which is a character shape, in a chosen font. The glyph is centred in the control.</summary>
 [System.Diagnostics.DebuggerDisplay("FontIcon: {FontFamily}")]
-public class FontIcon : IconElement
+public class FontIcon : Control, IIconElement
 {
+    /// <summary>Identifies the <see cref="Foreground"/> styled property, which is shared with text elements.</summary>
+    public static readonly StyledProperty<IBrush?> ForegroundProperty =
+        TextElement.ForegroundProperty.AddOwner<FontIcon>();
+
     /// <summary>Identifies the <see cref="FontFamily"/> styled property.</summary>
     public static readonly StyledProperty<FontFamily> FontFamilyProperty =
         AvaloniaProperty.Register<FontIcon, FontFamily>(nameof(FontFamily), FontFamily.Default);
@@ -35,14 +41,25 @@ public class FontIcon : IconElement
     public static readonly StyledProperty<string?> GlyphProperty =
         AvaloniaProperty.Register<FontIcon, string?>(nameof(Glyph), string.Empty);
 
-    /// <summary>Initializes static members of the <see cref="FontIcon"/> class. It makes the icon redraw when its foreground, font or glyph changes.</summary>
-    static FontIcon() => AffectsRender<FontIcon>(
+    /// <summary>Initializes static members of the <see cref="FontIcon"/> class. It stops icons from taking keyboard focus and redraws them when their look changes.</summary>
+    static FontIcon()
+    {
+        FocusableProperty.OverrideDefaultValue<FontIcon>(false);
+        AffectsRender<FontIcon>(
             ForegroundProperty,
             FontFamilyProperty,
             FontSizeProperty,
             FontStyleProperty,
             FontWeightProperty,
             GlyphProperty);
+    }
+
+    /// <summary>Gets or sets the brush used to draw the icon.</summary>
+    public IBrush? Foreground
+    {
+        get => GetValue(ForegroundProperty);
+        set => SetValue(ForegroundProperty, value);
+    }
 
     /// <summary>Gets or sets the font family used to draw the glyph. The default is the platform font family.</summary>
     public FontFamily FontFamily
@@ -80,54 +97,17 @@ public class FontIcon : IconElement
         set => SetValue(GlyphProperty, value);
     }
 
+    /// <summary>Gets how the glyph looks.</summary>
+    private GlyphAppearance Look => new(Glyph, FontFamily, FontStyle, FontWeight, FontSize, Foreground);
+
     /// <inheritdoc/>
     public override void Render(DrawingContext context)
     {
         ArgumentExceptionHelper.ThrowIfNull(context);
         base.Render(context);
-
-        if (string.IsNullOrEmpty(Glyph))
-        {
-            return;
-        }
-
-        var typeface = new Typeface(FontFamily, FontStyle, FontWeight);
-        var formattedText = new FormattedText(
-            Glyph,
-            CultureInfo.CurrentCulture,
-            FlowDirection.LeftToRight,
-            typeface,
-            FontSize,
-            Foreground);
-
-        const double half = 2.0;
-
-        var origin = new Point(
-            (Bounds.Width - formattedText.Width) / half,
-            (Bounds.Height - formattedText.Height) / half);
-
-        context.DrawText(formattedText, origin);
+        GlyphIconOperations.Draw(context, Bounds.Size, Look);
     }
 
     /// <inheritdoc/>
-    protected override Size MeasureOverride(Size availableSize)
-    {
-        if (string.IsNullOrEmpty(Glyph))
-        {
-            return default;
-        }
-
-        var typeface = new Typeface(FontFamily, FontStyle, FontWeight);
-        var formattedText = new FormattedText(
-            Glyph,
-            CultureInfo.CurrentCulture,
-            FlowDirection.LeftToRight,
-            typeface,
-            FontSize,
-            Foreground);
-
-        return new(
-            Math.Max(formattedText.Width, FontSize),
-            Math.Max(formattedText.Height, FontSize));
-    }
+    protected override Size MeasureOverride(Size availableSize) => GlyphIconOperations.Measure(Look);
 }

@@ -16,7 +16,7 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Displays a clickable card with a header, content and an optional icon.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class CardControl : System.Windows.Controls.Primitives.ButtonBase, IIconControl
 {
     /// <summary>Property for <see cref="Header"/>.</summary>
@@ -29,7 +29,7 @@ public class CardControl : System.Windows.Controls.Primitives.ButtonBase, IIconC
     /// <summary>Property for <see cref="Icon"/>.</summary>
     public static readonly DependencyProperty IconProperty = DependencyProperty.Register(
         nameof(Icon),
-        typeof(IconElement),
+        typeof(IIconElement),
         typeof(CardControl),
         new(null));
 
@@ -51,9 +51,9 @@ public class CardControl : System.Windows.Controls.Primitives.ButtonBase, IIconC
     /// <summary>Gets or sets the icon shown on the card. The default is no icon.</summary>
     [Bindable(true)]
     [Category("Appearance")]
-    public IconElement? Icon
+    public IIconElement? Icon
     {
-        get => (IconElement)GetValue(IconProperty);
+        get => (IIconElement)GetValue(IconProperty);
         set => SetValue(IconProperty, value);
     }
 
@@ -65,10 +65,6 @@ public class CardControl : System.Windows.Controls.Primitives.ButtonBase, IIconC
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <summary>Creates the accessibility peer for this card.</summary>
     /// <returns>A peer that exposes the card to Windows UI Automation.</returns>

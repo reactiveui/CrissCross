@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <TargetFrameworks>$(CrissCrossModernTargets)</TargetFrameworks>
     <IsPackable>false</IsPackable>
     <OutputType>Exe</OutputType>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -8,11 +8,16 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="BenchmarkDotNet" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\CrissCross\CrissCross.csproj" />
+    <!-- An ordinary reference, not an analyzer, so that the benchmark drives the generator itself. -->
+    <ProjectReference Include="..\..\CrissCross.SourceGenerators\CrissCross.SourceGenerators.csproj" />
+    <ProjectReference Include="..\..\CrissCross.WPF.UI.SymbolGenerator\CrissCross.WPF.UI.SymbolGenerator.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\..\tests\CrissCross.WPF.UI.SymbolGenerator.Tests\InMemoryAdditionalText.cs" Link="InMemoryAdditionalText.cs" />
     <Compile Include="..\..\tests\CrissCross.Tests\EngineHost.cs" Link="EngineHost.cs" />
     <Compile Include="..\..\tests\CrissCross.Tests\RecordingView.cs" Link="RecordingView.cs" />
   </ItemGroup>

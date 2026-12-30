@@ -29,14 +29,22 @@ public sealed class ColorSpaceHelperPropertyTests
     private const double Margin = 0.01D;
 
     /// <summary>Colors with intensities from 0 to 1, including grays and colors of whole bytes.</summary>
-    private static readonly Gen<(double Red, double Green, double Blue)> _rgb = Gen.OneOf(
-        Gen.Select(Gen.Double[0D, 1D], Gen.Double[0D, 1D], Gen.Double[0D, 1D]),
-        Gen.Select(Gen.Byte, Gen.Byte, Gen.Byte, static (r, g, b) => (r / (double)byte.MaxValue, g / (double)byte.MaxValue, b / (double)byte.MaxValue)),
-        Gen.Double[0D, 1D].Select(static level => (level, level, level)));
+    private static readonly Gen<RedGreenAndBlue> _rgb = Gen.OneOf(
+        Gen.Select(
+            Gen.Double[0D, 1D],
+            Gen.Double[0D, 1D],
+            Gen.Double[0D, 1D],
+            static (red, green, blue) => new RedGreenAndBlue(red, green, blue)),
+        Gen.Select(Gen.Byte, Gen.Byte, Gen.Byte, static (r, g, b) => new RedGreenAndBlue(r / (double)byte.MaxValue, g / (double)byte.MaxValue, b / (double)byte.MaxValue)),
+        Gen.Double[0D, 1D].Select(static level => new RedGreenAndBlue(level, level, level)));
 
     /// <summary>A hue, a saturation, and a value or lightness that define a color.</summary>
-    private static readonly Gen<(double Hue, double Saturation, double Level)> _hue =
-        Gen.Select(Gen.Double[0D, Circle], Gen.Double[Margin, 1D], Gen.Double[Margin, 1D - Margin]);
+    private static readonly Gen<HueSaturationAndLevel> _hue =
+        Gen.Select(
+            Gen.Double[0D, Circle],
+            Gen.Double[Margin, 1D],
+            Gen.Double[Margin, 1D - Margin],
+            static (hue, saturation, level) => new HueSaturationAndLevel(hue, saturation, level));
 
     /// <summary>RGB survives the way through HSV and through HSL.</summary>
     /// <returns>The completion of the test.</returns>
@@ -44,7 +52,7 @@ public sealed class ColorSpaceHelperPropertyTests
     public async Task Rgb_SurvivesBothModels() =>
         await Assert.That(Check(_rgb, static color =>
         {
-            var expected = Tuple.Create(color.Red, color.Green, color.Blue);
+            var expected = new ColorTriple(color.Red, color.Green, color.Blue);
             var (hsvH, hsvS, hsvV) = ColorSpaceHelper.RgbToHsv(color.Red, color.Green, color.Blue);
             var (hslH, hslS, hslL) = ColorSpaceHelper.RgbToHsl(color.Red, color.Green, color.Blue);
             return AreClose(ColorSpaceHelper.HsvToRgb(hsvH, hsvS, hsvV), expected)
@@ -57,7 +65,7 @@ public sealed class ColorSpaceHelperPropertyTests
     public async Task Hsv_SurvivesBothModels() =>
         await Assert.That(Check(_hue, static color =>
         {
-            var expected = Tuple.Create(color.Hue, color.Saturation, color.Level);
+            var expected = new ColorTriple(color.Hue, color.Saturation, color.Level);
             var (r, g, b) = ColorSpaceHelper.HsvToRgb(color.Hue, color.Saturation, color.Level);
             var (h, s, l) = ColorSpaceHelper.HsvToHsl(color.Hue, color.Saturation, color.Level);
             return AreCloseHues(ColorSpaceHelper.RgbToHsv(r, g, b), expected)
@@ -70,7 +78,7 @@ public sealed class ColorSpaceHelperPropertyTests
     public async Task Hsl_SurvivesBothModels() =>
         await Assert.That(Check(_hue, static color =>
         {
-            var expected = Tuple.Create(color.Hue, color.Saturation, color.Level);
+            var expected = new ColorTriple(color.Hue, color.Saturation, color.Level);
             var (r, g, b) = ColorSpaceHelper.HslToRgb(color.Hue, color.Saturation, color.Level);
             var (h, s, v) = ColorSpaceHelper.HslToHsv(color.Hue, color.Saturation, color.Level);
             return AreCloseHues(ColorSpaceHelper.RgbToHsl(r, g, b), expected)
@@ -108,28 +116,28 @@ public sealed class ColorSpaceHelperPropertyTests
     /// <param name="actual">The converted components.</param>
     /// <param name="expected">The original components.</param>
     /// <returns><see langword="true"/> when every component is close.</returns>
-    private static bool AreClose(Tuple<double, double, double> actual, Tuple<double, double, double> expected) =>
-        Math.Abs(actual.Item1 - expected.Item1) <= Tolerance
-        && Math.Abs(actual.Item2 - expected.Item2) <= Tolerance
-        && Math.Abs(actual.Item3 - expected.Item3) <= Tolerance;
+    private static bool AreClose(ColorTriple actual, ColorTriple expected) =>
+        Math.Abs(actual.First - expected.First) <= Tolerance
+        && Math.Abs(actual.Second - expected.Second) <= Tolerance
+        && Math.Abs(actual.Third - expected.Third) <= Tolerance;
 
     /// <summary>Compares a hue on the circle and two components from 0 to 1.</summary>
     /// <param name="actual">The converted components.</param>
     /// <param name="expected">The original components.</param>
     /// <returns><see langword="true"/> when every component is close.</returns>
-    private static bool AreCloseHues(Tuple<double, double, double> actual, Tuple<double, double, double> expected)
+    private static bool AreCloseHues(ColorTriple actual, ColorTriple expected)
     {
-        var distance = Math.Abs(actual.Item1 - expected.Item1);
+        var distance = Math.Abs(actual.First - expected.First);
         return Math.Min(distance, Circle - distance) <= HueTolerance
-            && Math.Abs(actual.Item2 - expected.Item2) <= Tolerance
-            && Math.Abs(actual.Item3 - expected.Item3) <= Tolerance;
+            && Math.Abs(actual.Second - expected.Second) <= Tolerance
+            && Math.Abs(actual.Third - expected.Third) <= Tolerance;
     }
 
     /// <summary>Checks the range of a hue and two components.</summary>
     /// <param name="color">The converted components.</param>
     /// <returns><see langword="true"/> when every component is in range or undefined.</returns>
-    private static bool IsInRange(Tuple<double, double, double> color) =>
-        color.Item1 is -1D or (>= 0D and <= Circle)
-        && color.Item2 is -1D or (>= 0D and <= 1D + Tolerance)
-        && color.Item3 is >= 0D and <= 1D;
+    private static bool IsInRange(ColorTriple color) =>
+        color.First is -1D or (>= 0D and <= Circle)
+        && color.Second is -1D or (>= 0D and <= 1D + Tolerance)
+        && color.Third is >= 0D and <= 1D;
 }

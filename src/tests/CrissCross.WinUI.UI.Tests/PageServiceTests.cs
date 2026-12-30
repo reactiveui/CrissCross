@@ -18,13 +18,10 @@ public sealed class PageServiceTests
     [Test]
     public async Task GetPage_ReturnsTheRegisteredPage()
     {
-        var found = await WinUiThread.Run(static () =>
-        {
-            var page = new Page();
-            var service = new PageService(new TestPageProvider(page));
-            return ReferenceEquals(service.GetPage(typeof(Page)), page)
-                && ReferenceEquals(service.GetPage(new PageNavigationRequest<Page>()), page);
-        });
+        var page = new Page();
+        var service = new PageService(new TestPageProvider(page));
+        var found = (ReferenceEquals(service.GetPage(typeof(Page)), page)
+                && ReferenceEquals(service.GetPage(new PageNavigationRequest<Page>()), page));
 
         await Assert.That(found).IsTrue();
     }

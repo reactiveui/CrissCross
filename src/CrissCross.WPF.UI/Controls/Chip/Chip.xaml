@@ -12,17 +12,17 @@
             <StackPanel Orientation="Horizontal">
               <ContentPresenter Margin="0,0,6,0" Content="{TemplateBinding Icon}" />
               <Button
+                x:Name="PART_SelectButton"
                 Padding="0"
                 Background="Transparent"
                 BorderThickness="0"
-                Command="{Binding SelectCommand, RelativeSource={RelativeSource TemplatedParent}}"
                 CommandParameter="{Binding Model, RelativeSource={RelativeSource TemplatedParent}}"
                 Content="{TemplateBinding Text}"
               />
               <Button
+                x:Name="PART_RemoveButton"
                 MinWidth="24"
                 Margin="6,0,0,0"
-                Command="{Binding RemoveCommand, RelativeSource={RelativeSource TemplatedParent}}"
                 CommandParameter="{Binding Model, RelativeSource={RelativeSource TemplatedParent}}"
                 Content="×"
               />

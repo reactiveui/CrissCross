@@ -3,7 +3,6 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Text;
-using AngleSharp.Dom;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -23,14 +22,14 @@ internal static class HtmlSourceWhitespace
 
     /// <summary>Normalizes text nodes while retaining explicit preformatted content.</summary>
     /// <param name="node">The document subtree.</param>
-    internal static void Normalize(INode node)
+    internal static void Normalize(HtmlNode node)
     {
-        if (node is IElement element && PreservesWhitespace(element))
+        if (node is { IsElement: true } element && PreservesWhitespace(element))
         {
             return;
         }
 
-        if (node is IText text)
+        if (node is { IsText: true } text)
         {
             text.Data = IsFormattingWhitespace(text) ? string.Empty : Collapse(text.Data);
             return;
@@ -45,7 +44,7 @@ internal static class HtmlSourceWhitespace
     /// <summary>Identifies elements that intentionally preserve whitespace.</summary>
     /// <param name="element">The candidate element.</param>
     /// <returns>Whether its text must remain unchanged.</returns>
-    private static bool PreservesWhitespace(IElement element) =>
+    private static bool PreservesWhitespace(HtmlNode element) =>
         element.TagName.Equals("PRE", StringComparison.OrdinalIgnoreCase)
         || (element.GetAttribute("style")?.Contains("white-space:pre", StringComparison.OrdinalIgnoreCase) ?? false)
         || (element.GetAttribute("style")?.Contains("white-space: pre", StringComparison.OrdinalIgnoreCase) ?? false);
@@ -79,7 +78,7 @@ internal static class HtmlSourceWhitespace
     /// <summary>Identifies source indentation surrounding blocks while preserving spaces between inline runs.</summary>
     /// <param name="text">The text node.</param>
     /// <returns>Whether the node contains only ignorable source indentation.</returns>
-    private static bool IsFormattingWhitespace(IText text)
+    private static bool IsFormattingWhitespace(HtmlNode text)
     {
         if (!string.IsNullOrWhiteSpace(text.Data) || (!text.Data.Contains('\n') && !text.Data.Contains('\r')))
         {
@@ -93,5 +92,5 @@ internal static class HtmlSourceWhitespace
     /// <summary>Identifies a block node for whitespace normalization.</summary>
     /// <param name="node">The candidate node.</param>
     /// <returns>Whether it represents a block element.</returns>
-    private static bool IsBlock(INode? node) => node is IElement element && BlockElements.Contains(element.LocalName);
+    private static bool IsBlock(HtmlNode? node) => node is { IsElement: true } element && BlockElements.Contains(element.LocalName);
 }

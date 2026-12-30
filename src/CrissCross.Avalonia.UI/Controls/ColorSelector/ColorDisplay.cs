@@ -5,6 +5,7 @@
 using Avalonia;
 using Avalonia.Controls.Primitives;
 using Avalonia.Media;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -30,7 +31,7 @@ public class ColorDisplay : TemplatedControl
 
     /// <summary>Property for <see cref="CornerRadius"/>.</summary>
     public static new readonly StyledProperty<CornerRadius> CornerRadiusProperty =
-        AvaloniaProperty.Register<ColorDisplay, CornerRadius>(nameof(CornerRadius), new(4));
+        AvaloniaProperty.Register<ColorDisplay, CornerRadius>(nameof(CornerRadius), new(ControlDefaults.ColorDisplayCornerRadius));
 
     /// <summary>Gets or sets the primary color to display.</summary>
     public Color Color

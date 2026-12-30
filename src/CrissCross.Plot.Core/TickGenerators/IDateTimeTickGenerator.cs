@@ -9,5 +9,5 @@ public interface IDateTimeTickGenerator : ITickGenerator
     /// <summary>Converts dates to coordinate-space values.</summary>
     /// <param name="dates">The dates to convert.</param>
     /// <returns>The coordinate-space values corresponding to the dates.</returns>
-    IEnumerable<double> ConvertToCoordinateSpace(IEnumerable<DateTime> dates);
+    IEnumerable<double> ConvertToCoordinateSpace(IEnumerable<DateTimeOffset> dates);
 }

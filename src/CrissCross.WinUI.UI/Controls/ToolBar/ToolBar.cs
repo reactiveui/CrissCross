@@ -9,10 +9,15 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Shows a row of commands and moves those without space to an overflow menu.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{GetType().Name,nq}, {PrimaryCommands.Count,nq} commands")]
 public partial class ToolBar : Microsoft.UI.Xaml.Controls.CommandBar
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => $"{GetType().Name}, {PrimaryCommands.Count} commands";
+    /// <summary>Initializes a new instance of the <see cref="ToolBar"/> class.</summary>
+    public ToolBar()
+    {
+        if (DerivedControlStyles.IsSubclass(GetType(), typeof(ToolBar)))
+        {
+            Loading += static (sender, _) => DerivedControlStyles.Apply(sender, typeof(ToolBar));
+        }
+    }
 }

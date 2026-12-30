@@ -4,7 +4,8 @@
 namespace CrissCross.Plot.PlotStyles;
 
 /// <summary>A light plot style with a light background and dark foreground.</summary>
-public class Light : PlotStyle
+[System.Diagnostics.DebuggerDisplay("Light: {Palette}")]
+public partial class Light : IPlotStyle
 {
     /// <summary>The opacity used for major grid lines.</summary>
     private const float MajorGridOpacity = 0.1F;

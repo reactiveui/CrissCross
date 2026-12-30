@@ -31,4 +31,14 @@ public sealed class BackButtonVisibilityToVisibilityConverterTests
     public async Task Convert_ShowsTheButton(object value, Visibility expected) =>
         await Assert.That(new BackButtonVisibilityToVisibilityConverter().Convert(value, typeof(Visibility), string.Empty, string.Empty))
             .IsEqualTo(expected);
+
+    /// <summary>The converter only reads, so the way back leaves the source alone.</summary>
+    /// <returns>The completion of the test.</returns>
+    [Test]
+    public async Task ConvertBack_OfOneWayConverters_SetsNothing()
+    {
+        var seen = (new BackButtonVisibilityToVisibilityConverter().ConvertBack("Sample", typeof(object), null!, string.Empty) == DependencyProperty.UnsetValue);
+
+        await Assert.That(seen).IsTrue();
+    }
 }

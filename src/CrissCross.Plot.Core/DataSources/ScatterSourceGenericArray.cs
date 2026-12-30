@@ -32,9 +32,7 @@ public class ScatterSourceGenericArray<T1, T2>(T1[] xs, T2[] ys) : IScatterSourc
     /// <summary>Gets the coordinates currently included in rendering.</summary>
     /// <returns>A read-only view of the visible coordinates.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public IReadOnlyList<Coordinates> GetScatterPoints() => _xs.ZipView(_ys, static (x, y) => NumericConversion.GenericToCoordinates(ref x, ref y))
-            .SkipView(MinRenderIndex)
-            .TakeView(this.GetRenderIndexCount());
+    public IReadOnlyList<Coordinates> GetScatterPoints() => VisibleRanges.GetPoints(_xs, _ys, MinRenderIndex, this.GetRenderIndexCount());
 
     /// <summary>Gets the axis limits of the visible coordinates.</summary>
     /// <returns>The axis limits.</returns>
@@ -42,19 +40,13 @@ public class ScatterSourceGenericArray<T1, T2>(T1[] xs, T2[] ys) : IScatterSourc
 
     /// <summary>Gets the horizontal range of the visible coordinates.</summary>
     /// <returns>The horizontal coordinate range.</returns>
-    public CoordinateRange GetLimitsX()
-    {
-        var values = NumericConversion.GenericToDoubleArray(_xs.SkipView(MinRenderIndex).TakeView(this.GetRenderIndexCount()));
-        return CoordinateRange.Extrema(values);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public CoordinateRange GetLimitsX() => VisibleRanges.GetExtrema(_xs, MinRenderIndex, this.GetRenderIndexCount());
 
     /// <summary>Gets the vertical range of the visible coordinates.</summary>
     /// <returns>The vertical coordinate range.</returns>
-    public CoordinateRange GetLimitsY()
-    {
-        var values = NumericConversion.GenericToDoubleArray(_ys.SkipView(MinRenderIndex).TakeView(this.GetRenderIndexCount()));
-        return CoordinateRange.Extrema(values);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public CoordinateRange GetLimitsY() => VisibleRanges.GetExtrema(_ys, MinRenderIndex, this.GetRenderIndexCount());
 
     /// <summary>Gets the data point nearest to a location.</summary>
     /// <param name="location">The location to compare against.</param>

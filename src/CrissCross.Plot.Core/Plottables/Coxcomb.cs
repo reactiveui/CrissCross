@@ -5,21 +5,25 @@
 namespace CrissCross.Plot.Plottables;
 
 /// <summary>Displays pie slices as radial bars whose lengths represent their values.</summary>
+/// <param name="slices">The slices displayed by the plot.</param>
 [System.Diagnostics.DebuggerDisplay("Coxcomb: {StarAxis}")]
-public class Coxcomb : PieBase
+public partial class Coxcomb(IList<PieSlice> slices) : IPie
 {
-    /// <summary>Initializes a new instance of the <see cref="Coxcomb"/> class.</summary>
-    /// <param name="slices">The slices displayed by the plot.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2241", Justification = "The constructor assigns the inherited Slices property without hiding its public API.")]
-    public Coxcomb(IList<PieSlice> slices) => Slices = slices;
-
     /// <summary>Gets or sets the axis used to render the radial grid.</summary>
     public IStarAxis StarAxis { get; set; } = new StarAxes.CircularStarAxis();
 
+    /// <summary>Gets or sets the axes used to render and measure this plot.</summary>
+    public IAxes Axes { get; set; } = new Axes();
+
     /// <summary>Gets the axis limits occupied by the normalized slices.</summary>
     /// <returns>The axis limits containing all slices and labels.</returns>
-    public override AxisLimits GetAxisLimits()
+    public virtual AxisLimits GetAxisLimits()
     {
+        if (Slices.Count == 0)
+        {
+            return AxisLimits.NoLimits;
+        }
+
         double maxRadius = GetMaximumRadius(GetNormalizedSlices());
         var radius = Math.Max(maxRadius * SliceLabelDistance, maxRadius) + Padding;
         return new(-radius, radius, -radius, radius);
@@ -27,8 +31,13 @@ public class Coxcomb : PieBase
 
     /// <summary>Renders the coxcomb slices and their labels.</summary>
     /// <param name="rp">The render context.</param>
-    public override void Render(RenderPack rp)
+    public virtual void Render(RenderPack rp)
     {
+        if (Slices.Count == 0)
+        {
+            return;
+        }
+
         rp.Paint.IsAntialias = true;
 
         var startAngle = (float)Rotation.Degrees;
@@ -92,11 +101,6 @@ public class Coxcomb : PieBase
     /// <exception cref="InvalidOperationException">Thrown when <c>normalizedSlices.Length == 0</c>.</exception>
     private static float GetMaximumRadius(float[] normalizedSlices)
     {
-        if (normalizedSlices.Length == 0)
-        {
-            throw new InvalidOperationException("Sequence contains no elements");
-        }
-
         var maximumRadius = normalizedSlices[0];
         for (int i = 1; i < normalizedSlices.Length; i++)
         {

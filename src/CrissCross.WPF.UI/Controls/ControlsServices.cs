@@ -11,14 +11,20 @@ namespace CrissCross.WPF.UI.Controls;
 /// <summary>Used to initialize the library controls with static values.</summary>
 public static class ControlsServices
 {
+    /// <summary>The values that change after start up.</summary>
+    private static ControlsServicesState _state;
+
     /// <summary>Gets the ControlsServiceProvider value.</summary>
-    internal static IServiceProvider? ControlsServiceProvider { get; private set; }
+    internal static IServiceProvider? ControlsServiceProvider
+    {
+        get => _state.ServiceProvider;
+    }
 
     /// <summary>Accepts a ServiceProvider for configuring dependency injection.</summary>
     /// <param name="serviceProvider">The service provider.</param>
     public static void Initialize(IServiceProvider serviceProvider)
     {
         ArgumentExceptionHelper.ThrowIfNull(serviceProvider);
-        ControlsServiceProvider = serviceProvider;
+        _state = _state with { ServiceProvider = serviceProvider };
     }
 }

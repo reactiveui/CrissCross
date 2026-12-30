@@ -3,7 +3,6 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Xml.Linq;
-using AngleSharp.Dom;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -17,10 +16,10 @@ internal static partial class DocxDocumentConverter
     /// <summary>Reads the typography inherited from enclosing HTML elements.</summary>
     /// <param name="source">The containing element.</param>
     /// <returns>The inherited run properties.</returns>
-    private static XElement InheritedRunProperties(INode source)
+    private static XElement InheritedRunProperties(HtmlNode source)
     {
-        var ancestors = new Stack<IElement>();
-        for (var element = source as IElement; element is not null; element = element.ParentElement)
+        var ancestors = new Stack<HtmlNode>();
+        for (var element = source.IsElement ? source : null; element is not null; element = element.ParentElement)
         {
             ancestors.Push(element);
         }

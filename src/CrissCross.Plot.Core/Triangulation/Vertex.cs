@@ -4,9 +4,7 @@
 namespace CrissCross.Plot.Triangulation;
 
 /// <summary>Represents a grid vertex using its integer coordinates.</summary>
-/// <param name="i">The first grid coordinate.</param>
-/// <param name="j">The second grid coordinate.</param>
+/// <param name="I">The first grid coordinate.</param>
+/// <param name="J">The second grid coordinate.</param>
 [System.Diagnostics.DebuggerDisplay("Vertex: {ToString(),nq}")]
-[System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1800", Justification = "The record remains inheritable for compatibility with existing consumers.")]
-[System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1801", Justification = "The positional parameter names are retained for public API compatibility.")]
-public record Vertex(int i, int j);
+public readonly record struct Vertex(int I, int J);

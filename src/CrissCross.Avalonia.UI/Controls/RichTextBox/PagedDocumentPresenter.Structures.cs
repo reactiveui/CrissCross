@@ -51,13 +51,17 @@ public sealed partial class PagedDocumentPresenter
 
     /// <summary>Measures one section at its printable width and creates page slices.</summary>
     /// <param name="section">The section settings and body range.</param>
-    private void AddSectionPages(RichDocumentStructure.Section section)
+    private void AddSectionPages(in RichDocumentStructure.Section section)
     {
         var width = section.Size.Width - section.Padding.Left - section.Padding.Right;
         var height = section.Size.Height - section.Padding.Top - section.Padding.Bottom;
-        var measurement = CreatePresenter();
+        var measurement = CreatePresenter(Document, width, null);
         var documentHeight = measurement.MeasureDocument(width).Height;
-        var (lines, baseTop) = MeasureSectionLines(section, measurement);
+        var measured = measurement.GetMeasuredDocumentLines();
+        var (lines, baseTop) = MeasureSectionLines(section, measured);
+        var segments = Document?.Segments ?? [];
+        var boundaries = DocumentPageWindows.FindBoundaries(segments, measured);
+        var separateParagraphs = RichParagraphLayout.HasMixedAlignment(RichParagraphLayout.Create(segments));
         var first = true;
         foreach (var notePage in CreateNotePages(lines, height, width, section))
         {
@@ -67,21 +71,28 @@ public sealed partial class PagedDocumentPresenter
                 slice = slice with { Start = section.Start, End = section.End };
             }
 
-            AddSectionPage(section, notePage with { Slice = slice }, documentHeight, width, first);
+            var bottom = slice.DocumentTop + (slice.Height > 0 ? slice.Height : DefaultFontSize * EmptyLineHeightScale);
+            var window = DocumentPageWindows.Select(boundaries, segments.Count, slice.DocumentTop, bottom, separateParagraphs);
+
+            // The sheet lays out only its window, so its content coordinates start at the window's top.
+            slice = slice with { DocumentTop = slice.DocumentTop - window.Top };
+            AddSectionPage(section, notePage with { Slice = slice }, window, documentHeight - window.Top, width, first);
             first = false;
         }
     }
 
     /// <summary>Selects measured lines belonging to one section.</summary>
     /// <param name="section">The section range.</param>
-    /// <param name="measurement">The measured body.</param>
+    /// <param name="measured">The measured lines of the whole document.</param>
     /// <returns>The section lines and their document top.</returns>
-    private (List<DocumentPageLayout.MeasuredLine> Lines, double BaseTop) MeasureSectionLines(RichDocumentStructure.Section section, FormattedTextPresenter measurement)
+    private SectionLines MeasureSectionLines(
+        in RichDocumentStructure.Section section,
+        List<DocumentPageLayout.MeasuredLine> measured)
     {
         var lines = new List<DocumentPageLayout.MeasuredLine>();
         var baseTop = 0.0;
         var text = Document?.PlainText ?? string.Empty;
-        foreach (var line in measurement.GetMeasuredDocumentLines())
+        foreach (var line in measured)
         {
             if (line.End <= section.Start && line.Start < section.Start)
             {
@@ -105,19 +116,20 @@ public sealed partial class PagedDocumentPresenter
             lines.Add(new(start, end, line.Height, BreakBefore: HasPageBreakBefore(start, end), BreakAfter: breakAfter));
         }
 
-        return (lines, baseTop);
+        return new(lines, baseTop);
     }
 
     /// <summary>Creates one section sheet and its repeated regions.</summary>
     /// <param name="section">The section geometry.</param>
     /// <param name="notePage">The body slice and its notes.</param>
-    /// <param name="documentHeight">The measured document height.</param>
+    /// <param name="window">The paragraphs the sheet lays out.</param>
+    /// <param name="documentHeight">The measured document height below the window's top.</param>
     /// <param name="width">The printable width.</param>
     /// <param name="first">Whether this is the first section sheet.</param>
-    private void AddSectionPage(RichDocumentStructure.Section section, NotePage notePage, double documentHeight, double width, bool first)
+    private void AddSectionPage(in RichDocumentStructure.Section section, in NotePage notePage, in SegmentWindow window, double documentHeight, double width, bool first)
     {
         var slice = notePage.Slice;
-        var presenter = CreatePresenter();
+        var presenter = CreatePresenter(Document, width, window);
         var viewport = new PageViewport(this, presenter, slice.DocumentTop, documentHeight, slice.Height == 0)
         {
             Height = slice.Height > 0 ? slice.Height : DefaultFontSize * EmptyLineHeightScale,
@@ -153,7 +165,7 @@ public sealed partial class PagedDocumentPresenter
             return;
         }
 
-        var document = new FlowDocument();
+        var document = new FlowDocument { ResourceLimits = _limits };
         document.SetText(html);
         if (html.Contains("data-page-field", StringComparison.Ordinal))
         {
@@ -163,6 +175,7 @@ public sealed partial class PagedDocumentPresenter
         var presenter = new FormattedTextPresenter
         {
             Document = document,
+            ResourceLimits = _limits,
             DefaultFontSize = DefaultFontSize,
             FontFamily = DefaultFontFamily,
             DefaultForeground = DefaultForeground,

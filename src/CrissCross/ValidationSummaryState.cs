@@ -89,9 +89,9 @@ public sealed class ValidationSummaryState
         get
         {
             var parts = new List<string>(SummaryCategoryCapacity);
-            AddCount(parts, ErrorCount, "error");
-            AddCount(parts, WarningCount, "warning");
-            AddCount(parts, PendingCount, "pending");
+            AddCount(parts, ErrorCount, "error", "errors");
+            AddCount(parts, WarningCount, "warning", "warnings");
+            AddCount(parts, PendingCount, "pending", "pending");
             return parts.Count == 0 ? "No validation messages" : string.Join(", ", parts);
         }
     }
@@ -108,8 +108,9 @@ public sealed class ValidationSummaryState
 
         var normalized = fieldKey.Trim();
         var matchingMessages = new List<ValidationMessage>();
-        foreach (var message in Messages)
+        for (var index = 0; index < Messages.Count; index++)
         {
+            var message = Messages[index];
             if (string.Equals(message.FieldKey, normalized, StringComparison.OrdinalIgnoreCase))
             {
                 matchingMessages.Add(message);
@@ -122,24 +123,25 @@ public sealed class ValidationSummaryState
     /// <summary>Adds a labeled count to the summary parts.</summary>
     /// <param name="parts">The summary parts.</param>
     /// <param name="count">The count to add.</param>
-    /// <param name="singular">The singular label.</param>
-    private static void AddCount(List<string> parts, int count, string singular)
+    /// <param name="singular">The label for one.</param>
+    /// <param name="plural">The label for more than one.</param>
+    private static void AddCount(List<string> parts, int count, string singular, string plural)
     {
         if (count == 0)
         {
             return;
         }
 
-        var label = count == 1 ? singular : $"{singular}s";
-        parts.Add($"{count} {label}");
+        parts.Add($"{count} {(count == 1 ? singular : plural)}");
     }
 
     /// <summary>Finds the first blocking validation error.</summary>
     /// <returns>The first error, or <c>null</c> when none exists.</returns>
     private ValidationMessage? FindFirstError()
     {
-        foreach (var message in Messages)
+        for (var index = 0; index < Messages.Count; index++)
         {
+            var message = Messages[index];
             if (message.Severity == ValidationSeverity.Error)
             {
                 return message;

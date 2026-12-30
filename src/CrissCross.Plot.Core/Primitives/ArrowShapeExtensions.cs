@@ -14,11 +14,7 @@ public static class ArrowShapeExtensions
         /// <summary>Gets the implementation associated with this arrow shape.</summary>
         /// <returns>The arrow shape implementation.</returns>
         /// <exception cref="ArgumentOutOfRangeException">An argument is outside its allowed range.</exception>
-        [System.Diagnostics.CodeAnalysis.SuppressMessage(
-            "Microsoft.Design",
-            "CA1024:UsePropertiesWhereAppropriate",
-            Justification = "Retained as an established public extension method for API compatibility.")]
-        public IArrowShape GetShape() => shape switch
+        public IArrowShape CreateShape() => shape switch
         {
             ArrowShape.Single => new ArrowShapes.Single(),
             ArrowShape.SingleLine => new ArrowShapes.SingleLine(),

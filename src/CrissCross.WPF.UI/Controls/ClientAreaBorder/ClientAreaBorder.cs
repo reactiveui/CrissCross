@@ -42,26 +42,14 @@ namespace CrissCross.WPF.UI.Controls;
 [DebuggerDisplay("{ToString(),nq}")]
 public class ClientAreaBorder : System.Windows.Controls.Border, IThemeControl
 {
-    /// <summary>Stores the system resize border thickness in device-independent units.</summary>
-    private static Thickness? _resizeFrameBorderThickness;
-
-    /// <summary>Stores the resize border thickness plus the extra window chrome padding.</summary>
-    private static Thickness? _windowChromeNonClientFrameThickness;
+    /// <summary>The system frame sizes, read once for the process.</summary>
+    private static ClientAreaFrameState _frameMetrics;
 
     /// <summary>Caches the per-instance padded border metrics.</summary>
     private readonly Lazy<Thickness> _paddedBorderThickness;
 
-    /// <summary>Tracks changes to the attached window's state.</summary>
-    private IDisposable? _windowStateChangedSubscription;
-
-    /// <summary>Tracks when the attached window starts closing.</summary>
-    private IDisposable? _windowClosingSubscription;
-
-    /// <summary>Records whether the border set the window's fallback brush.</summary>
-    private bool _borderBrushApplied;
-
-    /// <summary>Tracks the window whose events this border listens to.</summary>
-    private System.Windows.Window? _oldWindow;
+    /// <summary>The values that change while the instance is in use.</summary>
+    private ClientAreaBorderState _state;
 
     /// <summary>Initializes a new instance of the <see cref="ClientAreaBorder"/> class.</summary>
     public ClientAreaBorder()
@@ -73,12 +61,24 @@ public class ClientAreaBorder : System.Windows.Controls.Border, IThemeControl
 
     /// <summary>Gets the cached horizontal and vertical system resize frame widths in device-independent units.</summary>
     /// <remarks>These widths correspond to the Windows resize frame metrics <c>SM_CXFRAME</c> and <c>SM_CYFRAME</c>.</remarks>
-    public static Thickness ResizeFrameBorderThickness =>
-        _resizeFrameBorderThickness ??= new Thickness(
-            SystemParameters.ResizeFrameVerticalBorderWidth,
-            SystemParameters.ResizeFrameHorizontalBorderHeight,
-            SystemParameters.ResizeFrameVerticalBorderWidth,
-            SystemParameters.ResizeFrameHorizontalBorderHeight);
+    public static Thickness ResizeFrameBorderThickness
+    {
+        get
+        {
+            if (_frameMetrics.ResizeFrame is { } known)
+            {
+                return known;
+            }
+
+            var frame = new Thickness(
+                SystemParameters.ResizeFrameVerticalBorderWidth,
+                SystemParameters.ResizeFrameHorizontalBorderHeight,
+                SystemParameters.ResizeFrameVerticalBorderWidth,
+                SystemParameters.ResizeFrameHorizontalBorderHeight);
+            _frameMetrics = _frameMetrics with { ResizeFrame = frame };
+            return frame;
+        }
+    }
 
     /// <summary>Gets or sets the application theme used when choosing the fallback window border brush.</summary>
     public ApplicationTheme ApplicationTheme { get; set; } = ApplicationTheme.Unknown;
@@ -92,61 +92,121 @@ public class ClientAreaBorder : System.Windows.Controls.Border, IThemeControl
     /// The value adds the resize frame and padded border metrics so the maximized window's content can fill the usable screen.
     /// Windows does not report the combined value directly.
     /// </remarks>
-    public Thickness WindowChromeNonClientFrameThickness =>
-        _windowChromeNonClientFrameThickness ??= new Thickness(
-            ResizeFrameBorderThickness.Left + PaddedBorderThickness.Left,
-            ResizeFrameBorderThickness.Top + PaddedBorderThickness.Top,
-            ResizeFrameBorderThickness.Right + PaddedBorderThickness.Right,
-            ResizeFrameBorderThickness.Bottom + PaddedBorderThickness.Bottom);
+    public Thickness WindowChromeNonClientFrameThickness
+    {
+        get
+        {
+            if (_frameMetrics.NonClientFrame is { } known)
+            {
+                return known;
+            }
+
+            // Reading the resize frame can change the state, so the value is made before the state is copied.
+            var frame = new Thickness(
+                ResizeFrameBorderThickness.Left + PaddedBorderThickness.Left,
+                ResizeFrameBorderThickness.Top + PaddedBorderThickness.Top,
+                ResizeFrameBorderThickness.Right + PaddedBorderThickness.Right,
+                ResizeFrameBorderThickness.Bottom + PaddedBorderThickness.Bottom);
+            CacheNonClientFrame(frame);
+            return frame;
+        }
+    }
+
+    /// <summary>Chooses the border a window is given before Windows 11, which draws its own.</summary>
+    /// <param name="build">The Windows build.</param>
+    /// <param name="theme">The theme of the window.</param>
+    /// <returns>The border color, or null to leave the window as it is.</returns>
+    internal static Color? DefaultWindowBorder(int build, ApplicationTheme theme)
+    {
+        if (Win32.Utilities.IsWindows11OrNewer(build))
+        {
+            return null;
+        }
+
+        return theme == ApplicationTheme.Light
+            ? Color.FromArgb(0xFF, 0x7A, 0x7A, 0x7A)
+            : Color.FromArgb(0xFF, 0x3A, 0x3A, 0x3A);
+    }
+
+    /// <summary>Draws a one unit border round a window.</summary>
+    /// <param name="window">The window, or null when there is none.</param>
+    /// <param name="color">The color of the border, or null when the window is to have none.</param>
+    /// <returns><see langword="true"/> if the border was drawn.</returns>
+    internal static bool ApplyWindowBorder(System.Windows.Window? window, Color? color)
+    {
+        if (window is null || color is not { } border)
+        {
+            return false;
+        }
+
+        window.BorderThickness = new(1);
+        window.BorderBrush = new SolidColorBrush(border);
+        return true;
+    }
+
+    /// <summary>Gets the window whose border is drawn again when the theme changes.</summary>
+    /// <param name="state">The state of the border.</param>
+    /// <returns>The window that was given a border, or null if none was.</returns>
+    internal static System.Windows.Window? WindowToRefresh(in ClientAreaBorderState state) =>
+        state.BorderBrushApplied ? state.OldWindow : null;
 
     /// <inheritdoc />
     protected override void OnVisualParentChanged(DependencyObject oldParent)
     {
         base.OnVisualParentChanged(oldParent);
 
-        if (_oldWindow is not null)
-        {
-            _windowStateChangedSubscription?.Dispose();
-            _windowClosingSubscription?.Dispose();
-        }
+        _state.WindowStateChangedSubscription?.Dispose();
+        _state.WindowClosingSubscription?.Dispose();
 
         var newWindow = (System.Windows.Window?)System.Windows.Window.GetWindow(this);
 
         if (newWindow is not null)
         {
-            _windowStateChangedSubscription?.Dispose();
-            _windowStateChangedSubscription = EventSignal
+            var windowStateChangedSubscription = EventSignal
                 .From<EventHandler, EventArgs>(
                     static handler => handler.Invoke,
                     handler => newWindow.StateChanged += handler,
                     handler => newWindow.StateChanged -= handler)
                 .Subscribe(e => OnWindowStateChanged(newWindow, e));
-            _windowClosingSubscription = EventSignal
+            _state = _state with { WindowStateChangedSubscription = windowStateChangedSubscription };
+            var windowClosingSubscription = EventSignal
                 .From<CancelEventHandler, CancelEventArgs>(
                     static handler => handler.Invoke,
                     handler => newWindow.Closing += handler,
                     handler => newWindow.Closing -= handler)
                 .Subscribe(OnWindowClosing);
+            _state = _state with { WindowClosingSubscription = windowClosingSubscription };
         }
 
-        _oldWindow = newWindow;
+        _state = _state with { OldWindow = newWindow };
 
         ApplyDefaultWindowBorder();
     }
+
+    /// <summary>Keeps the frame thickness for later borders.</summary>
+    /// <param name="frame">The thickness read from the system.</param>
+    private static void CacheNonClientFrame(Thickness frame) => _frameMetrics = _frameMetrics with { NonClientFrame = frame };
 
     /// <summary>Creates the padded-border metrics for the current window DPI.</summary>
     /// <returns>The padded-border metrics in device-independent units.</returns>
     private Thickness CreatePaddedBorderThickness()
     {
-        var paddedBorder = User32.GetSystemMetrics(User32.SM.CXPADDEDBORDER);
-        var (factorX, factorY) = GetDpi();
+        var paddedBorder = User32.GetSystemMetrics(User32.SystemMetric.CXPADDEDBORDER);
+        var dpi = GetDpi();
         var frameSize = new Size(paddedBorder, paddedBorder);
-        var frameSizeInDips = new Size(frameSize.Width / factorX, frameSize.Height / factorY);
+        var frameSizeInDips = new Size(frameSize.Width / dpi.DpiScaleX, frameSize.Height / dpi.DpiScaleY);
         return new(
             frameSizeInDips.Width,
             frameSizeInDips.Height,
             frameSizeInDips.Width,
             frameSizeInDips.Height);
+    }
+
+    /// <summary>Sets a themed one-unit border on the attached window on versions before Windows 11.</summary>
+    private void ApplyDefaultWindowBorder()
+    {
+        var applied = ApplyWindowBorder(_state.OldWindow, DefaultWindowBorder(Win32.Utilities.Build, ApplicationTheme));
+        _state = _state with { BorderBrushApplied = _state.BorderBrushApplied || applied };
     }
 
     /// <summary>Records the new theme and refreshes the fallback brush if the border set it.</summary>
@@ -156,12 +216,7 @@ public class ClientAreaBorder : System.Windows.Controls.Border, IThemeControl
     {
         ApplicationTheme = args.CurrentApplicationTheme;
 
-        if (!_borderBrushApplied || _oldWindow is null)
-        {
-            return;
-        }
-
-        ApplyDefaultWindowBorder();
+        _ = ApplyWindowBorder(WindowToRefresh(_state), DefaultWindowBorder(Win32.Utilities.Build, ApplicationTheme));
     }
 
     /// <summary>Stops listening for theme changes and window closing when the window starts closing.</summary>
@@ -171,12 +226,7 @@ public class ClientAreaBorder : System.Windows.Controls.Border, IThemeControl
         _ = eventArgs;
 
         ApplicationThemeManager.Changed -= OnThemeChanged;
-        if (_oldWindow is null)
-        {
-            return;
-        }
-
-        _windowClosingSubscription?.Dispose();
+        _state.WindowClosingSubscription!.Dispose();
     }
 
     /// <summary>Applies frame padding when maximized and clears the padding in other states.</summary>
@@ -193,35 +243,19 @@ public class ClientAreaBorder : System.Windows.Controls.Border, IThemeControl
         };
     }
 
-    /// <summary>Sets a themed one-unit border on the attached window on versions before Windows 11.</summary>
-    private void ApplyDefaultWindowBorder()
-    {
-        if (Win32.Utilities.IsOSWindows11OrNewer || _oldWindow is null)
-        {
-            return;
-        }
-
-        _borderBrushApplied = true;
-        _oldWindow.BorderThickness = new(1);
-        _oldWindow.BorderBrush = new SolidColorBrush(
-            ApplicationTheme == ApplicationTheme.Light
-                ? Color.FromArgb(0xFF, 0x7A, 0x7A, 0x7A)
-                : Color.FromArgb(0xFF, 0x3A, 0x3A, 0x3A));
-    }
-
     /// <summary>Reads the display scale for this visual, or the system scale if the visual is not connected.</summary>
     /// <returns>The horizontal and vertical ratios of device pixels to device-independent units.</returns>
-    private (double FactorX, double FactorY) GetDpi()
+    private DpiScale GetDpi()
     {
         if (PresentationSource.FromVisual(this) is { } source)
         {
-            return (
+            return new(
                 source.CompositionTarget.TransformToDevice.M11, // Possible null reference
                 source.CompositionTarget.TransformToDevice.M22);
         }
 
         var systemDPi = DpiHelper.GetSystemDpi();
 
-        return (systemDPi.DpiScaleX, systemDPi.DpiScaleY);
+        return new(systemDPi.DpiScaleX, systemDPi.DpiScaleY);
     }
 }

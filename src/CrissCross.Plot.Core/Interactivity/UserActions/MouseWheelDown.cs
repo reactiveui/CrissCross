@@ -12,7 +12,7 @@ public record struct MouseWheelDown(Pixel Pixel) : IMouseButtonAction
     public readonly MouseButton Button => StandardMouseButtons.Wheel;
 
     /// <summary>Gets whether this action represents a button press.</summary>
-    public readonly bool IsPressed => false;
+    public readonly bool IsPressed => true;
 
     /// <summary>Gets the input device description.</summary>
     public readonly string Device => "mouse wheel";
@@ -21,5 +21,5 @@ public record struct MouseWheelDown(Pixel Pixel) : IMouseButtonAction
     public readonly string Description => "mouse wheel down";
 
     /// <summary>Gets or sets the UTC time when this action was recorded.</summary>
-    public DateTime DateTime { get; set; } = UserActionTimestamp.UtcNow;
+    public DateTimeOffset DateTime { get; set; } = UserActionTimestamp.UtcNow;
 }

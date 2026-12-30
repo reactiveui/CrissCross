@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 
 #if REACTIVELIST_REACTIVE
@@ -14,9 +15,58 @@ namespace CrissCross.WinUI.UI.Controls;
 /// <summary>Reports recent horizontal and vertical scrolling separately.</summary>
 [TemplatePart(Name = PartVerticalScrollBar, Type = typeof(DynamicScrollBar))]
 [TemplatePart(Name = PartHorizontalScrollBar, Type = typeof(DynamicScrollBar))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class DynamicScrollViewer : PassiveScrollViewer
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
+public partial class DynamicScrollViewer : ContentControl, IPassiveScrollHost
 {
+    /// <summary>Property for <see cref="IsScrollSpillEnabled"/>.</summary>
+    public static readonly DependencyProperty IsScrollSpillEnabledProperty = DependencyProperty.Register(
+        nameof(IsScrollSpillEnabled),
+        typeof(bool),
+        typeof(DynamicScrollViewer),
+        new(true, static (d, _) => PassiveScrolling.Apply((DynamicScrollViewer)d)));
+
+    /// <summary>Property for <see cref="VerticalScrollBarVisibility"/>.</summary>
+    public static readonly DependencyProperty VerticalScrollBarVisibilityProperty = DependencyProperty.Register(
+        nameof(VerticalScrollBarVisibility),
+        typeof(ScrollBarVisibility),
+        typeof(DynamicScrollViewer),
+        new(ScrollBarVisibility.Visible, static (d, _) => PassiveScrolling.Apply((DynamicScrollViewer)d)));
+
+    /// <summary>Property for <see cref="HorizontalScrollBarVisibility"/>.</summary>
+    public static readonly DependencyProperty HorizontalScrollBarVisibilityProperty = DependencyProperty.Register(
+        nameof(HorizontalScrollBarVisibility),
+        typeof(ScrollBarVisibility),
+        typeof(DynamicScrollViewer),
+        new(ScrollBarVisibility.Disabled, static (d, _) => PassiveScrolling.Apply((DynamicScrollViewer)d)));
+
+    /// <summary>Property for <see cref="VerticalScrollMode"/>.</summary>
+    public static readonly DependencyProperty VerticalScrollModeProperty = DependencyProperty.Register(
+        nameof(VerticalScrollMode),
+        typeof(ScrollMode),
+        typeof(DynamicScrollViewer),
+        new(ScrollMode.Auto, static (d, _) => PassiveScrolling.Apply((DynamicScrollViewer)d)));
+
+    /// <summary>Property for <see cref="HorizontalScrollMode"/>.</summary>
+    public static readonly DependencyProperty HorizontalScrollModeProperty = DependencyProperty.Register(
+        nameof(HorizontalScrollMode),
+        typeof(ScrollMode),
+        typeof(DynamicScrollViewer),
+        new(ScrollMode.Auto, static (d, _) => PassiveScrolling.Apply((DynamicScrollViewer)d)));
+
+    /// <summary>Property for <see cref="ComputedVerticalScrollBarVisibility"/>.</summary>
+    public static readonly DependencyProperty ComputedVerticalScrollBarVisibilityProperty = DependencyProperty.Register(
+        nameof(ComputedVerticalScrollBarVisibility),
+        typeof(Visibility),
+        typeof(DynamicScrollViewer),
+        new(Visibility.Collapsed));
+
+    /// <summary>Property for <see cref="ComputedHorizontalScrollBarVisibility"/>.</summary>
+    public static readonly DependencyProperty ComputedHorizontalScrollBarVisibilityProperty = DependencyProperty.Register(
+        nameof(ComputedHorizontalScrollBarVisibility),
+        typeof(Visibility),
+        typeof(DynamicScrollViewer),
+        new(Visibility.Collapsed));
+
     /// <summary>Property for <see cref="IsScrollingVertically"/>.</summary>
     public static readonly DependencyProperty IsScrollingVerticallyProperty = DependencyProperty.Register(
         nameof(IsScrollingVertically),
@@ -45,6 +95,12 @@ public partial class DynamicScrollViewer : PassiveScrollViewer
         typeof(DynamicScrollViewer),
         new(DefaultTimeoutMilliseconds));
 
+    /// <summary>The name of the scroll viewer in the template.</summary>
+    private const string PartScrollViewer = "PART_ScrollViewer";
+
+    /// <summary>The name of the content in the template.</summary>
+    private const string PartContent = "PART_Content";
+
     /// <summary>The name of the vertical scroll bar in the template.</summary>
     private const string PartVerticalScrollBar = "PART_VerticalScrollBar";
 
@@ -72,14 +128,18 @@ public partial class DynamicScrollViewer : PassiveScrollViewer
     /// <summary>Identifies the latest horizontal scroll check.</summary>
     private readonly EventIdentifier _horizontalIdentifier = new();
 
-    /// <summary>The vertical scroll bar of the current template.</summary>
-    private DynamicScrollBar? _verticalScrollBar;
+    /// <summary>The template parts, handlers and last metrics.</summary>
+    private PassiveScrollViewerState _scrolling;
 
-    /// <summary>The horizontal scroll bar of the current template.</summary>
-    private DynamicScrollBar? _horizontalScrollBar;
+    /// <summary>The values that change.</summary>
+    private DynamicScrollViewerState _state;
 
     /// <summary>Initializes a new instance of the <see cref="DynamicScrollViewer"/> class.</summary>
-    public DynamicScrollViewer() => DefaultStyleKey = typeof(DynamicScrollViewer);
+    public DynamicScrollViewer()
+    {
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(DynamicScrollViewer));
+        _scrolling = PassiveScrolling.CreateState(this);
+    }
 
     /// <summary>Gets or sets a value indicating whether recent vertical scrolling keeps the axis active.</summary>
     public bool IsScrollingVertically
@@ -114,9 +174,8 @@ public partial class DynamicScrollViewer : PassiveScrollViewer
         set => SetValue(TimeoutProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <inheritdoc/>
+    ref PassiveScrollViewerState IPassiveScrollHost.ScrollState => ref _scrolling;
 
     /// <summary>Works out how long an axis stays active after its last scroll event.</summary>
     /// <param name="timeout">The requested delay, in milliseconds.</param>
@@ -134,25 +193,29 @@ public partial class DynamicScrollViewer : PassiveScrollViewer
     /// <summary>Connects the scroll bars of the new template.</summary>
     protected override void OnApplyTemplate()
     {
-        _verticalScrollBar?.Scroll -= OnVerticalScroll;
-        _horizontalScrollBar?.Scroll -= OnHorizontalScroll;
-        _verticalScrollBar = GetTemplateChild(PartVerticalScrollBar) as DynamicScrollBar;
-        _horizontalScrollBar = GetTemplateChild(PartHorizontalScrollBar) as DynamicScrollBar;
-        _verticalScrollBar?.Scroll += OnVerticalScroll;
-        _horizontalScrollBar?.Scroll += OnHorizontalScroll;
+        _state.VerticalScrollBar?.Scroll -= OnVerticalScroll;
+        _state.HorizontalScrollBar?.Scroll -= OnHorizontalScroll;
+        _state = _state with
+        {
+            VerticalScrollBar = GetTemplateChild(PartVerticalScrollBar) as DynamicScrollBar,
+            HorizontalScrollBar = GetTemplateChild(PartHorizontalScrollBar) as DynamicScrollBar,
+        };
+        _state.VerticalScrollBar?.Scroll += OnVerticalScroll;
+        _state.HorizontalScrollBar?.Scroll += OnHorizontalScroll;
 
         base.OnApplyTemplate();
+        PassiveScrolling.Attach(this, GetTemplateChild(PartScrollViewer) as ScrollViewer, GetTemplateChild(PartContent) as UIElement);
         UpdateScrollBars();
     }
 
     /// <summary>Updates each axis whose offset change exceeds the threshold after raising the scroll event.</summary>
     /// <param name="e">The scroll event data, including both offset changes.</param>
-    /// <remarks>Overrides should call the base method to keep the scroll event and axis updates.</remarks>
-    protected override void OnScrollChanged(ScrollChangedEventArgs e)
+    /// <remarks>Overrides of a derived class should call this method to keep the scroll event and axis updates.</remarks>
+    protected virtual void OnScrollChanged(ScrollChangedEventArgs e)
     {
         ArgumentExceptionHelper.ThrowIfNull(e);
         UpdateScrollBars();
-        base.OnScrollChanged(e);
+        ScrollChanged?.Invoke(this, e);
 
         var minimalChange = MinimalChange;
         if (ExceedsMinimalChange(e.HorizontalChange, minimalChange))
@@ -187,11 +250,22 @@ public partial class DynamicScrollViewer : PassiveScrollViewer
         scrollBar.Value = offset;
     }
 
+    /// <inheritdoc/>
+    void IPassiveScrollHost.SetComputedScrollBarVisibility(Visibility vertical, Visibility horizontal)
+    {
+        ComputedVerticalScrollBarVisibility = vertical;
+        ComputedHorizontalScrollBarVisibility = horizontal;
+    }
+
+    /// <inheritdoc/>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    void IPassiveScrollHost.RaiseScrollChanged(ScrollChangedEventArgs e) => OnScrollChanged(e);
+
     /// <summary>Copies the current offsets and sizes to both scroll bars.</summary>
     private void UpdateScrollBars()
     {
-        UpdateScrollBar(_verticalScrollBar, ScrollableHeight, ViewportHeight, VerticalOffset);
-        UpdateScrollBar(_horizontalScrollBar, ScrollableWidth, ViewportWidth, HorizontalOffset);
+        UpdateScrollBar(_state.VerticalScrollBar, ScrollableHeight, ViewportHeight, VerticalOffset);
+        UpdateScrollBar(_state.HorizontalScrollBar, ScrollableWidth, ViewportWidth, HorizontalOffset);
     }
 
     /// <summary>Scrolls the content to the position chosen in the vertical bar.</summary>

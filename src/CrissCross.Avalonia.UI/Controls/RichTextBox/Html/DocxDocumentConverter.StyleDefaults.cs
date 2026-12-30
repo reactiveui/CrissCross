@@ -23,9 +23,9 @@ internal static partial class DocxDocumentConverter
     /// <summary>Registers document and default paragraph formatting.</summary>
     /// <param name="root">The styles document root.</param>
     /// <param name="styles">The style lookup.</param>
-    private static void AddStyleDefaults(XElement? root, Dictionary<string, XElement> styles)
+    private static void AddStyleDefaults(XElement root, Dictionary<string, XElement> styles)
     {
-        var defaults = root?.Element(Word + "docDefaults");
+        var defaults = root.Element(Word + "docDefaults");
         if (defaults is not null)
         {
             styles[DocumentDefaultsKey] = new(
@@ -34,7 +34,7 @@ internal static partial class DocxDocumentConverter
                 defaults.Element(Word + "rPrDefault")?.Element(Word + "rPr"));
         }
 
-        foreach (var style in root?.Elements(Word + "style") ?? [])
+        foreach (var style in root.Elements(Word + "style"))
         {
             if (Value(style, "default") == "1" && Value(style, "type") == "paragraph")
             {

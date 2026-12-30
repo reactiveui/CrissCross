@@ -7,6 +7,7 @@
     <SingleProject>true</SingleProject>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <DefineConstants>$(DefineConstants);CRISSCROSS_MAUI</DefineConstants>
     <Description>MAUI controls, resources, and reactive state projections for CrissCross applications.</Description>
     <PackageTags>$(PackageTags);maui;controls;styles;reactive-ui</PackageTags>
 
@@ -15,6 +16,11 @@
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</SupportedOSPlatformVersion>
     <TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
   </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CrissCross.Maui.UI.Tests" />
+    <InternalsVisibleTo Include="CrissCross.Maui.UI.Serial.Tests" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" />
@@ -27,11 +33,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\CrissCross.MAUI\CrissCross.MAUI.csproj" />
+    <ProjectReference Include="..\CrissCross.Maui\CrissCross.Maui.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <Compile Update="Resources\Styles\*.xaml.cs" DependentUpon="%(Filename).xaml" />
+    <Compile Include="..\Shared\Rules\*.cs" LinkBase="Shared\Rules" />
+    <Compile Include="..\Shared\Common\InitialsGeneratorExtensions.cs;..\Shared\Common\CharacterType.cs;..\Shared\Common\CodePointRange.cs" LinkBase="Shared\Initials" />
   </ItemGroup>
 
 </Project>

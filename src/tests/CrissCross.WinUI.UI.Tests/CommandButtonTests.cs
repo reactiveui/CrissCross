@@ -29,5 +29,5 @@ public sealed class CommandButtonTests
     [Arguments(CommandButtonState.Failed, "Saving", "Failed", "Failed")]
     [Arguments(CommandButtonState.Failed, "Saving", null, "Save")]
     public async Task SelectContent_FitsTheState(CommandButtonState state, string? executing, string? error, string expected) =>
-        await Assert.That(CommandButton.SelectContent(state, "Save", executing, error)).IsEqualTo(expected);
+        await Assert.That(CommandButtonOperations.SelectContent(state, "Save", executing, error)).IsEqualTo(expected);
 }

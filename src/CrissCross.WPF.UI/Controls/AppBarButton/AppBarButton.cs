@@ -4,9 +4,9 @@
 
 using System;
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Media;
@@ -20,11 +20,24 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Adds icon content to a standard button.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public partial class AppBarButton : WpfButton
 {
+    /// <summary>The foreground glyph color property.</summary>
+    public static readonly DependencyProperty ForegroundGlyphColorProperty = DependencyProperty.Register(
+        nameof(ForegroundGlyphColor),
+        typeof(Brush),
+        typeof(AppBarButton),
+        new(Brushes.LightGray));
+
+    /// <summary>Identifies the IconData property.</summary>
+    public static readonly DependencyProperty IconDataProperty = DependencyProperty.Register(
+        nameof(IconData),
+        typeof(Geometry),
+        typeof(AppBarButton));
+
     /// <summary>Loads and caches the embedded icon geometries used by app bar buttons.</summary>
-    private static readonly AppBarIconProvider IconProvider = new(typeof(AppBarButton).Assembly);
+    private static readonly AppBarIconProvider IconProvider = new();
 
     /// <summary>Initializes static members of the <see cref="AppBarButton"/> class.</summary>
     static AppBarButton() =>
@@ -32,9 +45,25 @@ public partial class AppBarButton : WpfButton
             typeof(AppBarButton),
             new FrameworkPropertyMetadata(typeof(AppBarButton)));
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <summary>Gets or sets the icon path data from a list of default Icons.</summary>
+    /// <value>The icon path data.</value>
+    [Description("Gets/Sets the Icon value")]
+    [Category("Common")]
+    public AppBarIcons Icon
+    {
+        get => (AppBarIcons)GetValue(IconProperty);
+        set => SetValue(IconProperty, value);
+    }
+
+    /// <summary>Gets or sets the icon path data.</summary>
+    /// <value>The icon path data.</value>
+    [Description("Gets/Sets the IconData value")]
+    [Category("Common")]
+    public Geometry? IconData
+    {
+        get => (Geometry?)GetValue(IconDataProperty);
+        set => SetValue(IconDataProperty, value);
+    }
 
     /// <summary>Sets the icon.</summary>
     /// <param name="d">The d.</param>
@@ -43,22 +72,19 @@ public partial class AppBarButton : WpfButton
     /// </param>
     private static void SetIcon(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is not AppBarButton appBarButton)
-        {
-            return;
-        }
+        var appBarButton = (AppBarButton)d;
 
         var icon = (AppBarIcons)e.NewValue;
         appBarButton.IconData = icon == AppBarIcons.None ? default : IconProvider.GetIcon(icon);
     }
 
     /// <summary>Creates complete WPF geometries from the icon resource shapes.</summary>
-    private static class AppBarIconGeometryFactory
+    internal static class AppBarIconGeometryFactory
     {
         /// <summary>Creates bounds from WPF shape attributes.</summary>
         /// <param name="element">The shape element.</param>
         /// <returns>The shape bounds.</returns>
-        public static Rect CreateBounds(XElement element) =>
+        internal static Rect CreateBounds(XElement element) =>
             new(
                 GetAttributeValue(element, "Canvas.Left"),
                 GetAttributeValue(element, "Canvas.Top"),
@@ -68,7 +94,7 @@ public partial class AppBarButton : WpfButton
         /// <summary>Adds parsed path data to a geometry group.</summary>
         /// <param name="geometry">The destination geometry group.</param>
         /// <param name="data">The serialized path data.</param>
-        public static void AddPathData(GeometryGroup geometry, string? data)
+        internal static void AddPathData(GeometryGroup geometry, string? data)
         {
             if (string.IsNullOrWhiteSpace(data))
             {
@@ -83,7 +109,7 @@ public partial class AppBarButton : WpfButton
         /// <param name="resourceName">The source resource name.</param>
         /// <returns>The frozen geometry.</returns>
         /// <exception cref="InvalidDataException">Thrown when <c>geometry.Children.Count == 0</c>.</exception>
-        public static Geometry CompleteGeometry(GeometryGroup geometry, string resourceName)
+        internal static Geometry CompleteGeometry(GeometryGroup geometry, string resourceName)
         {
             if (geometry.Children.Count == 0)
             {
@@ -129,20 +155,14 @@ public partial class AppBarButton : WpfButton
 
         /// <summary>The common manifest resource prefix for migrated AppBarButton assets.</summary>
 #if REACTIVE_SHIM
-        private const string ResourcePrefix = "CrissCross.Reactive.WPF.UI.Controls.AppBarButton.Assets";
+        private const string ResourcePrefix = "/CrissCross.WPF.UI.Reactive;component/Controls/AppBarButton/Assets";
 #else
-        private const string ResourcePrefix = "CrissCross.WPF.UI.Controls.AppBarButton.Assets";
+        private const string ResourcePrefix = "/CrissCross.WPF.UI;component/Controls/AppBarButton/Assets";
 #endif
 
         /// <summary>Stores the assembly containing the embedded icon resources.</summary>
-        private readonly Assembly _assembly;
-
         /// <summary>Caches parsed and frozen geometries by icon.</summary>
         private readonly ConcurrentDictionary<AppBarIcons, Geometry> _cache = new();
-
-        /// <summary>Initializes a new instance of the <see cref="AppBarIconProvider"/> class.</summary>
-        /// <param name="assembly">The assembly containing the icon resources.</param>
-        public AppBarIconProvider(Assembly assembly) => _assembly = assembly;
 
         /// <summary>Gets the geometry for an icon.</summary>
         /// <param name="icon">The icon to load.</param>
@@ -154,7 +174,7 @@ public partial class AppBarButton : WpfButton
         /// <param name="icon">The icon to load.</param>
         /// <returns>The parsed icon geometry.</returns>
         /// <exception cref="ArgumentOutOfRangeException">An argument is outside its allowed range.</exception>
-        private Geometry LoadIcon(AppBarIcons icon)
+        private static Geometry LoadIcon(AppBarIcons icon)
         {
             var iconName = icon.ToString();
             if (iconName.StartsWith(AppBarPrefix, StringComparison.Ordinal))
@@ -176,10 +196,10 @@ public partial class AppBarButton : WpfButton
         /// <summary>Loads a legacy AppBar icon, including multi-path and basic shape assets.</summary>
         /// <param name="iconName">The enum member name.</param>
         /// <returns>The icon geometry.</returns>
-        private Geometry LoadAppBarIcon(string iconName)
+        private static Geometry LoadAppBarIcon(string iconName)
         {
             var shortIconName = iconName[AppBarPrefix.Length..].Replace('_', '.');
-            var resourceName = $"{ResourcePrefix}.AppBar.appbar.{shortIconName}.xaml";
+            var resourceName = $"{ResourcePrefix}/AppBar/appbar.{shortIconName}.xaml";
             var document = LoadDocument(resourceName);
             XNamespace presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
             var geometry = new GeometryGroup();
@@ -205,10 +225,10 @@ public partial class AppBarButton : WpfButton
         /// <summary>Loads a Material Design SVG icon, including every path in the asset.</summary>
         /// <param name="iconName">The enum member name.</param>
         /// <returns>The icon geometry.</returns>
-        private Geometry LoadMaterialDesignIcon(string iconName)
+        private static Geometry LoadMaterialDesignIcon(string iconName)
         {
             var shortIconName = iconName[MaterialDesignPrefix.Length..].Replace('_', '-');
-            var resourceName = $"{ResourcePrefix}.svg.{shortIconName}.svg";
+            var resourceName = $"{ResourcePrefix}/svg/{shortIconName}.svg";
             var document = LoadDocument(resourceName);
             XNamespace svg = "http://www.w3.org/2000/svg";
             var geometry = new GeometryGroup();
@@ -224,13 +244,11 @@ public partial class AppBarButton : WpfButton
         /// <summary>Loads an embedded XML icon document.</summary>
         /// <param name="resourceName">The manifest resource name.</param>
         /// <returns>The loaded XML document.</returns>
-        /// <exception cref="InvalidOperationException">Thrown when <c>_assembly.GetManifestResourceStream(resourceName)</c> is <see langword="null"/>.</exception>
-        private XDocument LoadDocument(string resourceName)
+        /// <exception cref="IOException">The assembly holds no resource of the name.</exception>
+        private static XDocument LoadDocument(string resourceName)
         {
-            using var stream =
-                _assembly.GetManifestResourceStream(resourceName)
-                ?? throw new InvalidOperationException(
-                    $"The embedded icon resource '{resourceName}' could not be found.");
+            // Every value of the enumeration that has a supported prefix has a resource of this name.
+            using var stream = Application.GetResourceStream(new(resourceName, UriKind.Relative)).Stream;
 
             return XDocument.Load(stream);
         }

@@ -11,18 +11,17 @@ namespace CrissCross.WPF.UI;
 
 /// <summary>Accepts one assignment and ignores all later attempts to replace it.</summary>
 /// <typeparam name="T">The type of value to hold.</typeparam>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class SingleAssign<T>
 {
     /// <summary>Tracks whether an assignment has already claimed the slot.</summary>
     private int _assigned;
 
-    /// <summary>Gets the assigned value, or the default for <typeparamref name="T"/> before assignment.</summary>
-    public T? Value { get; private set; }
+    /// <summary>The values that change after start up.</summary>
+    private SingleAssignState<T> _state;
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <summary>Gets the assigned value, or the default for <typeparamref name="T"/> before assignment.</summary>
+    public T? Value => _state.Value;
 
     /// <summary>Stores the value if no earlier call has claimed the slot.</summary>
     /// <param name="value">The value to store. A null value still counts as an assignment.</param>
@@ -33,6 +32,6 @@ public class SingleAssign<T>
             return;
         }
 
-        Value = value;
+        _state = _state with { Value = value };
     }
 }

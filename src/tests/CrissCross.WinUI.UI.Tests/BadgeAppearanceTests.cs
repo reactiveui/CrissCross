@@ -43,11 +43,11 @@ public sealed class BadgeAppearanceTests
     [Test]
     public async Task GetKey_SelectsTheBrushOfTheProperty()
     {
-        var keys = await WinUiThread.Run(static () => (
+        var keys = new BrushKeys(
             BadgeAppearance.GetKey(ControlAppearance.Dark, Badge.BackgroundProperty),
             BadgeAppearance.GetKey(ControlAppearance.Dark, Badge.ForegroundProperty),
-            BadgeAppearance.GetKey(ControlAppearance.Dark, Badge.BorderBrushProperty)));
+            BadgeAppearance.GetKey(ControlAppearance.Dark, Badge.BorderBrushProperty));
 
-        await Assert.That(keys).IsEqualTo(("ControlStrongFillColorDarkBrush", "TextFillColorLightPrimaryBrush", "ControlElevationBorderBrush"));
+        await Assert.That(keys).IsEqualTo(new ("ControlStrongFillColorDarkBrush", "TextFillColorLightPrimaryBrush", "ControlElevationBorderBrush"));
     }
 }

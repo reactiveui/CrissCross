@@ -160,7 +160,6 @@
             VerticalAlignment="Center"
             FontFamily="Montserrat"
             FontSize="12"
-            Maximum="6"
             Minimum="0"
           />
           <ui:TextBlock

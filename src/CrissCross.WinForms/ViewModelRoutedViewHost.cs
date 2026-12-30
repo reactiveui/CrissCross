@@ -22,33 +22,27 @@ namespace CrissCross.WinForms;
 /// <seealso cref="UserControl" />
 /// <seealso cref="IViewModelRoutedViewHost" />
 [System.Diagnostics.DebuggerDisplay("ViewModelRoutedViewHost: {ViewLocator}")]
-public partial class ViewModelRoutedViewHost : UserControl, IResolvedViewModelRoutedViewHost, IRoutedNavigationSurface
+public class ViewModelRoutedViewHost : UserControl, IResolvedViewModelRoutedViewHost, IRoutedNavigationSurface
 {
-    /// <summary>Stores the control currently attached to the host.</summary>
-    private Control? _content;
-
-    /// <summary>Tracks whether the host has released its resources.</summary>
-    private bool _disposedValue;
-
     /// <summary>Initializes static members of the <see cref="ViewModelRoutedViewHost"/> class.</summary>
     static ViewModelRoutedViewHost() => _ = RxState.DefaultExceptionHandler;
 
     /// <summary>Initializes a new instance of the <see cref="ViewModelRoutedViewHost"/> class.</summary>
     public ViewModelRoutedViewHost()
     {
-        InitializeComponent();
+        AutoScaleMode = AutoScaleMode.Font;
         ViewLocator = AppLocator.Current.GetService<IViewLocator>();
     }
 
     /// <summary>Gets or sets the locator used to resolve a WinForms view for a view model.</summary>
     /// <value>The locator. The constructor starts with the locator registered in the application service locator.</value>
     [Browsable(false)]
-    [DesignerSerializationVisibility(DesignerSerializationVisibility.Content)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public IViewLocator? ViewLocator { get; set; }
 
     /// <summary>Gets or sets a value indicating whether the host can return to an earlier history entry.</summary>
     /// <value><see langword="true"/> when there is an earlier entry. This does not enable back navigation.</value>
-    [DesignerSerializationVisibility(DesignerSerializationVisibility.Content)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool? CanNavigateBack { get; set; }
 
     /// <summary>Gets the stream that emits back availability after navigation or a back request.</summary>
@@ -59,29 +53,42 @@ public partial class ViewModelRoutedViewHost : UserControl, IResolvedViewModelRo
 
     /// <summary>Gets or sets the logical name used to route requests to this host.</summary>
     /// <value>The name under which this host is registered. Set it before calling <see cref="Setup"/>.</value>
-    [DesignerSerializationVisibility(DesignerSerializationVisibility.Content)]
+    [DefaultValue("")]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
     public string HostName { get; set; } = string.Empty;
 
     /// <summary>Gets or sets a value indicating whether the host accepts back requests.</summary>
     /// <value>Only <see langword="true"/> allows a back request. A value of <see langword="false"/> also trims history when the host refreshes.</value>
-    [DesignerSerializationVisibility(DesignerSerializationVisibility.Content)]
+    [DefaultValue(null)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
     public bool? NavigateBackIsEnabled { get; set; }
+
+    /// <summary>Gets or sets the most entries this host keeps in its history, the one on screen included.</summary>
+    /// <value>The limit, or <see langword="null"/>, the default, to follow <see cref="RoutedNavigationEngine.DefaultMaximumHistoryDepth"/>.
+    /// Zero or less keeps every entry. A new limit applies from the next navigation.</value>
+    [DefaultValue(null)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
+    public int? MaximumHistoryDepth
+    {
+        get => Engine.MaximumHistoryDepth;
+        set => Engine.MaximumHistoryDepth = value;
+    }
 
     /// <summary>Gets or sets the control shown by the host.</summary>
     /// <value>The control to dock so it fills the host, or <see langword="null"/> to clear the displayed controls.</value>
-    [DesignerSerializationVisibility(DesignerSerializationVisibility.Content)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Control? Content
     {
-        get => _content;
+        get;
         set
         {
             SuspendLayout();
             Controls.Clear();
-            _content = value;
-            if (_content is not null)
+            field = value;
+            if (value is not null)
             {
-                _content.Dock = DockStyle.Fill;
-                Controls.Add(_content);
+                value.Dock = DockStyle.Fill;
+                Controls.Add(value);
             }
 
             ResumeLayout();
@@ -113,18 +120,15 @@ public partial class ViewModelRoutedViewHost : UserControl, IResolvedViewModelRo
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Navigate<T>(T viewModel, string? contract, object? parameter)
         where T : class, IRxObject =>
-        Engine.Navigate(viewModel, viewModel is null ? ViewLocator?.ResolveView<T>(contract) : ViewLocator?.ResolveView<T>(viewModel, contract), parameter, resetHistory: false);
+        Engine.Navigate(viewModel, HostViewResolver.Resolve(ViewLocator, viewModel, contract), parameter, resetHistory: false);
 
     /// <summary>Finds a view from the view model's runtime type and requests navigation.</summary>
     /// <param name="viewModel">The destination view model.</param>
     /// <param name="contract">The optional contract that selects a view registration.</param>
     /// <param name="parameter">The optional data passed to navigation callbacks.</param>
-    [System.Diagnostics.CodeAnalysis.RequiresDynamicCode(
-        "Resolving a view from a runtime view model instance requires ReactiveUI runtime type inspection.")]
-    [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode(
-        "Resolving a view from a runtime view model instance may require members removed by trimming.")]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Navigate(IRxObject viewModel, string? contract, object? parameter) => Engine.Navigate(viewModel, ViewLocator?.ResolveViewUnsafe(viewModel, contract), parameter, resetHistory: false);
+    public void Navigate(IRxObject viewModel, string? contract, object? parameter) =>
+        Engine.Navigate(viewModel, HostViewResolver.ResolveRuntime(ViewLocator, viewModel, contract), parameter, resetHistory: false);
 
     /// <summary>Requests navigation using an already resolved view and view model.</summary>
     /// <param name="resolution">The destination view, view model, and navigation data.</param>
@@ -143,19 +147,15 @@ public partial class ViewModelRoutedViewHost : UserControl, IResolvedViewModelRo
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void NavigateAndReset<T>(T viewModel, string? contract, object? parameter)
         where T : class, IRxObject =>
-        Engine.Navigate(viewModel, viewModel is null ? ViewLocator?.ResolveView<T>(contract) : ViewLocator?.ResolveView<T>(viewModel, contract), parameter, resetHistory: true);
+        Engine.Navigate(viewModel, HostViewResolver.Resolve(ViewLocator, viewModel, contract), parameter, resetHistory: true);
 
     /// <summary>Resolves a view at runtime and clears history if the navigation proceeds.</summary>
     /// <param name="viewModel">The destination view model.</param>
     /// <param name="contract">The optional contract that selects a view registration.</param>
     /// <param name="parameter">The optional data passed to navigation callbacks.</param>
-    [System.Diagnostics.CodeAnalysis.RequiresDynamicCode(
-        "Resolving a view from a runtime view model instance requires ReactiveUI runtime type inspection.")]
-    [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode(
-        "Resolving a view from a runtime view model instance may require members removed by trimming.")]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void NavigateAndReset(IRxObject viewModel, string? contract, object? parameter) =>
-        Engine.Navigate(viewModel, ViewLocator?.ResolveViewUnsafe(viewModel, contract), parameter, resetHistory: true);
+        Engine.Navigate(viewModel, HostViewResolver.ResolveRuntime(ViewLocator, viewModel, contract), parameter, resetHistory: true);
 
     /// <summary>Requests navigation to a resolved view and clears history if the navigation proceeds.</summary>
     /// <param name="resolution">The destination view, view model, and navigation data.</param>
@@ -173,8 +173,24 @@ public partial class ViewModelRoutedViewHost : UserControl, IResolvedViewModelRo
         Engine.NavigateBack(parameter) ?? Engine.RequestedViewModel;
 
     /// <summary>Restores missing content and trims history to the latest entry when back navigation is disabled.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    void IViewModelRoutedViewHost.Refresh() => Engine.Refresh();
+    /// <remarks>Called from another thread, it runs later on the host's own thread.</remarks>
+    void IViewModelRoutedViewHost.Refresh()
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        // A back navigation refreshes every registered host, and another window can run on another UI thread.
+        // A host without a handle belongs to no thread yet, so InvokeRequired is false and it refreshes here.
+        if (InvokeRequired)
+        {
+            PostUnlessGone(this, () => _ = BeginInvoke(Engine.Refresh));
+            return;
+        }
+
+        Engine.Refresh();
+    }
 
     /// <summary>Subscribes to this host's navigation results and observes them on the main thread.</summary>
     /// <exception cref="ArgumentException">The host name is null, empty, or whitespace.</exception>
@@ -183,6 +199,34 @@ public partial class ViewModelRoutedViewHost : UserControl, IResolvedViewModelRo
     {
         ArgumentExceptionHelper.ThrowIfNullOrWhiteSpace(HostName);
         Engine.Setup(observeOnMainThread: true);
+    }
+
+    /// <summary>Posts work to a control's thread, and drops it when the control has gone in the meantime.</summary>
+    /// <param name="owner">The control that owns the thread.</param>
+    /// <param name="post">Posts the work.</param>
+    /// <exception cref="InvalidOperationException">The post failed although the control still has its handle.</exception>
+    internal static void PostUnlessGone(Control owner, Action post)
+    {
+        try
+        {
+            post();
+        }
+        catch (InvalidOperationException) when (owner.IsDisposed || !owner.IsHandleCreated)
+        {
+            // The control went away after the thread check, so there is nothing left to do.
+        }
+    }
+
+    /// <summary>Releases the navigation engine along with the control.</summary>
+    /// <param name="disposing">Whether managed resources are released.</param>
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            Engine.Dispose();
+        }
+
+        base.Dispose(disposing);
     }
 
     /// <inheritdoc/>

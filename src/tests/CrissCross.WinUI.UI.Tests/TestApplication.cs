@@ -110,17 +110,10 @@ internal sealed partial class TestApplication : Application, IXamlMetadataProvid
     {
         List<IXamlMetadataProvider> providers = [new XamlControlsXamlMetaDataProvider()];
 
-        // The XAML compiler generates the provider, so its name exists only in a Windows build.
-        foreach (var type in typeof(ControlsDictionary).Assembly.GetTypes())
-        {
-            if (type is { IsClass: true, IsAbstract: false }
-                && type.IsAssignableTo(typeof(IXamlMetadataProvider))
-                && Activator.CreateInstance(type) is IXamlMetadataProvider provider)
-            {
-                providers.Add(provider);
-            }
-        }
+        providers.Add(LibraryTypeInfo.Create() ?? throw new InvalidOperationException("The library has no generated XAML type information."));
 
-        return providers.Count > 1 ? providers : throw new InvalidOperationException("The library has no generated XAML type information.");
+        // An application with App.xaml gets this from the XAML compiler.
+        providers.Add(new DerivedControlMetadataProvider());
+        return providers;
     }
 }

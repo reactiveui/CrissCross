@@ -4,6 +4,7 @@
 
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using CrissCross.Plot;
@@ -29,6 +30,12 @@ namespace CrissCross.Maui.Plot;
 [System.Diagnostics.DebuggerDisplay("LiveChart: {ViewModel}")]
 public sealed partial class LiveChart : ContentView, IDisposable
 {
+    /// <summary>The largest number of points or updates that a setting can ask for unless an app says otherwise.</summary>
+    internal const int DefaultMaximumTypedCount = 1_000_000;
+
+    /// <summary>The longest batch window that a setting can ask for unless an app says otherwise, which is one minute.</summary>
+    internal const int DefaultMaximumTypedBatchWindowMilliseconds = 60_000;
+
     /// <summary>Native editor spacing.</summary>
     private const int EditorSpacing = 8;
 
@@ -37,6 +44,26 @@ public sealed partial class LiveChart : ContentView, IDisposable
 
     /// <summary>Plot layout row.</summary>
     private const int PlotRow = 2;
+
+    /// <summary>How each bindable input is applied. A source input owns subscriptions, and is applied again after a new attach.</summary>
+    private static readonly Dictionary<string, BindableInput> Inputs = new(StringComparer.Ordinal)
+    {
+        [nameof(TitleContent)] = new(false, static chart => chart.UpdateTitle()),
+        [nameof(LegendPosition)] = new(false, static chart => chart.UpdateLegend()),
+        [nameof(NumberPointsPlotted)] = new(false, static chart => chart.ViewModel.NumberPointsPlotted = chart.NumberPointsPlotted),
+        [nameof(UseFixedNumberOfPoints)] = new(false, static chart => chart.ViewModel.UseFixedNumberOfPoints = chart.UseFixedNumberOfPoints),
+        [nameof(YAxisName)] = new(false, static chart => chart.UpdateAxes()),
+        [nameof(ReactivePlotSources)] = new(true, static chart => chart.RefreshReactivePlotSources()),
+        [nameof(SignalObservablesWithTimeStamp)] = new(true, static chart => chart.ChangeSignalObserver()),
+        [nameof(DataLoggerObservablesWithPoints)] = new(true, static chart => chart.ChangeDataLoggerObserver()),
+        [nameof(DataWithTimeStamp)] = new(true, static chart => chart.ChangeSignalData()),
+        [nameof(SignalWithPoints)] = new(true, static chart => chart.ChangeSignalDataWithPoints()),
+        [nameof(SignalsWithPoints)] = new(true, static chart => chart.ChangeSignalsDataWithPoints()),
+        [nameof(SignalObservablesWithPoints)] = new(true, static chart => chart.ChangeSignalDataObserverWithPoints()),
+        [nameof(ScatterObservablesWithTimeStamp)] = new(true, static chart => chart.ChangeScatterObserver()),
+        [nameof(ScatterWithPoints)] = new(true, static chart => chart.ChangeScatterDataWithPoints()),
+        [nameof(Observables)] = new(true, static chart => chart.BindLegacyValues()),
+    };
 
     /// <summary>Stores the native title.</summary>
     private readonly Label _title = new();
@@ -57,7 +84,7 @@ public sealed partial class LiveChart : ContentView, IDisposable
     private IDisposable? _crosshairDisposable;
 
     /// <summary>Stores the draggable axis line.</summary>
-    private AxisLine? _dragged;
+    private IAxisLine? _dragged;
 
     /// <summary>Stores whether the chart is locked.</summary>
     private bool _needLock = true;
@@ -66,22 +93,22 @@ public sealed partial class LiveChart : ContentView, IDisposable
     private bool _needAutoScale = true;
 
     /// <summary>Stores the update batch duration.</summary>
-    private double _batchWindowMilliseconds;
+    private double _batchWindowMilliseconds = ReactivePlotBindingOptions.Default.BatchWindowMilliseconds;
 
     /// <summary>Stores the maximum batch size.</summary>
-    private int _maximumBatchSize = 1;
+    private int _maximumBatchSize = ReactivePlotBindingOptions.Default.MaxBatchSize;
 
     /// <summary>Stores the retention overflow policy.</summary>
-    private ReactivePlotOverflowStrategy _overflowStrategy;
+    private ReactivePlotOverflowStrategy _overflowStrategy = ReactivePlotBindingOptions.Default.OverflowStrategy;
 
     /// <summary>Stores the source failure policy.</summary>
-    private ReactivePlotErrorMode _errorMode;
+    private ReactivePlotErrorMode _errorMode = ReactivePlotBindingOptions.Default.ErrorMode;
 
     /// <summary>Tracks native detachment.</summary>
     private bool _detached;
 
-    /// <summary>Tracks the selected legacy source input.</summary>
-    private string? _lastSourceProperty;
+    /// <summary>Shows the latest source again after the chart is attached again.</summary>
+    private Action? _restoreSource;
 
     /// <summary>Enables tap-created coordinate markers.</summary>
     private bool _coordinateMarkers;
@@ -170,9 +197,9 @@ public sealed partial class LiveChart : ContentView, IDisposable
     {
         ArgumentExceptionHelper.ThrowIfNull(theme);
         ViewModel.ApplyTheme(theme);
-        BackgroundColor = Microsoft.Maui.Graphics.Color.FromArgb(theme.FigureBackground);
-        _title.TextColor = Microsoft.Maui.Graphics.Color.FromArgb(theme.LegendForeground);
-        _settings.BackgroundColor = Microsoft.Maui.Graphics.Color.FromArgb(theme.LegendBackground);
+        BackgroundColor = ToViewColor(theme.FigureBackground);
+        _title.TextColor = ToViewColor(theme.LegendForeground);
+        _settings.BackgroundColor = ToViewColor(theme.LegendBackground);
     }
 
     /// <summary>Reconnects the configured sources.</summary>
@@ -210,29 +237,33 @@ public sealed partial class LiveChart : ContentView, IDisposable
         GC.SuppressFinalize(this);
     }
 
-    /// <summary>Marks a position on the chart, and labels it with its coordinates.</summary>
-    /// <param name="pixel">The position.</param>
-    internal void AddCoordinateMarker(Pixel pixel)
+    /// <summary>Converts a position in device-independent units to canvas pixels.</summary>
+    /// <param name="point">The position in the view.</param>
+    /// <param name="width">The width of the view.</param>
+    /// <param name="height">The height of the view.</param>
+    /// <param name="canvas">The size of the canvas. A side that is not yet measured is not scaled.</param>
+    /// <returns>The canvas pixel.</returns>
+    internal static Pixel ToCanvasPixel(Point point, double width, double height, SkiaSharp.SKSize canvas)
     {
-        var plot = ViewModel.MauiPlot1vm!.Plot;
-        var position = plot.GetCoordinates(pixel, ViewModel.XAxis1, ViewModel.YAxisList[0]);
-        var marker = plot.Add.Marker(position);
-        var text = plot.Add.Text($"X: {GetPositionText(position.X)}\nY: {position.Y:F2}", position);
-        marker.Axes.XAxis = ViewModel.XAxis1;
-        marker.Axes.YAxis = ViewModel.YAxisList[0];
-        text.Axes.XAxis = ViewModel.XAxis1;
-        text.Axes.YAxis = ViewModel.YAxisList[0];
-        ViewModel.LabelCollection.Add((marker, text));
-        ViewModel.MauiPlot1vm.Refresh();
+        var scaleX = width > 0 && canvas.Width > 0 ? canvas.Width / width : 1;
+        var scaleY = height > 0 && canvas.Height > 0 ? canvas.Height / height : 1;
+        return new(point.X * scaleX, point.Y * scaleY);
     }
 
-    /// <summary>Identifies source inputs.</summary>
-    /// <param name="property">The property.</param>
-    /// <returns>Whether the property owns subscriptions.</returns>
-    private static bool IsSourceProperty(string property) => property is nameof(ReactivePlotSources) or nameof(Observables)
-        or nameof(SignalObservablesWithTimeStamp) or nameof(DataLoggerObservablesWithPoints) or nameof(DataWithTimeStamp)
-        or nameof(SignalWithPoints) or nameof(SignalsWithPoints) or nameof(SignalObservablesWithPoints)
-        or nameof(ScatterObservablesWithTimeStamp) or nameof(ScatterWithPoints);
+    /// <summary>Turns a typed number into a count. Buffers of this size are made, so it has an upper limit.</summary>
+    /// <param name="value">The typed number. It must be finite.</param>
+    /// <param name="maximum">The largest count allowed. Less than 1 counts as 1.</param>
+    /// <returns>A count from 1 to <paramref name="maximum"/>.</returns>
+    internal static int ToCount(double value, int maximum) => (int)Math.Clamp(value, 1, Math.Max(1, maximum));
+
+    /// <summary>Turns color text into a color for the controls around the plot.</summary>
+    /// <param name="text">A color name or hexadecimal code.</param>
+    /// <returns>The color, or gray when the text is not a color.</returns>
+    internal static Microsoft.Maui.Graphics.Color ToViewColor(string text)
+    {
+        var color = ColorNames.Resolve(text);
+        return Microsoft.Maui.Graphics.Color.FromRgba(color.R, color.G, color.B, color.A);
+    }
 
     /// <summary>Adds a toolbar action.</summary>
     /// <param name="toolbar">The toolbar.</param>
@@ -243,6 +274,95 @@ public sealed partial class LiveChart : ContentView, IDisposable
         var button = new Button { Text = text };
         button.Clicked += (sender, args) => action();
         toolbar.Add(button);
+    }
+
+    /// <summary>Labels the tapped place while labelling is on.</summary>
+    /// <param name="position">The tapped point within the plot, or null if the gesture gave none.</param>
+    private void PlaceTapLabel(Point? position)
+    {
+        var plot = ViewModel.MauiPlot1vm!;
+        if (!_coordinateMarkers || position is not { } point)
+        {
+            return;
+        }
+
+        AddCoordinateMarker(ToCanvasPixel(point, plot.Width, plot.Height, plot.CanvasSize));
+    }
+
+    /// <summary>Marks a position on the chart, and labels it with its coordinates.</summary>
+    /// <param name="pixel">The position.</param>
+    private void AddCoordinateMarker(Pixel pixel)
+    {
+        var plot = ViewModel.MauiPlot1vm!.Plot;
+        var verticalAxis = ViewModel.FirstYAxis;
+        using (plot.EnterSync())
+        {
+            var position = plot.GetCoordinates(pixel, ViewModel.XAxis1, verticalAxis);
+            var marker = plot.Add.Marker(position);
+            var text = plot.Add.Text($"X: {GetPositionText(position.X)}\nY: {position.Y:F2}", position);
+            marker.Axes.XAxis = ViewModel.XAxis1;
+            marker.Axes.YAxis = verticalAxis;
+            text.Axes.XAxis = ViewModel.XAxis1;
+            text.Axes.YAxis = verticalAxis;
+            ViewModel.LabelCollection.Add(new(marker, text));
+        }
+
+        ViewModel.MauiPlot1vm.Refresh();
+    }
+
+    /// <summary>Reconnects on native attachment.</summary>
+    /// <param name="sender">The view.</param>
+    /// <param name="args">The event.</param>
+    private void ChartLoaded(object? sender, EventArgs args)
+    {
+        var isReattached = _detached;
+        _detached = false;
+        UpdateTitle();
+        ViewModel.NumberPointsPlotted = NumberPointsPlotted;
+        ViewModel.UseFixedNumberOfPoints = UseFixedNumberOfPoints;
+
+        // The first load finds the chart as the inputs left it. Only a detached chart has lost its content.
+        if (!isReattached)
+        {
+            return;
+        }
+
+        YAxisSetup();
+        UpdateLegend();
+        _restoreSource?.Invoke();
+    }
+
+    /// <summary>Disconnects on native detachment.</summary>
+    /// <param name="sender">The view.</param>
+    /// <param name="args">The event.</param>
+    private void ChartUnloaded(object? sender, EventArgs args)
+    {
+        _detached = true;
+        DisposeReactivePlotConnection();
+        ViewModel.ClearContent();
+    }
+
+    /// <summary>Refreshes an open settings editor when series appear or disappear.</summary>
+    /// <param name="sender">The series collection.</param>
+    /// <param name="args">The collection event.</param>
+    private void SeriesChanged(object? sender, NotifyCollectionChangedEventArgs args)
+    {
+        if (!_settingsScroll.IsVisible || _detached || Volatile.Read(ref _disposed) != 0 || _settingsRebuildPending)
+        {
+            return;
+        }
+
+        _settingsRebuildPending = true;
+        if (Dispatcher.Dispatch(() =>
+        {
+            _settingsRebuildPending = false;
+            RebuildSettings();
+        }))
+        {
+            return;
+        }
+
+        _settingsRebuildPending = false;
     }
 
     /// <summary>Rebuilds the current editor snapshot.</summary>
@@ -257,15 +377,15 @@ public sealed partial class LiveChart : ContentView, IDisposable
         AddTextEditor("Chart title", TitleContent, value => TitleContent = value);
         AddEnumEditor("Legend", LegendPosition, value => LegendPosition = value);
         AddToggle("Fixed point window", UseFixedNumberOfPoints, value => UseFixedNumberOfPoints = value);
-        AddNumberEditor("Displayed points", NumberPointsPlotted, value => NumberPointsPlotted = Math.Max(1, (int)value));
+        AddNumberEditor("Displayed points", NumberPointsPlotted, value => NumberPointsPlotted = ToCount(value, MaximumTypedCount));
         AddNumberEditor("Batch window (ms)", _batchWindowMilliseconds, value =>
         {
-            _batchWindowMilliseconds = Math.Max(0, value);
+            _batchWindowMilliseconds = Math.Clamp(value, 0, Math.Max(0, MaximumTypedBatchWindowMilliseconds));
             RefreshReactivePlotSources();
         });
         AddNumberEditor("Maximum batch", _maximumBatchSize, value =>
         {
-            _maximumBatchSize = Math.Max(1, (int)value);
+            _maximumBatchSize = ToCount(value, MaximumTypedCount);
             RefreshReactivePlotSources();
         });
         AddEnumEditor("Overflow", _overflowStrategy, value =>
@@ -289,8 +409,8 @@ public sealed partial class LiveChart : ContentView, IDisposable
         foreach (var series in ViewModel.SeriesSettings)
         {
             _settings.Add(new Label { Text = $"{series.SeriesLabel} ({series.PlotType})", FontAttributes = FontAttributes.Bold });
-            AddTextEditor("Name", series.SeriesLabel ?? string.Empty, value => series.SeriesLabel = value);
-            AddTextEditor("Color", series.Color ?? "#377eb8", value =>
+            AddTextEditor("Name", series.SeriesLabel, value => series.SeriesLabel = value);
+            AddTextEditor("Color", series.Color, value =>
             {
                 if (!ColorNames.IsColor(value))
                 {
@@ -305,7 +425,7 @@ public sealed partial class LiveChart : ContentView, IDisposable
             AddToggle("Show in legend", series.ShowInLegend, value => series.ShowInLegend = value);
             AddNumberEditor("Line width", series.LineWidth, value => series.LineWidth = Math.Clamp(value, 0, float.MaxValue));
             AddNumberEditor("Marker size", series.MarkerSize, value => series.MarkerSize = Math.Clamp(value, 0, float.MaxValue));
-            AddNumberEditor("Point limit (0 = unlimited)", series.MaxPoints ?? 0, value => series.MaxPoints = value >= 1 ? (int)value : null);
+            AddNumberEditor("Point limit (0 = unlimited)", series.MaxPoints ?? 0, value => series.MaxPoints = value >= 1 ? ToCount(value, MaximumTypedCount) : null);
             AddNumberEditor("Sample period", series.SamplePeriod, value => series.SamplePeriod = Math.Max(double.Epsilon, value));
             AddEnumEditor("Line mode", series.LineMode, value => series.LineMode = value);
             AddEnumEditor("Baseline mode", series.BaselineMode, value => series.BaselineMode = value);
@@ -348,17 +468,7 @@ public sealed partial class LiveChart : ContentView, IDisposable
     {
         _settings.Add(new Label { Text = label });
         var entry = new Entry { Text = value };
-        var current = value;
-        entry.TextChanged += (sender, args) =>
-        {
-            if (args.NewTextValue == current)
-            {
-                return;
-            }
-
-            current = args.NewTextValue;
-            set(current);
-        };
+        entry.TextChanged += (sender, args) => set(args.NewTextValue);
         _settings.Add(entry);
     }
 
@@ -368,9 +478,9 @@ public sealed partial class LiveChart : ContentView, IDisposable
     /// <param name="set">The setter.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void AddNumberEditor(string label, double value, Action<double> set) =>
-        AddTextEditor(label, value.ToString(System.Globalization.CultureInfo.InvariantCulture), text =>
+        AddTextEditor(label, value.ToString(System.Globalization.CultureInfo.CurrentCulture), text =>
         {
-            if (!double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed) || !double.IsFinite(parsed))
+            if (!ChartInputValidation.TryParseFinite(text, System.Globalization.CultureInfo.CurrentCulture, out var parsed))
             {
                 return;
             }
@@ -386,17 +496,7 @@ public sealed partial class LiveChart : ContentView, IDisposable
     {
         var toggle = new CheckBox { IsChecked = value };
         SemanticProperties.SetDescription(toggle, label);
-        var current = value;
-        toggle.CheckedChanged += (sender, args) =>
-        {
-            if (args.Value == current)
-            {
-                return;
-            }
-
-            current = args.Value;
-            set(current);
-        };
+        toggle.CheckedChanged += (sender, args) => set(args.Value);
         var row = new HorizontalStackLayout { new Label { Text = label, VerticalOptions = LayoutOptions.Center } };
         row.Add(toggle);
         _settings.Add(row);
@@ -414,12 +514,11 @@ public sealed partial class LiveChart : ContentView, IDisposable
         var picker = new Picker { Title = label, ItemsSource = values, SelectedItem = value };
         picker.SelectedIndexChanged += (sender, args) =>
         {
-            if (picker.SelectedItem is not T selected || EqualityComparer<T>.Default.Equals(selected, value))
+            if (picker.SelectedItem is not T selected)
             {
                 return;
             }
 
-            value = selected;
             set(selected);
         };
         _settings.Add(picker);
@@ -429,42 +528,24 @@ public sealed partial class LiveChart : ContentView, IDisposable
     /// <param name="property">The input name.</param>
     private void InputChanged(string property)
     {
-        if (ViewModel is null)
+        // Some inputs are only read when they are needed, so a change to them does nothing.
+        if (!Inputs.TryGetValue(property, out var input))
         {
             return;
         }
 
-        if (IsSourceProperty(property))
+        if (input.IsSource)
         {
-            _lastSourceProperty = property;
             DisposeReactivePlotConnection();
+            _restoreSource = () => input.Apply(this);
         }
 
-        if (_detached)
+        if (_detached || Volatile.Read(ref _disposed) != 0)
         {
             return;
         }
 
-        Action? apply = property switch
-        {
-            nameof(TitleContent) => UpdateTitle,
-            nameof(LegendPosition) => UpdateLegend,
-            nameof(NumberPointsPlotted) => () => ViewModel.NumberPointsPlotted = NumberPointsPlotted,
-            nameof(UseFixedNumberOfPoints) => () => ViewModel.UseFixedNumberOfPoints = UseFixedNumberOfPoints,
-            nameof(YAxisName) => UpdateAxes,
-            nameof(ReactivePlotSources) => RefreshReactivePlotSources,
-            nameof(SignalObservablesWithTimeStamp) => ChangeSignalObserver,
-            nameof(DataLoggerObservablesWithPoints) => ChangeDataLoggerObserver,
-            nameof(DataWithTimeStamp) => ChangeSignalData,
-            nameof(SignalWithPoints) => ChangeSignalDataWithPoints,
-            nameof(SignalsWithPoints) => ChangeSignalsDataWithPoints,
-            nameof(SignalObservablesWithPoints) => ChangeSignalDataObserverWithPoints,
-            nameof(ScatterObservablesWithTimeStamp) => ChangeScatterObserver,
-            nameof(ScatterWithPoints) => ChangeScatterDataWithPoints,
-            nameof(Observables) => BindLegacyValues,
-            _ => null,
-        };
-        apply?.Invoke();
+        input.Apply(this);
     }
 
     /// <summary>Applies title text.</summary>
@@ -493,7 +574,7 @@ public sealed partial class LiveChart : ContentView, IDisposable
         foreach (var source in Observables)
         {
             sources.Add(ReactivePlotSource.FromDataLoggerPoints(
-                source.Select(static value => (Name: (string?)value.Name, Value: (IList<double>?)new double[] { value.Value }, Axis: 0, NMaxPoints: 600))));
+                source.Select(static value => new CappedSeriesValues(value.Name, [value.Value], 0, DefaultPointsPlotted))));
         }
 
         ReactivePlotSources = sources;
@@ -502,7 +583,7 @@ public sealed partial class LiveChart : ContentView, IDisposable
     /// <summary>Applies axis metadata.</summary>
     private void YAxisSetup()
     {
-        if (YAxisName.YNames is not { Count: > 0 } || YAxisName.HexColors is not { Count: > 0 })
+        if (!YAxisName.IsComplete)
         {
             return;
         }
@@ -559,7 +640,10 @@ public sealed partial class LiveChart : ContentView, IDisposable
     /// <summary>Applies automatic/manual scale.</summary>
     private void ExecuteManAutoScale()
     {
-        ViewModel.MauiPlot1vm!.Plot.Axes.ContinuousAutoscaleAction = _needAutoScale ? LiveChartViewModel.AutoScaleAll() : LiveChartViewModel.AutoScaleX(ViewModel.XAxis1);
+        // The X axis is read on each draw, because a change of data can replace it.
+        ViewModel.MauiPlot1vm!.Plot.Axes.ContinuousAutoscaleAction = _needAutoScale
+            ? LiveChartViewModel.AutoScaleAll()
+            : render => render.Plot.Axes.AutoScaleX(ViewModel.XAxis1);
         if (!_needAutoScale)
         {
             ViewModel.ManualScaleY();
@@ -582,41 +666,13 @@ public sealed partial class LiveChart : ContentView, IDisposable
         ViewModel.MauiPlot1vm!.Refresh();
     }
 
-    /// <summary>Reconnects on native attachment.</summary>
-    /// <param name="sender">The view.</param>
-    /// <param name="args">The event.</param>
-    private void ChartLoaded(object? sender, EventArgs args)
-    {
-        _detached = false;
-        UpdateTitle();
-        ViewModel.NumberPointsPlotted = NumberPointsPlotted;
-        ViewModel.UseFixedNumberOfPoints = UseFixedNumberOfPoints;
-        YAxisSetup();
-        if (_lastSourceProperty is not { } property)
-        {
-            return;
-        }
-
-        InputChanged(property);
-    }
-
-    /// <summary>Disconnects on native detachment.</summary>
-    /// <param name="sender">The view.</param>
-    /// <param name="args">The event.</param>
-    private void ChartUnloaded(object? sender, EventArgs args)
-    {
-        _detached = true;
-        DisposeReactivePlotConnection();
-        ViewModel.ClearContent();
-    }
-
     /// <summary>Drags native axis markers and publishes touch coordinates.</summary>
     /// <param name="sender">The plot.</param>
     /// <param name="args">The touch.</param>
     private void PlotTouch(object? sender, SKTouchEventArgs args)
     {
         var pixel = new Pixel(args.Location.X, args.Location.Y);
-        var coordinate = ViewModel.MauiPlot1vm!.Plot.GetCoordinates(pixel, ViewModel.XAxis1, ViewModel.YAxisList[0]);
+        var coordinate = ViewModel.MauiPlot1vm!.Plot.GetCoordinates(pixel, ViewModel.XAxis1, ViewModel.FirstYAxis);
         if (args.ActionType == SKTouchAction.Pressed)
         {
             _dragged = ViewModel.GetLineUnderMouse(pixel.X, pixel.Y);
@@ -637,16 +693,19 @@ public sealed partial class LiveChart : ContentView, IDisposable
             return;
         }
 
-        if (_dragged is VerticalLine vertical)
+        using (ViewModel.MauiPlot1vm.Plot.EnterSync())
         {
-            vertical.Position = coordinate.X;
-            vertical.Text = GetPositionText(coordinate.X);
-        }
+            if (_dragged is VerticalLine vertical)
+            {
+                vertical.Position = coordinate.X;
+                vertical.Text = GetPositionText(coordinate.X);
+            }
 
-        if (_dragged is HorizontalLine horizontal)
-        {
-            horizontal.Position = coordinate.Y;
-            horizontal.Text = $"{coordinate.Y:F2}";
+            if (_dragged is HorizontalLine horizontal)
+            {
+                horizontal.Position = coordinate.Y;
+                horizontal.Text = $"{coordinate.Y:F2}";
+            }
         }
 
         args.Handled = true;
@@ -658,69 +717,29 @@ public sealed partial class LiveChart : ContentView, IDisposable
     /// <returns>A time when the chart shows dates, or a number.</returns>
     private string GetPositionText(double position) => ViewModel.IsXAxisDateTime ? AxisDates.ToText(position, "T") : $"{position:F2}";
 
-    /// <summary>Converts MAUI logical positions to the active canvas coordinates.</summary>
-    /// <param name="x">The logical X position.</param>
-    /// <param name="y">The logical Y position.</param>
-    /// <returns>The canvas pixel.</returns>
-    private Pixel ToPlotPixel(double x, double y)
-    {
-        var plot = ViewModel.MauiPlot1vm!;
-        var scaleX = plot.Width > 0 && plot.CanvasSize.Width > 0 ? plot.CanvasSize.Width / plot.Width : 1;
-        var scaleY = plot.Height > 0 && plot.CanvasSize.Height > 0 ? plot.CanvasSize.Height / plot.Height : 1;
-        return new(x * scaleX, y * scaleY);
-    }
-
     /// <summary>Places coordinate labels using a native tap gesture.</summary>
     /// <param name="sender">The gesture.</param>
     /// <param name="args">The tap.</param>
-    private void PlotTapped(object? sender, TappedEventArgs args)
-    {
-        if (!_coordinateMarkers || args.GetPosition(ViewModel.MauiPlot1vm!) is not { } point)
-        {
-            return;
-        }
-
-        AddCoordinateMarker(ToPlotPixel(point.X, point.Y));
-    }
+    [ExcludeFromCodeCoverage]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void PlotTapped(object? sender, TappedEventArgs args) => PlaceTapLabel(args.GetPosition(ViewModel.MauiPlot1vm!));
 
     /// <summary>Synchronizes the reusable selected-item editor.</summary>
     /// <param name="sender">The chart model.</param>
     /// <param name="args">The property event.</param>
     private void ModelChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName != nameof(LiveChartViewModel.SelectedSetting) || ViewModel.SelectedSetting is not { } item)
+        if (args.PropertyName != nameof(LiveChartViewModel.SelectedSetting)
+            || ViewModel.SelectedSetting is not { } item
+            || _rightProperties.ViewModel is not { } editor)
         {
             return;
         }
 
-        var editor = _rightProperties.ViewModel!;
         editor.SelectedSetting = item;
         editor.ItemName = item.ItemName;
         editor.LineWidth = item.LineWidth;
         editor.LineColor = item.Color;
         editor.ItemVisibility = item.Visibility;
-    }
-
-    /// <summary>Refreshes an open settings editor when series appear or disappear.</summary>
-    /// <param name="sender">The series collection.</param>
-    /// <param name="args">The collection event.</param>
-    private void SeriesChanged(object? sender, NotifyCollectionChangedEventArgs args)
-    {
-        if (!_settingsScroll.IsVisible || _detached || Volatile.Read(ref _disposed) != 0 || _settingsRebuildPending)
-        {
-            return;
-        }
-
-        _settingsRebuildPending = true;
-        if (Dispatcher.Dispatch(() =>
-        {
-            _settingsRebuildPending = false;
-            RebuildSettings();
-        }))
-        {
-            return;
-        }
-
-        _settingsRebuildPending = false;
     }
 }

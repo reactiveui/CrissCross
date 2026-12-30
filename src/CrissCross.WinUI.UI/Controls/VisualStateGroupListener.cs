@@ -9,7 +9,7 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Tracks the active state of a visual state group without adding a visible element.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{Group?.Name,nq}: {CurrentStateName,nq}")]
 public partial class VisualStateGroupListener : FrameworkElement
 {
     /// <summary>The group property.</summary>
@@ -50,10 +50,6 @@ public partial class VisualStateGroupListener : FrameworkElement
         private set => SetValue(CurrentStateNameProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => $"{Group?.Name}: {CurrentStateName}";
-
     /// <summary>Reads the listener attached to the group.</summary>
     /// <param name="group">The visual state group to read.</param>
     /// <returns>The attached listener, or null when the group has none.</returns>
@@ -76,6 +72,11 @@ public partial class VisualStateGroupListener : FrameworkElement
         group.SetValue(ListenerProperty, value);
     }
 
+    /// <summary>Updates the reported name when the observed group enters a new state.</summary>
+    /// <param name="sender">The group that reports the transition.</param>
+    /// <param name="e">The transition data that identifies the new state.</param>
+    internal void OnCurrentStateChanged(object sender, VisualStateChangedEventArgs e) => CurrentStateName = e.NewState?.Name;
+
     /// <summary>Moves the state-change subscription and updates the reported name.</summary>
     /// <param name="d">The listener whose group changed.</param>
     /// <param name="e">The change data with the previous and replacement groups.</param>
@@ -96,9 +97,4 @@ public partial class VisualStateGroupListener : FrameworkElement
         (e.OldValue as VisualStateGroupListener)?.ClearValue(GroupProperty);
         (e.NewValue as VisualStateGroupListener)?.Group = (VisualStateGroup)d;
     }
-
-    /// <summary>Updates the reported name when the observed group enters a new state.</summary>
-    /// <param name="sender">The group that reports the transition.</param>
-    /// <param name="e">The transition data that identifies the new state.</param>
-    private void OnCurrentStateChanged(object sender, VisualStateChangedEventArgs e) => CurrentStateName = e.NewState?.Name;
 }

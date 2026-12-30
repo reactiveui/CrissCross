@@ -65,23 +65,8 @@ public partial class NavigationView : TemplatedControl, INavigationView
     /// <summary>The cache for pages created by a page factory.</summary>
     private readonly NavigationCache _cache = new();
 
-    /// <summary>The service provider that creates pages, or <see langword="null"/> if none is set.</summary>
-    private IServiceProvider? _serviceProvider;
-
-    /// <summary>The page service that creates pages when no service provider is set.</summary>
-    private IPageService? _pageService;
-
-    /// <summary>The position of the current page in the navigation history. The value is -1 before the first navigation.</summary>
-    private int _currentIndexInJournal = -1;
-
-    /// <summary>The item whose page is shown, or <see langword="null"/> before the first navigation.</summary>
-    private INavigationViewItem? _currentItem;
-
-    /// <summary>The back button from the control template.</summary>
-    private global::Avalonia.Controls.Button? _backButton;
-
-    /// <summary>The pane toggle button from the control template.</summary>
-    private global::Avalonia.Controls.Button? _toggleButton;
+    /// <summary>What changes in this view.</summary>
+    private NavigationViewState _state = new(JournalIndex: -1);
 
     /// <summary>Initializes static members of the <see cref="NavigationView"/> class.</summary>
     static NavigationView()
@@ -100,11 +85,11 @@ public partial class NavigationView : TemplatedControl, INavigationView
     }
 
     /// <inheritdoc/>
-    public void SetPageService(IPageService pageService) => _pageService = pageService;
+    public void SetPageService(IPageService pageService) => _state = _state with { PageService = pageService };
 
     /// <inheritdoc/>
     public void SetServiceProvider(IServiceProvider serviceProvider) =>
-        _serviceProvider = serviceProvider;
+        _state = _state with { ServiceProvider = serviceProvider };
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -139,18 +124,18 @@ public partial class NavigationView : TemplatedControl, INavigationView
             return false;
         }
 
-        if (_serviceProvider is not null)
+        if (_state.ServiceProvider is { } serviceProvider)
         {
-            UpdateContent(_serviceProvider.GetService(pageTypeToEmbed));
+            UpdateContent(serviceProvider.GetService(pageTypeToEmbed));
             return true;
         }
 
-        if (_pageService is null)
+        if (_state.PageService is not { } pageService)
         {
             return false;
         }
 
-        UpdateContent(_pageService.GetPage(pageTypeToEmbed));
+        UpdateContent(pageService.GetPage(pageTypeToEmbed));
         return true;
     }
 
@@ -166,7 +151,7 @@ public partial class NavigationView : TemplatedControl, INavigationView
     }
 
     /// <inheritdoc/>
-    public virtual bool GoForward() => NavigationJournal.TryMoveForward(_journal, _currentIndexInJournal, out var nextIndex, out var itemId)
+    public virtual bool GoForward() => NavigationJournal.TryMoveForward(_journal, _state.JournalIndex, out var nextIndex, out var itemId)
             && itemId is not null
             && _pageIdOrTargetTagNavigationViewsDictionary.TryGetValue(itemId, out var navigationViewItem)
             && NavigateInternal(navigationViewItem, isJournalNavigation: true, journalIndex: nextIndex);
@@ -177,7 +162,7 @@ public partial class NavigationView : TemplatedControl, INavigationView
         if (
             !NavigationJournal.TryMoveBack(
                 _journal,
-                _currentIndexInJournal,
+                _state.JournalIndex,
                 out var nextIndex,
                 out var itemId) || itemId is null)
         {
@@ -197,27 +182,11 @@ public partial class NavigationView : TemplatedControl, INavigationView
     /// <inheritdoc/>
     public virtual void ClearJournal()
     {
-        NavigationJournal.Clear(_journal, ref _currentIndexInJournal);
+        var journalPosition = _state.JournalIndex;
+        NavigationJournal.Clear(_journal, ref journalPosition);
+        _state = _state with { JournalIndex = journalPosition };
         _cache.Clear();
         IsBackEnabled = CanGoBack;
-    }
-
-    /// <summary>Raises the item invoked event, opens or closes the item's children, and navigates to its page if it has one.</summary>
-    /// <param name="navigationViewItem">The item that the user clicked.</param>
-    internal void OnNavigationViewItemClick(NavigationViewItem navigationViewItem)
-    {
-        RaiseEvent(new(ItemInvokedEvent));
-        if (navigationViewItem.HasMenuItems)
-        {
-            navigationViewItem.SetCurrentValue(NavigationViewItem.IsExpandedProperty, !navigationViewItem.IsExpanded);
-        }
-
-        if (navigationViewItem.TargetPageType is null)
-        {
-            return;
-        }
-
-        _ = NavigateInternal(navigationViewItem);
     }
 
     /// <inheritdoc/>
@@ -226,12 +195,13 @@ public partial class NavigationView : TemplatedControl, INavigationView
         base.OnApplyTemplate(e);
         ArgumentExceptionHelper.ThrowIfNull(e);
 
-        _backButton?.Click -= OnBackButtonClick;
-        _toggleButton?.Click -= OnToggleButtonClick;
-        _backButton = e.NameScope.Find<global::Avalonia.Controls.Button>(TemplateElementBackButton);
-        _toggleButton = e.NameScope.Find<global::Avalonia.Controls.Button>(TemplateElementToggleButton);
-        _backButton?.Click += OnBackButtonClick;
-        _toggleButton?.Click += OnToggleButtonClick;
+        _state.BackButton?.Click -= OnBackButtonClick;
+        _state.ToggleButton?.Click -= OnToggleButtonClick;
+        var backButton = e.NameScope.Find<global::Avalonia.Controls.Button>(TemplateElementBackButton);
+        var toggleButton = e.NameScope.Find<global::Avalonia.Controls.Button>(TemplateElementToggleButton);
+        _state = _state with { BackButton = backButton, ToggleButton = toggleButton };
+        backButton?.Click += OnBackButtonClick;
+        toggleButton?.Click += OnToggleButtonClick;
 
         AddItemsToDictionaries();
     }
@@ -284,6 +254,7 @@ public partial class NavigationView : TemplatedControl, INavigationView
                     singleNavigationViewItem.Id,
                     singleNavigationViewItem);
 
+            singleNavigationViewItem.EnsureTargetPageTag();
             if (
                 !string.IsNullOrEmpty(singleNavigationViewItem.TargetPageTag)
                 && !_pageIdOrTargetTagNavigationViewsDictionary.ContainsKey(
@@ -313,6 +284,47 @@ public partial class NavigationView : TemplatedControl, INavigationView
         }
     }
 
+    /// <summary>Tells a page, its view model and its own data context that it is shown or left, each object once.</summary>
+    /// <param name="content">The page. The value may be <see langword="null"/>.</param>
+    /// <param name="isArriving">Whether the page is now shown rather than left.</param>
+    private static void NotifyNavigation(object? content, bool isArriving)
+    {
+        var viewModel = content is INavigableView<object> view ? view.ViewModel : null;
+
+        // An inherited data context belongs to the navigation view's owner, not to the page.
+        var dataContext = content is StyledElement element && element.IsSet(DataContextProperty) ? element.DataContext : null;
+        Notify(content, isArriving);
+        if (!ReferenceEquals(viewModel, content))
+        {
+            Notify(viewModel, isArriving);
+        }
+
+        if (!ReferenceEquals(dataContext, content) && !ReferenceEquals(dataContext, viewModel))
+        {
+            Notify(dataContext, isArriving);
+        }
+    }
+
+    /// <summary>Calls the navigation method of an object which has them.</summary>
+    /// <param name="target">The object.</param>
+    /// <param name="isArriving">Whether it is now shown rather than left.</param>
+    private static void Notify(object? target, bool isArriving)
+    {
+        if (target is not INavigationAware aware)
+        {
+            return;
+        }
+
+        if (isArriving)
+        {
+            aware.OnNavigatedTo();
+        }
+        else
+        {
+            aware.OnNavigatedFrom();
+        }
+    }
+
     /// <summary>Navigates to a page type that has no menu item, and registers a new item for it after a successful navigation.</summary>
     /// <param name="pageType">The page type to show.</param>
     /// <param name="dataContext">The data context for the page, or <see langword="null"/> to leave it unchanged.</param>
@@ -337,16 +349,26 @@ public partial class NavigationView : TemplatedControl, INavigationView
     /// <param name="dataContext">The data context for the page, or <see langword="null"/> to leave it unchanged.</param>
     /// <param name="isJournalNavigation"><see langword="true"/> for a back or forward move through the history.</param>
     /// <param name="journalIndex">The history position to move to. Used only for a back or forward move.</param>
-    /// <returns><see langword="true"/> if the navigation succeeds; <see langword="false"/> if a handler cancels it or the item is already current.</returns>
+    /// <returns>
+    /// <see langword="true"/> if the navigation succeeds; <see langword="false"/> if a handler cancels it, or the item is already current and this is not a
+    /// move through the history.
+    /// </returns>
     private bool NavigateInternal(
         INavigationViewItem viewItem,
         object? dataContext = null,
         bool isJournalNavigation = false,
         int journalIndex = -1)
     {
-        if (_currentItem == viewItem)
+        if (_state.CurrentItem == viewItem)
         {
-            return false;
+            // A move through the history onto the page already shown still moves the history position.
+            if (!isJournalNavigation)
+            {
+                return false;
+            }
+
+            AddToJournal(viewItem, true, journalIndex);
+            return true;
         }
 
         var pageInstance = GetNavigationItemInstance(viewItem);
@@ -374,8 +396,8 @@ public partial class NavigationView : TemplatedControl, INavigationView
     /// <param name="viewItem">The item whose page is shown.</param>
     private void SetCurrentItem(INavigationViewItem viewItem)
     {
-        _currentItem?.Deactivate(this);
-        _currentItem = viewItem;
+        _state.CurrentItem?.Deactivate(this);
+        _state = _state with { CurrentItem = viewItem };
         viewItem.Activate(this);
         if (!viewItem.IsMenuElement || SelectedItem == viewItem)
         {
@@ -405,6 +427,24 @@ public partial class NavigationView : TemplatedControl, INavigationView
         OnNavigationViewItemClick(item);
     }
 
+    /// <summary>Raises the item invoked event, opens or closes the item's children, and navigates to its page if it has one.</summary>
+    /// <param name="navigationViewItem">The item that the user clicked.</param>
+    private void OnNavigationViewItemClick(NavigationViewItem navigationViewItem)
+    {
+        RaiseEvent(new(ItemInvokedEvent));
+        if (navigationViewItem.HasMenuItems)
+        {
+            navigationViewItem.SetCurrentValue(NavigationViewItem.IsExpandedProperty, !navigationViewItem.IsExpanded);
+        }
+
+        if (navigationViewItem.TargetPageType is null)
+        {
+            return;
+        }
+
+        _ = NavigateInternal(navigationViewItem);
+    }
+
     /// <summary>Updates the navigation history and <see cref="IsBackEnabled"/> after a navigation.</summary>
     /// <param name="viewItem">The item that was navigated to.</param>
     /// <param name="isJournalNavigation"><see langword="true"/> to move to an existing history entry; <see langword="false"/> to record a new entry.</param>
@@ -414,14 +454,14 @@ public partial class NavigationView : TemplatedControl, INavigationView
         bool isJournalNavigation,
         int journalIndex)
     {
-        if (isJournalNavigation)
+        var position = journalIndex;
+        if (!isJournalNavigation)
         {
-            _currentIndexInJournal = journalIndex;
+            position = _state.JournalIndex;
+            NavigationJournal.Record(_journal, ref position, viewItem.Id);
         }
-        else
-        {
-            NavigationJournal.Record(_journal, ref _currentIndexInJournal, viewItem.Id);
-        }
+
+        _state = _state with { JournalIndex = position };
 
         IsBackEnabled = CanGoBack;
     }
@@ -435,16 +475,16 @@ public partial class NavigationView : TemplatedControl, INavigationView
     {
         ArgumentExceptionHelper.ThrowIfNull(viewItem.TargetPageType);
 
-        if (_serviceProvider is not null)
+        if (_state.ServiceProvider is { } serviceProvider)
         {
-            return _serviceProvider.GetService(viewItem.TargetPageType)
+            return serviceProvider.GetService(viewItem.TargetPageType)
                 ?? throw new InvalidOperationException(
                     $"GetService returned null for {viewItem.TargetPageType}");
         }
 
-        if (_pageService is not null)
+        if (_state.PageService is { } pageService)
         {
-            return _pageService.GetPage(viewItem.TargetPageType)
+            return pageService.GetPage(viewItem.TargetPageType)
                 ?? throw new InvalidOperationException(
                     $"GetPage returned null for {viewItem.TargetPageType}");
         }
@@ -468,12 +508,24 @@ public partial class NavigationView : TemplatedControl, INavigationView
     /// <param name="dataContext">The data context for the content, or <see langword="null"/> to leave it unchanged.</param>
     private void UpdateContent(object? content, object? dataContext = null)
     {
+        var isNewPage = !ReferenceEquals(content, Content);
+        if (isNewPage)
+        {
+            NotifyNavigation(Content, false);
+        }
+
         if (dataContext is not null && content is Control control)
         {
             control.DataContext = dataContext;
         }
 
         Content = content;
+        if (!isNewPage)
+        {
+            return;
+        }
+
+        NotifyNavigation(content, true);
     }
 
     /// <summary>Registers the menu items again when a menu item collection changes.</summary>

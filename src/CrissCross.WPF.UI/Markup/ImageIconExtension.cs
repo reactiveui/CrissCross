@@ -34,7 +34,7 @@ namespace CrissCross.WPF.UI.Markup;
 /// </example>
 [ContentProperty(nameof(Source))]
 [MarkupExtensionReturnType(typeof(ImageIcon))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class ImageIconExtension(ImageSource? source) : MarkupExtension
 {
     /// <summary>Gets or sets the source.</summary>
@@ -55,10 +55,6 @@ public class ImageIconExtension(ImageSource? source) : MarkupExtension
     /// The height.
     /// </value>
     public double Height { get; set; } = 16D;
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <summary>When implemented in a derived class, returns an object that is provided as the value of the target
     /// property for this markup extension.</summary>

@@ -11,14 +11,8 @@ using CrissCross.Avalonia.UI.Controls;
 namespace CrissCross.Avalonia.UI.Tests;
 
 /// <summary>Checks edits of a document by the positions of its visible text.</summary>
-public sealed class RichTextDocumentTests
+public sealed partial class RichTextDocumentTests
 {
-    /// <summary>The HTML of the document.</summary>
-    private const string Html = "ab<strong>cd</strong>ef";
-
-    /// <summary>The visible text of the document.</summary>
-    private const string Visible = "abcdef";
-
     /// <summary>The position of the bold text, and its length.</summary>
     private const int Bold = 2;
 
@@ -80,26 +74,5 @@ public sealed class RichTextDocumentTests
         await Assert.That(document.GetHtmlRange(0, 0)).IsEmpty();
         await Assert.That(document.GetHtmlRange(Past, 1)).IsEmpty();
         await Assert.That(new RichTextDocument().GetHtmlRange(0, 1)).IsEmpty();
-    }
-
-    /// <summary>Checks clearing the formatting keeps the text, including characters that HTML reserves.</summary>
-    /// <returns>A task representing the asynchronous test.</returns>
-    [Test]
-    public async Task ClearedFormatting_KeepsTheText()
-    {
-        var document = Create();
-        document.AppendText(" &lt;b&gt; &amp;");
-        document.ClearFormatting();
-        await Assert.That(document.RenderedText).IsEqualTo($"{Visible} <b> &");
-        await Assert.That(document.PlainText).DoesNotContain("<strong>");
-    }
-
-    /// <summary>Creates a document with bold text in the middle.</summary>
-    /// <returns>The document.</returns>
-    private static RichTextDocument Create()
-    {
-        var document = new RichTextDocument();
-        document.SetText(Html);
-        return document;
     }
 }

@@ -4,6 +4,7 @@
 
 using System.Collections.ObjectModel;
 using System.Windows.Input;
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Input;
 #if REACTIVELIST_REACTIVE
 using CrissCross.Reactive.WinUI.UI.Controls;
@@ -70,6 +71,9 @@ public partial class MessageBoxAsync : Control, IListenForMessages
     /// <summary>The space below the message.</summary>
     private const int MessageContentBottomMargin = 8;
 
+    /// <summary>The handler of a tap on the message, held so that attaching and detaching use one delegate.</summary>
+    private static readonly TappedEventHandler _messageTapped = OnMessageTapped;
+
     /// <summary>The commands of the custom buttons.</summary>
     private readonly StateCommand[] _customCommands = new StateCommand[MaximumCustomButtons];
 
@@ -79,25 +83,13 @@ public partial class MessageBoxAsync : Control, IListenForMessages
     /// <summary>Records the OK result.</summary>
     private readonly StateCommand _closeOkCommand;
 
-    /// <summary>Completes when the last queued message is closed.</summary>
-    private Task _queue = Task.CompletedTask;
-
-    /// <summary>Receives the answer to the standard message on screen.</summary>
-    private TaskCompletionSource<MessageBoxResult>? _standardResult;
-
-    /// <summary>Receives the answer to the custom message on screen.</summary>
-    private TaskCompletionSource<CustomMessageBoxResult>? _customResult;
-
-    /// <summary>The template part that covers the window.</summary>
-    private UIElement? _overlay;
-
-    /// <summary>The template part with the message.</summary>
-    private UIElement? _message;
+    /// <summary>The values that change.</summary>
+    private MessageBoxAsyncState _state = new() { Queue = Task.CompletedTask };
 
     /// <summary>Initializes a new instance of the <see cref="MessageBoxAsync"/> class.</summary>
     public MessageBoxAsync()
     {
-        DefaultStyleKey = typeof(MessageBoxAsync);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(MessageBoxAsync));
         Visibility = Visibility.Collapsed;
         _closeOkCommand = CreateCommand(MessageBoxResult.OK);
         CloseTrueCommand = CreateCommand(MessageBoxResult.Yes);
@@ -106,7 +98,7 @@ public partial class MessageBoxAsync : Control, IListenForMessages
         for (var index = 0; index < MaximumCustomButtons; index++)
         {
             var result = GetCustomResult(index);
-            _customCommands[index] = new(() => _customResult?.TrySetResult(result), static () => true);
+            _customCommands[index] = new(() => _state.CustomResult?.TrySetResult(result), static () => true);
         }
 
         CancelButton = CreateDialogButton("Cancel", CloseCommand);
@@ -197,33 +189,78 @@ public partial class MessageBoxAsync : Control, IListenForMessages
     /// <returns>The result.</returns>
     internal static CustomMessageBoxResult GetCustomResult(int index) => CustomMessageBoxResult.Custom0 + index;
 
+    /// <summary>Answers the message on screen with Cancel.</summary>
+    /// <param name="box">The message box.</param>
+    internal static void Dismiss(MessageBoxAsync box)
+    {
+        _ = box._state.StandardResult?.TrySetResult(MessageBoxResult.Cancel);
+        _ = box._state.CustomResult?.TrySetResult(CustomMessageBoxResult.Cancel);
+    }
+
+    /// <summary>Dismisses the message when Escape is pressed.</summary>
+    /// <param name="box">The message box.</param>
+    /// <param name="key">The pressed key.</param>
+    /// <returns>Whether the key must go no further.</returns>
+    internal static bool HandleKey(MessageBoxAsync box, Windows.System.VirtualKey key)
+    {
+        if (key != Windows.System.VirtualKey.Escape)
+        {
+            return false;
+        }
+
+        Dismiss(box);
+        return true;
+    }
+
+    /// <summary>Answers the message with Cancel for a tap outside it, which the tap is then used up by.</summary>
+    /// <param name="box">The message box.</param>
+    /// <returns>Always <see langword="true"/>.</returns>
+    internal static bool DismissFromOutside(MessageBoxAsync box)
+    {
+        Dismiss(box);
+        return true;
+    }
+
+    /// <summary>Queues a message request for the thread of the window and passes on its answer or error.</summary>
+    /// <typeparam name="T">The type of the answer.</typeparam>
+    /// <param name="tryEnqueue">Queues work for the thread, and returns false when the thread takes no more.</param>
+    /// <param name="show">Shows the message.</param>
+    /// <returns>The answer.</returns>
+    internal static Task<T> QueueAsync<T>(Func<Action, bool> tryEnqueue, Func<Task<T>> show)
+    {
+        var result = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        return tryEnqueue(() => _ = CompleteAsync(show, result))
+            ? result.Task
+            : Task.FromException<T>(new InvalidOperationException("The window of the message box is closed."));
+    }
+
     /// <inheritdoc />
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        if (_overlay is not null)
+
+        if (_state.Overlay is not null)
         {
-            _overlay.Tapped -= OnOverlayTapped;
+            _state.Overlay.Tapped -= OnOverlayTapped;
         }
 
-        if (_message is not null)
+        if (_state.Message is not null)
         {
-            _message.Tapped -= OnMessageTapped;
+            _state.Message.Tapped -= _messageTapped;
         }
 
-        _overlay = GetTemplateChild(ElementOverlay) as UIElement;
-        _message = GetTemplateChild(ElementMessage) as UIElement;
-        if (_overlay is not null)
+        _state = _state with { Overlay = GetTemplateChild(ElementOverlay) as UIElement, Message = GetTemplateChild(ElementMessage) as UIElement };
+        if (_state.Overlay is not null)
         {
-            _overlay.Tapped += OnOverlayTapped;
+            _state.Overlay.Tapped += OnOverlayTapped;
         }
 
-        if (_message is null)
+        if (_state.Message is null)
         {
             return;
         }
 
-        _message.Tapped += OnMessageTapped;
+        _state.Message.Tapped += _messageTapped;
     }
 
     /// <summary>Creates a button of a message.</summary>
@@ -242,6 +279,7 @@ public partial class MessageBoxAsync : Control, IListenForMessages
     /// <summary>Keeps a click on the message from dismissing it.</summary>
     /// <param name="sender">The message.</param>
     /// <param name="e">The event data.</param>
+    [ExcludeFromCodeCoverage]
     private static void OnMessageTapped(object sender, TappedRoutedEventArgs e) => e.Handled = true;
 
     /// <summary>Shows a message and passes on its answer or error.</summary>
@@ -265,7 +303,7 @@ public partial class MessageBoxAsync : Control, IListenForMessages
     /// <param name="result">The answer.</param>
     /// <returns>The command.</returns>
     private StateCommand CreateCommand(MessageBoxResult result) =>
-        new(() => _standardResult?.TrySetResult(result), static () => true);
+        new(() => _state.StandardResult?.TrySetResult(result), static () => true);
 
     /// <summary>Starts receiving the message requests of the window.</summary>
     /// <param name="sender">This control.</param>
@@ -273,68 +311,37 @@ public partial class MessageBoxAsync : Control, IListenForMessages
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         Loaded -= OnLoaded;
-        this.ListenForMessages(message => ShowOnUiThreadAsync(() => ShowStandardAsync(message.Item1, message.Item2, message.Item3)));
+        this.ListenForMessages(message => ShowOnUiThreadAsync(() => ShowStandardAsync(message.Message, message.Title, message.Buttons)));
         this.ListenForCustomMessages(request => ShowOnUiThreadAsync(() => ShowCustomAsync(request)));
     }
 
     /// <summary>Ends the message on screen without an answer when the window goes away.</summary>
     private void OnUnloaded()
     {
-        _ = _standardResult?.TrySetResult(MessageBoxResult.None);
-        _ = _customResult?.TrySetResult(CustomMessageBoxResult.None);
+        _ = _state.StandardResult?.TrySetResult(MessageBoxResult.None);
+        _ = _state.CustomResult?.TrySetResult(CustomMessageBoxResult.None);
     }
 
     /// <summary>Dismisses the message when the user clicks outside it.</summary>
     /// <param name="sender">The area around the message.</param>
     /// <param name="e">The event data.</param>
-    private void OnOverlayTapped(object sender, TappedRoutedEventArgs e)
-    {
-        e.Handled = true;
-        Dismiss();
-    }
+    [ExcludeFromCodeCoverage]
+    private void OnOverlayTapped(object sender, TappedRoutedEventArgs e) => e.Handled |= DismissFromOutside(this);
 
     /// <summary>Dismisses the message when the user presses Escape.</summary>
     /// <param name="sender">This control.</param>
     /// <param name="e">The pressed key.</param>
-    private void OnKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        if (e.Key != Windows.System.VirtualKey.Escape)
-        {
-            return;
-        }
-
-        e.Handled = true;
-        Dismiss();
-    }
-
-    /// <summary>Answers the message on screen with Cancel.</summary>
-    private void Dismiss()
-    {
-        _ = _standardResult?.TrySetResult(MessageBoxResult.Cancel);
-        _ = _customResult?.TrySetResult(CustomMessageBoxResult.Cancel);
-    }
+    [ExcludeFromCodeCoverage]
+    private void OnKeyDown(object sender, KeyRoutedEventArgs e) => e.Handled |= HandleKey(this, e.Key);
 
     /// <summary>Runs a message request on the thread of the window.</summary>
     /// <typeparam name="T">The type of the answer.</typeparam>
     /// <param name="show">Shows the message.</param>
     /// <returns>The answer.</returns>
-    private Task<T> ShowOnUiThreadAsync<T>(Func<Task<T>> show)
-    {
-        if (DispatcherQueue.HasThreadAccess)
-        {
-            return show();
-        }
-
-        var result = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var isQueued = DispatcherQueue.TryEnqueue(() => _ = CompleteAsync(show, result));
-
-        if (!isQueued)
-        {
-            result.SetException(new InvalidOperationException("The window of the message box is closed."));
-        }
-
-        return result.Task;
-    }
+    private Task<T> ShowOnUiThreadAsync<T>(Func<Task<T>> show) =>
+        DispatcherQueue.HasThreadAccess
+            ? show()
+            : QueueAsync(work => DispatcherQueue.TryEnqueue(() => work()), show);
 
     /// <summary>Shows a message with custom buttons.</summary>
     /// <param name="request">The title, the text and the buttons. Only the first ten buttons are used.</param>
@@ -353,9 +360,10 @@ public partial class MessageBoxAsync : Control, IListenForMessages
             () => CreateCustomButtons(request.Buttons),
             async () =>
             {
-                _customResult = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                var answer = await _customResult.Task.ConfigureAwait(true);
-                _customResult = null;
+                TaskCompletionSource<CustomMessageBoxResult>? customResult = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                _state = _state with { CustomResult = customResult };
+                var answer = await _state.CustomResult.Task.ConfigureAwait(true);
+                _state = _state with { CustomResult = null };
                 return answer;
             });
     }
@@ -374,9 +382,10 @@ public partial class MessageBoxAsync : Control, IListenForMessages
             () => buttons,
             async () =>
             {
-                _standardResult = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                var answer = await _standardResult.Task.ConfigureAwait(true);
-                _standardResult = null;
+                TaskCompletionSource<MessageBoxResult>? standardResult = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                _state = _state with { StandardResult = standardResult };
+                var answer = await _state.StandardResult.Task.ConfigureAwait(true);
+                _state = _state with { StandardResult = null };
                 return answer;
             });
     }
@@ -390,9 +399,9 @@ public partial class MessageBoxAsync : Control, IListenForMessages
     /// <returns>The answer.</returns>
     private async Task<T> ShowInTurnAsync<T>(string title, string bbcode, Func<List<Button>> getButtons, Func<Task<T>> waitForAnswer)
     {
-        var earlier = _queue;
+        var earlier = _state.Queue;
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _queue = closed.Task;
+        _state = _state with { Queue = closed.Task };
         await earlier.ConfigureAwait(true);
         try
         {

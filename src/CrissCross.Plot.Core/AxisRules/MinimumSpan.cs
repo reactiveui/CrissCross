@@ -4,28 +4,24 @@
 namespace CrissCross.Plot.AxisRules;
 
 /// <summary>Constrains the spans of horizontal and vertical axes to minimum sizes.</summary>
-/// <param name="xAxis">The horizontal axis to constrain.</param>
-/// <param name="yAxis">The vertical axis to constrain.</param>
-/// <param name="xSpan">The minimum horizontal span.</param>
-/// <param name="ySpan">The minimum vertical span.</param>
+/// <param name="horizontalAxis">The horizontal axis to constrain.</param>
+/// <param name="verticalAxis">The vertical axis to constrain.</param>
+/// <param name="spanX">The minimum horizontal span.</param>
+/// <param name="spanY">The minimum vertical span.</param>
 [System.Diagnostics.DebuggerDisplay("MinimumSpan: {XSpan}")]
-[System.Diagnostics.CodeAnalysis.SuppressMessage(
-    "StyleSharp",
-    "SST1305",
-    Justification = "The constructor parameter names are retained for existing named-argument callers.")]
-public class MinimumSpan(IXAxis xAxis, IYAxis yAxis, double xSpan, double ySpan) : IAxisRule
+public class MinimumSpan(IXAxis horizontalAxis, IYAxis verticalAxis, double spanX, double spanY) : IAxisRule
 {
     /// <summary>The horizontal axis constrained by this rule.</summary>
-    private readonly IXAxis _horizontalAxis = xAxis;
+    private readonly IXAxis _horizontalAxis = horizontalAxis;
 
     /// <summary>The vertical axis constrained by this rule.</summary>
-    private readonly IYAxis _verticalAxis = yAxis;
+    private readonly IYAxis _verticalAxis = verticalAxis;
 
     /// <summary>Gets or sets the minimum horizontal span.</summary>
-    public double XSpan { get; set; } = xSpan;
+    public double XSpan { get; set; } = spanX;
 
     /// <summary>Gets or sets the minimum vertical span.</summary>
-    public double YSpan { get; set; } = ySpan;
+    public double YSpan { get; set; } = spanY;
 
     /// <summary>Applies this rule by expanding each axis to its configured minimum span.</summary>
     /// <param name="rp">The render pack containing the plot state.</param>
@@ -34,12 +30,12 @@ public class MinimumSpan(IXAxis xAxis, IYAxis yAxis, double xSpan, double ySpan)
     {
         if (Math.Abs(_horizontalAxis.Range.Span) < XSpan)
         {
-            AxisRangeResizer.SetLength(_horizontalAxis.Range, XSpan);
+            _horizontalAxis.Range = AxisRangeResizer.WithLength(_horizontalAxis.Range, XSpan);
         }
 
         if (Math.Abs(_verticalAxis.Range.Span) < YSpan)
         {
-            AxisRangeResizer.SetLength(_verticalAxis.Range, YSpan);
+            _verticalAxis.Range = AxisRangeResizer.WithLength(_verticalAxis.Range, YSpan);
         }
     }
 }

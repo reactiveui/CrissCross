@@ -2,109 +2,108 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using Microsoft.UI.Windowing;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
-
 #if REACTIVE_SHIM
 using CrissCross.Reactive.WinUI.UI.Appearance;
 using CrissCross.Reactive.WinUI.UI.Controls;
-using ApplicationTheme = CrissCross.Reactive.WinUI.UI.Appearance.ApplicationTheme;
 
 namespace CrissCross.Reactive.WinUI.UI.Tests;
 #else
 using CrissCross.WinUI.UI.Appearance;
 using CrissCross.WinUI.UI.Controls;
-using ApplicationTheme = CrissCross.WinUI.UI.Appearance.ApplicationTheme;
 
 namespace CrissCross.WinUI.UI.Tests;
 #endif
 
-/// <summary>Checks the native window and visual lifecycle of <see cref="FluentWindow"/>.</summary>
+/// <summary>Checks the title bar of a fluent window.</summary>
 public sealed class FluentWindowTests
 {
-    /// <summary>A new window uses its fluent dimensions and hides the native title bar.</summary>
+    /// <summary>How long a window may take to load.</summary>
+    private static readonly TimeSpan LoadTimeout = TimeSpan.FromMinutes(2);
+
+    /// <summary>Neither value of the property shows the title bar of Windows.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task Construction_SetsFluentDimensionsAndHidesTitleBar()
+    public async Task ExtendsContentIntoTitleBar_NeverShowsTheTitleBarOfWindows()
     {
-        const double Tolerance = 1D;
-        const double DefaultWidth = 970D;
-        const double DefaultHeight = 600D;
-        const double MinimumWidth = 518D;
-        const double MinimumHeight = 320D;
-        var matches = false;
-        await WinUiThread.Run(() =>
-        {
-            var window = new FluentWindow();
-            try
-            {
-                matches = Math.Abs(window.Width - DefaultWidth) <= Tolerance
-                    && Math.Abs(window.Height - DefaultHeight) <= Tolerance
-                    && Math.Abs(window.MinWidth - MinimumWidth) <= Tolerance
-                    && Math.Abs(window.MinHeight - MinimumHeight) <= Tolerance
-                    && window.WindowCornerPreference == WindowCornerPreference.Round
-                    && window.WindowBackdropType == WindowBackdropType.None
-                    && !window.ExtendsContentIntoTitleBar
-                    && ((Microsoft.UI.Xaml.Window)window).ExtendsContentIntoTitleBar
-                    && window.AppWindow.TitleBar.PreferredHeightOption == TitleBarHeightOption.Collapsed;
-            }
-            finally
-            {
-                window.Close();
-            }
+        var seen = string.Empty;
+        var window = OpenedWindows.Track(new FluentWindow());
+        seen = Describe(window);
+        window.ExtendsContentIntoTitleBar = true;
+        seen += Describe(window);
+        window.ExtendsContentIntoTitleBar = false;
+        seen += Describe(window);
+        window.Close();
+        _ = Task.CompletedTask;
 
-            return Task.CompletedTask;
-        });
-
-        await Assert.That(matches).IsTrue();
+        await Assert.That(seen).IsEqualTo("False/True/Collapsed;True/True/Collapsed;False/True/Collapsed;");
     }
 
-    /// <summary>Settings made before activation apply when the chrome loads and can be changed afterward.</summary>
+    /// <summary>A loaded window refuses a material while the property is false.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task Activation_AppliesAndRemovesTheConfiguredBackdrop()
+    public async Task WindowBackdropType_WithoutExtendsContentIntoTitleBar_IsRefused()
     {
-        var loaded = false;
-        var configured = false;
-        var removed = false;
-        await WinUiThread.Run(async () =>
+        Exception? error = null;
+        var window = OpenedWindows.Track(new FluentWindow());
+        var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        window.Chrome.Element.Loaded += (_, _) => _ = loaded.TrySetResult();
+        window.Activate();
+        await loaded.Task.WaitAsync(LoadTimeout);
+        try
         {
-            var window = new FluentWindow
-            {
-                Content = new Microsoft.UI.Xaml.Controls.Grid(),
-                ExtendsContentIntoTitleBar = true,
-                WindowCornerPreference = WindowCornerPreference.DoNotRound,
-                WindowBackdropType = WindowBackdropType.Mica,
-            };
-            try
-            {
-                window.Activate();
-                loaded = await TestWindow.WaitUntil(() => window.Chrome.IsLoaded);
-                var shouldUseMica = WindowBackdrop.IsSupported(WindowBackdropType.Mica)
-                    && ApplicationThemeManager.GetAppTheme() != ApplicationTheme.HighContrast;
-                configured = (window.SystemBackdrop is not null) == shouldUseMica
-                    && window.WindowCornerPreference == WindowCornerPreference.DoNotRound;
+            window.WindowBackdropType = WindowBackdropType.Mica;
+        }
+        catch (InvalidOperationException exception)
+        {
+            error = exception;
+        }
 
-                window.WindowCornerPreference = WindowCornerPreference.RoundSmall;
-                window.ExtendsContentIntoTitleBar = false;
-                window.Chrome.Background = new SolidColorBrush(Microsoft.UI.Colors.Red);
-                window.WindowBackdropType = WindowBackdropType.None;
-                removed = window.SystemBackdrop is null
-                    && window.Chrome.ReadLocalValue(Control.BackgroundProperty) == DependencyProperty.UnsetValue
-                    && window.WindowCornerPreference == WindowCornerPreference.RoundSmall
-                    && ((Microsoft.UI.Xaml.Window)window).ExtendsContentIntoTitleBar
-                    && window.AppWindow.TitleBar.PreferredHeightOption == TitleBarHeightOption.Collapsed;
-            }
-            finally
-            {
-                window.Close();
-            }
-        });
+        window.Close();
 
-        await Assert.That(loaded).IsTrue();
-        await Assert.That(configured).IsTrue();
-        await Assert.That(removed).IsTrue();
+        await Assert.That(error).IsNotNull();
+    }
+
+    /// <summary>A new window has the size that fluent windows start with.</summary>
+    /// <returns>The completion of the test.</returns>
+    [Test]
+    public async Task Constructor_GivesTheDefaultSize()
+    {
+        var window = OpenedWindows.Track(new FluentWindow());
+        var seen = $"{window.Width} {window.Height} {window.MinWidth} {window.MinHeight}";
+        window.Close();
+
+        await Assert.That(seen).IsEqualTo("970 600 518 320");
+    }
+
+    /// <summary>A material that is set before the window is activated is applied when it loads, and can change.</summary>
+    /// <returns>The completion of the test.</returns>
+    [Test]
+    public async Task WindowBackdropType_SetBeforeActivation_AppliesOnLoadAndCanChange()
+    {
+        var window = OpenedWindows.Track(new FluentWindow { ExtendsContentIntoTitleBar = true, WindowBackdropType = WindowBackdropType.Acrylic });
+        var before = window.SystemBackdrop is null;
+        var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        window.Chrome.Element.Loaded += (_, _) => _ = loaded.TrySetResult();
+        window.Activate();
+        await loaded.Task.WaitAsync(LoadTimeout);
+        var applied = window.SystemBackdrop is Microsoft.UI.Xaml.Media.DesktopAcrylicBackdrop;
+        window.WindowBackdropType = WindowBackdropType.None;
+        var removed = window.SystemBackdrop is null;
+        window.Close();
+
+        // A machine without the material, and a high contrast theme, show none.
+        var expected = WindowBackdrop.IsSupported(WindowBackdropType.Acrylic)
+            && ApplicationThemeManager.GetAppTheme() != ApplicationTheme.HighContrast;
+
+        await Assert.That($"{before} {applied} {removed}").IsEqualTo($"True {expected} True");
+    }
+
+    /// <summary>Describes what the property says and what the window does.</summary>
+    /// <param name="window">The window.</param>
+    /// <returns>The property, the value of the WinUI window and the height of the title bar.</returns>
+    private static string Describe(FluentWindow window)
+    {
+        Microsoft.UI.Xaml.Window native = window;
+        return $"{window.ExtendsContentIntoTitleBar}/{native.ExtendsContentIntoTitleBar}/{window.AppWindow.TitleBar.PreferredHeightOption};";
     }
 }

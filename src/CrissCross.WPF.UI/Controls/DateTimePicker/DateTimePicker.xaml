@@ -5,9 +5,7 @@
   xmlns:converter="https://github.com/ChrisPulman/XamlConverters"
   xmlns:localConverter="clr-namespace:CrissCross.WPF.UI.Converters"
   xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-  xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-  xmlns:sys="clr-namespace:System;assembly=mscorlib"
-  xmlns:ui="clr-namespace:CrissCross.WPF.UI.Controls"
+  xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"  xmlns:ui="clr-namespace:CrissCross.WPF.UI.Controls"
   x:Name="dateTimePicker"
   mc:Ignorable="d"
 >
@@ -77,9 +75,7 @@
             Grid.ColumnSpan="3"
             Margin="0,-3,0,0"
             DisplayDateEnd="{Binding DisplayDateEnd, ElementName=dateTimePicker, Converter={StaticResource DateTimeOffsetConverter}}"
-            DisplayDateStart="{Binding DisplayDateStart, ElementName=dateTimePicker, Converter={StaticResource DateTimeOffsetConverter}}"
-            SelectedDate="{x:Static sys:DateTime.Now}"
-          />
+            DisplayDateStart="{Binding DisplayDateStart, ElementName=dateTimePicker, Converter={StaticResource DateTimeOffsetConverter}}"          />
           <ComboBox
             x:Name="Hours"
             Grid.Row="1"

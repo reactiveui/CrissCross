@@ -11,8 +11,8 @@ namespace CrissCross.Plot;
 /// </summary>
 public interface IAxis : IPanel
 {
-    /// <summary>Gets the min/max range currently displayed by this axis.</summary>
-    CoordinateRangeMutable Range { get; } // TODO: don't expose this
+    /// <summary>Gets or sets the min/max range currently displayed by this axis.</summary>
+    CoordinateRange Range { get; set; }
 
     /// <summary>Gets or sets the minimum coordinate displayed by this axis.</summary>
     double Min { get; set; }

@@ -32,15 +32,15 @@ namespace CrissCross.WPF.UI.Controls;
 ///     Icon="{ui:FontIcon '&#x1F308;'}" /&gt;
 /// </code>
 /// </example>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class Button : System.Windows.Controls.Button, IAppearanceControl, IIconControl
+[DebuggerDisplay("{ToString(),nq}")]
+public partial class Button : System.Windows.Controls.Button, IStyledButton
 {
     /// <summary>Property for <see cref="Icon"/>.</summary>
     public static readonly DependencyProperty IconProperty = DependencyProperty.Register(
         nameof(Icon),
-        typeof(IconElement),
+        typeof(IIconElement),
         typeof(Button),
-        new(null, null, IconSourceElementConverter.ConvertToIconElement));
+        IconMetadata());
 
     /// <summary>Property for <see cref="Appearance"/>.</summary>
     public static readonly DependencyProperty AppearanceProperty = DependencyProperty.Register(
@@ -68,7 +68,7 @@ public partial class Button : System.Windows.Controls.Button, IAppearanceControl
         nameof(PressedForeground),
         typeof(Brush),
         typeof(Button),
-        new FrameworkPropertyMetadata(SystemColors.ControlTextBrush, FrameworkPropertyMetadataOptions.Inherits));
+        PressedForegroundMetadata());
 
     /// <summary>Property for <see cref="PressedBackground"/>.</summary>
     public static readonly DependencyProperty PressedBackgroundProperty = DependencyProperty.Register(
@@ -89,10 +89,7 @@ public partial class Button : System.Windows.Controls.Button, IAppearanceControl
         nameof(CornerRadius),
         typeof(CornerRadius),
         typeof(Button),
-        (PropertyMetadata)
-            new FrameworkPropertyMetadata(
-                (object)default(CornerRadius),
-                FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender));
+        CornerRadiusMetadata());
 
     /// <summary>Gets or sets a value that represents the degree to which the corners of a Border are rounded.</summary>
     public CornerRadius CornerRadius
@@ -100,4 +97,19 @@ public partial class Button : System.Windows.Controls.Button, IAppearanceControl
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, (object)value);
     }
+
+    /// <summary>The icon, with an icon source turned into its element.</summary>
+    /// <returns>New metadata.</returns>
+    internal static PropertyMetadata IconMetadata() =>
+        new(null, null, IconSourceElementConverter.ConvertToIconElement);
+
+    /// <summary>The pressed foreground, which children inherit.</summary>
+    /// <returns>New metadata.</returns>
+    internal static FrameworkPropertyMetadata PressedForegroundMetadata() =>
+        new(SystemColors.ControlTextBrush, FrameworkPropertyMetadataOptions.Inherits);
+
+    /// <summary>The corner radius, which changes the layout.</summary>
+    /// <returns>New metadata.</returns>
+    internal static FrameworkPropertyMetadata CornerRadiusMetadata() =>
+        new(default(CornerRadius), FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender);
 }

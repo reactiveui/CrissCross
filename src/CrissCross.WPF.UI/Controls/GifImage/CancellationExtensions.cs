@@ -60,15 +60,13 @@ internal static class CancellationExtensions
         internal async Task<T> WithCancellationToken(CancellationToken cancellationToken)
         {
             var firstTaskToFinish = await Task.WhenAny(task, cancellationToken.WhenCanceled());
-            if (firstTaskToFinish == task)
+            if (firstTaskToFinish != task)
             {
-                return await task;
+                // Only a cancellation finishes first, so this throws.
+                cancellationToken.ThrowIfCancellationRequested();
             }
 
-            await firstTaskToFinish;
-
-            // Will never be reached because the previous statement will throw, but necessary to satisfy the compiler
-            throw new OperationCanceledException(cancellationToken);
+            return await task;
         }
     }
 }

@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using Avalonia;
+using Avalonia.Controls;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -27,10 +28,43 @@ public class VirtualizingItemsControl : global::Avalonia.Controls.ItemsControl
         bool
     >(nameof(CacheLengthUnit), false);
 
-    /// <summary>Gets or sets a value indicating whether the cache length unit is enabled.</summary>
+    /// <summary>The cache length of one viewport on each side.</summary>
+    private const double OneViewport = 1;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the cache length unit is enabled. When it is, a virtualizing stack panel
+    /// also keeps one viewport of items ready before and after the visible ones, from the next scroll or resize.
+    /// The default is <see langword="false"/>.
+    /// </summary>
     public bool CacheLengthUnit
     {
         get => GetValue(CacheLengthUnitProperty);
         set => SetValue(CacheLengthUnitProperty, value);
+    }
+
+    /// <inheritdoc/>
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        // The first measure creates the panel, so it is set up afterwards.
+        var size = base.MeasureOverride(availableSize);
+        if (ItemsPanelRoot is VirtualizingStackPanel panel)
+        {
+            panel.CacheLength = CacheLengthUnit ? OneViewport : 0;
+        }
+
+        return size;
+    }
+
+    /// <inheritdoc/>
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        ArgumentExceptionHelper.ThrowIfNull(change);
+        base.OnPropertyChanged(change);
+        if (change.Property != CacheLengthUnitProperty)
+        {
+            return;
+        }
+
+        InvalidateMeasure();
     }
 }

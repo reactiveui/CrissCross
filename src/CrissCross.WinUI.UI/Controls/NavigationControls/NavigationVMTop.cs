@@ -9,8 +9,30 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Shows navigation items in a row.</summary>
-public partial class NavigationVMTop : NavigationVMBase
+[DebuggerDisplay("NavigationVMTop: {ItemsSource}")]
+public partial class NavigationVMTop : Microsoft.UI.Xaml.Controls.Control, INavigationList
 {
+    /// <summary>Property for <see cref="ItemsSource"/>.</summary>
+    public static readonly DependencyProperty ItemsSourceProperty = DependencyProperty.Register(
+        nameof(ItemsSource),
+        typeof(IEnumerable<NavigationModel>),
+        typeof(NavigationVMTop),
+        NavigationFiltering.ItemsSourceMetadata());
+
+    /// <summary>Property for <see cref="IsExpanded"/>.</summary>
+    public static readonly DependencyProperty IsExpandedProperty = DependencyProperty.Register(
+        nameof(IsExpanded),
+        typeof(bool),
+        typeof(NavigationVMTop),
+        new(true));
+
+    /// <summary>Property for <see cref="Filter"/>.</summary>
+    public static readonly DependencyProperty FilterProperty = DependencyProperty.Register(
+        nameof(Filter),
+        typeof(string),
+        typeof(NavigationVMTop),
+        NavigationFiltering.FilterMetadata());
+
     /// <summary>Initializes a new instance of the <see cref="NavigationVMTop"/> class.</summary>
-    public NavigationVMTop() => DefaultStyleKey = typeof(NavigationVMTop);
+    public NavigationVMTop() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(NavigationVMTop));
 }

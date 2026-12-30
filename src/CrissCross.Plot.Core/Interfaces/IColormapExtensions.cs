@@ -9,6 +9,12 @@ namespace CrissCross.Plot;
 /// <summary>Provides sampling and transformation operations for colormaps.</summary>
 public static class IColormapExtensions
 {
+    /// <summary>The width used when none is given.</summary>
+    private const int DefaultWidth = 256;
+
+    /// <summary>The height used when none is given.</summary>
+    private const int DefaultHeight = 256;
+
     /// <summary>The fractional midpoint of a colormap.</summary>
     private const double MidpointFraction = 0.5;
 
@@ -19,11 +25,27 @@ public static class IColormapExtensions
         /// <summary>Gets the color for an item at an index in a collection.</summary>
         /// <param name="index">The item index.</param>
         /// <param name="count">The number of items in the collection.</param>
+        /// <returns>The color assigned to the indexed item.</returns>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+        public Color GetColor(int index, int count) =>
+            colormap.GetColor(index, count, 0, 1);
+
+        /// <summary>Gets the color for an item at an index in a collection.</summary>
+        /// <param name="index">The item index.</param>
+        /// <param name="count">The number of items in the collection.</param>
+        /// <param name="startFraction">The first fraction sampled from the colormap.</param>
+        /// <returns>The color assigned to the indexed item.</returns>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+        public Color GetColor(int index, int count, double startFraction) =>
+            colormap.GetColor(index, count, startFraction, 1);
+
+        /// <summary>Gets the color for an item at an index in a collection.</summary>
+        /// <param name="index">The item index.</param>
+        /// <param name="count">The number of items in the collection.</param>
         /// <param name="startFraction">The first fraction sampled from the colormap.</param>
         /// <param name="endFraction">The final fraction sampled from the colormap.</param>
         /// <returns>The color assigned to the indexed item.</returns>
-        [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Existing optional parameters are retained for source and binary compatibility.")]
-        public Color GetColor(int index, int count, double startFraction = 0, double endFraction = 1)
+        public Color GetColor(int index, int count, double startFraction, double endFraction)
         {
             if (count == 1)
             {
@@ -39,10 +61,6 @@ public static class IColormapExtensions
         /// <param name="position">The position to sample.</param>
         /// <param name="range">The range used to normalize the position.</param>
         /// <returns>The color at the normalized position.</returns>
-        [System.Diagnostics.CodeAnalysis.SuppressMessage(
-            "StyleSharp",
-            "SST1473",
-            Justification = "Exact equality detects a zero-width range; a tolerance would incorrectly collapse narrow but valid ranges.")]
         public Color GetColor(double position, Range range)
         {
             if (double.IsNaN(position))
@@ -50,7 +68,7 @@ public static class IColormapExtensions
                 return Colors.Transparent;
             }
 
-            if (range.Min.Equals(range.Max))
+            if (ExactComparison.AreSameValue(range.Min, range.Max))
             {
                 return colormap.GetColor(0);
             }
@@ -66,12 +84,28 @@ public static class IColormapExtensions
 
         /// <summary>Gets colors evenly spaced along the colormap.</summary>
         /// <param name="count">The number of colors to get from the colormap.</param>
+        /// <returns>The sampled colors.</returns>
+        /// <exception cref="ArgumentException">Thrown when <c>double.IsInfinity(minFraction) || double.IsNaN(minFraction)</c>.</exception>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+        public Color[] GetColors(int count) =>
+            colormap.GetColors(count, 0, 1);
+
+        /// <summary>Gets colors evenly spaced along the colormap.</summary>
+        /// <param name="count">The number of colors to get from the colormap.</param>
+        /// <param name="minFraction">The starting fraction in the colormap range.</param>
+        /// <returns>The sampled colors.</returns>
+        /// <exception cref="ArgumentException">Thrown when <c>double.IsInfinity(minFraction) || double.IsNaN(minFraction)</c>.</exception>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+        public Color[] GetColors(int count, double minFraction) =>
+            colormap.GetColors(count, minFraction, 1);
+
+        /// <summary>Gets colors evenly spaced along the colormap.</summary>
+        /// <param name="count">The number of colors to get from the colormap.</param>
         /// <param name="minFraction">The starting fraction in the colormap range.</param>
         /// <param name="maxFraction">The ending fraction in the colormap range.</param>
         /// <returns>The sampled colors.</returns>
         /// <exception cref="ArgumentException">Thrown when <c>double.IsInfinity(minFraction) || double.IsNaN(minFraction)</c>.</exception>
-        [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Existing optional parameters are retained for source and binary compatibility.")]
-        public Color[] GetColors(int count, double minFraction = 0, double maxFraction = 1)
+        public Color[] GetColors(int count, double minFraction, double maxFraction)
         {
             if (double.IsInfinity(minFraction) || double.IsNaN(minFraction))
             {
@@ -106,11 +140,23 @@ public static class IColormapExtensions
         }
 
         /// <summary>Creates an image showing the colormap horizontally.</summary>
+        /// <returns>The horizontal colormap image.</returns>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+        public Image GetImageHorizontal() =>
+            colormap.GetImageHorizontal(1, DefaultWidth);
+
+        /// <summary>Creates an image showing the colormap horizontally.</summary>
+        /// <param name="height">The image height in pixels.</param>
+        /// <returns>The horizontal colormap image.</returns>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+        public Image GetImageHorizontal(int height) =>
+            colormap.GetImageHorizontal(height, DefaultWidth);
+
+        /// <summary>Creates an image showing the colormap horizontally.</summary>
         /// <param name="height">The image height in pixels.</param>
         /// <param name="width">The image width in pixels.</param>
         /// <returns>The horizontal colormap image.</returns>
-        [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Existing optional parameters are retained for source and binary compatibility.")]
-        public Image GetImageHorizontal(int height = 1, int width = 256)
+        public Image GetImageHorizontal(int height, int width)
         {
             using SKBitmap bitmap = new(width, height);
             using SKCanvas canvas = new(bitmap);
@@ -130,11 +176,23 @@ public static class IColormapExtensions
         }
 
         /// <summary>Creates an image showing the colormap vertically.</summary>
+        /// <returns>The vertical colormap image.</returns>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+        public Image GetImageVertical() =>
+            colormap.GetImageVertical(DefaultHeight, 1);
+
+        /// <summary>Creates an image showing the colormap vertically.</summary>
+        /// <param name="height">The image height in pixels.</param>
+        /// <returns>The vertical colormap image.</returns>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+        public Image GetImageVertical(int height) =>
+            colormap.GetImageVertical(height, 1);
+
+        /// <summary>Creates an image showing the colormap vertically.</summary>
         /// <param name="height">The image height in pixels.</param>
         /// <param name="width">The image width in pixels.</param>
         /// <returns>The vertical colormap image.</returns>
-        [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Existing optional parameters are retained for source and binary compatibility.")]
-        public Image GetImageVertical(int height = 256, int width = 1)
+        public Image GetImageVertical(int height, int width)
         {
             using SKBitmap bitmap = new(width, height);
             using SKCanvas canvas = new(bitmap);

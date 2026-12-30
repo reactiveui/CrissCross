@@ -9,7 +9,7 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Provides information when an external BBCode link cannot be opened.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public sealed class BBCodeNavigationFailedEventArgs : EventArgs
 {
     /// <summary>Initializes a new instance of the <see cref="BBCodeNavigationFailedEventArgs"/> class.</summary>
@@ -27,8 +27,4 @@ public sealed class BBCodeNavigationFailedEventArgs : EventArgs
 
     /// <summary>Gets the link that could not be opened.</summary>
     public Uri Uri { get; }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

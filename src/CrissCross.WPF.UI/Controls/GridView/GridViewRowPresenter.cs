@@ -9,30 +9,15 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Measures and positions a grid row after applying width limits to CrissCross columns.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class GridViewRowPresenter : System.Windows.Controls.GridViewRowPresenter
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Positions the row cells using the column widths after applying their limits.</summary>
     /// <param name="arrangeSize">The area available for positioning the row.</param>
     /// <returns>The final size used to display the row.</returns>
     protected override Size ArrangeOverride(Size arrangeSize)
     {
-        // update the desired width of each column (clamps desiredwidth to MinWidth and MaxWidth)
-        if (Columns is not null)
-        {
-            foreach (var candidate in Columns)
-            {
-                if (candidate is GridViewColumn column)
-                {
-                    column.UpdateDesiredWidth();
-                }
-            }
-        }
-
+        GridViewColumnWidths.Update(Columns);
         return base.ArrangeOverride(arrangeSize);
     }
 
@@ -41,17 +26,7 @@ public class GridViewRowPresenter : System.Windows.Controls.GridViewRowPresenter
     /// <returns>The size the row needs.</returns>
     protected override Size MeasureOverride(Size constraint)
     {
-        if (Columns is not null)
-        {
-            foreach (var candidate in Columns)
-            {
-                if (candidate is GridViewColumn column)
-                {
-                    column.UpdateDesiredWidth();
-                }
-            }
-        }
-
+        GridViewColumnWidths.Update(Columns);
         return base.MeasureOverride(constraint);
     }
 }

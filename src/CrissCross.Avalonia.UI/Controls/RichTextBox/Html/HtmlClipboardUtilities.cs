@@ -5,8 +5,8 @@
 using System;
 using System.Globalization;
 using System.Net;
+using System.Runtime.CompilerServices;
 using System.Text;
-using AngleSharp.Html.Parser;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -32,7 +32,15 @@ internal static class HtmlClipboardUtilities
     /// When neither is usable, the whole input is the fragment.
     /// When the input contains a style element, the styles are applied to the fragment and the result is normalized.
     /// </remarks>
-    internal static string ExtractFragment(string html)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static string ExtractFragment(string html) => ExtractFragment(html, ControlResourceLimits.Default);
+
+    /// <summary>Extracts the copied fragment within the limits.</summary>
+    /// <param name="html">The HTML read from the clipboard.</param>
+    /// <param name="limits">The limits.</param>
+    /// <returns>The fragment, or an empty string when <paramref name="html"/> is empty or white space.</returns>
+    /// <exception cref="InvalidDataException">The styles of the payload are over a limit.</exception>
+    internal static string ExtractFragment(string html, ControlResourceLimits limits)
     {
         if (string.IsNullOrWhiteSpace(html))
         {
@@ -49,7 +57,7 @@ internal static class HtmlClipboardUtilities
             && endMarkerIndex >= startMarkerIndex + startMarker.Length)
         {
             startMarkerIndex += startMarker.Length;
-            return PreserveDocumentStyles(html, html[startMarkerIndex..endMarkerIndex]);
+            return PreserveDocumentStyles(html, html[startMarkerIndex..endMarkerIndex], limits);
         }
 
         var start = GetFragmentIndex(html, "StartFragment:");
@@ -58,7 +66,7 @@ internal static class HtmlClipboardUtilities
         var fragment = start >= 0 && end >= start && end <= bytes.Length
             ? Encoding.UTF8.GetString(bytes, start, end - start)
             : html;
-        return PreserveDocumentStyles(html, fragment);
+        return PreserveDocumentStyles(html, fragment, limits);
     }
 
     /// <summary>Wraps an HTML fragment in the Windows HTML Clipboard Format envelope.</summary>
@@ -136,22 +144,24 @@ internal static class HtmlClipboardUtilities
     /// <summary>Inlines stylesheet declarations that live outside a clipboard fragment.</summary>
     /// <param name="payload">The complete clipboard envelope.</param>
     /// <param name="fragment">The selected fragment.</param>
+    /// <param name="limits">The limits.</param>
     /// <returns>The normalized fragment with supported class formatting, or the unchanged fragment when the envelope has no style element.</returns>
-    private static string PreserveDocumentStyles(string payload, string fragment)
+    private static string PreserveDocumentStyles(string payload, string fragment, ControlResourceLimits limits)
     {
         if (!payload.Contains("<style", StringComparison.OrdinalIgnoreCase))
         {
             return fragment;
         }
 
-        var document = new HtmlParser().ParseDocument(payload);
+        HtmlNesting.Check(payload, limits);
+        var document = HtmlDocumentParser.Parse(payload);
         var styles = new StringBuilder();
-        foreach (var element in document.QuerySelectorAll("style"))
+        foreach (var element in document.FindAll(new HtmlMatch("style")))
         {
             _ = styles.Append(element.OuterHtml);
         }
 
         _ = styles.Append(fragment);
-        return HtmlDocumentNormalizer.Normalize(styles.ToString(), normalizeWhitespace: true);
+        return HtmlDocumentNormalizer.Normalize(styles.ToString(), normalizeWhitespace: true, limits);
     }
 }

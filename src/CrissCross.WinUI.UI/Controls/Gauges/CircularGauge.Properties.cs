@@ -37,45 +37,6 @@ public sealed partial class CircularGauge
         set => SetValue(MinValueProperty, value);
     }
 
-    /// <summary>Gets or sets the inclusive upper bound for the optimal range.</summary>
-    /// <remarks>The gauge draws only the part that lies on the scale. The property keeps the value that was set.</remarks>
-    [Description("Gets/Sets the Optimal range end value")]
-    [Category("CrissCross Important")]
-    public double OptimalRangeEndValue
-    {
-        get => (double)GetValue(OptimalRangeEndValueProperty);
-        set => SetValue(OptimalRangeEndValueProperty, value);
-    }
-
-    /// <summary>Gets or sets the inclusive lower bound for the optimal range.</summary>
-    /// <remarks>The gauge draws only the part that lies on the scale. The property keeps the value that was set.</remarks>
-    [Description("Gets/Sets the Optimal Range Start Value")]
-    [Category("CrissCross Important")]
-    public double OptimalRangeStartValue
-    {
-        get => (double)GetValue(OptimalRangeStartValueProperty);
-        set => SetValue(OptimalRangeStartValueProperty, value);
-    }
-
-    /// <summary>Gets or sets the size of the cap over the pointer pivot.</summary>
-    /// <value>The width and height of the cap in device-independent units.</value>
-    [Description("Gets/Sets the Pointer cap radius")]
-    [Category("CrissCross Pointer")]
-    public double PointerCapRadius
-    {
-        get => (double)GetValue(PointerCapRadiusProperty);
-        set => SetValue(PointerCapRadiusProperty, value);
-    }
-
-    /// <summary>Gets or sets the distance from the dial center down to the light that shows the current range.</summary>
-    [Description("Gets/Sets the Range Indicator Light offset")]
-    [Category("CrissCross")]
-    public double RangeIndicatorLightOffset
-    {
-        get => (double)GetValue(RangeIndicatorLightOffsetProperty);
-        set => SetValue(RangeIndicatorLightOffsetProperty, value);
-    }
-
     /// <summary>Gets or sets the brush used for both scale ticks and their labels.</summary>
     /// <value>The brush, or null to use the foreground of the gauge.</value>
     [Description("Gets/Sets the Scale Label Foreground")]

@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 
@@ -12,8 +13,9 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Opens a calendar from a button so the user can choose a date.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class CalendarDatePicker : Button
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
+[Microsoft.UI.Xaml.Data.Bindable]
+public partial class CalendarDatePicker : Microsoft.UI.Xaml.Controls.Button
 {
     /// <summary>Property for <see cref="IsCalendarOpen"/>.</summary>
     public static readonly DependencyProperty IsCalendarOpenProperty = DependencyProperty.Register(
@@ -27,14 +29,14 @@ public partial class CalendarDatePicker : Button
         nameof(IsTodayHighlighted),
         typeof(bool),
         typeof(CalendarDatePicker),
-        new(false, static (d, _) => ((CalendarDatePicker)d).UpdateCalendar()));
+        new(ControlDefaults.IsTodayHighlighted, static (d, _) => ((CalendarDatePicker)d).UpdateCalendar()));
 
     /// <summary>Property for <see cref="Date"/>.</summary>
     public static readonly DependencyProperty DateProperty = DependencyProperty.Register(
         nameof(Date),
         typeof(DateTimeOffset?),
         typeof(CalendarDatePicker),
-        new(null, static (d, _) => ((CalendarDatePicker)d).UpdateCalendar()));
+        new(null, static (d, _) => ((CalendarDatePicker)d).OnDateChanged()));
 
     /// <summary>Property for <see cref="FirstDayOfWeek"/>.</summary>
     public static readonly DependencyProperty FirstDayOfWeekProperty = DependencyProperty.Register(
@@ -49,53 +51,13 @@ public partial class CalendarDatePicker : Button
     /// <summary>Stops the copies between the properties and the parts from repeating.</summary>
     private readonly ChangeGate _update = new();
 
-    /// <summary>The calendar popup, created when it first opens.</summary>
-    private Popup? _popup;
-
-    /// <summary>The calendar in the popup.</summary>
-    private Calendar? _calendar;
-
     /// <summary>Initializes a new instance of the <see cref="CalendarDatePicker"/> class.</summary>
     public CalendarDatePicker()
     {
-        DefaultStyleKey = typeof(CalendarDatePicker);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(CalendarDatePicker));
         Click += static (sender, _) => ((CalendarDatePicker)sender).ToggleCalendar();
         Unloaded += UnloadedEvents.Create<CalendarDatePicker>(static element => element.IsCalendarOpen = false);
     }
-
-    /// <summary>Gets or sets a value indicating whether the calendar highlights today. The default is false.</summary>
-    public bool IsTodayHighlighted
-    {
-        get => (bool)GetValue(IsTodayHighlightedProperty);
-        set => SetValue(IsTodayHighlightedProperty, value);
-    }
-
-    /// <summary>Gets or sets a value indicating whether the calendar popup is open.</summary>
-    [Bindable(true)]
-    public bool IsCalendarOpen
-    {
-        get => (bool)GetValue(IsCalendarOpenProperty);
-        set => SetValue(IsCalendarOpenProperty, value);
-    }
-
-    /// <summary>Gets or sets the first day shown in each week. The default comes from the current culture.</summary>
-    public DayOfWeek FirstDayOfWeek
-    {
-        get => (DayOfWeek)GetValue(FirstDayOfWeekProperty);
-        set => SetValue(FirstDayOfWeekProperty, value);
-    }
-
-    /// <summary>Gets or sets the selected date. The default is null, which means no date is selected.</summary>
-    [Bindable(true)]
-    public DateTimeOffset? Date
-    {
-        get => (DateTimeOffset?)GetValue(DateProperty);
-        set => SetValue(DateProperty, value);
-    }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <inheritdoc />
     protected override void OnApplyTemplate()
@@ -107,6 +69,7 @@ public partial class CalendarDatePicker : Button
         }
 
         base.OnApplyTemplate();
+        UpdateIconState();
     }
 
     /// <summary>Moves keyboard focus to the calendar when the popup opens.</summary>
@@ -135,9 +98,9 @@ public partial class CalendarDatePicker : Button
     {
         if (!IsCalendarOpen)
         {
-            if (_popup is not null)
+            if (_state.Popup is not null)
             {
-                _popup.IsOpen = false;
+                _state.Popup.IsOpen = false;
             }
 
             return;
@@ -152,9 +115,9 @@ public partial class CalendarDatePicker : Button
 
         InitializePopup();
         UpdateCalendar();
-        _calendar!.RequestedTheme = ActualTheme;
-        _popup!.XamlRoot = XamlRoot;
-        _popup.IsOpen = true;
+        _state.Calendar!.RequestedTheme = ActualTheme;
+        _state.Popup!.XamlRoot = XamlRoot;
+        _state.Popup.IsOpen = true;
     }
 
     /// <summary>Opens the calendar that was requested before the picker had a window.</summary>
@@ -169,39 +132,48 @@ public partial class CalendarDatePicker : Button
     /// <summary>Creates the popup and its calendar on demand.</summary>
     private void InitializePopup()
     {
-        if (_popup is not null)
+        if (_state.Popup is not null)
         {
             return;
         }
 
-        _calendar = new();
-        _calendar.SelectedDatesChanged += OnCalendarSelectionChanged;
-        _popup = new()
+        Calendar? calendar = new();
+        _state = _state with { Calendar = calendar };
+        _state.Calendar.SelectedDatesChanged += OnCalendarSelectionChanged;
+        Popup? popup = new()
         {
             PlacementTarget = this,
             DesiredPlacement = PopupPlacementMode.BottomEdgeAlignedLeft,
-            Child = _calendar,
+            Child = _state.Calendar,
             IsLightDismissEnabled = true,
             ShouldConstrainToRootBounds = false,
             VerticalOffset = PopupGap,
         };
-        _popup.Opened += OnPopupOpened;
-        _popup.Closed += (_, _) => IsCalendarOpen = false;
+        _state = _state with { Popup = popup };
+        _state.Popup.Opened += OnPopupOpened;
+        _state.Popup.Closed += (_, _) => IsCalendarOpen = false;
     }
 
-    /// <summary>Copies the picker's properties to the calendar.</summary>
+    /// <summary>Shows a new date in the calendar and in <see cref="SelectedDay"/>.</summary>
+    private void OnDateChanged()
+    {
+        UpdateCalendar();
+        ShowSelectedDay();
+    }
+
+    /// <summary>Shows the date, the highlight of today and the first day of the week in the calendar.</summary>
     private void UpdateCalendar()
     {
-        if (_calendar is null || !_update.TryEnter())
+        if (_state.Calendar is null || !_update.TryEnter())
         {
             return;
         }
 
         try
         {
-            _calendar.IsTodayHighlighted = IsTodayHighlighted;
-            _calendar.FirstDayOfWeek = Calendar.ToWindowsDay(FirstDayOfWeek);
-            _calendar.SelectedDate = Date;
+            _state.Calendar.IsTodayHighlighted = IsTodayHighlighted;
+            _state.Calendar.FirstDayOfWeek = Calendar.ToWindowsDay(FirstDayOfWeek);
+            _state.Calendar.SelectedDate = Date;
         }
         finally
         {

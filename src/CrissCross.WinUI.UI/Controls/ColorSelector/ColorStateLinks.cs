@@ -12,22 +12,23 @@ namespace CrissCross.WinUI.UI;
 internal sealed class ColorStateLinks
 {
     /// <summary>The property callbacks to remove when the links end.</summary>
-    private readonly List<(DependencyObject Owner, DependencyProperty Property, long Token)> _registrations = [];
+    private readonly List<PropertyRegistration> _registrations = [];
 
     /// <summary>Copies a state from one picker to another, and then follows changes on either side.</summary>
     /// <param name="source">The picker that supplies the first state.</param>
+    /// <param name="sourceProperty">The color state property of the first object.</param>
     /// <param name="target">The picker that receives it, or <see langword="null"/> when the template has no such part.</param>
-    /// <param name="property">The color state property to share.</param>
-    internal void Add(DependencyObject source, DependencyObject? target, DependencyProperty property)
+    /// <param name="targetProperty">The color state property of the second object.</param>
+    internal void Add(DependencyObject source, DependencyProperty sourceProperty, DependencyObject? target, DependencyProperty targetProperty)
     {
         if (target is null)
         {
             return;
         }
 
-        Copy(source, target, property);
-        Follow(source, target, property);
-        Follow(target, source, property);
+        Copy(source, sourceProperty, target, targetProperty);
+        Follow(source, sourceProperty, target, targetProperty);
+        Follow(target, targetProperty, source, sourceProperty);
     }
 
     /// <summary>Ends all links.</summary>
@@ -43,26 +44,28 @@ internal sealed class ColorStateLinks
 
     /// <summary>Copies a state when the two sides differ. The check ends the exchange once both are equal.</summary>
     /// <param name="from">The picker to read.</param>
+    /// <param name="fromProperty">The color state property of the first object.</param>
     /// <param name="to">The picker to write.</param>
-    /// <param name="property">The color state property.</param>
-    private static void Copy(DependencyObject from, DependencyObject to, DependencyProperty property)
+    /// <param name="toProperty">The color state property of the second object.</param>
+    private static void Copy(DependencyObject from, DependencyProperty fromProperty, DependencyObject to, DependencyProperty toProperty)
     {
-        var state = (ColorState)from.GetValue(property);
-        if (state == (ColorState)to.GetValue(property))
+        var state = (ColorState)from.GetValue(fromProperty);
+        if (state == (ColorState)to.GetValue(toProperty))
         {
             return;
         }
 
-        to.SetValue(property, state);
+        to.SetValue(toProperty, state);
     }
 
     /// <summary>Copies each change of one picker to the other.</summary>
     /// <param name="from">The picker to watch.</param>
+    /// <param name="fromProperty">The color state property of the first object.</param>
     /// <param name="to">The picker to write.</param>
-    /// <param name="property">The color state property.</param>
-    private void Follow(DependencyObject from, DependencyObject to, DependencyProperty property)
+    /// <param name="toProperty">The color state property of the second object.</param>
+    private void Follow(DependencyObject from, DependencyProperty fromProperty, DependencyObject to, DependencyProperty toProperty)
     {
-        var token = from.RegisterPropertyChangedCallback(property, (_, _) => Copy(from, to, property));
-        _registrations.Add((from, property, token));
+        var token = from.RegisterPropertyChangedCallback(fromProperty, (_, _) => Copy(from, fromProperty, to, toProperty));
+        _registrations.Add(new(from, fromProperty, token));
     }
 }

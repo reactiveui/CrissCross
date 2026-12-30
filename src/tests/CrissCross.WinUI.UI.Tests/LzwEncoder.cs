@@ -31,7 +31,7 @@ internal static class LzwEncoder
         var width = codeSize + 1;
         var position = 0;
         List<byte> packed = [];
-        Dictionary<(int Prefix, byte Last), int> table = [];
+        Dictionary<PrefixAndLast, int> table = [];
         Write(packed, ref position, clear, width);
 
         var prefix = -1;
@@ -43,7 +43,7 @@ internal static class LzwEncoder
                 continue;
             }
 
-            if (table.TryGetValue((prefix, value), out var known))
+            if (table.TryGetValue(new (prefix, value), out var known))
             {
                 prefix = known;
                 continue;
@@ -52,7 +52,7 @@ internal static class LzwEncoder
             Write(packed, ref position, prefix, width);
             if (next < MaximumCodes)
             {
-                table.Add((prefix, value), next);
+                table.Add(new (prefix, value), next);
                 width += next == 1 << width ? 1 : 0;
                 next++;
             }

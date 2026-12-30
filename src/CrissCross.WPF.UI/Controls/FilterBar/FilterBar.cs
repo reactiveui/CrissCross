@@ -11,7 +11,7 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Shows active search filters as individual items.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class FilterBar : ItemsControl
 {
     /// <summary>Property for <see cref="QueryState"/>.</summary>
@@ -56,16 +56,13 @@ public class FilterBar : ItemsControl
         set => SetValue(ClearAllCommandProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Uses the new search state's active filters as the source for the displayed items.</summary>
     /// <param name="dependencyObject">The filter bar whose search state changed.</param>
     /// <param name="args">The property change data. A null state leaves the item source unchanged.</param>
     private static void OnQueryStateChanged(DependencyObject dependencyObject, DependencyPropertyChangedEventArgs args)
     {
-        if (dependencyObject is not FilterBar filterBar || args.NewValue is not SearchQueryState state)
+        var filterBar = (FilterBar)dependencyObject;
+        if (args.NewValue is not SearchQueryState state)
         {
             return;
         }

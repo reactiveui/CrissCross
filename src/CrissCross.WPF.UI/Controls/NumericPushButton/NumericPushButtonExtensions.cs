@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
 #else
@@ -22,7 +24,7 @@ public static class NumericPushButtonExtensions
             if (@this is not null)
             {
                 var breakLine = @this.UnitsOnNewLine ? "\r\n" : " ";
-                @this.Content = $"{Math.Round(@this.Value, @this.DecimalPlaces)}{breakLine}{@this.Units}";
+                @this.Content = $"{NumberLimits.Round(@this.Value, @this.DecimalPlaces)}{breakLine}{@this.Units}";
             }
 
             return @this;

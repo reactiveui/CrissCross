@@ -14,6 +14,23 @@ namespace CrissCross.Avalonia.UI.Controls;
 /// <summary>Partitions tables at measured row boundaries for paper layout.</summary>
 public partial class FormattedTextPresenter
 {
+    /// <summary>Finds the first body position of a table row.</summary>
+    /// <param name="table">The table cell model.</param>
+    /// <param name="row">The requested row.</param>
+    /// <returns>The relative document position.</returns>
+    internal static int FindTableRowStart(RichTextTable table, int row)
+    {
+        foreach (var cell in table.Cells)
+        {
+            if (cell.Row == row)
+            {
+                return cell.StartIndex;
+            }
+        }
+
+        return table.Cells.Count == 0 ? 0 : table.Cells[^1].StartIndex + table.Cells[^1].Length;
+    }
+
     /// <summary>Flattens a table into indivisible groups of connected spanning rows.</summary>
     /// <param name="result">The measured document lines.</param>
     /// <param name="grid">The table control.</param>
@@ -64,22 +81,5 @@ public partial class FormattedTextPresenter
         }
 
         return end;
-    }
-
-    /// <summary>Finds the first body position of a table row.</summary>
-    /// <param name="table">The table cell model.</param>
-    /// <param name="row">The requested row.</param>
-    /// <returns>The relative document position.</returns>
-    private static int FindTableRowStart(RichTextTable table, int row)
-    {
-        foreach (var cell in table.Cells)
-        {
-            if (cell.Row == row)
-            {
-                return cell.StartIndex;
-            }
-        }
-
-        return table.Cells.Count == 0 ? 0 : table.Cells[^1].StartIndex + table.Cells[^1].Length;
     }
 }

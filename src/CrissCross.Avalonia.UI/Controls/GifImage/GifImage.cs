@@ -37,8 +37,8 @@ public class GifImage : global::Avalonia.Controls.Image
         AvaloniaProperty.Register<GifImage, int>(nameof(RepeatCount), 0);
 
     /// <summary>Property for <see cref="AnimationSpeedRatio"/>.</summary>
-    public static readonly StyledProperty<double> AnimationSpeedRatioProperty =
-        AvaloniaProperty.Register<GifImage, double>(nameof(AnimationSpeedRatio), 1.0);
+    public static readonly StyledProperty<double?> AnimationSpeedRatioProperty =
+        AvaloniaProperty.Register<GifImage, double?>(nameof(AnimationSpeedRatio));
 
     /// <summary>Property for <see cref="IsAnimating"/>.</summary>
     public static readonly StyledProperty<bool> IsAnimatingProperty =
@@ -83,8 +83,8 @@ public class GifImage : global::Avalonia.Controls.Image
         set => SetValue(RepeatCountProperty, value);
     }
 
-    /// <summary>Gets or sets the animation speed ratio.</summary>
-    public double AnimationSpeedRatio
+    /// <summary>Gets or sets the animation speed ratio. The default is <see langword="null"/>, which sets no ratio.</summary>
+    public double? AnimationSpeedRatio
     {
         get => GetValue(AnimationSpeedRatioProperty);
         set => SetValue(AnimationSpeedRatioProperty, value);

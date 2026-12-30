@@ -13,7 +13,7 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Applies shared styles to check box columns without overriding styles set on individual columns.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{GetType().Name,nq}, {Columns.Count,nq} columns")]
 public partial class DataGrid : CommunityToolkit.WinUI.UI.Controls.DataGrid
 {
     /// <summary>The DependencyProperty that represents the <see cref="CheckBoxColumnElementStyle"/> property.</summary>
@@ -31,7 +31,15 @@ public partial class DataGrid : CommunityToolkit.WinUI.UI.Controls.DataGrid
         new(null, static (d, e) => ((DataGrid)d).UpdateColumnElementStyles(null, e.OldValue as Style)));
 
     /// <summary>Initializes a new instance of the <see cref="DataGrid"/> class.</summary>
-    public DataGrid() => Columns.CollectionChanged += ColumnsOnCollectionChanged;
+    public DataGrid()
+    {
+        if (DerivedControlStyles.IsSubclass(GetType(), typeof(DataGrid)))
+        {
+            Loading += static (sender, _) => DerivedControlStyles.Apply(sender, typeof(DataGrid));
+        }
+
+        Columns.CollectionChanged += ColumnsOnCollectionChanged;
+    }
 
     /// <summary>Gets or sets the display style for check box columns that have no local display style.</summary>
     public Style? CheckBoxColumnElementStyle
@@ -46,10 +54,6 @@ public partial class DataGrid : CommunityToolkit.WinUI.UI.Controls.DataGrid
         get => (Style?)GetValue(CheckBoxColumnEditingElementStyleProperty);
         set => SetValue(CheckBoxColumnEditingElementStyleProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => $"{GetType().Name}, {Columns.Count} columns";
 
     /// <summary>Chooses the style of a column.</summary>
     /// <typeparam name="T">The type of the style.</typeparam>

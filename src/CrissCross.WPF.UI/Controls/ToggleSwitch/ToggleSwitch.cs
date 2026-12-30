@@ -13,7 +13,7 @@ namespace CrissCross.WPF.UI.Controls;
 /// <summary>Use <see cref="ToggleSwitch"/> to present users with two mutally exclusive options (like on/off).</summary>
 [ToolboxItem(true)]
 [ToolboxBitmap(typeof(ToggleSwitch), "ToggleSwitch.bmp")]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class ToggleSwitch : System.Windows.Controls.Primitives.ToggleButton
 {
     /// <summary>Property for <see cref="OffContent"/>.</summary>
@@ -45,8 +45,4 @@ public class ToggleSwitch : System.Windows.Controls.Primitives.ToggleButton
         get => GetValue(OnContentProperty);
         set => SetValue(OnContentProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

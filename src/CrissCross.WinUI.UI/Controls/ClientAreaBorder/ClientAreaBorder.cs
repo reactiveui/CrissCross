@@ -51,13 +51,13 @@ public partial class ClientAreaBorder : ContentControl, IThemeControl
     /// <summary>The state in which the control draws a thin border.</summary>
     private const string DefaultBorderState = "DefaultBorder";
 
-    /// <summary>The frame of the window around this border.</summary>
-    private AppWindow? _window;
+    /// <summary>The values that change.</summary>
+    private ClientAreaBorderState _state;
 
     /// <summary>Initializes a new instance of the <see cref="ClientAreaBorder"/> class.</summary>
     public ClientAreaBorder()
     {
-        DefaultStyleKey = typeof(ClientAreaBorder);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(ClientAreaBorder));
         ApplicationTheme = ApplicationThemeManager.GetAppTheme();
         Loaded += OnLoaded;
         Unloaded += UnloadedEvents.Create<ClientAreaBorder>(static element => element.OnUnloaded());
@@ -76,7 +76,11 @@ public partial class ClientAreaBorder : ContentControl, IThemeControl
     }
 
     /// <summary>Gets the application theme.</summary>
-    public ApplicationTheme ApplicationTheme { get; private set; }
+    public ApplicationTheme ApplicationTheme
+    {
+        get => _state.ApplicationTheme;
+        private set => _state = _state with { ApplicationTheme = value };
+    }
 
     /// <summary>Gets the padding that Windows adds around the resize frame, in effective pixels.</summary>
     /// <remarks>This size is the system metric <c>SM_CXPADDEDBORDER</c>.</remarks>
@@ -93,11 +97,30 @@ public partial class ClientAreaBorder : ContentControl, IThemeControl
     internal static Thickness Add(Thickness first, Thickness second) =>
         new(first.Left + second.Left, first.Top + second.Top, first.Right + second.Right, first.Bottom + second.Bottom);
 
+    /// <summary>Gets the visual state of the border.</summary>
+    /// <param name="systemDrawsBorder">Whether Windows draws a border around the window.</param>
+    /// <returns>The name of the state.</returns>
+    internal static string GetBorderState(bool systemDrawsBorder) => systemDrawsBorder ? SystemBorderState : DefaultBorderState;
+
+    /// <summary>Follows the window that shows the border.</summary>
+    /// <param name="window">The frame of the window, or null when the border is in none.</param>
+    internal void Follow(AppWindow? window)
+    {
+        _state = _state with { Window = window };
+        if (_state.Window is null)
+        {
+            return;
+        }
+
+        _state.Window.Changed += OnWindowChanged;
+        UpdatePadding(_state.Window);
+    }
+
     /// <inheritdoc />
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        var state = OperatingSystem.IsWindowsVersionAtLeast(WindowsVersion, 0, Windows11Build) ? SystemBorderState : DefaultBorderState;
+        var state = GetBorderState(OperatingSystem.IsWindowsVersionAtLeast(WindowsVersion, 0, Windows11Build));
         _ = VisualStateManager.GoToState(this, state, false);
     }
 
@@ -109,14 +132,7 @@ public partial class ClientAreaBorder : ContentControl, IThemeControl
         Detach();
         ApplicationTheme = ApplicationThemeManager.GetAppTheme();
         ApplicationThemeManager.Changed += OnThemeChanged;
-        _window = WindowLocator.GetAppWindow(this);
-        if (_window is null)
-        {
-            return;
-        }
-
-        _window.Changed += OnWindowChanged;
-        UpdatePadding(_window);
+        Follow(WindowLocator.GetAppWindow(this));
     }
 
     /// <summary>Stops following the theme and the window.</summary>
@@ -127,13 +143,13 @@ public partial class ClientAreaBorder : ContentControl, IThemeControl
     private void Detach()
     {
         ApplicationThemeManager.Changed -= OnThemeChanged;
-        if (_window is null)
+        if (_state.Window is null)
         {
             return;
         }
 
-        _window.Changed -= OnWindowChanged;
-        _window = null;
+        _state.Window.Changed -= OnWindowChanged;
+        _state = _state with { Window = null };
     }
 
     /// <summary>Records the new theme.</summary>
@@ -168,6 +184,6 @@ public partial class ClientAreaBorder : ContentControl, IThemeControl
         Padding = WindowPlacement.GetMaximizedPadding(
             window.ClientSize,
             new(workArea.Width, workArea.Height),
-            XamlRoot?.RasterizationScale ?? 1);
+            WindowPlacement.GetRootScale(XamlRoot));
     }
 }

@@ -21,5 +21,5 @@ public record struct MiddleMouseDown(Pixel Pixel) : IMouseButtonAction
     public readonly string Description => $"mouse button {Button} pressed";
 
     /// <summary>Gets or sets the UTC time when this action was recorded.</summary>
-    public DateTime DateTime { get; set; } = UserActionTimestamp.UtcNow;
+    public DateTimeOffset DateTime { get; set; } = UserActionTimestamp.UtcNow;
 }

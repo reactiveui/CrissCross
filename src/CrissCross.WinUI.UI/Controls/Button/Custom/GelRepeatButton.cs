@@ -2,6 +2,9 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WinUI.UI.Controls;
 #else
@@ -9,13 +12,85 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>A round, glossy repeat button.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class GelRepeatButton : CommonRepeatButtonBase
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
+[Microsoft.UI.Xaml.Data.Bindable]
+public partial class GelRepeatButton : Microsoft.UI.Xaml.Controls.Button
 {
-    /// <summary>Initializes a new instance of the <see cref="GelRepeatButton"/> class.</summary>
-    public GelRepeatButton() => DefaultStyleKey = typeof(GelRepeatButton);
+    /// <summary>Property for <see cref="Delay"/>.</summary>
+    public static readonly DependencyProperty DelayProperty = DependencyProperty.Register(
+        nameof(Delay),
+        typeof(int),
+        typeof(GelRepeatButton),
+        new(500));
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <summary>Property for <see cref="Interval"/>.</summary>
+    public static readonly DependencyProperty IntervalProperty = DependencyProperty.Register(
+        nameof(Interval),
+        typeof(int),
+        typeof(GelRepeatButton),
+        new(33));
+
+    /// <summary>The values that change.</summary>
+    private CommonRepeatButtonBaseState _repeat;
+
+    /// <summary>Initializes a new instance of the <see cref="GelRepeatButton"/> class.</summary>
+    public GelRepeatButton()
+    {
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(GelRepeatButton));
+        ClickMode = Microsoft.UI.Xaml.Controls.ClickMode.Press;
+        _ = RegisterPropertyChangedCallback(IsPressedProperty, OnIsPressedChanged);
+        Unloaded += UnloadedEvents.Create<GelRepeatButton>(static element => element.OnUnloaded());
+    }
+
+    /// <summary>Gets or sets the time the button waits, while pressed, before it repeats the click.</summary>
+    /// <value>The time in milliseconds. The default is 500.</value>
+    public int Delay
+    {
+        get => (int)GetValue(DelayProperty);
+        set => SetValue(DelayProperty, value);
+    }
+
+    /// <summary>Gets or sets the time between repeated clicks.</summary>
+    /// <value>The time in milliseconds. The default is 33.</value>
+    public int Interval
+    {
+        get => (int)GetValue(IntervalProperty);
+        set => SetValue(IntervalProperty, value);
+    }
+
+    /// <summary>Gets the repeat timer, or null before the first press.</summary>
+    internal DispatcherTimer? RepeatTimer => _repeat.Timer;
+
+    /// <summary>Starts repeating a button that is pressed and stops one that is not.</summary>
+    /// <param name="button">The button.</param>
+    /// <param name="isPressed">Whether the button is pressed.</param>
+    internal static void HandlePressedChanged(GelRepeatButton button, bool isPressed)
+    {
+        var timer = ButtonRepeat.Press(button._repeat.Timer, isPressed, button.Delay, button.OnTick);
+        button._repeat = button._repeat with { Timer = timer };
+    }
+
+    /// <summary>Clicks a button again while it is pressed and enabled, and otherwise stops repeating.</summary>
+    /// <param name="button">The button.</param>
+    /// <param name="isPressed">Whether the button is pressed.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void HandleTick(GelRepeatButton button, bool isPressed) =>
+        ButtonRepeat.Tick(button, button._repeat.Timer, isPressed, button.Interval);
+
+    /// <summary>Passes on a change of the pressed state.</summary>
+    /// <param name="sender">The button.</param>
+    /// <param name="property">The pressed property.</param>
+    [ExcludeFromCodeCoverage]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnIsPressedChanged(DependencyObject sender, DependencyProperty property) => HandlePressedChanged(this, IsPressed);
+
+    /// <summary>Clicks the button again.</summary>
+    /// <param name="sender">The timer.</param>
+    /// <param name="e">Not used.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnTick(object? sender, object e) => HandleTick(this, IsPressed);
+
+    /// <summary>Stops repeating when the button leaves the window.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnUnloaded() => _repeat.Timer?.Stop();
 }

@@ -16,7 +16,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="pickers:ColorSliders">
-          <Grid>
+          <Grid x:DataType="pickers:ColorSliders">
             <VisualStateManager.VisualStateGroups>
               <VisualStateGroup x:Name="ColorModelStates">
                 <VisualState x:Name="Rgb" />

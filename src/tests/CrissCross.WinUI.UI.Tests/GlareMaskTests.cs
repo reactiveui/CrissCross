@@ -83,7 +83,7 @@ public sealed class GlareMaskTests
     {
         var color = GlareMask.GetColor(Read("0.25:00000000 0.75:C8C86428"), offset);
 
-        await Assert.That(Write([(offset, color)])).IsEqualTo(expected);
+        await Assert.That(Write([new(offset, color)])).IsEqualTo(expected);
     }
 
     /// <summary>A gradient without stops shows nothing.</summary>
@@ -96,11 +96,8 @@ public sealed class GlareMaskTests
     [Test]
     public async Task Apply_ReturnsTheBrushWithoutAMask()
     {
-        var isSame = await WinUiThread.Run(static () =>
-        {
-            var brush = new SolidColorBrush(Color.FromArgb(byte.MaxValue, 1, 1, 1));
-            return ReferenceEquals(GlareMask.Apply(brush, null), brush) && GlareMask.Apply(null, brush) is null;
-        });
+        var brush = new SolidColorBrush(Color.FromArgb(byte.MaxValue, 1, 1, 1));
+        var isSame = (ReferenceEquals(GlareMask.Apply(brush, null), brush) && GlareMask.Apply(null, brush) is null);
 
         await Assert.That(isSame).IsTrue();
     }
@@ -110,14 +107,13 @@ public sealed class GlareMaskTests
     [Test]
     public async Task Apply_KeepsTheShapeOfAGradientMask()
     {
-        var (end, stops) = await WinUiThread.Run(static () =>
-        {
-            var mask = new LinearGradientBrush { StartPoint = new(0D, 0D), EndPoint = new(0D, 1D) };
-            mask.GradientStops.Add(new() { Offset = 1D, Color = Color.FromArgb(0, 0, 0, 0) });
-            mask.GradientStops.Add(new() { Offset = 0D, Color = Color.FromArgb(byte.MaxValue, 0, 0, 0) });
-            var masked = (LinearGradientBrush)GlareMask.Apply(new SolidColorBrush(Color.FromArgb(byte.MaxValue, byte.MaxValue, 0, 0)), mask)!;
-            return (masked.EndPoint, Write(Array.ConvertAll<GradientStop, (double Offset, Color Color)>([.. masked.GradientStops], static stop => (stop.Offset, stop.Color))));
-        });
+        var mask = new LinearGradientBrush { StartPoint = new(0D, 0D), EndPoint = new(0D, 1D) };
+        mask.GradientStops.Add(new() { Offset = 1D, Color = Color.FromArgb(0, 0, 0, 0) });
+        mask.GradientStops.Add(new() { Offset = 0D, Color = Color.FromArgb(byte.MaxValue, 0, 0, 0) });
+        var masked = (LinearGradientBrush)GlareMask.Apply(new SolidColorBrush(Color.FromArgb(byte.MaxValue, byte.MaxValue, 0, 0)), mask)!;
+        var (end, stops) = new EndPointAndStops(
+                masked.EndPoint,
+                Write(Array.ConvertAll<GradientStop, BrushStop>([.. masked.GradientStops], static stop => new(stop.Offset, stop.Color))));
 
         await Assert.That(end.X).IsEqualTo(0D).Within(Tolerance);
         await Assert.That(end.Y).IsEqualTo(1D).Within(Tolerance);
@@ -129,12 +125,9 @@ public sealed class GlareMaskTests
     [Test]
     public async Task Apply_MasksASolidColor()
     {
-        var alpha = await WinUiThread.Run(static () =>
-        {
-            const double half = 0.5D;
-            var brush = new SolidColorBrush(Color.FromArgb(byte.MaxValue, 0, 0, 0)) { Opacity = half };
-            return ((SolidColorBrush)GlareMask.Apply(brush, new SolidColorBrush(Color.FromArgb(byte.MaxValue, 0, 0, 0)) { Opacity = half })!).Color.A;
-        });
+        const double half = 0.5D;
+        var brush = new SolidColorBrush(Color.FromArgb(byte.MaxValue, 0, 0, 0)) { Opacity = half };
+        var alpha = ((SolidColorBrush)GlareMask.Apply(brush, new SolidColorBrush(Color.FromArgb(byte.MaxValue, 0, 0, 0)) { Opacity = half })!).Color.A;
 
         await Assert.That(alpha).IsEqualTo((byte)0x40);
     }
@@ -143,14 +136,14 @@ public sealed class GlareMaskTests
     /// <param name="text">The stops with a space between them.</param>
     /// <returns>The stops.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static (double Offset, Color Color)[] Read(string text) =>
+    private static BrushStop[] Read(string text) =>
         Array.ConvertAll(
             text.Split(' '),
             static part =>
             {
                 var separator = part.IndexOf(':', StringComparison.Ordinal);
                 var number = uint.Parse(part[(separator + 1)..], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-                return (
+                return new BrushStop(
                     double.Parse(part[..separator], CultureInfo.InvariantCulture),
                     Color.FromArgb((byte)(number >> AlphaShift), (byte)(number >> RedShift), (byte)(number >> ChannelBits), (byte)number));
             });
@@ -159,7 +152,7 @@ public sealed class GlareMaskTests
     /// <param name="stops">The stops.</param>
     /// <returns>The text.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static string Write((double Offset, Color Color)[] stops) =>
+    private static string Write(BrushStop[] stops) =>
         string.Join(
             ' ',
             Array.ConvertAll(

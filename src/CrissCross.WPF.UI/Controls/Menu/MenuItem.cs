@@ -9,20 +9,16 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Displays a CrissCross icon alongside a WPF menu item.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class MenuItem : System.Windows.Controls.MenuItem
 {
     /// <summary>Initializes static members of the <see cref="MenuItem"/> class.</summary>
     static MenuItem() => IconProperty.OverrideMetadata(typeof(MenuItem), new FrameworkPropertyMetadata(null));
 
     /// <summary>Gets or sets the icon shown beside the item. No icon is assigned by default.</summary>
-    public new IconElement Icon
+    public new IIconElement Icon
     {
-        get => (IconElement)GetValue(IconProperty);
+        get => (IIconElement)GetValue(IconProperty);
         set => SetValue(IconProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

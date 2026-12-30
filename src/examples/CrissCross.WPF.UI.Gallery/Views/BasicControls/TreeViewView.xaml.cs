@@ -34,32 +34,7 @@ public partial class TreeViewView : IViewFor<TreeViewViewModel>
         AppLocator.CurrentMutable.Register(static () => new PersonView(), typeof(IViewFor<Person>));
         AppLocator.CurrentMutable.Register(static () => new PetView(), typeof(IViewFor<Pet>));
 
-        Loaded += OnLoaded;
-    }
-
-    /// <summary>Gets the view model that supplies the family tree, or null when none is assigned.</summary>
-    public TreeViewViewModel? BindingRoot => ViewModel;
-
-    /// <inheritdoc/>
-    public TreeViewViewModel? ViewModel
-    {
-        get => (TreeViewViewModel?)GetValue(ViewModelProperty);
-        set => SetValue(ViewModelProperty, value);
-    }
-
-    /// <inheritdoc/>
-    object? IViewFor.ViewModel
-    {
-        get => ViewModel;
-        set => ViewModel = (TreeViewViewModel?)value;
-    }
-
-    /// <summary>Sets up the tree's activation bindings on first load.</summary>
-    /// <param name="sender">The view that raised the loaded event.</param>
-    /// <param name="e">The data sent with the loaded event.</param>
-    private void OnLoaded(object sender, RoutedEventArgs e)
-    {
-        Loaded -= OnLoaded;
+        // Activation follows the load event, so it has to be asked for before this loads.
         _ = this.WhenActivated(d =>
         {
             // Bind viewmodel to Treeview
@@ -77,5 +52,22 @@ public partial class TreeViewView : IViewFor<TreeViewViewModel>
             _ = this.BindCommand(ViewModel, static vm => vm.Expand, static v => v.Expand);
             _ = this.BindCommand(ViewModel, static vm => vm.Remove, static v => v.Remove);
         });
+    }
+
+    /// <summary>Gets the view model that supplies the family tree, or null when none is assigned.</summary>
+    public TreeViewViewModel? BindingRoot => ViewModel;
+
+    /// <inheritdoc/>
+    public TreeViewViewModel? ViewModel
+    {
+        get => (TreeViewViewModel?)GetValue(ViewModelProperty);
+        set => SetValue(ViewModelProperty, value);
+    }
+
+    /// <inheritdoc/>
+    object? IViewFor.ViewModel
+    {
+        get => ViewModel;
+        set => ViewModel = (TreeViewViewModel?)value;
     }
 }

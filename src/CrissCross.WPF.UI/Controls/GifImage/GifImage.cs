@@ -12,8 +12,8 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Displays a GIF with playback controls, an optional border and rounded corners.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public class GifImage : Control
+[DebuggerDisplay("{ToString(),nq}")]
+public partial class GifImage : Control
 {
     /// <summary>Property for <see cref="Source"/>.</summary>
     public static readonly DependencyProperty SourceProperty = DependencyProperty.Register(
@@ -101,27 +101,19 @@ public class GifImage : Control
         typeof(GifImage),
         new(true));
 
+    /// <summary>Property for <see cref="ResourceLimits"/>.</summary>
+    public static readonly DependencyProperty ResourceLimitsProperty = DependencyProperty.Register(
+        nameof(ResourceLimits),
+        typeof(ControlResourceLimits),
+        typeof(GifImage),
+        new(null));
+
     /// <summary>Gets or sets the file, application resource or web address of the image.</summary>
     /// <value>The image URI, or null to clear the source.</value>
     public Uri Source
     {
         get => (Uri)GetValue(SourceProperty);
         set => SetValue(SourceProperty, value);
-    }
-
-    /// <summary>Gets or sets how the image fills the available area. The default preserves its proportions.</summary>
-    public Stretch Stretch
-    {
-        get => (Stretch)GetValue(StretchProperty);
-        set => SetValue(StretchProperty, value);
-    }
-
-    /// <summary>Gets or sets whether the image can scale up, down or both. The default allows both directions.</summary>
-    /// <remarks>Use one direction to keep the image from growing above or shrinking below its native size.</remarks>
-    public StretchDirection StretchDirection
-    {
-        get => (StretchDirection)GetValue(StretchDirectionProperty);
-        set => SetValue(StretchDirectionProperty, value);
     }
 
     /// <summary>Gets or sets the outer radius of each corner. The default gives square corners.</summary>
@@ -133,54 +125,8 @@ public class GifImage : Control
         set => SetValue(CornerRadiusProperty, value);
     }
 
-    /// <summary>Gets or sets how long or how often the animation repeats.</summary>
-    /// <value>A repeat count, a time limit or continuous playback. The default follows the GIF's repeat setting.</value>
-    public RepeatBehavior RepeatBehavior
-    {
-        get => (RepeatBehavior)GetValue(RepeatBehaviorProperty);
-        set => SetValue(RepeatBehaviorProperty, value);
-    }
-
-    /// <summary>Gets or sets the optional animation speed ratio for a custom template.</summary>
-    /// <value>The speed multiplier, or null if none is set.</value>
-    /// <remarks>The default template does not use this property.</remarks>
-    public double? AnimationSpeedRatio
-    {
-        get => (double?)GetValue(AnimationSpeedRatioProperty);
-        set => SetValue(AnimationSpeedRatioProperty, value);
-    }
-
-    /// <summary>Gets or sets the optional animation duration for a custom template.</summary>
-    /// <value>The requested duration, or null if none is set.</value>
-    /// <remarks>The default template does not use this property.</remarks>
-    public Duration? AnimationDuration
-    {
-        get => (Duration?)GetValue(AnimationDurationProperty);
-        set => SetValue(AnimationDurationProperty, value);
-    }
-
-    /// <summary>Gets or sets a value indicating whether the GIF plays in the XAML designer.</summary>
-    /// <value>True to enable playback in the designer; otherwise, false. The default is false.</value>
-    public bool AnimateInDesignMode
-    {
-        get => (bool)GetValue(AnimateInDesignModeProperty);
-        set => SetValue(AnimateInDesignModeProperty, value);
-    }
-
-    /// <summary>Gets or sets a value indicating whether playback starts when the animation loads.</summary>
-    /// <value>True to start without a separate play request; otherwise, false. The default is true.</value>
-    public bool AutoStart
-    {
-        get => (bool)GetValue(AutoStartProperty);
-        set => SetValue(AutoStartProperty, value);
-    }
-
     /// <summary>Gets the radii used to round the image mask inside the border.</summary>
     internal CornerRadius InnerCornerRadius => (CornerRadius)GetValue(InnerCornerRadiusProperty);
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <summary>Updates the mask radii by subtracting half the border thickness from the corresponding outer radii.</summary>
     /// <param name="d">The image control whose outer corner radii changed.</param>

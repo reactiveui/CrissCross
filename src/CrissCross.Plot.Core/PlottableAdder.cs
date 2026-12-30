@@ -11,6 +11,9 @@ public partial class PlottableAdder(Plot plot)
     /// <summary>Opacity of the default annotation background.</summary>
     private const double AnnotationBackgroundAlpha = 0.75;
 
+    /// <summary>The contours drawn when no number is asked for.</summary>
+    private const int DefaultContourCount = 10;
+
     /// <summary>Padding used around annotation labels.</summary>
     private const int AnnotationLabelPadding = 5;
 
@@ -77,8 +80,8 @@ public partial class PlottableAdder(Plot plot)
     /// <summary>Default line width for vector-field arrows.</summary>
     private const float VectorFieldLineWidth = 2;
 
-    /// <summary>Index of the next color to retrieve from the palette.</summary>
-    private int _nextColorIndex;
+    /// <summary>What changes as this is used.</summary>
+    private PlottableAdderState _state;
 
     /// <summary>Gets the plot managed by this helper.</summary>
     public Plot Plot { get; } = plot;
@@ -87,21 +90,26 @@ public partial class PlottableAdder(Plot plot)
     public IPalette Palette { get; set; } = new Palettes.Category10();
 
     /// <summary>Return the next color of the <see cref="Palette"/>. Colors reset if <see cref="Plot.PlottableList"/> is cleared.</summary>
+    /// <returns>The next color from the palette.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Color GetNextColor() =>
+        GetNextColor(true);
+
+    /// <summary>Return the next color of the <see cref="Palette"/>. Colors reset if <see cref="Plot.PlottableList"/> is cleared.</summary>
     /// <param name="incrementCounter">true to advance the palette index; otherwise, false.</param>
     /// <returns>The next color from the palette.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Color GetNextColor(bool incrementCounter = true)
+    public Color GetNextColor(bool incrementCounter)
     {
         if (Plot.PlottableList.Count == 0)
         {
-            _nextColorIndex = 0;
+            _state = _state with { NextColorIndex = 0 };
         }
 
-        var color = Palette.GetColor(_nextColorIndex);
+        var color = Palette.GetColor(_state.NextColorIndex);
 
         if (incrementCounter)
         {
-            _nextColorIndex++;
+            _state = _state with { NextColorIndex = _state.NextColorIndex + 1 };
         }
 
         return color;

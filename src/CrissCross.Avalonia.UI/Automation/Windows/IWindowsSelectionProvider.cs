@@ -2,33 +2,25 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Runtime.InteropServices;
-
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls.Automation.Windows;
 #else
 namespace CrissCross.Avalonia.UI.Controls.Automation.Windows;
 #endif
 
-/// <summary>Declares the native UI Automation SelectionProvider ABI.</summary>
-[ComVisible(true)]
-[Guid("fb8b03af-3bdf-48d4-bd36-1a65793be168")]
-[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+/// <summary>The managed contract of the UI Automation SelectionProvider pattern.</summary>
 public interface IWindowsSelectionProvider
 {
     /// <summary>Exposes the corresponding native UI Automation operation.</summary>
     /// <returns>The native automation result.</returns>
-    [return: MarshalAs(UnmanagedType.SafeArray, SafeArraySubType = VarEnum.VT_UNKNOWN)]
     IWindowsRawElementProviderSimple[]
     GetSelection();
 
     /// <summary>Exposes the corresponding native UI Automation operation.</summary>
     /// <returns>The native automation result.</returns>
-    [return: MarshalAs(UnmanagedType.Bool)]
     bool ReadCanSelectMultiple();
 
     /// <summary>Exposes the corresponding native UI Automation operation.</summary>
     /// <returns>The native automation result.</returns>
-    [return: MarshalAs(UnmanagedType.Bool)]
     bool ReadIsSelectionRequired();
 }

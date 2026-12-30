@@ -22,7 +22,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="controls:InfoBar">
-          <Grid x:Name="InfoBarRoot">
+          <Grid x:DataType="controls:InfoBar" x:Name="InfoBarRoot">
             <VisualStateManager.VisualStateGroups>
               <VisualStateGroup x:Name="OpenStates">
                 <VisualState x:Name="Open" />

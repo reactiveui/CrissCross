@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+#if !NET
 using System.ComponentModel;
 
 namespace System.Runtime.CompilerServices;
@@ -22,3 +23,4 @@ internal sealed class CompilerFeatureRequiredAttribute : Attribute
     /// <summary>Gets or sets a value indicating whether the feature requirement is optional.</summary>
     public bool IsOptional { get; set; }
 }
+#endif

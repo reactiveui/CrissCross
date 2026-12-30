@@ -204,32 +204,32 @@ public partial class MainWindow : Window
             return;
         }
 
-        (RoutedCommand? command, string commandName, bool reset) = action switch
+        var chosen = action switch
         {
-            "Bold" => (EditingCommands.ToggleBold, "bold", false),
-            "Italic" => (EditingCommands.ToggleItalic, "italic", false),
-            "Underline" => (EditingCommands.ToggleUnderline, "underline", false),
-            "Undo" => (ApplicationCommands.Undo, "undo", false),
-            "Redo" => (ApplicationCommands.Redo, "redo", false),
-            "Cut" => (ApplicationCommands.Cut, "cut", false),
-            "Copy" => (ApplicationCommands.Copy, "copy", false),
-            "Paste" => (ApplicationCommands.Paste, "paste", false),
-            "SelectAll" => (ApplicationCommands.SelectAll, "select all", false),
-            "Reset" => (null, "reset", true),
-            _ => (null, action, false),
+            "Bold" => new ToolbarAction(EditingCommands.ToggleBold, "bold", false),
+            "Italic" => new(EditingCommands.ToggleItalic, "italic", false),
+            "Underline" => new(EditingCommands.ToggleUnderline, "underline", false),
+            "Undo" => new(ApplicationCommands.Undo, "undo", false),
+            "Redo" => new(ApplicationCommands.Redo, "redo", false),
+            "Cut" => new(ApplicationCommands.Cut, "cut", false),
+            "Copy" => new(ApplicationCommands.Copy, "copy", false),
+            "Paste" => new(ApplicationCommands.Paste, "paste", false),
+            "SelectAll" => new(ApplicationCommands.SelectAll, "select all", false),
+            "Reset" => new(null, "reset", true),
+            _ => new(null, action, false),
         };
 
-        if (reset)
+        if (chosen.IsReset)
         {
             ResetEditorText();
         }
-        else if (command is not null)
+        else if (chosen.Command is not null)
         {
-            ExecuteEditorCommand(command, commandName);
+            ExecuteEditorCommand(chosen.Command, chosen.Name);
         }
         else
         {
-            AddLog($"Unknown toolbar action: {commandName}");
+            AddLog($"Unknown toolbar action: {chosen.Name}");
             UpdateState("unknown toolbar action");
         }
 

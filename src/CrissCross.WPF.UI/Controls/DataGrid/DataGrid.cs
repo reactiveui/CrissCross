@@ -14,7 +14,7 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Applies shared styles to check box columns without overriding styles set on individual columns.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class DataGrid : System.Windows.Controls.DataGrid
 {
     /// <summary>The DependencyProperty that represents the <see cref="CheckBoxColumnElementStyle"/> property.</summary>
@@ -44,10 +44,6 @@ public class DataGrid : System.Windows.Controls.DataGrid
         get => (Style)GetValue(CheckBoxColumnEditingElementStyleProperty);
         set => SetValue(CheckBoxColumnEditingElementStyleProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <summary>Applies the shared column styles and starts observing column changes before raising the initialization event.</summary>
     /// <param name="e">The data for the initialization event.</param>

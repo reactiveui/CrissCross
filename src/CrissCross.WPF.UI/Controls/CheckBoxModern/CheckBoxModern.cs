@@ -15,23 +15,9 @@ namespace CrissCross.WPF.UI.Controls;
 
 /// <summary>Displays a check box with custom symbols, command support and optional warning feedback.</summary>
 /// <seealso cref="Control"/>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public partial class CheckBoxModern : Control, ICommandSource, IDisposable
 {
-    /// <summary>Property for <see cref="DockSide"/>.</summary>
-    public static readonly DependencyProperty DockSideProperty = DependencyProperty.Register(
-        nameof(DockSide),
-        typeof(Dock),
-        typeof(CheckBoxModern),
-        new(Dock.Left));
-
-    /// <summary>Property for <see cref="RadioButtonStyle"/>.</summary>
-    public static readonly DependencyProperty RadioButtonStyleProperty = DependencyProperty.Register(
-        nameof(RadioButtonStyle),
-        typeof(bool),
-        typeof(CheckBoxModern),
-        new(false));
-
     /// <summary>Property for <see cref="CheckBackground"/>.</summary>
     public static readonly DependencyProperty CheckBackgroundProperty = DependencyProperty.Register(
         nameof(CheckBackground),
@@ -84,6 +70,20 @@ public partial class CheckBoxModern : Control, ICommandSource, IDisposable
         typeof(CheckBoxModern),
         new UIPropertyMetadata(null));
 
+    /// <summary>Property for <see cref="DockSide"/>.</summary>
+    public static readonly DependencyProperty DockSideProperty = DependencyProperty.Register(
+        nameof(DockSide),
+        typeof(Dock),
+        typeof(CheckBoxModern),
+        new(Dock.Left));
+
+    /// <summary>Property for <see cref="RadioButtonStyle"/>.</summary>
+    public static readonly DependencyProperty RadioButtonStyleProperty = DependencyProperty.Register(
+        nameof(RadioButtonStyle),
+        typeof(bool),
+        typeof(CheckBoxModern),
+        new(false));
+
     /// <summary>Property for <see cref="Stroke"/>.</summary>
     public static readonly DependencyProperty StrokeProperty = DependencyProperty.Register(
         nameof(Stroke),
@@ -110,29 +110,8 @@ public partial class CheckBoxModern : Control, ICommandSource, IDisposable
     /// <summary>The red RGB channel used for the hover check background.</summary>
     private const byte HoverRedChannel = 190;
 
-    /// <summary>The font-size scale used when automatic text sizing is enabled.</summary>
-    private const double AutomaticFontSizeScale = 0.6D;
-
-    /// <summary>The delay before applying disabled-state behavior.</summary>
-    private const int DisabledStateDelayMilliseconds = 100;
-
-    /// <summary>The duration that warning feedback remains visible.</summary>
-    private const int WarningDisplayMilliseconds = 2000;
-
-    /// <summary>Publishes the initial state on load and results from accepted check requests.</summary>
-    private readonly Signal<CheckBoxResultEventArgs> _isChecked = new();
-
     /// <summary>Owns the input, load and command subscriptions.</summary>
     private readonly CompositeDisposable _disposables = [];
-
-    /// <summary>Remembers the label font size so it can be restored when automatic sizing is turned off.</summary>
-    private double _lastFontSize;
-
-    /// <summary>Records whether a delayed disabled-state change is pending.</summary>
-    private bool _startedTime;
-
-    /// <summary>Prevents disposal from releasing the same subscriptions twice.</summary>
-    private int _disposedValue;
 
     /// <summary>Initializes static members of the <see cref="CheckBoxModern"/> class.</summary>
     static CheckBoxModern() =>
@@ -148,9 +127,20 @@ public partial class CheckBoxModern : Control, ICommandSource, IDisposable
         ObservePointerState();
     }
 
-    /// <summary>Occurs after the control accepts a check request. Assigning <see cref="Checked"/> directly does not raise it.</summary>
-    /// <remarks>The event reports the requested value. <see cref="TriggerDisabled"/> can keep the box unchecked even for a checked request.</remarks>
-    public event EventHandler<CheckBoxResultEventArgs>? ValueChanged;
+    /// <summary>Gets or sets the command that runs when the control accepts a check request.</summary>
+    /// <remarks>The control checks whether the command can run using null. It runs the command with the parameter or the check result.</remarks>
+    public ICommand Command
+    {
+        get => (ICommand)GetValue(CommandProperty);
+        set => SetValue(CommandProperty, value);
+    }
+
+    /// <summary>Gets or sets the value passed to the command. If null, the control passes the check result.</summary>
+    public object CommandParameter
+    {
+        get => GetValue(CommandParameterProperty);
+        set => SetValue(CommandParameterProperty, value);
+    }
 
     /// <summary>Gets or sets the command target exposed through <see cref="ICommandSource"/>.</summary>
     /// <remarks>The check box does not pass this target when it runs its command.</remarks>
@@ -158,33 +148,6 @@ public partial class CheckBoxModern : Control, ICommandSource, IDisposable
     {
         get => (IInputElement)GetValue(CommandTargetProperty);
         set => SetValue(CommandTargetProperty, value);
-    }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
-    /// <summary>Shows the action-disallowed warning for two seconds, then clears the check.</summary>
-    /// <returns>A task that completes after the box is unchecked and the warning is hidden.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Task ShowWarning() => ShowWarning(false);
-
-    /// <summary>Shows the action-disallowed warning for two seconds.</summary>
-    /// <param name="checkedAfterwards">The checked state to set when the warning ends.</param>
-    /// <returns>A task that completes after setting the checked state and hiding the warning.</returns>
-    public async Task ShowWarning(bool checkedAfterwards)
-    {
-        WarningVisible = Visibility.Visible;
-        await Task.Delay(WarningDisplayMilliseconds);
-        Checked = checkedAfterwards;
-        WarningVisible = Visibility.Collapsed;
-    }
-
-    /// <summary>Disposes the check result stream and the input, load and command subscriptions.</summary>
-    public void Dispose()
-    {
-        Dispose(disposing: true);
-        GC.SuppressFinalize(this);
     }
 
     /// <summary>Marks the control as disposed and releases its managed resources when requested.</summary>
@@ -203,6 +166,7 @@ public partial class CheckBoxModern : Control, ICommandSource, IDisposable
 
         _isChecked.Dispose();
         _disposables.Dispose();
+        _state.CommandSubscription?.Dispose();
     }
 
     /// <summary>Refreshes the displayed symbol when the checked state changes.</summary>
@@ -210,12 +174,55 @@ public partial class CheckBoxModern : Control, ICommandSource, IDisposable
     /// <param name="e">The old and new checked values.</param>
     private static void CheckedPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is not CheckBoxModern chb || e.OldValue == e.NewValue)
+        var chb = (CheckBoxModern)d;
+
+        chb.TickText = chb.Checked ? GetIcon(chb.CheckedSymbol) : GetIcon(chb.UncheckedSymbol);
+    }
+
+    /// <summary>Resizes the check symbol and, if automatic sizing is on, the label.</summary>
+    /// <param name="d">The check box whose size changed.</param>
+    /// <param name="e">The property change containing the new box size.</param>
+    private static void UpdateBoxSize(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var cb = (CheckBoxModern)d;
+
+        cb.CheckBoxTickFontSize = (double)e.NewValue;
+        if (!cb.AutoTextFontSize)
         {
             return;
         }
 
-        chb.TickText = chb.Checked ? GetIcon(chb.CheckedSymbol) : GetIcon(chb.UncheckedSymbol);
+        cb.FontSize = cb.BoxSize * AutomaticFontSizeScale;
+    }
+
+    /// <summary>Scales the label when automatic sizing is enabled, or restores the saved font size when it is disabled.</summary>
+    /// <param name="d">The check box whose automatic sizing setting changed.</param>
+    /// <param name="e">The property change containing the new sizing setting.</param>
+    private static void UpdateFontSize(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var cb = (CheckBoxModern)d;
+
+        if ((bool)e.NewValue)
+        {
+            cb._state = cb._state with { LastFontSize = cb.FontSize };
+            cb.FontSize = cb.BoxSize * AutomaticFontSizeScale;
+        }
+        else
+        {
+            cb.FontSize = cb._state.LastFontSize;
+        }
+    }
+
+    /// <summary>Refreshes the glyph for the current checked state when either configured symbol changes.</summary>
+    /// <param name="d">The check box whose symbol changed.</param>
+    /// <param name="eventArgs">The property change. The callback reads both symbols from the check box.</param>
+    private static void UpdateTickSymbol(DependencyObject d, DependencyPropertyChangedEventArgs eventArgs)
+    {
+        _ = eventArgs;
+
+        var cb = (CheckBoxModern)d;
+
+        cb.TickText = cb.Checked ? GetIcon(cb.CheckedSymbol) : GetIcon(cb.UncheckedSymbol);
     }
 
     /// <summary>Updates the indicator fill and starts or cancels the delayed disabled-state change.</summary>
@@ -226,7 +233,7 @@ public partial class CheckBoxModern : Control, ICommandSource, IDisposable
         if (result)
         {
             CheckBackground = Brushes.White;
-            _startedTime = false;
+            _state = _state with { StartedTime = false };
         }
         else
         {
@@ -240,13 +247,35 @@ public partial class CheckBoxModern : Control, ICommandSource, IDisposable
     /// <returns>A task that completes after the wait and any check request.</returns>
     private async Task StarTimer()
     {
-        _startedTime = true;
+        _state = _state with { StartedTime = true };
         await Task.Delay(DisabledStateDelayMilliseconds);
-        if (!_startedTime || DisabledState == DisabledState.Ignore)
+        if (!_state.StartedTime || DisabledState == DisabledState.Ignore)
         {
             return;
         }
 
         UpdateValue(false, DisabledState == DisabledState.Checked);
+    }
+
+    /// <summary>Runs the command if allowed, updates the check state and publishes the accepted request.</summary>
+    /// <param name="userClicked">True for a request from a user click; otherwise, false.</param>
+    /// <param name="result">The requested checked state.</param>
+    private void UpdateValue(bool userClicked, bool result)
+    {
+        var userStatus = new CheckBoxResultEventArgs(userClicked, result);
+
+        // A click on a refusing command never gets here, and a box that lost its command still takes its disabled state.
+        if (Command?.CanExecute(null) == true)
+        {
+            Command.Execute(CommandParameter ?? userStatus);
+        }
+
+        Checked = !TriggerDisabled && result;
+        if (_isChecked.HasObservers)
+        {
+            _isChecked.OnNext(userStatus);
+        }
+
+        ValueChanged?.Invoke(this, userStatus);
     }
 }

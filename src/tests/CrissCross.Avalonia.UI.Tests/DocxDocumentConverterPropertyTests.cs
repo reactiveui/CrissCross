@@ -16,7 +16,7 @@ using DocumentFormat.OpenXml.Validation;
 namespace CrissCross.Avalonia.UI.Tests;
 
 /// <summary>Checks any HTML makes a Word document that is valid and opens again, or is refused.</summary>
-public sealed class DocxDocumentConverterPropertyTests
+public sealed partial class DocxDocumentConverterPropertyTests
 {
     /// <summary>The number of documents to write.</summary>
     private const int Iterations = 300;

@@ -4,14 +4,10 @@
 namespace CrissCross.Plot.Grids;
 
 /// <summary>Renders major and minor grid lines for the plot axes.</summary>
-/// <param name="xAxis">The horizontal axis.</param>
-/// <param name="yAxis">The vertical axis.</param>
+/// <param name="horizontalAxis">The horizontal axis.</param>
+/// <param name="verticalAxis">The vertical axis.</param>
 [System.Diagnostics.DebuggerDisplay("DefaultGrid: {IsVisible}")]
-[System.Diagnostics.CodeAnalysis.SuppressMessage(
-    "StyleSharp",
-    "SST1305",
-    Justification = "The constructor parameter names are retained for existing named-argument callers.")]
-public class DefaultGrid(IXAxis xAxis, IYAxis yAxis) : IGrid
+public class DefaultGrid(IXAxis horizontalAxis, IYAxis verticalAxis) : IGrid
 {
     /// <summary>Gets or sets whether the grid is visible.</summary>
     public bool IsVisible { get; set; } = true;
@@ -20,10 +16,10 @@ public class DefaultGrid(IXAxis xAxis, IYAxis yAxis) : IGrid
     public bool IsBeneathPlottables { get; set; } = true;
 
     /// <summary>Gets or sets the horizontal axis.</summary>
-    public IXAxis XAxis { get; set; } = xAxis;
+    public IXAxis XAxis { get; set; } = horizontalAxis;
 
     /// <summary>Gets or sets the vertical axis.</summary>
-    public IYAxis YAxis { get; set; } = yAxis;
+    public IYAxis YAxis { get; set; } = verticalAxis;
 
     /// <summary>Gets or sets the horizontal-axis grid style.</summary>
     public GridStyle XAxisStyle { get; set; } = new();

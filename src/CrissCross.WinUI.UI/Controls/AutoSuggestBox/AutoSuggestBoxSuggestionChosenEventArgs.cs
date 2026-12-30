@@ -9,7 +9,7 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Provides the suggestion that the user chose in an <see cref="AutoSuggestBox"/>.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public sealed class AutoSuggestBoxSuggestionChosenEventArgs : EventArgs
 {
     /// <summary>Gets the chosen suggestion.</summary>
@@ -17,8 +17,4 @@ public sealed class AutoSuggestBoxSuggestionChosenEventArgs : EventArgs
 
     /// <summary>Gets or sets a value indicating whether a handler took care of the event. The text then stays as it is.</summary>
     public bool Handled { get; set; }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

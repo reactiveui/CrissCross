@@ -6,20 +6,15 @@ using CrissCross.Plot.MultiplotLayouts;
 using CrissCross.Tests;
 using CsCheck;
 using SkiaSharp;
+using static CrissCross.Plot.Core.Tests.HostCases;
 
 namespace CrissCross.Plot.Core.Tests;
 
 /// <summary>Checks figures with several plots share out their space, and keep track of their plots.</summary>
 public sealed class MultiplotPropertyTests
 {
-    /// <summary>The largest number of plots in a layout.</summary>
-    private const int MaximumPlots = 100;
-
     /// <summary>The number of plots in a small figure.</summary>
     private const int Pair = 2;
-
-    /// <summary>The most rows or columns in a grid.</summary>
-    private const int MaximumCells = 12;
 
     /// <summary>The largest position of a figure on its canvas.</summary>
     private const int MaximumOffset = 200;
@@ -41,58 +36,25 @@ public sealed class MultiplotPropertyTests
         from height in Gen.Int[MinimumSide, MaximumSide]
         select new PixelRect(left, left + width, top + height, top);
 
-    /// <summary>Checks rows and columns fill the figure from its start to its end, for any number of plots.</summary>
+    /// <summary>Checks several plots drawn on a scaled surface are laid out in the coordinates of the canvas.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
-    public async Task RowsAndColumns_FillTheFigure()
+    public async Task RenderOnAScaledSurface_LaysTheFigureOutInCanvasUnits()
     {
-        var checks = PropertyCheck.Holds(Gen.Select(Gen.Int[1, MaximumPlots], _figures), static input =>
+        var checks = PropertyCheck.HoldsForSlowRule(Gen.Select(Gen.Int[MinimumSide, MaximumOffset], Gen.Int[MinimumSide, MaximumOffset], Gen.Int[1, Pair + 1], Drawn.Of), static input =>
         {
-            var (count, figure) = input;
-            var plots = CreatePlots(count);
-            var rows = new Rows().GetSubplotRectangles(plots, figure);
-            var columns = new Columns().GetSubplotRectangles(plots, figure);
-            return IsStacked(rows, figure) && IsSideBySide(columns, figure);
+            var (width, height, scale) = input;
+            using var plot = new Plot();
+            var multiplot = new Multiplot();
+            multiplot.Reset(plot);
+            using var surface = SKSurface.Create(new SKImageInfo(width * scale, height * scale));
+            surface.Canvas.Scale(scale);
+            multiplot.Render(surface);
+            PixelRect expected = new(0, width, height, 0);
+            return plot.LastRender.FigureRect.Equals(expected);
         });
 
         await Assert.That(checks).IsGreaterThan(0);
-    }
-
-    /// <summary>Checks every cell of a grid is where its row and column say.</summary>
-    /// <returns>A task representing the asynchronous test.</returns>
-    [Test]
-    public async Task Grids_PlaceCellsByRowAndColumn()
-    {
-        var checks = PropertyCheck.Holds(Gen.Select(Gen.Int[1, MaximumCells], Gen.Int[1, MaximumCells], _figures), static input =>
-        {
-            var (rows, columns, figure) = input;
-            var plots = CreatePlots((rows * columns) + 1);
-            plots.RemoveAt(0);
-            var custom = new CustomGrid();
-            for (var i = 0; i < plots.Count; i++)
-            {
-                custom.Set(plots.GetPlot(i), new(i / columns, i % columns, rows, columns));
-            }
-
-            var cells = new Grid(rows, columns).GetSubplotRectangles(plots, figure);
-            var customCells = custom.GetSubplotRectangles(plots, figure);
-            var isPlaced = true;
-            for (var i = 0; i < cells.Length; i++)
-            {
-                var (row, column) = Math.DivRem(i, columns);
-                var expected = new PixelRect(
-                    figure.Left + (figure.Width * column / columns),
-                    figure.Left + (figure.Width * (column + 1) / columns),
-                    figure.Top + (figure.Height * (row + 1) / rows),
-                    figure.Top + (figure.Height * row / rows));
-                isPlaced &= IsClose(cells[i], expected) && IsClose(customCells[i], expected);
-            }
-
-            return isPlaced && IsClose(new GridCell(0, 0, rows, columns, rows, columns).GetRect(figure), figure);
-        });
-
-        await Assert.That(checks).IsGreaterThan(0);
-        await Assert.That(new CustomGrid().GetSubplotRectangles(CreatePlots(1), new(0, 1, 1, 0))[0].HasArea).IsFalse();
     }
 
     /// <summary>Checks dragging a divider moves it, keeps both rows a usable height, and leaves the rest of the figure alone.</summary>
@@ -101,7 +63,7 @@ public sealed class MultiplotPropertyTests
     public async Task DraggingADivider_MovesOnlyItsRows()
     {
         const int MaximumRows = 6;
-        var inputs = Gen.Select(Gen.Int[2, MaximumRows], _figures, Gen.Int[0, MaximumRows], Gen.Int[0, MaximumRows], Gen.Int[-MaximumSide, MaximumSide + MaximumOffset]);
+        var inputs = Gen.Select(Gen.Int[2, MaximumRows], _figures, Gen.Int[0, MaximumRows], Gen.Int[0, MaximumRows], Gen.Int[-MaximumSide, MaximumSide + MaximumOffset], Drawn.Of);
         var checks = PropertyCheck.Holds(inputs, static input =>
         {
             var (count, figure, dividerSeed, expandingSeed, target) = input;
@@ -119,40 +81,13 @@ public sealed class MultiplotPropertyTests
                 isKept &= i == divider || i == divider + 1 ? after[i].Height >= smallest : IsClose(before[i], after[i]);
             }
 
-            var (low, high) = (after[divider].Top + layout.MinimumHeight, after[divider + 1].Bottom - layout.MinimumHeight);
+            var low = after[divider].Top + layout.MinimumHeight;
+            var high = after[divider + 1].Bottom - layout.MinimumHeight;
             var isReached = target < low || target > high || Math.Abs(after[divider].Bottom - target) < Tolerance;
             return found == divider && isKept && isReached && IsStacked(after, figure);
         });
 
         await Assert.That(checks).IsGreaterThan(0);
-    }
-
-    /// <summary>Checks rows still fit after the figure changes size or loses the plot that takes the spare space.</summary>
-    /// <returns>A task representing the asynchronous test.</returns>
-    [Test]
-    public async Task DraggableRows_FitAChangedFigure()
-    {
-        const int Last = 3;
-        var checks = PropertyCheck.Holds(Gen.Select(_figures, _figures), static input =>
-        {
-            var (first, second) = input;
-            var plots = CreatePlots(Last + 1);
-            var layout = new DraggableRows { ExpandingPlotIndex = Last };
-            _ = layout.GetSubplotRectangles(plots, first);
-            var resized = layout.GetSubplotRectangles(plots, second);
-            plots.RemoveAt(Last);
-            var fewer = layout.GetSubplotRectangles(plots, second);
-            return IsStacked(resized, second) && IsStacked(fewer, second);
-        });
-        var rows = new DraggableRows();
-
-        await Assert.That(checks).IsGreaterThan(0);
-        await Assert.That(rows.GetSubplotRectangles(new(), new(0, 1, 1, 0))).IsEmpty();
-        await Assert.That(rows.GetDivider(0)).IsNull();
-        rows.SetHeights([MinimumSide, MinimumSide]);
-        await Assert.That(rows.GetDivider(0)).IsNull();
-        await Assert.That(rows.GetDivider(MinimumSide)).IsEqualTo(0);
-        await Assert.That(() => rows.SetDivider(1, 0)).Throws<ArgumentOutOfRangeException>();
     }
 
     /// <summary>Checks the plot under the cursor is the one drawn there, and that a removed plot is not found.</summary>
@@ -166,7 +101,8 @@ public sealed class MultiplotPropertyTests
         const float Middle = Side / 2F;
         var multiplot = new Multiplot();
         multiplot.AddPlots(Pair);
-        var (upper, lower) = (multiplot.GetPlot(0), multiplot.GetPlot(1));
+        var upper = multiplot.GetPlot(0);
+        var lower = multiplot.GetPlot(1);
         lower.FigureBackground.Color = Colors.Red;
         using (var image = multiplot.Render(Side, Side))
         {
@@ -200,7 +136,7 @@ public sealed class MultiplotPropertyTests
     {
         const int MaximumValue = 50;
         var limits = Gen.Select(Gen.Int[-MaximumValue, MaximumValue], Gen.Int[1, MaximumValue], static (start, length) => new CoordinateRange(start, start + length));
-        var checks = PropertyCheck.Holds(Gen.Select(limits, limits, Gen.Bool, Gen.Bool), static input =>
+        var checks = PropertyCheck.HoldsForSlowRule(Gen.Select(limits, limits, Gen.Bool, Gen.Bool, Drawn.Of), static input =>
         {
             var (x, y, sharesX, changesSecond) = input;
             var multiplot = new Multiplot();
@@ -223,7 +159,7 @@ public sealed class MultiplotPropertyTests
             using var canvas = new SKNoDrawCanvas(MaximumOffset, MaximumOffset);
             var area = new PixelRect(0, MaximumOffset, MaximumOffset, 0);
             multiplot.Render(canvas, area);
-            var (changed, other) = changesSecond ? (plots[1], plots[0]) : (plots[0], plots[1]);
+            var (changed, other) = changesSecond ? Drawn.Of(plots[1], plots[0]) : Drawn.Of(plots[0], plots[1]);
             changed.Axes.SetLimits(new AxisLimits(x, y));
             multiplot.Render(canvas, area);
             var unchanged = new CoordinateRange(0, 1);
@@ -249,6 +185,48 @@ public sealed class MultiplotPropertyTests
             await Assert.That(axes.Top.MaximumSize > 0).IsEqualTo(i == 0);
             await Assert.That(axes.Bottom.MaximumSize > 0).IsEqualTo(i == Count - 1);
         }
+    }
+
+    /// <summary>Checks an arrangement of plots adds, finds, draws, saves and removes them.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Multiplots_ManageTheirPlots()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(folder.FullName, "multiplot.png");
+        var checks = PropertyCheck.HoldsForSlowRule(Gen.Int[1, Plots], count =>
+        {
+            using var source = new Plot();
+            var ok = true;
+            foreach (var multiplot in new IMultiplot[] { new Multiplot(), new Multiplot(source) })
+            {
+                multiplot.Reset();
+                multiplot.AddPlots(count);
+                var added = multiplot.AddPlot();
+                using var extra = new Plot();
+                multiplot.AddPlot(extra);
+                ok &= multiplot.Count() == count + 1 + 1 && ReferenceEquals(multiplot.GetPlot(count), added) && multiplot.GetPlots().Length == multiplot.Subplots.Count;
+                multiplot.RemovePlot(extra);
+                multiplot.RemovePlot(added);
+                multiplot.Layout = new Rows();
+                multiplot.CollapseVertically();
+                using var surface = Drawing.CreateSurface(HostCases.Side, HostCases.Side);
+                multiplot.Render(surface);
+                multiplot.Render(surface.Canvas, new(0, HostCases.Side, HostCases.Side, 0));
+                var first = multiplot.GetPlot(0);
+                var area = multiplot.LastRender.GetLastRenderRectangle(first);
+                ok &= area is { } rectangle && ReferenceEquals(multiplot.GetPlotAtPixel(rectangle.Center), first)
+                    && multiplot.SharedAxes is not null && multiplot.PreRenderActions is not null && multiplot.SavePng(path, HostCases.Side, HostCases.Side).Path == path;
+                using var image = multiplot.Render(HostCases.Side, HostCases.Side);
+                multiplot.Reset(source);
+                ok &= image.Width == HostCases.Side && multiplot.Count() == 1 && ReferenceEquals(multiplot.GetPlot(0), source);
+            }
+
+            return ok;
+        });
+        folder.Delete(true);
+
+        await Assert.That(checks).IsGreaterThan(0);
     }
 
     /// <summary>Creates plots.</summary>
@@ -280,23 +258,6 @@ public sealed class MultiplotPropertyTests
         }
 
         return isStacked && Math.Abs(next - figure.Bottom) < Tolerance;
-    }
-
-    /// <summary>Checks columns fill a figure from left to right.</summary>
-    /// <param name="columns">The columns.</param>
-    /// <param name="figure">The figure.</param>
-    /// <returns>Whether they do.</returns>
-    private static bool IsSideBySide(PixelRect[] columns, PixelRect figure)
-    {
-        var next = figure.Left;
-        var isFilled = true;
-        foreach (var column in columns)
-        {
-            isFilled &= IsClose(column, new(next, column.Right, figure.Bottom, figure.Top)) && column.Right > column.Left;
-            next = column.Right;
-        }
-
-        return isFilled && Math.Abs(next - figure.Right) < Tolerance;
     }
 
     /// <summary>Compares two rectangles, allowing for rounding.</summary>

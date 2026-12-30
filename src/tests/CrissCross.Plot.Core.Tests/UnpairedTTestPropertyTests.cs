@@ -26,11 +26,11 @@ public sealed class UnpairedTTestPropertyTests
     private const double Tolerance = 0.001;
 
     /// <summary>Makes two samples of one length, so the degrees of freedom are even. The first value differs from the second, so no sample is constant.</summary>
-    private static readonly Gen<(double[] First, double[] Second)> Samples =
+    private static readonly Gen<Drawn<double[], double[]>> Samples =
         from count in Gen.Int[MinimumCount, MaximumCount]
         from first in Gen.Int[0, MaximumValue].Array[count]
         from second in Gen.Int[0, MaximumValue].Array[count]
-        select (Vary(first), Vary(second));
+        select Drawn.Of(Vary(first), Vary(second));
 
     /// <summary>Checks the probability matches the exact one.</summary>
     /// <returns>A task representing the asynchronous test.</returns>

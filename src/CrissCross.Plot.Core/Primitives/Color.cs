@@ -4,7 +4,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using SkiaSharp;
@@ -15,6 +14,18 @@ namespace CrissCross.Plot;
 [System.Diagnostics.DebuggerDisplay("Color: {R}")]
 public readonly struct Color : IEquatable<Color>
 {
+    /// <summary>The alpha used when none is given.</summary>
+    private const byte DefaultAlpha = 255;
+
+    /// <summary>The opacity used when none is given.</summary>
+    private const double DefaultOpacity = .5;
+
+    /// <summary>The lightness used when none is given.</summary>
+    private const float DefaultLightness = .5F;
+
+    /// <summary>The fraction used when none is given.</summary>
+    private const double DefaultFraction = .5F;
+
     /// <summary>The maximum value representable by a color channel.</summary>
     private const int ByteMaximum = byte.MaxValue;
 
@@ -43,9 +54,18 @@ public readonly struct Color : IEquatable<Color>
     /// <param name="red">The red component.</param>
     /// <param name="green">The green component.</param>
     /// <param name="blue">The blue component.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Color(byte red, byte green, byte blue)
+        : this(red, green, blue, DefaultAlpha)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="Color"/> struct from byte components.</summary>
+    /// <param name="red">The red component.</param>
+    /// <param name="green">The green component.</param>
+    /// <param name="blue">The blue component.</param>
     /// <param name="alpha">The alpha component.</param>
-    [SuppressMessage("Usage", "SST2309", Justification = "The optional alpha parameter is retained for compatibility with the existing public API.")]
-    public Color(byte red, byte green, byte blue, byte alpha = 255)
+    public Color(byte red, byte green, byte blue, byte alpha)
     {
         Red = red;
         Green = green;
@@ -57,14 +77,23 @@ public readonly struct Color : IEquatable<Color>
     /// <param name="red">The red component from 0 to 1.</param>
     /// <param name="green">The green component from 0 to 1.</param>
     /// <param name="blue">The blue component from 0 to 1.</param>
-    /// <param name="alpha">The alpha component from 0 to 1.</param>
-    [SuppressMessage("Usage", "SST2309", Justification = "The optional alpha parameter is retained for compatibility with the existing public API.")]
-    public Color(float red, float green, float blue, float alpha = 1)
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Color(float red, float green, float blue)
+        : this(red, green, blue, 1)
     {
-        Red = (byte)(red * ByteMaximum);
-        Green = (byte)(green * ByteMaximum);
-        Blue = (byte)(blue * ByteMaximum);
-        Alpha = (byte)(alpha * ByteMaximum);
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="Color"/> struct from fractional components.</summary>
+    /// <param name="red">The red component from 0 to 1.</param>
+    /// <param name="green">The green component from 0 to 1.</param>
+    /// <param name="blue">The blue component from 0 to 1.</param>
+    /// <param name="alpha">The alpha component from 0 to 1.</param>
+    public Color(float red, float green, float blue, float alpha)
+    {
+        Red = ToWholeChannel(red * ByteMaximum);
+        Green = ToWholeChannel(green * ByteMaximum);
+        Blue = ToWholeChannel(blue * ByteMaximum);
+        Alpha = ToWholeChannel(alpha * ByteMaximum);
     }
 
     /// <summary>Initializes a new instance of the <see cref="Color"/> struct from hexadecimal text.</summary>
@@ -222,10 +251,18 @@ public readonly struct Color : IEquatable<Color>
     public static Color FromSKColor(SKColor skcolor) => new(skcolor.Red, skcolor.Green, skcolor.Blue, skcolor.Alpha);
 
     /// <summary>Creates a CrissCross plot color from a System.Drawing color.</summary>
-    /// <param name="sdColor">The System.Drawing color.</param>
+    /// <param name="standardDeviationColor">The System.Drawing color.</param>
     /// <returns>The corresponding CrissCross plot color.</returns>
-    [SuppressMessage("Style", "SST1305", Justification = "Retained as the existing public parameter name for named-argument compatibility.")]
-    public static Color FromSDColor(System.Drawing.Color sdColor) => new(sdColor.R, sdColor.G, sdColor.B, sdColor.A);
+    public static Color FromSDColor(System.Drawing.Color standardDeviationColor) => new(standardDeviationColor.R, standardDeviationColor.G, standardDeviationColor.B, standardDeviationColor.A);
+
+    /// <summary>Creates a color given hue, saturation, and luminance.</summary>
+    /// <param name="hue">Hue from 0 to 1. Other values wrap around the color circle.</param>
+    /// <param name="saturation">Saturation from 0 to 1.</param>
+    /// <param name="luminosity">Luminance from 0 to 1.</param>
+    /// <returns>The converted color.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static Color FromHSL(float hue, float saturation, float luminosity) =>
+        FromHSL(hue, saturation, luminosity, 1);
 
     /// <summary>Creates a color given hue, saturation, and luminance.</summary>
     /// <param name="hue">Hue from 0 to 1. Other values wrap around the color circle.</param>
@@ -233,8 +270,7 @@ public readonly struct Color : IEquatable<Color>
     /// <param name="luminosity">Luminance from 0 to 1.</param>
     /// <param name="alpha">Alpha from 0 to 1.</param>
     /// <returns>The converted color.</returns>
-    [SuppressMessage("Usage", "SST2309", Justification = "The optional alpha parameter is retained for compatibility with the existing public API.")]
-    public static Color FromHSL(float hue, float saturation, float luminosity, float alpha = 1)
+    public static Color FromHSL(float hue, float saturation, float luminosity, float alpha)
     {
         var upper = luminosity <= FractionHalf ? luminosity * (1F + saturation) : luminosity + saturation - (luminosity * saturation);
         var lower = (FractionTwo * luminosity) - upper;
@@ -345,30 +381,45 @@ public readonly struct Color : IEquatable<Color>
     /// <param name="alpha">The alpha fraction from 0 to 1.</param>
     /// <returns>The updated color.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Color WithAlpha(double alpha) => WithAlpha((byte)(alpha * ByteMaximum));
+    public Color WithAlpha(double alpha) => WithAlpha(ToWholeChannel(alpha * ByteMaximum));
+
+    /// <summary>Creates a copy with a replacement opacity.</summary>
+    /// <returns>The updated color.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Color WithOpacity() =>
+        WithOpacity(DefaultOpacity);
 
     /// <summary>Creates a copy with a replacement opacity.</summary>
     /// <param name="opacity">The opacity fraction from 0 to 1.</param>
     /// <returns>The updated color.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [SuppressMessage("Usage", "SST2309", Justification = "The optional opacity parameter is retained for compatibility with the existing public API.")]
-    public Color WithOpacity(double opacity = .5) => WithAlpha((byte)(opacity * ByteMaximum));
+    public Color WithOpacity(double opacity) => WithAlpha(ToWholeChannel(opacity * ByteMaximum));
+
+    /// <summary>Creates a copy with replacement luminance.</summary>
+    /// <returns>The updated color.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Color WithLightness() =>
+        WithLightness(DefaultLightness);
 
     /// <summary>Creates a copy with replacement luminance.</summary>
     /// <param name="lightness">The luminance fraction from 0 to 1.</param>
     /// <returns>The updated color.</returns>
-    [SuppressMessage("Usage", "SST2309", Justification = "The optional lightness parameter is retained for compatibility with the existing public API.")]
-    public Color WithLightness(float lightness = .5F)
+    public Color WithLightness(float lightness)
     {
-        (var h, var s, _) = ToHSL();
-        return FromHSL(h, s, Math.Min(Math.Max(lightness, 0F), 1F));
+        var color = ToHSL();
+        return FromHSL(color.H, color.S, Math.Min(Math.Max(lightness, 0F), 1F));
     }
+
+    /// <summary>Lightens the color.</summary>
+    /// <returns>The lightened color.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Color Lighten() =>
+        Lighten(DefaultFraction);
 
     /// <summary>Lightens the color.</summary>
     /// <param name="fraction">The fraction to lighten.</param>
     /// <returns>The lightened color.</returns>
-    [SuppressMessage("Usage", "SST2309", Justification = "The optional fraction parameter is retained for compatibility with the existing public API.")]
-    public Color Lighten(double fraction = .5F)
+    public Color Lighten(double fraction)
     {
         if (fraction < 0)
         {
@@ -386,10 +437,15 @@ public readonly struct Color : IEquatable<Color>
     }
 
     /// <summary>Darkens the color.</summary>
+    /// <returns>The darkened color.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Color Darken() =>
+        Darken(DefaultFraction);
+
+    /// <summary>Darkens the color.</summary>
     /// <param name="fraction">The fraction to darken.</param>
     /// <returns>The darkened color.</returns>
-    [SuppressMessage("Usage", "SST2309", Justification = "The optional fraction parameter is retained for compatibility with the existing public API.")]
-    public Color Darken(double fraction = .5F)
+    public Color Darken(double fraction)
     {
         if (fraction < 0)
         {
@@ -446,15 +502,12 @@ public readonly struct Color : IEquatable<Color>
 
     /// <summary>Creates a System.Drawing color.</summary>
     /// <returns>The System.Drawing color.</returns>
-    [SuppressMessage("Style", "SST2275", Justification = "A block body documents that the conversion API constructs a System.Drawing value.")]
-    public System.Drawing.Color ToSDColor()
-    {
-        return System.Drawing.Color.FromArgb(Alpha, Red, Green, Blue);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public System.Drawing.Color ToSDColor() => System.Drawing.Color.FromArgb(Alpha, Red, Green, Blue);
 
     /// <summary>Converts hue, saturation, and luminance to this color representation.</summary>
     /// <returns>The hue, saturation, and luminance fractions.</returns>
-    public (float H, float S, float L) ToHSL()
+    public HslColor ToHSL()
     {
         // adapted from http://en.wikipedia.org/wiki/HSL_color_space
         var r = Red / (float)ByteMaximum;
@@ -469,43 +522,32 @@ public readonly struct Color : IEquatable<Color>
         var l = (min + max) / FractionTwo;
         if (l <= 0F)
         {
-            return (0F, 0F, 0F);
+            return new(0F, 0F, 0F);
         }
 
         var delta = max - min;
         s = delta;
         if (s <= 0F)
         {
-            return (0F, 0F, l);
+            return new(0F, 0F, l);
         }
 
         s = l > FractionHalf ? delta / (FractionTwo - max - min) : delta / (max + min);
 
-        h = (r > g && r > b, g > b) switch
-        {
-            (true, _) => ((g - b) / delta) + (g < b ? FractionSix : 0F),
-            (false, true) => ((b - r) / delta) + FractionTwo,
-            _ => ((r - g) / delta) + FractionFour,
-        };
-
-        h /= FractionSix;
-        return (h, s, l);
+        h = GetHueSextant(r, g, b, delta) / FractionSix;
+        return new(h, s, l);
     }
 
     /// <summary>Converts a hexadecimal color string to an ARGB value.</summary>
     /// <param name="hex">The hexadecimal color string.</param>
     /// <returns>The ARGB value.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2204",
-        Justification = "Substring is required to support the project's .NET Framework targets, which do not provide System.Range.")]
     private static uint Hex2Argb(string hex)
     {
         uint rgba = 0;
 
         if (hex[0] == '#')
         {
-            hex = hex.Substring(1);
+            hex = hex[1..];
         }
 
         if (hex.Length == 6)
@@ -553,8 +595,38 @@ public readonly struct Color : IEquatable<Color>
             : lower;
     }
 
+    /// <summary>Drops the part of a scaled fraction after the point, held between none and a full channel.</summary>
+    /// <param name="scaled">The fraction times the full channel.</param>
+    /// <returns>The channel, which is none for a value that is not a number.</returns>
+    private static byte ToWholeChannel(double scaled)
+    {
+        // Converting a number outside a byte gives different channels on different runtimes.
+        if (scaled >= ByteMaximum)
+        {
+            return byte.MaxValue;
+        }
+
+        return scaled > 0 ? (byte)scaled : byte.MinValue;
+    }
+
     /// <summary>Changes a share of a color channel to the nearest channel value.</summary>
     /// <param name="share">The share, from 0 to 1.</param>
     /// <returns>The channel value.</returns>
     private static byte ToChannel(float share) => (byte)Math.Round(NumericConversion.Clamp(share, 0F, 1F) * ByteMaximum);
+
+    /// <summary>Gets the hue of a color with some saturation, in sixths of a turn.</summary>
+    /// <param name="r">The red share.</param>
+    /// <param name="g">The green share.</param>
+    /// <param name="b">The blue share.</param>
+    /// <param name="delta">The difference between the largest and smallest share.</param>
+    /// <returns>The hue, from nought to six.</returns>
+    private static float GetHueSextant(float r, float g, float b, float delta)
+    {
+        if (r > g && r > b)
+        {
+            return ((g - b) / delta) + (g < b ? FractionSix : 0F);
+        }
+
+        return g > b ? ((b - r) / delta) + FractionTwo : ((r - g) / delta) + FractionFour;
+    }
 }

@@ -89,16 +89,16 @@
     </Setter>
   </Style>
 
-  <Style x:Key="DefaultUiButtonStyle" TargetType="{x:Type controls:Button}">
+  <Style x:Key="DefaultUiButtonStyle" TargetType="{x:Type Button}">
     <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}" />
     <Setter Property="Background" Value="{DynamicResource ButtonBackground}" />
-    <Setter Property="MouseOverBackground" Value="{DynamicResource ButtonBackgroundPointerOver}" />
-    <Setter Property="PressedBackground" Value="{DynamicResource ButtonBackgroundPressed}" />
+    <Setter Property="controls:Button.MouseOverBackground" Value="{DynamicResource ButtonBackgroundPointerOver}" />
+    <Setter Property="controls:Button.PressedBackground" Value="{DynamicResource ButtonBackgroundPressed}" />
     <Setter Property="Foreground" Value="{DynamicResource ButtonForeground}" />
-    <Setter Property="PressedForeground" Value="{DynamicResource ButtonForegroundPressed}" />
+    <Setter Property="controls:Button.PressedForeground" Value="{DynamicResource ButtonForegroundPressed}" />
     <Setter Property="BorderBrush" Value="{DynamicResource ControlElevationBorderBrush}" />
-    <Setter Property="PressedBorderBrush" Value="{DynamicResource ButtonBorderBrushPressed}" />
-    <Setter Property="MouseOverBorderBrush" Value="{DynamicResource ControlElevationBorderBrush}" />
+    <Setter Property="controls:Button.PressedBorderBrush" Value="{DynamicResource ButtonBorderBrushPressed}" />
+    <Setter Property="controls:Button.MouseOverBorderBrush" Value="{DynamicResource ControlElevationBorderBrush}" />
     <Setter Property="BorderThickness" Value="{StaticResource ButtonBorderThemeThickness}" />
     <Setter Property="Padding" Value="{StaticResource ButtonPadding}" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
@@ -106,13 +106,13 @@
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="FontWeight" Value="Normal" />
-    <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
-    <Setter Property="Appearance" Value="Secondary" />
+    <Setter Property="controls:Button.CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+    <Setter Property="controls:Button.Appearance" Value="Secondary" />
     <Setter Property="SnapsToDevicePixels" Value="True" />
     <Setter Property="OverridesDefaultStyle" Value="True" />
     <Setter Property="Template">
       <Setter.Value>
-        <ControlTemplate TargetType="{x:Type controls:Button}">
+        <ControlTemplate TargetType="{x:Type Button}">
           <Border
             x:Name="ContentBorder"
             Width="{TemplateBinding Width}"
@@ -122,14 +122,14 @@
             HorizontalAlignment="{TemplateBinding HorizontalAlignment}"
             VerticalAlignment="{TemplateBinding VerticalAlignment}"
             Background="{TemplateBinding Background}"
-            CornerRadius="{TemplateBinding CornerRadius}"
+            CornerRadius="{TemplateBinding controls:Button.CornerRadius}"
           >
             <Border
               x:Name="Chrome"
               Padding="{TemplateBinding Padding}"
               BorderBrush="{TemplateBinding BorderBrush}"
               BorderThickness="{TemplateBinding BorderThickness}"
-              CornerRadius="{TemplateBinding CornerRadius}"
+              CornerRadius="{TemplateBinding controls:Button.CornerRadius}"
             >
               <Grid
                 HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
@@ -145,7 +145,7 @@
                   Grid.Column="0"
                   Margin="{StaticResource ButtonIconMargin}"
                   VerticalAlignment="Center"
-                  Content="{TemplateBinding Icon}"
+                  Content="{TemplateBinding controls:Button.Icon}"
                   ContentTemplate="{TemplateBinding ContentTemplate}"
                   Focusable="False"
                   TextElement.FontSize="{TemplateBinding FontSize}"
@@ -178,12 +178,12 @@
               <Setter
                 TargetName="ContentBorder"
                 Property="Background"
-                Value="{Binding MouseOverBackground, RelativeSource={RelativeSource TemplatedParent}}"
+                Value="{Binding (controls:Button.MouseOverBackground), RelativeSource={RelativeSource TemplatedParent}}"
               />
               <Setter
                 TargetName="ContentBorder"
                 Property="BorderBrush"
-                Value="{Binding MouseOverBorderBrush, RelativeSource={RelativeSource TemplatedParent}}"
+                Value="{Binding (controls:Button.MouseOverBorderBrush), RelativeSource={RelativeSource TemplatedParent}}"
               />
             </MultiTrigger>
             <MultiTrigger>
@@ -194,22 +194,22 @@
               <Setter
                 TargetName="ContentBorder"
                 Property="Background"
-                Value="{Binding PressedBackground, RelativeSource={RelativeSource TemplatedParent}}"
+                Value="{Binding (controls:Button.PressedBackground), RelativeSource={RelativeSource TemplatedParent}}"
               />
               <Setter
                 TargetName="ContentBorder"
                 Property="BorderBrush"
-                Value="{Binding PressedBorderBrush, RelativeSource={RelativeSource TemplatedParent}}"
+                Value="{Binding (controls:Button.PressedBorderBrush), RelativeSource={RelativeSource TemplatedParent}}"
               />
               <Setter
                 TargetName="ContentPresenter"
                 Property="TextElement.Foreground"
-                Value="{Binding PressedForeground, RelativeSource={RelativeSource TemplatedParent}}"
+                Value="{Binding (controls:Button.PressedForeground), RelativeSource={RelativeSource TemplatedParent}}"
               />
               <Setter
                 TargetName="ControlIcon"
                 Property="TextElement.Foreground"
-                Value="{Binding PressedForeground, RelativeSource={RelativeSource TemplatedParent}}"
+                Value="{Binding (controls:Button.PressedForeground), RelativeSource={RelativeSource TemplatedParent}}"
               />
             </MultiTrigger>
             <Trigger Property="IsEnabled" Value="False">
@@ -252,7 +252,7 @@
             <Trigger Property="Content" Value="">
               <Setter TargetName="ControlIcon" Property="Margin" Value="0" />
             </Trigger>
-            <Trigger Property="Icon" Value="{x:Null}">
+            <Trigger Property="controls:Button.Icon" Value="{x:Null}">
               <Setter TargetName="ControlIcon" Property="Margin" Value="0" />
               <Setter TargetName="ControlIcon" Property="Visibility" Value="Collapsed" />
             </Trigger>
@@ -262,34 +262,34 @@
     </Setter>
     <Style.Triggers>
       <!--  TRANSPARENT  -->
-      <Trigger Property="Appearance" Value="Transparent">
+      <Trigger Property="controls:Button.Appearance" Value="Transparent">
         <Setter Property="Background" Value="Transparent" />
       </Trigger>
 
       <!--  PRIMARY  -->
-      <Trigger Property="Appearance" Value="Primary">
+      <Trigger Property="controls:Button.Appearance" Value="Primary">
         <Setter Property="Background" Value="{DynamicResource AccentButtonBackground}" />
-        <Setter Property="MouseOverBackground" Value="{DynamicResource AccentButtonBackgroundPointerOver}" />
-        <Setter Property="PressedBackground" Value="{DynamicResource AccentButtonBackgroundPressed}" />
+        <Setter Property="controls:Button.MouseOverBackground" Value="{DynamicResource AccentButtonBackgroundPointerOver}" />
+        <Setter Property="controls:Button.PressedBackground" Value="{DynamicResource AccentButtonBackgroundPressed}" />
         <Setter Property="Foreground" Value="{DynamicResource AccentButtonForeground}" />
-        <Setter Property="PressedForeground" Value="{DynamicResource AccentButtonForegroundPointerOver}" />
+        <Setter Property="controls:Button.PressedForeground" Value="{DynamicResource AccentButtonForegroundPointerOver}" />
         <Setter Property="BorderBrush" Value="{DynamicResource AccentControlElevationBorderBrush}" />
-        <Setter Property="PressedBorderBrush" Value="{DynamicResource AccentButtonBorderBrushPressed}" />
+        <Setter Property="controls:Button.PressedBorderBrush" Value="{DynamicResource AccentButtonBorderBrushPressed}" />
       </Trigger>
 
       <!--  DARK  -->
-      <Trigger Property="Appearance" Value="Dark">
+      <Trigger Property="controls:Button.Appearance" Value="Dark">
         <Setter Property="Background">
           <Setter.Value>
             <SolidColorBrush Color="{DynamicResource ControlStrongFillColorDark}" />
           </Setter.Value>
         </Setter>
-        <Setter Property="MouseOverBackground">
+        <Setter Property="controls:Button.MouseOverBackground">
           <Setter.Value>
             <SolidColorBrush Color="#62000000" />
           </Setter.Value>
         </Setter>
-        <Setter Property="PressedBackground">
+        <Setter Property="controls:Button.PressedBackground">
           <Setter.Value>
             <SolidColorBrush Color="#52000000" />
           </Setter.Value>
@@ -299,7 +299,7 @@
             <SolidColorBrush Color="{DynamicResource TextFillColorLightPrimary}" />
           </Setter.Value>
         </Setter>
-        <Setter Property="PressedForeground">
+        <Setter Property="controls:Button.PressedForeground">
           <Setter.Value>
             <SolidColorBrush Color="{DynamicResource TextFillColorLightSecondary}" />
           </Setter.Value>
@@ -307,18 +307,18 @@
       </Trigger>
 
       <!--  LIGHT  -->
-      <Trigger Property="Appearance" Value="Light">
+      <Trigger Property="controls:Button.Appearance" Value="Light">
         <Setter Property="Background">
           <Setter.Value>
             <SolidColorBrush Color="{DynamicResource ControlStrongFillColorLight}" />
           </Setter.Value>
         </Setter>
-        <Setter Property="MouseOverBackground">
+        <Setter Property="controls:Button.MouseOverBackground">
           <Setter.Value>
             <SolidColorBrush Color="#D3FFFFFF" />
           </Setter.Value>
         </Setter>
-        <Setter Property="PressedBackground">
+        <Setter Property="controls:Button.PressedBackground">
           <Setter.Value>
             <SolidColorBrush Color="#F3FFFFFF" />
           </Setter.Value>
@@ -328,7 +328,7 @@
             <SolidColorBrush Color="{DynamicResource TextFillColorDarkPrimary}" />
           </Setter.Value>
         </Setter>
-        <Setter Property="PressedForeground">
+        <Setter Property="controls:Button.PressedForeground">
           <Setter.Value>
             <SolidColorBrush Color="{DynamicResource TextFillColorDarkSecondary}" />
           </Setter.Value>
@@ -336,18 +336,18 @@
       </Trigger>
 
       <!--  INFO  -->
-      <Trigger Property="Appearance" Value="Info">
+      <Trigger Property="controls:Button.Appearance" Value="Info">
         <Setter Property="Background">
           <Setter.Value>
             <SolidColorBrush Color="{DynamicResource PaletteLightBlueColor}" />
           </Setter.Value>
         </Setter>
-        <Setter Property="MouseOverBackground">
+        <Setter Property="controls:Button.MouseOverBackground">
           <Setter.Value>
             <SolidColorBrush Opacity="0.9" Color="{DynamicResource PaletteLightBlueColor}" />
           </Setter.Value>
         </Setter>
-        <Setter Property="PressedBackground">
+        <Setter Property="controls:Button.PressedBackground">
           <Setter.Value>
             <SolidColorBrush Opacity="0.7" Color="{DynamicResource PaletteLightBlueColor}" />
           </Setter.Value>
@@ -360,18 +360,18 @@
       </Trigger>
 
       <!--  DANGER  -->
-      <Trigger Property="Appearance" Value="Danger">
+      <Trigger Property="controls:Button.Appearance" Value="Danger">
         <Setter Property="Background">
           <Setter.Value>
             <SolidColorBrush Color="{DynamicResource PaletteRedColor}" />
           </Setter.Value>
         </Setter>
-        <Setter Property="MouseOverBackground">
+        <Setter Property="controls:Button.MouseOverBackground">
           <Setter.Value>
             <SolidColorBrush Opacity="0.9" Color="{DynamicResource PaletteRedColor}" />
           </Setter.Value>
         </Setter>
-        <Setter Property="PressedBackground">
+        <Setter Property="controls:Button.PressedBackground">
           <Setter.Value>
             <SolidColorBrush Opacity="0.7" Color="{DynamicResource PaletteRedColor}" />
           </Setter.Value>
@@ -379,18 +379,18 @@
       </Trigger>
 
       <!--  SUCCESS  -->
-      <Trigger Property="Appearance" Value="Success">
+      <Trigger Property="controls:Button.Appearance" Value="Success">
         <Setter Property="Background">
           <Setter.Value>
             <SolidColorBrush Color="{DynamicResource PaletteGreenColor}" />
           </Setter.Value>
         </Setter>
-        <Setter Property="MouseOverBackground">
+        <Setter Property="controls:Button.MouseOverBackground">
           <Setter.Value>
             <SolidColorBrush Opacity="0.9" Color="{DynamicResource PaletteGreenColor}" />
           </Setter.Value>
         </Setter>
-        <Setter Property="PressedBackground">
+        <Setter Property="controls:Button.PressedBackground">
           <Setter.Value>
             <SolidColorBrush Opacity="0.7" Color="{DynamicResource PaletteGreenColor}" />
           </Setter.Value>
@@ -398,18 +398,18 @@
       </Trigger>
 
       <!--  CAUTION  -->
-      <Trigger Property="Appearance" Value="Caution">
+      <Trigger Property="controls:Button.Appearance" Value="Caution">
         <Setter Property="Background">
           <Setter.Value>
             <SolidColorBrush Color="{DynamicResource PaletteOrangeColor}" />
           </Setter.Value>
         </Setter>
-        <Setter Property="MouseOverBackground">
+        <Setter Property="controls:Button.MouseOverBackground">
           <Setter.Value>
             <SolidColorBrush Opacity="0.9" Color="{DynamicResource PaletteOrangeColor}" />
           </Setter.Value>
         </Setter>
-        <Setter Property="PressedBackground">
+        <Setter Property="controls:Button.PressedBackground">
           <Setter.Value>
             <SolidColorBrush Opacity="0.7" Color="{DynamicResource PaletteOrangeColor}" />
           </Setter.Value>

@@ -17,4 +17,11 @@
     <PackageReference Include="ReactiveList.Reactive" />
     <Using Include="ReactiveUI.Binding.Reactive" />
   </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CrissCross.Reactive.Tests" />
+    <InternalsVisibleTo Include="CrissCross.Reactive.Serial.Tests" />
+    <InternalsVisibleTo Include="CrissCross.Maui.Reactive.Tests" />
+    <InternalsVisibleTo Include="CrissCross.Maui.Reactive.Serial.Tests" />
+  </ItemGroup>
 </Project>

@@ -19,10 +19,7 @@ public class SystemFontResolver : IFontResolver
     public static SKTypeface CreateDefaultTypeface()
     {
         var fontName = DefaultSystemFont();
-        var typeface = SKTypeface.FromFamilyName(fontName);
-        return typeface is null
-            ? throw new InvalidOperationException($"Unable to create typeface using the default system font ({fontName})")
-            : typeface;
+        return Required(SKTypeface.FromFamilyName(fontName), fontName);
     }
 
     /// <summary>Creates a typeface using the specified style.</summary>
@@ -48,11 +45,7 @@ public class SystemFontResolver : IFontResolver
     /// <param name="italic">Whether the font is italic.</param>
     /// <returns>The matching typeface, or <see langword="null"/> when the font family is not installed.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public SKTypeface? CreateTypeface(string fontName, bool bold, bool italic) => CreateTypeface(
-            fontName,
-            bold ? FontWeight.Bold : FontWeight.Normal,
-            italic ? FontSlant.Italic : FontSlant.Upright,
-            FontSpacing.Normal);
+    public SKTypeface? CreateTypeface(string fontName, bool bold, bool italic) => CreateTypeface(fontName, LegacyFontStyle.ToWeight(bold), LegacyFontStyle.ToSlant(italic), FontSpacing.Normal);
 
     /// <summary>Creates a typeface using legacy bold and italic flags with a specified width.</summary>
     /// <param name="fontName">The requested font family.</param>
@@ -61,9 +54,14 @@ public class SystemFontResolver : IFontResolver
     /// <param name="width">The requested font width.</param>
     /// <returns>The matching typeface, or <see langword="null"/> when the font family is not installed.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public SKTypeface? CreateTypeface(string fontName, bool bold, bool italic, FontSpacing width) => CreateTypeface(
-            fontName,
-            bold ? FontWeight.Bold : FontWeight.Normal,
-            italic ? FontSlant.Italic : FontSlant.Upright,
-            width);
+    public SKTypeface? CreateTypeface(string fontName, bool bold, bool italic, FontSpacing width) => CreateTypeface(fontName, LegacyFontStyle.ToWeight(bold), LegacyFontStyle.ToSlant(italic), width);
+
+    /// <summary>Insists that the default system typeface was made.</summary>
+    /// <param name="typeface">The typeface, or <see langword="null"/>.</param>
+    /// <param name="fontName">The default system font.</param>
+    /// <returns>The typeface.</returns>
+    /// <exception cref="InvalidOperationException">There is no typeface.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static SKTypeface Required(SKTypeface? typeface, string fontName) =>
+        typeface ?? throw new InvalidOperationException($"Unable to create typeface using the default system font ({fontName})");
 }

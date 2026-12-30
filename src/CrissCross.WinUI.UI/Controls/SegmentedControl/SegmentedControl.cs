@@ -12,7 +12,7 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Lets the user choose one option from a row of segments.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public partial class SegmentedControl : ItemsControl
 {
     /// <summary>Property for <see cref="SelectionState"/>.</summary>
@@ -36,11 +36,11 @@ public partial class SegmentedControl : ItemsControl
         typeof(SegmentedControl),
         new(null, static (d, _) => ((SegmentedControl)d).UpdateCommand()));
 
-    /// <summary>Whether the control checks a segment itself.</summary>
-    private bool _isUpdating;
+    /// <summary>The values that change.</summary>
+    private SegmentedControlState _state;
 
     /// <summary>Initializes a new instance of the <see cref="SegmentedControl"/> class.</summary>
-    public SegmentedControl() => DefaultStyleKey = typeof(SegmentedControl);
+    public SegmentedControl() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(SegmentedControl));
 
     /// <summary>Gets or sets the shared segmented selection state.</summary>
     public SegmentedSelectionState? SelectionState
@@ -63,10 +63,6 @@ public partial class SegmentedControl : ItemsControl
         get => (ICommand?)GetValue(SelectionChangedCommandProperty);
         set => SetValue(SelectionChangedCommandProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <summary>Checks whether a segment is the selected one.</summary>
     /// <param name="item">The item of the segment.</param>
@@ -137,7 +133,7 @@ public partial class SegmentedControl : ItemsControl
 
         var control = (SegmentedControl)d;
         control.SelectedKey = state.SelectedKey;
-        control.ItemsSource = state.Items;
+        control.ItemsSource = ItemList.Create(state.Items);
     }
 
     /// <summary>Selects the key of a segment that the user checks.</summary>
@@ -145,7 +141,7 @@ public partial class SegmentedControl : ItemsControl
     /// <param name="e">Not used.</param>
     private void OnSegmentChecked(object sender, RoutedEventArgs e)
     {
-        if (_isUpdating || sender is not RadioButton { Tag: SegmentItem item })
+        if (_state.IsUpdating || sender is not RadioButton { Tag: SegmentItem item })
         {
             return;
         }
@@ -158,9 +154,9 @@ public partial class SegmentedControl : ItemsControl
     /// <param name="isChecked">Whether the segment is selected.</param>
     private void Check(RadioButton segment, bool isChecked)
     {
-        _isUpdating = true;
+        _state = _state with { IsUpdating = true };
         segment.IsChecked = isChecked;
-        _isUpdating = false;
+        _state = _state with { IsUpdating = false };
     }
 
     /// <summary>Checks the segment with the selected key.</summary>

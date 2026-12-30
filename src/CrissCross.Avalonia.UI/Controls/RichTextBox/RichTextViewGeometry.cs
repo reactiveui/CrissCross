@@ -15,6 +15,42 @@ namespace CrissCross.Avalonia.UI.Controls;
 /// <summary>Finds text in the view that the editor shows: its pages, its formatted text, or the text of its text box.</summary>
 internal static class RichTextViewGeometry
 {
+    /// <summary>The usual width of a letter, as a part of the font size.</summary>
+    private const double LetterWidth = 0.6;
+
+    /// <summary>The usual height of a line, as a part of the font size.</summary>
+    private const double LineHeight = 1.4;
+
+    /// <summary>Estimates the size of a letter before any text is shown.</summary>
+    /// <param name="fontSize">The font size.</param>
+    /// <returns>The size, at least 1 in each direction.</returns>
+    internal static Size EstimateLetterSize(double fontSize) => new(Math.Max(1, fontSize * LetterWidth), Math.Max(1, fontSize * LineHeight));
+
+    /// <summary>Estimates the position nearest a point before any text is shown.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="point">The point, from the start of the text.</param>
+    /// <param name="fontSize">The font size.</param>
+    /// <returns>The position, which is never inside a line ending.</returns>
+    internal static int EstimatePosition(string text, Point point, double fontSize)
+    {
+        var letter = EstimateLetterSize(fontSize);
+        var start = 0;
+        for (var line = (int)(Math.Max(0, point.Y) / letter.Height); line > 0; line--)
+        {
+            var ending = text.IndexOf('\n', start);
+            if (ending < 0)
+            {
+                return text.Length;
+            }
+
+            start = ending + 1;
+        }
+
+        var length = text.AsSpan(start).IndexOfAny('\r', '\n');
+        var column = (int)Math.Round(Math.Max(0, point.X) / letter.Width, MidpointRounding.AwayFromZero);
+        return start + Math.Min(column, length < 0 ? text.Length - start : length);
+    }
+
     /// <summary>Finds the document position nearest a point.</summary>
     /// <param name="view">The view.</param>
     /// <param name="point">The point, in the coordinates of the view.</param>
@@ -56,7 +92,7 @@ internal static class RichTextViewGeometry
     /// <summary>Finds the positions where each line starts and ends.</summary>
     /// <param name="view">The view.</param>
     /// <returns>The lines, in reading order.</returns>
-    internal static List<(int Start, int End)> GetLines(Control view)
+    internal static List<DocumentRange> GetLines(Control view)
     {
         if (view is PagedDocumentPresenter pages)
         {
@@ -68,10 +104,10 @@ internal static class RichTextViewGeometry
             return formatted.GetAutomationLineRanges();
         }
 
-        var lines = new List<(int Start, int End)>();
+        var lines = new List<DocumentRange>();
         foreach (var line in ((TextPresenter)view).TextLayout.TextLines)
         {
-            lines.Add((line.FirstTextSourceIndex, line.FirstTextSourceIndex + line.Length));
+            lines.Add(new(line.FirstTextSourceIndex, line.FirstTextSourceIndex + line.Length));
         }
 
         return lines;

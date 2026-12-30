@@ -1,7 +1,7 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:cc="clr-namespace:CrissCross.Reactive.Avalonia;assembly=CrissCross.Avalonia.Reactive">
-  <Style Selector="cc|ReactiveTransitioningContentControl">
+  <Style Selector="cc|ReactiveTransitioningContentControl, cc|ViewModelRoutedViewHost">
     <Setter Property="Template">
       <ControlTemplate>
         <Panel>

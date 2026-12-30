@@ -15,57 +15,60 @@ using CrissCross.WinUI.UI.Controls;
 namespace CrissCross.WinUI.UI.Tests;
 #endif
 
-/// <summary>Checks how the date picker synchronizes its calendar.</summary>
+/// <summary>Checks the calendar that <see cref="CalendarDatePicker"/> opens.</summary>
 public sealed class CalendarDatePickerTests
 {
-    /// <summary>Opening creates a calendar that follows date, weekday and today-highlight changes and can be reopened.</summary>
-    /// <returns>The completion of the test.</returns>
+    /// <summary>The distance of the second date from the first.</summary>
+    private const int DaysLater = 10;
+
+    /// <summary>The opened calendar follows the date, the first weekday and the today highlight, and opens again.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
     [Test]
-    public async Task OpenCalendar_CopiesPropertiesAndReusesPopup()
+    public async Task OpenedCalendar_FollowsThePickerAndReopens()
     {
-        var result = true;
-        await WinUiThread.Run(async () =>
+        var first = new DateTimeOffset(2024, 5, 10, 12, 0, 0, TimeSpan.Zero);
+        var second = first.AddDays(DaysLater);
+        var picker = new CalendarDatePicker { Date = first, FirstDayOfWeek = DayOfWeek.Monday, IsTodayHighlighted = true };
+        var seen = string.Empty;
+
+        await TestWindow.Show(picker, async () =>
         {
-            var first = new DateTimeOffset(2024, 5, 10, 12, 0, 0, TimeSpan.Zero);
-            var second = new DateTimeOffset(2024, 5, 20, 12, 0, 0, TimeSpan.Zero);
-            var picker = new CalendarDatePicker { Date = first, FirstDayOfWeek = DayOfWeek.Monday, IsTodayHighlighted = true };
-            await TestWindow.Show(picker, async () =>
-            {
-                picker.IsCalendarOpen = true;
-                Calendar? calendar = null;
-                foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(picker.XamlRoot))
-                {
-                    if (popup.Child is not Calendar child)
-                    {
-                        continue;
-                    }
+            picker.IsCalendarOpen = true;
+            var calendar = await OpenCalendar(picker);
+            var copied = $"{calendar.SelectedDate == first} {calendar.FirstDayOfWeek == WindowsDayOfWeek.Monday} {calendar.IsTodayHighlighted}";
 
-                    calendar = child;
-                    break;
-                }
+            picker.Date = second;
+            picker.FirstDayOfWeek = DayOfWeek.Sunday;
+            picker.IsTodayHighlighted = false;
+            var changed = $"{calendar.SelectedDate == second} {calendar.FirstDayOfWeek == WindowsDayOfWeek.Sunday} {calendar.IsTodayHighlighted}";
 
-                await Assert.That(calendar).IsNotNull();
-                await Assert.That(calendar!.SelectedDate).IsEqualTo(first);
-                await Assert.That(calendar.FirstDayOfWeek).IsEqualTo(WindowsDayOfWeek.Monday);
-                await Assert.That(calendar.IsTodayHighlighted).IsTrue();
-
-                picker.Date = second;
-                picker.FirstDayOfWeek = DayOfWeek.Sunday;
-                picker.IsTodayHighlighted = false;
-                await Assert.That(calendar.SelectedDate).IsEqualTo(second);
-                await Assert.That(calendar.FirstDayOfWeek).IsEqualTo(WindowsDayOfWeek.Sunday);
-                await Assert.That(calendar.IsTodayHighlighted).IsFalse();
-
-                picker.IsCalendarOpen = false;
-                await Assert.That(picker.IsCalendarOpen).IsFalse();
-                picker.IsCalendarOpen = true;
-                await Assert.That(picker.IsCalendarOpen).IsTrue();
-                await Assert.That(calendar.SelectedDate).IsEqualTo(second);
-                picker.IsCalendarOpen = false;
-            });
-            result = picker.IsCalendarOpen;
+            picker.IsCalendarOpen = false;
+            _ = await TestWindow.WaitUntil(() => VisualTreeHelper.GetOpenPopupsForXamlRoot(picker.XamlRoot).Count == 0);
+            picker.IsCalendarOpen = true;
+            var again = await OpenCalendar(picker);
+            seen = $"{copied}|{changed}|{ReferenceEquals(again, calendar)} {again.SelectedDate == second}";
+            picker.IsCalendarOpen = false;
         });
 
-        await Assert.That(result).IsFalse();
+        await Assert.That(seen).IsEqualTo("True True True|True True False|True True");
+    }
+
+    /// <summary>Waits for the calendar of a picker to be on screen.</summary>
+    /// <param name="picker">The picker.</param>
+    /// <returns>The calendar.</returns>
+    /// <exception cref="InvalidOperationException">No calendar opened.</exception>
+    private static async Task<Calendar> OpenCalendar(CalendarDatePicker picker)
+    {
+        Calendar? calendar = null;
+        _ = await TestWindow.WaitUntil(() =>
+        {
+            foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(picker.XamlRoot))
+            {
+                calendar = popup.Child as Calendar ?? calendar;
+            }
+
+            return calendar is not null;
+        });
+        return calendar ?? throw new InvalidOperationException("The calendar did not open.");
     }
 }

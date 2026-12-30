@@ -9,40 +9,40 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="controls:DataPager">
-          <StackPanel Orientation="Horizontal">
+          <StackPanel x:DataType="controls:DataPager" Orientation="Horizontal">
               <Button
                 MinWidth="42"
                 Margin="0,0,6,0"
                 Command="{Binding FirstPageCommand, RelativeSource={RelativeSource TemplatedParent}}"
                 Content="First"
-                IsEnabled="{Binding PaginationState.CanGoFirst, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}"
+                IsEnabled="{Binding PaginationState, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ModelMemberConverter}, ConverterParameter=CanGoFirst, FallbackValue=False}"
               />
               <Button
                 MinWidth="42"
                 Margin="0,0,6,0"
                 Command="{Binding PreviousPageCommand, RelativeSource={RelativeSource TemplatedParent}}"
                 Content="Prev"
-                IsEnabled="{Binding PaginationState.CanGoPrevious, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}"
+                IsEnabled="{Binding PaginationState, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ModelMemberConverter}, ConverterParameter=CanGoPrevious, FallbackValue=False}"
               />
               <Button
                 MinWidth="42"
                 Margin="0,0,6,0"
                 Command="{Binding NextPageCommand, RelativeSource={RelativeSource TemplatedParent}}"
                 Content="Next"
-                IsEnabled="{Binding PaginationState.CanGoNext, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}"
+                IsEnabled="{Binding PaginationState, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ModelMemberConverter}, ConverterParameter=CanGoNext, FallbackValue=False}"
               />
               <Button
                 MinWidth="42"
                 Margin="0"
                 Command="{Binding LastPageCommand, RelativeSource={RelativeSource TemplatedParent}}"
                 Content="Last"
-                IsEnabled="{Binding PaginationState.CanGoLast, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}"
+                IsEnabled="{Binding PaginationState, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ModelMemberConverter}, ConverterParameter=CanGoLast, FallbackValue=False}"
               />
             <TextBlock
               Margin="12,0,0,0"
               VerticalAlignment="Center"
               Opacity="0.72"
-              Text="{Binding PaginationState.SummaryText, RelativeSource={RelativeSource TemplatedParent}}"
+              Text="{Binding PaginationState, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ModelMemberConverter}, ConverterParameter=SummaryText}"
             />
           </StackPanel>
         </ControlTemplate>

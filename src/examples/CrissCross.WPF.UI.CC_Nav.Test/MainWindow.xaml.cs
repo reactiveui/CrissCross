@@ -20,6 +20,9 @@ public partial class MainWindow
         Navigation = Breadcrumb;
 
         Loaded += OnLoaded;
+
+        // Activation follows the load event, so it has to be asked for before the window loads.
+        _ = this.WhenActivated(Activate);
     }
 
     /// <summary>Gets the breadcrumb bar that other types use to navigate.</summary>
@@ -28,14 +31,13 @@ public partial class MainWindow
     /// </value>
     public static BreadcrumbBar? Navigation { get; private set; }
 
-    /// <summary>Starts to follow the system theme and sets up activation when the window first loads.</summary>
+    /// <summary>Starts to follow the system theme when the window first loads.</summary>
     /// <param name="sender">The event source.</param>
     /// <param name="e">The event data.</param>
     private void OnLoaded(object sender, System.Windows.RoutedEventArgs e)
     {
         Loaded -= OnLoaded;
         Appearance.SystemThemeWatcher.Watch(this);
-        _ = this.WhenActivated(Activate);
     }
 
     /// <summary>Sets up the back button and opens the main view.</summary>

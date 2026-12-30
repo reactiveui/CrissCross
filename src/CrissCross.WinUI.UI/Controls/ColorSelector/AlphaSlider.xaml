@@ -9,7 +9,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="pickers:AlphaSlider">
-          <Grid>
+          <Grid x:DataType="pickers:AlphaSlider">
             <Grid Height="12">
               <pickers:TransparencyPattern CornerRadius="5" />
               <sliders:RgbColorSlider

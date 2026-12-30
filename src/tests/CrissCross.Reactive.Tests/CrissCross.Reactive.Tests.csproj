@@ -3,14 +3,13 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <TargetFrameworks>$(CrissCrossModernTargets)</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\CrissCross.Reactive\CrissCross.Reactive.csproj" />
-    <ProjectReference Include="..\..\CrissCross.MAUI.Reactive\CrissCross.MAUI.Reactive.csproj" />
     <Using Include="TUnit.Core" />
     <Using Include="TUnit.Assertions" />
     <Using Include="TUnit.Assertions.Extensions" />
@@ -20,16 +19,18 @@
     <Using Include="ReactiveUI.Reactive" />
   </ItemGroup>
 
+  <!-- The gallery tests read source files and the tracked type tests need the source generator, so both stay in CrissCross.Tests. -->
   <ItemGroup>
-    <Compile Include="..\CrissCross.Tests\ApplicationControlStateTests.cs" Link="Shared\ApplicationControlStateTests.cs" />
-    <Compile Include="..\CrissCross.Tests\BidirectionalNavigationRegistryTests.cs" Link="Shared\BidirectionalNavigationRegistryTests.cs" />
-    <Compile Include="..\CrissCross.Tests\CoverageCompletionTests.cs" Link="Shared\CoverageCompletionTests.cs" />
-    <Compile Include="..\CrissCross.Tests\EventSignalTests.cs" Link="Shared\EventSignalTests.cs" />
-    <Compile Include="..\CrissCross.Tests\ICustomerPageView.cs" Link="Shared\ICustomerPageView.cs" />
-    <Compile Include="..\CrissCross.Tests\ICustomerPageViewModel.cs" Link="Shared\ICustomerPageViewModel.cs" />
-    <Compile Include="..\CrissCross.Tests\NavigationJournalTests.cs" Link="Shared\NavigationJournalTests.cs" />
-    <Compile Include="..\CrissCross.Tests\SemanticThemePaletteTests.cs" Link="Shared\SemanticThemePaletteTests.cs" />
-    <Compile Include="..\CrissCross.Tests\StateModelEdgeCaseTests.cs" Link="Shared\StateModelEdgeCaseTests.cs" />
-    <Compile Include="..\CrissCross.Tests\ProcessValueStateTests.cs" Link="Shared\ProcessValueStateTests.cs" />
+    <Compile Include="..\CrissCross.Tests\*.cs"
+             Exclude="..\CrissCross.Tests\*Gallery*.cs;..\CrissCross.Tests\MauiExampleTests.cs;..\CrissCross.Tests\SolutionFilterTests.cs;..\CrissCross.Tests\TrackedLayout.cs;..\CrissCross.Tests\TrackedShape.cs;..\CrissCross.Tests\TrackedWindow.cs;..\CrissCross.Tests\TrackedTypeAccessorsTests.cs;..\CrissCross.Tests\TrackedTypeRegistryTests.cs"
+             Link="Shared\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\Drawn\*.cs" LinkBase="Drawn" />
+    <Compile Include="..\Shared\Generators\*.cs" LinkBase="Generators" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\Executors\SharedInstallation.cs" Link="Helpers\%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

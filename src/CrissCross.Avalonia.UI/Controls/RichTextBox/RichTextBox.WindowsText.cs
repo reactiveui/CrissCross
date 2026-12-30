@@ -65,12 +65,12 @@ public partial class RichTextBox
     /// <summary>Gets actual page slices or formatted lines.</summary>
     /// <param name="pages">Whether to return page ranges.</param>
     /// <returns>Document ranges in reading order.</returns>
-    internal List<(int Start, int End)> GetAutomationUnitRanges(bool pages)
+    internal List<DocumentRange> GetAutomationUnitRanges(bool pages)
     {
         var view = GetShownTextView();
         if (pages)
         {
-            return view is PagedDocumentPresenter presenter ? presenter.GetAutomationUnitRanges(pages: true) : [(0, Document.Length)];
+            return view is PagedDocumentPresenter presenter ? presenter.GetAutomationUnitRanges(pages: true) : [new(0, Document.Length)];
         }
 
         return view is null ? [] : RichTextViewGeometry.GetLines(view);
@@ -109,12 +109,8 @@ public partial class RichTextBox
                 continue;
             }
 
-            if (ancestor.TransformToVisual(root) is not { } transform)
-            {
-                return default;
-            }
-
-            clip = clip.Intersect(new Rect(ancestor.Bounds.Size).TransformToAABB(transform));
+            // An ancestor of the presenter is in the same visual tree, so its bounds can always be translated.
+            clip = clip.Intersect(new Rect(ancestor.Bounds.Size).TransformToAABB(ancestor.TransformToVisual(root)!.Value));
         }
 
         return clip;

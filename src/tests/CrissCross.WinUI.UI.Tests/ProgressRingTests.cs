@@ -37,11 +37,8 @@ public sealed class ProgressRingTests
     {
         const double halfCircle = 180D;
         var angle = 0D;
-        await WinUiThread.Run(async () =>
-        {
-            var ring = new ProgressRing { IsIndeterminate = true, IsEnabled = false };
-            await TestWindow.Show(ring, () => angle = TestWindow.Find<Arc>(ring, nameof(Arc))!.EndAngle);
-        });
+        var ring = new ProgressRing { IsIndeterminate = true, IsEnabled = false };
+        await TestWindow.Show(ring, () => angle = TestWindow.Find<Arc>(ring, nameof(Arc))!.EndAngle);
 
         await Assert.That(angle).IsEqualTo(halfCircle);
     }

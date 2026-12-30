@@ -1,4 +1,4 @@
-﻿<nav:NavigationWindow
+<nav:NavigationWindow
     x:Class="CrissCross.Avalonia.UI.Gallery.Views.MainWindow"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -9,9 +9,10 @@
     Title="CrissCross Avalonia UI Gallery"
     Width="1200"
     Height="800"
-    x:DataType="vm:MainViewModel">
-    <nav:NavigationWindow.Styles>
-        <Style Selector="nav|NavigationWindow">
+    x:DataType="vm:MainViewModel"
+    x:TypeArguments="vm:MainViewModel">
+    <Window.Styles>
+        <Style Selector="Window">
             <Setter Property="Background" Value="{DynamicResource WindowBackground}" />
             <Setter Property="Foreground" Value="{DynamicResource WindowForeground}" />
         </Style>
@@ -32,5 +33,5 @@
         <Style Selector="ui|TextBlock.gallery-shell-text">
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
         </Style>
-    </nav:NavigationWindow.Styles>
+    </Window.Styles>
 </nav:NavigationWindow>

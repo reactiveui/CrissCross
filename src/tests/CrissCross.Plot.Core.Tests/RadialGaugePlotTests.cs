@@ -36,17 +36,23 @@ public sealed class RadialGaugePlotTests
         plot.Axes.SetLimits(left, left + Span, bottom, bottom + Span);
         using var picture = Draw(plot);
         var origin = plot.GetPixel(Coordinates.Origin);
-        var (first, last, top, low) = (Size, 0, Size, 0);
+        var first = Size;
+        var last = 0;
+        var top = Size;
+        var low = 0;
         for (var index = 0; index < Size * Size; index++)
         {
-            var (row, column) = Math.DivRem(index, Size);
+            var row = index / Size;
+            var column = index % Size;
             if (picture.GetPixel(column, row) != SKColors.Red)
             {
                 continue;
             }
 
-            (first, last) = (Math.Min(first, column), Math.Max(last, column + 1));
-            (top, low) = (Math.Min(top, row), Math.Max(low, row + 1));
+            first = Math.Min(first, column);
+            last = Math.Max(last, column + 1);
+            top = Math.Min(top, row);
+            low = Math.Max(low, row + 1);
         }
 
         await Assert.That(new PixelRect(first, last, low, top).Center.DistanceFrom(origin)).IsLessThan(Edge);
@@ -67,7 +73,10 @@ public sealed class RadialGaugePlotTests
     public async Task Caps_ApplyToTheirOwnEnds(SKStrokeCap start, SKStrokeCap end, bool isClockwise)
     {
         using var plot = CreatePlot(out var gauge);
-        (gauge.StartCap, gauge.EndCap, gauge.Clockwise, gauge.MaximumAngle) = (start, end, isClockwise, HalfTurn);
+        gauge.StartCap = start;
+        gauge.EndCap = end;
+        gauge.Clockwise = isClockwise;
+        gauge.MaximumAngle = HalfTurn;
         using var picture = Draw(plot);
         var origin = plot.GetPixel(Coordinates.Origin);
         var radius = plot.GetPixel(new(1, 0)).X - origin.X;
@@ -91,7 +100,7 @@ public sealed class RadialGaugePlotTests
         gauge.Update([1], [Colors.Blue]);
         await Assert.That(gauge.Colors).IsEquivalentTo([Colors.Blue]);
         gauge.Update([1, 1], [Colors.Red, Colors.Blue]);
-        await Assert.That(gauge.GaugeCount).IsEqualTo(gauge.Colors.Length);
+        await Assert.That(gauge.GaugeCount).IsEqualTo(gauge.Colors.Count);
         await Assert.That(gauge.ToString()).Contains("2 gauges");
 
         await Assert.That(() => gauge.Update([1])).Throws<ArgumentException>();

@@ -2,7 +2,6 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace CrissCross.Plot.Statistics;
@@ -330,11 +329,25 @@ public static class Descriptive
 
     /// <summary>Returns the mean of a row or column, ignoring NaN values.</summary>
     /// <param name="values">The two-dimensional values.</param>
+    /// <returns>The mean, or NaN when no non-NaN values remain.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double NanMean(RectangularGrid<double> values) =>
+        NanMean(values, 0, null);
+
+    /// <summary>Returns the mean of a row or column, ignoring NaN values.</summary>
+    /// <param name="values">The two-dimensional values.</param>
+    /// <param name="row">The row to use when <c>column</c> is <see langword="null"/>.</param>
+    /// <returns>The mean, or NaN when no non-NaN values remain.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double NanMean(RectangularGrid<double> values, uint row) =>
+        NanMean(values, row, null);
+
+    /// <summary>Returns the mean of a row or column, ignoring NaN values.</summary>
+    /// <param name="values">The two-dimensional values.</param>
     /// <param name="row">The row to use when <paramref name="column"/> is <see langword="null"/>.</param>
     /// <param name="column">The column to use, or <see langword="null"/> to use <paramref name="row"/>.</param>
     /// <returns>The mean, or NaN when no non-NaN values remain.</returns>
-    [SuppressMessage("RoslynCommonAnalyzers", "SST2309", Justification = "Optional row and column defaults are part of the established public API; removing them would break source compatibility.")]
-    public static double NanMean(RectangularGrid<double> values, uint row = 0, uint? column = null)
+    public static double NanMean(RectangularGrid<double> values, uint row, uint? column)
     {
         var vector = ArrayToVector(values, row, column);
         return NanMean(vector);
@@ -358,11 +371,25 @@ public static class Descriptive
 
     /// <summary>Returns the sample variance of a row or column, ignoring NaN values.</summary>
     /// <param name="values">The two-dimensional values.</param>
+    /// <returns>The sample variance, or NaN when fewer than two values remain.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double NanVariance(RectangularGrid<double> values) =>
+        NanVariance(values, 0, null);
+
+    /// <summary>Returns the sample variance of a row or column, ignoring NaN values.</summary>
+    /// <param name="values">The two-dimensional values.</param>
+    /// <param name="row">The row to use when <c>column</c> is <see langword="null"/>.</param>
+    /// <returns>The sample variance, or NaN when fewer than two values remain.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double NanVariance(RectangularGrid<double> values, uint row) =>
+        NanVariance(values, row, null);
+
+    /// <summary>Returns the sample variance of a row or column, ignoring NaN values.</summary>
+    /// <param name="values">The two-dimensional values.</param>
     /// <param name="row">The row to use when <paramref name="column"/> is <see langword="null"/>.</param>
     /// <param name="column">The column to use, or <see langword="null"/> to use <paramref name="row"/>.</param>
     /// <returns>The sample variance, or NaN when fewer than two values remain.</returns>
-    [SuppressMessage("RoslynCommonAnalyzers", "SST2309", Justification = "Optional row and column defaults are part of the established public API; removing them would break source compatibility.")]
-    public static double NanVariance(RectangularGrid<double> values, uint row = 0, uint? column = null)
+    public static double NanVariance(RectangularGrid<double> values, uint row, uint? column)
     {
         var vector = ArrayToVector(values, row, column);
         return NanVariance(vector);
@@ -386,11 +413,25 @@ public static class Descriptive
 
     /// <summary>Returns the population variance of a row or column, ignoring NaN values.</summary>
     /// <param name="values">The two-dimensional values.</param>
+    /// <returns>The population variance, or NaN when fewer than two values remain.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double NanVarianceP(RectangularGrid<double> values) =>
+        NanVarianceP(values, 0, null);
+
+    /// <summary>Returns the population variance of a row or column, ignoring NaN values.</summary>
+    /// <param name="values">The two-dimensional values.</param>
+    /// <param name="row">The row to use when <c>column</c> is <see langword="null"/>.</param>
+    /// <returns>The population variance, or NaN when fewer than two values remain.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double NanVarianceP(RectangularGrid<double> values, uint row) =>
+        NanVarianceP(values, row, null);
+
+    /// <summary>Returns the population variance of a row or column, ignoring NaN values.</summary>
+    /// <param name="values">The two-dimensional values.</param>
     /// <param name="row">The row to use when <paramref name="column"/> is <see langword="null"/>.</param>
     /// <param name="column">The column to use, or <see langword="null"/> to use <paramref name="row"/>.</param>
     /// <returns>The population variance, or NaN when fewer than two values remain.</returns>
-    [SuppressMessage("RoslynCommonAnalyzers", "SST2309", Justification = "Optional row and column defaults are part of the established public API; removing them would break source compatibility.")]
-    public static double NanVarianceP(RectangularGrid<double> values, uint row = 0, uint? column = null)
+    public static double NanVarianceP(RectangularGrid<double> values, uint row, uint? column)
     {
         var vector = ArrayToVector(values, row, column);
         return NanVarianceP(vector);
@@ -409,11 +450,25 @@ public static class Descriptive
 
     /// <summary>Returns the sample standard deviation of a row or column, ignoring NaN values.</summary>
     /// <param name="values">The two-dimensional values.</param>
+    /// <returns>The sample standard deviation.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double NanStandardDeviation(RectangularGrid<double> values) =>
+        NanStandardDeviation(values, 0, null);
+
+    /// <summary>Returns the sample standard deviation of a row or column, ignoring NaN values.</summary>
+    /// <param name="values">The two-dimensional values.</param>
+    /// <param name="row">The row to use when <c>column</c> is <see langword="null"/>.</param>
+    /// <returns>The sample standard deviation.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double NanStandardDeviation(RectangularGrid<double> values, uint row) =>
+        NanStandardDeviation(values, row, null);
+
+    /// <summary>Returns the sample standard deviation of a row or column, ignoring NaN values.</summary>
+    /// <param name="values">The two-dimensional values.</param>
     /// <param name="row">The row to use when <paramref name="column"/> is <see langword="null"/>.</param>
     /// <param name="column">The column to use, or <see langword="null"/> to use <paramref name="row"/>.</param>
     /// <returns>The sample standard deviation.</returns>
-    [SuppressMessage("RoslynCommonAnalyzers", "SST2309", Justification = "Optional row and column defaults are part of the established public API; removing them would break source compatibility.")]
-    public static double NanStandardDeviation(RectangularGrid<double> values, uint row = 0, uint? column = null)
+    public static double NanStandardDeviation(RectangularGrid<double> values, uint row, uint? column)
     {
         var vector = ArrayToVector(values, row, column);
         return NanStandardDeviation(vector);
@@ -432,11 +487,25 @@ public static class Descriptive
 
     /// <summary>Returns the population standard deviation of a row or column, ignoring NaN values.</summary>
     /// <param name="values">The two-dimensional values.</param>
+    /// <returns>The population standard deviation.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double NanStandardDeviationP(RectangularGrid<double> values) =>
+        NanStandardDeviationP(values, 0, null);
+
+    /// <summary>Returns the population standard deviation of a row or column, ignoring NaN values.</summary>
+    /// <param name="values">The two-dimensional values.</param>
+    /// <param name="row">The row to use when <c>column</c> is <see langword="null"/>.</param>
+    /// <returns>The population standard deviation.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double NanStandardDeviationP(RectangularGrid<double> values, uint row) =>
+        NanStandardDeviationP(values, row, null);
+
+    /// <summary>Returns the population standard deviation of a row or column, ignoring NaN values.</summary>
+    /// <param name="values">The two-dimensional values.</param>
     /// <param name="row">The row to use when <paramref name="column"/> is <see langword="null"/>.</param>
     /// <param name="column">The column to use, or <see langword="null"/> to use <paramref name="row"/>.</param>
     /// <returns>The population standard deviation.</returns>
-    [SuppressMessage("RoslynCommonAnalyzers", "SST2309", Justification = "Optional row and column defaults are part of the established public API; removing them would break source compatibility.")]
-    public static double NanStandardDeviationP(RectangularGrid<double> values, uint row = 0, uint? column = null)
+    public static double NanStandardDeviationP(RectangularGrid<double> values, uint row, uint? column)
     {
         var vector = ArrayToVector(values, row, column);
         return NanStandardDeviationP(vector);
@@ -455,11 +524,25 @@ public static class Descriptive
 
     /// <summary>Returns the NaN-aware standard error of a row or column.</summary>
     /// <param name="values">The two-dimensional values.</param>
+    /// <returns>The standard error, or NaN when no values remain.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double NanStandardError(RectangularGrid<double> values) =>
+        NanStandardError(values, 0, null);
+
+    /// <summary>Returns the NaN-aware standard error of a row or column.</summary>
+    /// <param name="values">The two-dimensional values.</param>
+    /// <param name="row">The row to use when <c>column</c> is <see langword="null"/>.</param>
+    /// <returns>The standard error, or NaN when no values remain.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double NanStandardError(RectangularGrid<double> values, uint row) =>
+        NanStandardError(values, row, null);
+
+    /// <summary>Returns the NaN-aware standard error of a row or column.</summary>
+    /// <param name="values">The two-dimensional values.</param>
     /// <param name="row">The row to use when <paramref name="column"/> is <see langword="null"/>.</param>
     /// <param name="column">The column to use, or <see langword="null"/> to use <paramref name="row"/>.</param>
     /// <returns>The standard error, or NaN when no values remain.</returns>
-    [SuppressMessage("RoslynCommonAnalyzers", "SST2309", Justification = "Optional row and column defaults are part of the established public API; removing them would break source compatibility.")]
-    public static double NanStandardError(RectangularGrid<double> values, uint row = 0, uint? column = null)
+    public static double NanStandardError(RectangularGrid<double> values, uint row, uint? column)
     {
         var vector = ArrayToVector(values, row, column);
         return NanStandardError(vector);
@@ -487,12 +570,28 @@ public static class Descriptive
 
     /// <summary>Extracts a row or column from a 2D array.</summary>
     /// <param name="values">The two-dimensional values.</param>
+    /// <returns>The extracted row or column.</returns>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="values"/> is empty.</exception>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double[] ArrayToVector(RectangularGrid<double> values) =>
+        ArrayToVector(values, 0, null);
+
+    /// <summary>Extracts a row or column from a 2D array.</summary>
+    /// <param name="values">The two-dimensional values.</param>
+    /// <param name="row">The row to extract when <c>column</c> is <see langword="null"/>.</param>
+    /// <returns>The extracted row or column.</returns>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="values"/> is empty.</exception>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double[] ArrayToVector(RectangularGrid<double> values, uint? row) =>
+        ArrayToVector(values, row, null);
+
+    /// <summary>Extracts a row or column from a 2D array.</summary>
+    /// <param name="values">The two-dimensional values.</param>
     /// <param name="row">The row to extract when <paramref name="column"/> is <see langword="null"/>.</param>
     /// <param name="column">The column to extract, or <see langword="null"/> to extract <paramref name="row"/>.</param>
     /// <returns>The extracted row or column.</returns>
     /// <exception cref="ArgumentException">Thrown when <paramref name="values"/> is empty.</exception>
-    [SuppressMessage("RoslynCommonAnalyzers", "SST2309", Justification = "Optional row and column defaults are part of the established public API; removing them would break source compatibility.")]
-    public static double[] ArrayToVector(RectangularGrid<double> values, uint? row = 0, uint? column = null)
+    public static double[] ArrayToVector(RectangularGrid<double> values, uint? row, uint? column)
     {
         if (values.GetLength(0) == 0)
         {
@@ -533,82 +632,49 @@ public static class Descriptive
     /// <summary>Calculates the mean of each column.</summary>
     /// <param name="values">The two-dimensional values.</param>
     /// <returns>The mean for each column.</returns>
-    public static double[] VerticalMean(RectangularGrid<double> values)
-    {
-        var result = new double[values.GetLength(1)];
-        for (int column = 0; column < result.Length; column++)
-        {
-            result[column] = Mean(VerticalSlice(values, column));
-        }
-
-        return result;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double[] VerticalMean(RectangularGrid<double> values) => PerColumn(values, Mean);
 
     /// <summary>Calculates the mean of each column while ignoring NaN values.</summary>
     /// <param name="values">The two-dimensional values.</param>
     /// <returns>The NaN-aware mean for each column.</returns>
-    public static double[] VerticalNanMean(RectangularGrid<double> values)
-    {
-        var result = new double[values.GetLength(1)];
-        for (int column = 0; column < result.Length; column++)
-        {
-            result[column] = NanMean(VerticalSlice(values, column));
-        }
-
-        return result;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double[] VerticalNanMean(RectangularGrid<double> values) => PerColumn(values, NanMean);
 
     /// <summary>Calculates the sample standard deviation of each column.</summary>
     /// <param name="values">The two-dimensional values.</param>
     /// <returns>The sample standard deviation for each column.</returns>
-    public static double[] VerticalStandardDeviation(RectangularGrid<double> values)
-    {
-        var result = new double[values.GetLength(1)];
-        for (int column = 0; column < result.Length; column++)
-        {
-            result[column] = StandardDeviation(VerticalSlice(values, column));
-        }
-
-        return result;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double[] VerticalStandardDeviation(RectangularGrid<double> values) => PerColumn(values, StandardDeviation);
 
     /// <summary>Calculates the NaN-aware sample standard deviation of each column.</summary>
     /// <param name="values">The two-dimensional values.</param>
     /// <returns>The NaN-aware sample standard deviation for each column.</returns>
-    public static double[] VerticalNanStandardDeviation(RectangularGrid<double> values)
-    {
-        var result = new double[values.GetLength(1)];
-        for (int column = 0; column < result.Length; column++)
-        {
-            result[column] = NanStandardDeviation(VerticalSlice(values, column));
-        }
-
-        return result;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double[] VerticalNanStandardDeviation(RectangularGrid<double> values) => PerColumn(values, NanStandardDeviation);
 
     /// <summary>Calculates the standard error of each column.</summary>
     /// <param name="values">The two-dimensional values.</param>
     /// <returns>The standard error for each column.</returns>
-    public static double[] VerticalStandardError(RectangularGrid<double> values)
-    {
-        var result = new double[values.GetLength(1)];
-        for (int column = 0; column < result.Length; column++)
-        {
-            result[column] = StandardError(VerticalSlice(values, column));
-        }
-
-        return result;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double[] VerticalStandardError(RectangularGrid<double> values) => PerColumn(values, StandardError);
 
     /// <summary>Calculates the NaN-aware standard error of each column.</summary>
     /// <param name="values">The two-dimensional values.</param>
     /// <returns>The NaN-aware standard error for each column.</returns>
-    public static double[] VerticalNanStandardError(RectangularGrid<double> values)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double[] VerticalNanStandardError(RectangularGrid<double> values) => PerColumn(values, NanStandardError);
+
+    /// <summary>Works out one statistic for each column of a grid.</summary>
+    /// <param name="values">The two-dimensional values.</param>
+    /// <param name="statistic">The statistic of one column.</param>
+    /// <returns>The statistic of each column.</returns>
+    internal static double[] PerColumn(RectangularGrid<double> values, Func<double[], double> statistic)
     {
         var result = new double[values.GetLength(1)];
         for (int column = 0; column < result.Length; column++)
         {
-            result[column] = NanStandardError(VerticalSlice(values, column));
+            result[column] = statistic(VerticalSlice(values, column));
         }
 
         return result;

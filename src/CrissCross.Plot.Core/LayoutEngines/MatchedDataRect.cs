@@ -6,7 +6,7 @@ namespace CrissCross.Plot.LayoutEngines;
 /// <summary>Generates a layout that matches the data area of another plot.</summary>
 /// <param name="referencePlot">The plot whose data-area rectangle is matched.</param>
 [System.Diagnostics.DebuggerDisplay("MatchedDataRect: {ReferencePlot}")]
-public class MatchedDataRect(Plot referencePlot) : LayoutEngineBase, ILayoutEngine
+public class MatchedDataRect(Plot referencePlot) : ILayoutEngine
 {
     /// <summary>Gets the plot whose data-area rectangle is matched.</summary>
     private Plot ReferencePlot { get; } = referencePlot;
@@ -19,8 +19,8 @@ public class MatchedDataRect(Plot referencePlot) : LayoutEngineBase, ILayoutEngi
     public Layout GetLayout(PixelRect figureRect, Plot plot, Paint paint)
     {
         IEnumerable<IPanel> panels = plot.Axes.GetPanels();
-        var panelSizes = MeasurePanels(panels, paint);
-        var panelOffsets = GetPanelOffsets(panels, panelSizes);
+        var panelSizes = LayoutPanels.Measure(panels, paint);
+        var panelOffsets = LayoutPanels.GetOffsets(panels, panelSizes);
 
         var dataRect = ReferencePlot.RenderManager.LastRender.DataRect;
         return new(figureRect, dataRect, panelSizes, panelOffsets);

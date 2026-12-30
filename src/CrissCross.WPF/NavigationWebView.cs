@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media.Effects;
 using Microsoft.Web.WebView2.Core;
@@ -51,7 +52,8 @@ public class NavigationWebView : ContentControl, IDisposable, IUseNavigation, IA
     public static readonly DependencyProperty NavigationFrameProperty = DependencyProperty.Register(
         nameof(NavigationFrame),
         typeof(ViewModelRoutedViewHost),
-        typeof(NavigationWebView));
+        typeof(NavigationWebView),
+        new(NavigationFrameChanged));
 
     /// <summary>The transition property.</summary>
     public static readonly DependencyProperty TransitionProperty = DependencyProperty.Register(
@@ -106,18 +108,30 @@ public class NavigationWebView : ContentControl, IDisposable, IUseNavigation, IA
     private readonly WebView2 _webBrowser;
 
     /// <summary>Holds the child window host that layers the routed navigation window over the browser.</summary>
-    private WindowHost<NavigationWindow>? _navigationWindowHost;
+    private NavigationOverlayState _state;
 
     /// <summary>Records whether disposal has started so cleanup runs only once.</summary>
     private int _disposedValue;
 
     /// <summary>Initializes a new instance of the <see cref="NavigationWebView"/> class.</summary>
-    public NavigationWebView() =>
+    public NavigationWebView()
+    {
         _webBrowser = new() { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, };
+
+        // The browser changes these itself, so copy them back to keep this control's properties and bindings current.
+        _webBrowser.SourceChanged += (_, _) => SetCurrentValue(SourceProperty, _webBrowser.Source);
+        _webBrowser.ZoomFactorChanged += (_, _) => SetCurrentValue(ZoomFactorProperty, _webBrowser.ZoomFactor);
+    }
+
+    /// <inheritdoc/>
+    string? IUseNavigation.Name => NavigationFrame?.HostName ?? Name;
+
+    /// <inheritdoc/>
+    string? IUseHostedNavigation.Name => NavigationFrame?.HostName ?? Name;
 
     /// <summary>Gets an observable that reports whether the hosted navigator can return to a previous view.</summary>
     /// <remarks>Access this property after the control finishes loading and the navigation host is ready.</remarks>
-    public IObservable<bool?> CanNavigateBack => _navigationWindowHost!.Window.CanNavigateBack;
+    public IObservable<bool?> CanNavigateBack => _state.WindowHost!.Window.CanNavigateBack;
 
     /// <summary>Gets or sets a value indicating whether [navigate back is enabled].</summary>
     /// <value>
@@ -267,11 +281,8 @@ public class NavigationWebView : ContentControl, IDisposable, IUseNavigation, IA
     /// <value>
     /// The navigation frame.
     /// </value>
-    public ViewModelRoutedViewHost NavigationFrame
-    {
-        get => (ViewModelRoutedViewHost)GetValue(NavigationFrameProperty);
-        private set => SetValue(NavigationFrameProperty, value);
-    }
+    /// <remarks>This is <see langword="null"/> until the hosted window's template supplies a frame.</remarks>
+    public ViewModelRoutedViewHost NavigationFrame => (ViewModelRoutedViewHost)GetValue(NavigationFrameProperty);
 
     /// <summary>Gets or sets the transition.</summary>
     /// <value>
@@ -300,7 +311,7 @@ public class NavigationWebView : ContentControl, IDisposable, IUseNavigation, IA
     ///     If CoreWebView2 hasn't been initialized yet then does nothing.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void GoBack() => _webBrowser?.GoBack();
+    public void GoBack() => _webBrowser.GoBack();
 
     /// <summary>
     /// Navigates the WebView to the next page in the navigation history. Equivalent
@@ -309,14 +320,14 @@ public class NavigationWebView : ContentControl, IDisposable, IUseNavigation, IA
     ///     If CoreWebView2 hasn't been initialized yet then does nothing.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void GoForward() => _webBrowser?.GoForward();
+    public void GoForward() => _webBrowser.GoForward();
 
     /// <summary>
     /// Reloads the current page. Equivalent to calling Microsoft.Web.WebView2.Core.CoreWebView2.Reload
     ///     on Microsoft.Web.WebView2.Wpf.WebView2.CoreWebView2.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Reload() => _webBrowser?.Reload();
+    public void Reload() => _webBrowser.Reload();
 
     /// <summary>
     /// Stops all navigations and pending resource fetches. Equivalent to calling
@@ -324,7 +335,7 @@ public class NavigationWebView : ContentControl, IDisposable, IUseNavigation, IA
     ///     on Microsoft.Web.WebView2.Wpf.WebView2.CoreWebView2.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Stop() => _webBrowser?.Stop();
+    public void Stop() => _webBrowser.Stop();
 
     /// <summary>
     /// Initiates a navigation to htmlContent as source HTML of a new document. Equivalent
@@ -333,7 +344,7 @@ public class NavigationWebView : ContentControl, IDisposable, IUseNavigation, IA
     /// </summary>
     /// <param name="htmlContent">Content of the HTML.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void NavigateToString(string htmlContent) => _webBrowser?.NavigateToString(htmlContent);
+    public void NavigateToString(string htmlContent) => _webBrowser.NavigateToString(htmlContent);
 
     /// <summary>
     /// Executes JavaScript code from the javaScript parameter in the current top level
@@ -383,6 +394,18 @@ public class NavigationWebView : ContentControl, IDisposable, IUseNavigation, IA
         GC.SuppressFinalize(this);
     }
 
+    /// <summary>Makes the control's navigation frame follow the hosted window's, which its template supplies.</summary>
+    /// <param name="view">The control.</param>
+    /// <param name="window">The hosted window.</param>
+    internal static void BindFrame(NavigationWebView view, NavigationWindow window)
+    {
+        _ = BindingOperations.SetBinding(
+            view,
+            NavigationFrameProperty,
+            new Binding { Source = window, Path = new(NavigationWindow.NavigationFrameProperty), Mode = BindingMode.OneWay });
+        _ = window.ApplyTemplate();
+    }
+
     /// <summary>Raises the <see cref="E:System.Windows.FrameworkElement.Initialized" /> event. This method is invoked
     /// whenever <see cref="P:System.Windows.FrameworkElement.IsInitialized" /> is set to <see langword="true" />
     /// internally.</summary>
@@ -390,18 +413,27 @@ public class NavigationWebView : ContentControl, IDisposable, IUseNavigation, IA
     protected override void OnInitialized(EventArgs e)
     {
         base.OnInitialized(e);
+        if (Volatile.Read(ref _disposedValue) != 0)
+        {
+            return;
+        }
 
-        _navigationWindowHost = new(Name);
-        _navigationWindowHost.Window.HorizontalAlignment = HorizontalAlignment;
-        _navigationWindowHost.Window.VerticalAlignment = VerticalAlignment;
-        _navigationWindowHost.Window.NavigateBackIsEnabled = NavigateBackIsEnabled;
-        _navigationWindowHost.Window.Transition = Transition;
+        WindowHost<NavigationWindow> windowHost = new(Name);
+        _state = _state with { WindowHost = windowHost };
+        var window = windowHost.Window;
+        window.HorizontalAlignment = HorizontalAlignment;
+        window.VerticalAlignment = VerticalAlignment;
+        window.NavigateBackIsEnabled = NavigateBackIsEnabled;
+        window.Transition = Transition;
+        BindFrame(this, window);
 
         var layoutRoot = new Grid();
         _ = layoutRoot.Children.Add(_webBrowser);
-        _ = layoutRoot.Children.Add(_navigationWindowHost);
-        Content = layoutRoot;
-        AutoDisposePropertyChanged(this, new(AutoDisposeProperty, null, null));
+        _ = layoutRoot.Children.Add(windowHost);
+
+        // Content on this class is the overlay property; the visual tree belongs to the base property.
+        base.Content = layoutRoot;
+        UpdateAutoDispose(AutoDispose);
     }
 
     /// <summary>Releases unmanaged and - optionally - managed resources.</summary>
@@ -409,19 +441,27 @@ public class NavigationWebView : ContentControl, IDisposable, IUseNavigation, IA
     /// only unmanaged resources.</param>
     protected virtual void Dispose(bool disposing)
     {
-        if (Interlocked.Exchange(ref _disposedValue, 1) != 0)
-        {
-            return;
-        }
-
-        if (!disposing)
+        // A call without managed resources must leave the flag free for a later Dispose().
+        if (!disposing || Interlocked.Exchange(ref _disposedValue, 1) != 0)
         {
             return;
         }
 
         _webBrowser.Dispose();
-        _navigationWindowHost?.Close();
-        _navigationWindowHost?.Dispose();
+        _state.WindowHost?.Close();
+        _state.WindowHost?.Dispose();
+    }
+
+    /// <summary>Puts the overlay content into a newly supplied frame.</summary>
+    /// <param name="dependencyObject">The dependency object.</param>
+    /// <param name="args">The dependency property changed event arguments.</param>
+    private static void NavigationFrameChanged(DependencyObject dependencyObject, DependencyPropertyChangedEventArgs args)
+    {
+        // The window template shows only the routed host, so overlay content goes into the host.
+        if (args.NewValue is ViewModelRoutedViewHost frame && ((NavigationWebView)dependencyObject).Content is { } overlay)
+        {
+            frame.Content = overlay;
+        }
     }
 
     /// <summary>Copies the new background color to the browser.</summary>
@@ -429,60 +469,32 @@ public class NavigationWebView : ContentControl, IDisposable, IUseNavigation, IA
     /// <param name="args">The dependency property changed event arguments.</param>
     private static void DefaultBackgroundColorPropertyChanged(
         DependencyObject dependencyObject,
-        DependencyPropertyChangedEventArgs args)
-    {
-        if (dependencyObject is not NavigationWebView browser || args.NewValue is not System.Drawing.Color color)
-        {
-            return;
-        }
-
-        browser._webBrowser.DefaultBackgroundColor = color;
-    }
+        DependencyPropertyChangedEventArgs args) =>
+        ((NavigationWebView)dependencyObject)._webBrowser.DefaultBackgroundColor = (System.Drawing.Color)args.NewValue;
 
     /// <summary>Copies the new zoom factor to the browser.</summary>
     /// <param name="dependencyObject">The dependency object.</param>
     /// <param name="args">The dependency property changed event arguments.</param>
     private static void ZoomFactorPropertyChanged(
         DependencyObject dependencyObject,
-        DependencyPropertyChangedEventArgs args)
-    {
-        if (dependencyObject is not NavigationWebView browser || args.NewValue is not double zoom)
-        {
-            return;
-        }
-
-        browser._webBrowser.ZoomFactor = zoom;
-    }
+        DependencyPropertyChangedEventArgs args) =>
+        ((NavigationWebView)dependencyObject)._webBrowser.ZoomFactor = (double)args.NewValue;
 
     /// <summary>Updates whether the browser accepts items dragged from outside it.</summary>
     /// <param name="dependencyObject">The dependency object.</param>
     /// <param name="args">The dependency property changed event arguments.</param>
     private static void AllowExternalDropPropertyChanged(
         DependencyObject dependencyObject,
-        DependencyPropertyChangedEventArgs args)
-    {
-        if (dependencyObject is not NavigationWebView browser || args.NewValue is not bool allowDrop)
-        {
-            return;
-        }
-
-        browser._webBrowser.AllowExternalDrop = allowDrop;
-    }
+        DependencyPropertyChangedEventArgs args) =>
+        ((NavigationWebView)dependencyObject)._webBrowser.AllowExternalDrop = (bool)args.NewValue;
 
     /// <summary>Copies the new design-time foreground color to the browser.</summary>
     /// <param name="dependencyObject">The dependency object.</param>
     /// <param name="args">The dependency property changed event arguments.</param>
     private static void DesignModeForegroundColorChanged(
         DependencyObject dependencyObject,
-        DependencyPropertyChangedEventArgs args)
-    {
-        if (dependencyObject is not NavigationWebView browser || args.NewValue is not System.Drawing.Color color)
-        {
-            return;
-        }
-
-        browser._webBrowser.DesignModeForegroundColor = color;
-    }
+        DependencyPropertyChangedEventArgs args) =>
+        ((NavigationWebView)dependencyObject)._webBrowser.DesignModeForegroundColor = (System.Drawing.Color)args.NewValue;
 
     /// <summary>Navigates the browser when the source changes to a non-null URI.</summary>
     /// <param name="dependencyObject">The dependency object.</param>
@@ -502,12 +514,12 @@ public class NavigationWebView : ContentControl, IDisposable, IUseNavigation, IA
     /// <param name="args">The dependency property changed event arguments.</param>
     private static void NavigateBackChanged(DependencyObject dependencyObject, DependencyPropertyChangedEventArgs args)
     {
-        if (dependencyObject is not NavigationWebView browser || browser._navigationWindowHost?.Window is null)
+        if (dependencyObject is not NavigationWebView { _state.WindowHost: { } host })
         {
             return;
         }
 
-        browser._navigationWindowHost.Window.NavigateBackIsEnabled = (bool?)args.NewValue;
+        host.Window.NavigateBackIsEnabled = (bool?)args.NewValue;
     }
 
     /// <summary>Copies the new view transition to the hosted navigation window, if present.</summary>
@@ -515,50 +527,47 @@ public class NavigationWebView : ContentControl, IDisposable, IUseNavigation, IA
     /// <param name="args">The dependency property changed event arguments.</param>
     private static void TransitionChanged(DependencyObject dependencyObject, DependencyPropertyChangedEventArgs args)
     {
-        if (
-            dependencyObject is not NavigationWebView browser
-            || browser._navigationWindowHost?.Window is null
-            || args.NewValue is not TransitionType transition)
+        if (dependencyObject is not NavigationWebView { _state.WindowHost: { } host })
         {
             return;
         }
 
-        browser._navigationWindowHost.Window.Transition = transition;
+        host.Window.Transition = (TransitionType)args.NewValue;
     }
 
-    /// <summary>Copies the new content to the hosted navigation window, if present.</summary>
+    /// <summary>Shows the new overlay content in the hosted navigation frame, if present.</summary>
     /// <param name="dependencyObject">The dependency object.</param>
     /// <param name="args">The dependency property changed event arguments.</param>
     private static void ContentChanged(DependencyObject dependencyObject, DependencyPropertyChangedEventArgs args)
     {
-        if (dependencyObject is not NavigationWebView browser || browser._navigationWindowHost?.Window is null)
+        if (dependencyObject is not NavigationWebView { NavigationFrame: { } frame })
         {
             return;
         }
 
-        browser._navigationWindowHost.Window.Content = args.NewValue;
+        frame.Content = args.NewValue;
     }
 
     /// <summary>Subscribes or unsubscribes the handler that disposes the control when the browser unloads.</summary>
     /// <param name="dependencyObject">The dependency object.</param>
     /// <param name="args">The dependency property changed event arguments.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void AutoDisposePropertyChanged(
         DependencyObject dependencyObject,
-        DependencyPropertyChangedEventArgs args)
+        DependencyPropertyChangedEventArgs args) =>
+        ((NavigationWebView)dependencyObject).UpdateAutoDispose((bool)args.NewValue);
+
+    /// <summary>Leaves at most one unload handler attached, and none when automatic disposal is off.</summary>
+    /// <param name="autoDispose">Whether to dispose when the browser unloads.</param>
+    private void UpdateAutoDispose(bool autoDispose)
     {
-        if (dependencyObject is not NavigationWebView browser)
+        _webBrowser.Unloaded -= OnWebBrowserUnloaded;
+        if (!autoDispose)
         {
             return;
         }
 
-        var autoDispose = (args.NewValue as bool?) ?? browser.AutoDispose;
-        if (autoDispose)
-        {
-            browser._webBrowser.Unloaded += browser.OnWebBrowserUnloaded;
-            return;
-        }
-
-        browser._webBrowser.Unloaded -= browser.OnWebBrowserUnloaded;
+        _webBrowser.Unloaded += OnWebBrowserUnloaded;
     }
 
     /// <summary>Disposes this control when the underlying browser unloads.</summary>

@@ -4,8 +4,6 @@
 
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
-using AngleSharp.Dom;
-using AngleSharp.Html.Parser;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -50,7 +48,8 @@ public partial class RichTextBox
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void RemoveHyperlink() => TransformSelectedHyperlink(static link =>
     {
-        var parent = link.Parent ?? throw new InvalidOperationException("The hyperlink has no parent.");
+        // The link was found in the document, so it has a parent.
+        var parent = link.Parent!;
         while (link.FirstChild is { } child)
         {
             _ = parent.InsertBefore(child, link);
@@ -58,6 +57,29 @@ public partial class RichTextBox
 
         link.Remove();
     });
+
+    /// <summary>Finds the anchor whose start tag is the last one before a place in the source.</summary>
+    /// <param name="document">The parsed source, with source references kept.</param>
+    /// <param name="sourceOffset">The place in the source.</param>
+    /// <returns>The anchor.</returns>
+    /// <exception cref="InvalidOperationException">No anchor starts before the place.</exception>
+    internal static HtmlNode FindOpeningLink(HtmlNode document, int sourceOffset)
+    {
+        HtmlNode? selectedLink = null;
+        var selectedOpening = -1;
+        foreach (var link in document.FindAll(new HtmlMatch("a", "href")))
+        {
+            if (link.SourceIndex < 0 || link.SourceIndex > sourceOffset || link.SourceIndex <= selectedOpening)
+            {
+                continue;
+            }
+
+            selectedLink = link;
+            selectedOpening = link.SourceIndex;
+        }
+
+        return selectedLink ?? throw new InvalidOperationException("There is no hyperlink at the selection start.");
+    }
 
     /// <summary>Opens a validated hyperlink using the platform launcher.</summary>
     /// <param name="address">The validated navigation address.</param>
@@ -208,7 +230,7 @@ public partial class RichTextBox
     /// <summary>Changes one complete anchor without replacing its nested content.</summary>
     /// <param name="transform">The anchor transformation.</param>
     /// <exception cref="InvalidOperationException">Thrown when <c>FindHyperlink(Document.Segments, start) is null</c>.</exception>
-    private void TransformSelectedHyperlink(Action<IElement> transform)
+    private void TransformSelectedHyperlink(Action<HtmlNode> transform)
     {
         if (IsReadOnlyInternal || !IsFormattingEnabled)
         {
@@ -217,40 +239,22 @@ public partial class RichTextBox
 
         var start = Math.Min(SelectionStart, SelectionEnd);
         var source = Document.Text;
-        var sourceOffset = HtmlTextProjection.Create(source).GetSourceInsertionOffset(start);
+        var sourceOffset = HtmlTextProjection.Create(source, Limits).GetSourceInsertionOffset(start);
         if (FindHyperlink(Document.Segments, start) is null)
         {
             throw new InvalidOperationException("There is no hyperlink at the selection start.");
         }
 
-        var parser = new HtmlParser(new HtmlParserOptions { IsKeepingSourceReferences = true });
-        var document = parser.ParseDocument(source);
-        IElement? selectedLink = null;
-        var selectedOpening = -1;
-        foreach (var link in document.QuerySelectorAll("a[href]"))
-        {
-            if (link.SourceReference is not { } reference || reference.Position.Index > sourceOffset || reference.Position.Index <= selectedOpening)
-            {
-                continue;
-            }
-
-            selectedLink = link;
-            selectedOpening = reference.Position.Index;
-        }
-
-        if (selectedLink is null)
-        {
-            throw new InvalidOperationException("There is no hyperlink at the selection start.");
-        }
+        var document = HtmlDocumentParser.Parse(source);
+        var selectedLink = FindOpeningLink(document, sourceOffset);
 
         var before = CaptureHistory();
         transform(selectedLink);
-        var markup = document.Head is { ChildElementCount: > 0 } ? document.DocumentElement.OuterHtml : document.Body!.InnerHtml;
+        var markup = document.Head is { FirstElementChild: not null } ? document.DocumentElement!.OuterHtml : document.Body!.InnerHtml;
         SetHtmlCore(markup, resetUndo: false);
         SetSelectionIndexes(before.SelectionStart, before.SelectionEnd, before.CaretIndex);
         ApplySelectionToTextBox();
         SynchronizeSelectionFromIndexes(raiseEvent: true);
         CommitHistory(before);
-        RaiseEvent(new TextChangedEventArgs(TextChangedEvent));
     }
 }

@@ -45,11 +45,6 @@ public class LinePlot : IPlottable, IHasLine, IHasMarker, IHasLegendText
     /// <summary>Gets or sets the marker line width.</summary>
     public float MarkerLineWidth { get => MarkerStyle.LineWidth; set => MarkerStyle.LineWidth = value; }
 
-    /// <summary>Gets or sets the legacy legend label.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2310", Justification = "Retained obsolete alias for source compatibility.")]
-    [Obsolete("use LegendText")]
-    public string Label { get => LegendText; set => LegendText = value; }
-
     /// <summary>Gets or sets the text shown in the legend.</summary>
     public string LegendText { get; set; } = string.Empty;
 
@@ -93,11 +88,8 @@ public class LinePlot : IPlottable, IHasLine, IHasMarker, IHasLegendText
 
     /// <summary>Gets the axis limits occupied by this line.</summary>
     /// <returns>The axis limits of the line endpoints.</returns>
-    public AxisLimits GetAxisLimits()
-    {
-        CoordinateRect boundingRect = new(Start, End);
-        return new(boundingRect);
-    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public AxisLimits GetAxisLimits() => AxisLimits.NoLimits.Expanded(Start).Expanded(End);
 
     /// <summary>Renders the line and markers in the configured order.</summary>
     /// <param name="rp">The render context.</param>

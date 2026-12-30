@@ -2,8 +2,15 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using ReactiveUI;
 using Splat;
+#if !REACTIVE_SHIM
+using ReactiveUI;
+#endif
+#if REACTIVELIST_REACTIVE
+using CrissCross.Reactive;
+#else
+using CrissCross;
+#endif
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI;
@@ -11,15 +18,13 @@ namespace CrissCross.Reactive.WPF.UI;
 namespace CrissCross.WPF.UI;
 #endif
 
-/// <summary>Navigation Window.</summary>
+/// <summary>A modern window that resolves and activates a view model.</summary>
 /// <typeparam name="TViewModel">The type of the view model.</typeparam>
-/// <seealso cref="ModernWindow" />
-/// <seealso cref="IViewFor&lt;TViewModel&gt;" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class ModernWindow<TViewModel> : ModernWindow, IViewFor<TViewModel>
     where TViewModel : class, IRxObject, new()
 {
-    /// <summary>The view model dependency property.</summary>
+    /// <summary>The view model property.</summary>
     public static readonly DependencyProperty ViewModelProperty = DependencyProperty.Register(
         nameof(ViewModel),
         typeof(TViewModel),
@@ -27,28 +32,27 @@ public class ModernWindow<TViewModel> : ModernWindow, IViewFor<TViewModel>
         new(null));
 
     /// <summary>Initializes a new instance of the <see cref="ModernWindow{TViewModel}"/> class.</summary>
-    public ModernWindow() =>
-        this.WhenActivated(
+    public ModernWindow()
+    {
+        DefaultStyleKey = ModernWindows.StyleKey;
+        _ = this.WhenActivated(
             (ActivationDisposable _) => ViewModel ??= AppLocator.Current.GetService<TViewModel>() ?? new());
+    }
 
-    /// <summary>Gets the binding root view model.</summary>
+    /// <summary>Gets the view model that bindings start from.</summary>
     public TViewModel? BindingRoot => ViewModel;
 
-    /// <inheritdoc/>
+    /// <summary>Gets or sets the view model.</summary>
     public TViewModel? ViewModel
     {
         get => (TViewModel)GetValue(ViewModelProperty);
         set => SetValue(ViewModelProperty, value);
     }
 
-    /// <inheritdoc/>
+    /// <inheritdoc />
     object? IViewFor.ViewModel
     {
         get => ViewModel;
         set => ViewModel = (TViewModel?)value;
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

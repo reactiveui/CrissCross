@@ -3,6 +3,8 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Windows.Controls;
+using System.Windows.Input;
+using CrissCross.ControlRules;
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
 #else
@@ -10,7 +12,7 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Represents a descriptor-driven property inspector surface.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public partial class PropertyGridLite : Control
 {
     /// <summary>Property for <see cref="InspectorState"/>.</summary>
@@ -38,13 +40,11 @@ public partial class PropertyGridLite : Control
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-
         if (e.Property != InspectorStateProperty)
         {
             return;
         }
 
-        _commitCommand.RaiseCanExecuteChanged();
-        _resetCommand.RaiseCanExecuteChanged();
+        StateCommand.RaiseAll(_commitCommand, _resetCommand);
     }
 }

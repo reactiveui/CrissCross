@@ -71,13 +71,16 @@ public sealed partial class ReactivePlotBinderTests
         var updates = CreateSequentialSignalUpdates("Fast", HighFrequencyUpdateCount);
         PlotSeriesKey key = new("Fast", DefaultAxisIndex);
 
+        // Its own source scheduler, because tests that draw charts replace the shared one while they run.
+        var source = new ManualPumpScheduler();
         using var connection = new ReactivePlotBinder(factory).Bind(
             [
                 ReactivePlotSource.FromUpdates(
                     key,
                     PlotType.Signal,
                     updates.ToObservable()),],
-            new() { UiScheduler = scheduler, BatchWindow = TimeSpan.FromMilliseconds(BatchWindowMilliseconds), MaxBatchSize = HighFrequencyMaxBatchSize });
+            new() { UiScheduler = scheduler, SourceScheduler = source, BatchWindow = TimeSpan.FromMilliseconds(BatchWindowMilliseconds), MaxBatchSize = HighFrequencyMaxBatchSize });
+        source.RunAll();
         scheduler.RunAll();
 
         var adapter = GetSingle(factory.Adapters);
@@ -114,17 +117,12 @@ public sealed partial class ReactivePlotBinderTests
     public async Task DataLoggerAdapter_PreservesLegacyMaxPointCount()
     {
         var points = Observable.Return(
-            (
-                Name: (string?)"Logger",
-                Value: (IList<double>?)[LoggerFirstValue, LoggerSecondValue],
-                Axis: DefaultAxisIndex,
-                NMaxPoints: LegacyMaxPointCount));
+            new CappedSeriesValues((string?)"Logger", (IList<double>?)[LoggerFirstValue, LoggerSecondValue], DefaultAxisIndex, LegacyMaxPointCount));
         var source = ReactivePlotSource.FromDataLoggerPoints(points);
 
         var update = await source.Updates.FirstAsync();
-        var maxPoints = typeof(ReactivePlotUpdate).GetProperty("MaxPoints")?.GetValue(update);
 
-        await Assert.That(maxPoints).IsEqualTo(LegacyMaxPointCount);
+        await Assert.That(update.MaxPoints).IsEqualTo(LegacyMaxPointCount);
     }
 
     /// <summary>Verifies Bind BatchingPreservesMixedSeriesKeys.</summary>

@@ -9,6 +9,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.TextInput;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -19,8 +20,43 @@ namespace CrissCross.Avalonia.UI.Controls;
 /// <summary>Connects paper editing to the platform input method.</summary>
 public partial class RichTextBox
 {
-    /// <summary>The input method client for the paper surface.</summary>
-    private PagedInputMethodClient? _pagedInputMethodClient;
+    /// <summary>Gets the input method client for the paper surface.</summary>
+    /// <remarks>Made on first use, because properties change before the constructor has connected the input method.</remarks>
+    private PagedInputMethodClient InputClient => field ??= new(this);
+
+    /// <summary>Finds the start or end of the line a position is on, for Home and End on paper.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="caret">The position.</param>
+    /// <param name="end">Whether to find the end.</param>
+    /// <returns>The position of the start or end of the line.</returns>
+    internal static int LineBoundary(string text, int caret, bool end)
+    {
+        if (!end)
+        {
+            return caret == 0 ? 0 : text.LastIndexOf('\n', caret - 1) + 1;
+        }
+
+        var index = text.IndexOf('\n', caret);
+        if (index < 0)
+        {
+            return text.Length;
+        }
+
+        return index > 0 && text[index - 1] == '\r' ? index - 1 : index;
+    }
+
+    /// <summary>Gets the HTML a copy puts on the clipboard: the selection's markup, or its text when it has none.</summary>
+    /// <param name="selectedHtml">The markup of the selection.</param>
+    /// <param name="selectedText">The text of the selection.</param>
+    /// <returns>The HTML.</returns>
+    internal static string ClipboardHtml(string? selectedHtml, string selectedText) =>
+        string.IsNullOrEmpty(selectedHtml) ? HtmlClipboardUtilities.EncodePlainText(selectedText) : selectedHtml;
+
+    /// <summary>Moves a caret rectangle from the paper surface to the editor.</summary>
+    /// <param name="caret">The rectangle on the paper surface.</param>
+    /// <param name="transform">The transform to the editor, when the two share a tree.</param>
+    /// <returns>The rectangle on the editor, or an empty one.</returns>
+    internal static Rect PlaceCursorRectangle(in Rect caret, Matrix? transform) => transform is { } matrix ? caret.TransformToAABB(matrix) : default;
 
     /// <summary>Identifies properties that change platform text input availability.</summary>
     /// <param name="property">The changed property.</param>
@@ -32,13 +68,12 @@ public partial class RichTextBox
     /// <summary>Installs input method lifecycle notifications.</summary>
     private void InitializeInputMethod()
     {
-        _pagedInputMethodClient = new(this);
         AddHandler(TextInputMethodClientRequestedEvent, OnInputMethodClientRequested);
-        LostFocus += (_, _) => _pagedInputMethodClient.Cancel();
-        DetachedFromVisualTree += (_, _) => _pagedInputMethodClient.Cancel();
-        LayoutUpdated += (_, _) => _pagedInputMethodClient.NotifyGeometry();
+        LostFocus += (_, _) => InputClient.Cancel();
+        DetachedFromVisualTree += (_, _) => InputClient.Cancel();
+        LayoutUpdated += (_, _) => InputClient.NotifyGeometry();
         PropertyChanged += OnInputMethodPropertyChanged;
-        Document.TextChanged += (_, _) => _pagedInputMethodClient.NotifyText();
+        Document.TextChanged += (_, _) => InputClient.NotifyText();
     }
 
     /// <summary>Supplies the client only while paper editing is available.</summary>
@@ -51,7 +86,7 @@ public partial class RichTextBox
             return;
         }
 
-        e.Client = _pagedInputMethodClient;
+        e.Client = InputClient;
         e.Handled = true;
     }
 
@@ -62,12 +97,14 @@ public partial class RichTextBox
     {
         if (e.Property == SelectionStartProperty || e.Property == SelectionEndProperty || e.Property == CaretIndexProperty)
         {
-            _pagedInputMethodClient?.NotifySelection();
+            InputClient.NotifySelection();
         }
         else if (IsInputMethodStateProperty(e.Property))
         {
-            _pagedInputMethodClient?.Cancel();
-            RaiseEvent(new(InputMethod.TextInputMethodClientRequeryRequestedEvent));
+            InputClient.Cancel();
+
+            // The platform's handler casts to this type.
+            RaiseEvent(new TextInputMethodClientRequeryRequestedEventArgs { RoutedEvent = InputMethod.TextInputMethodClientRequeryRequestedEvent });
         }
     }
 
@@ -121,8 +158,8 @@ public partial class RichTextBox
         public override string SurroundingText => owner.Document.PlainText;
 
         /// <inheritdoc/>
-        public override Rect CursorRectangle => owner._pagedPresenter is { } presenter && presenter.TransformToVisual(owner) is { } transform
-            ? presenter.GetInputMethodCursorRectangle().TransformToAABB(transform)
+        public override Rect CursorRectangle => owner._pagedPresenter is { } presenter
+            ? PlaceCursorRectangle(presenter.GetInputMethodCursorRectangle(), presenter.TransformToVisual(owner))
             : default;
 
         /// <inheritdoc/>
@@ -143,12 +180,7 @@ public partial class RichTextBox
                 ContextMenuAction.SelectAll => owner.SelectAllCommand,
                 _ => null,
             };
-            if (command?.CanExecute(null) != true)
-            {
-                return;
-            }
-
-            command.Execute(null);
+            _ = CommandExecution.TryExecute(command, null);
         }
 
         /// <inheritdoc/>

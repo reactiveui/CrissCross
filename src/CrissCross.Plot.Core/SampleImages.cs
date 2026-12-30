@@ -103,9 +103,18 @@ public static class SampleImages
     /// <param name="width">The image width in pixels.</param>
     /// <param name="height">The image height in pixels.</param>
     /// <returns>The generated logo image.</returns>
-    public static Image ScottPlotLogo(int width, int height)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Image ScottPlotLogo(int width, int height) => ScottPlotLogo(width, height, null);
+
+    /// <summary>Creates a logo image with the specified dimensions, within limits of its own.</summary>
+    /// <param name="width">The image width in pixels.</param>
+    /// <param name="height">The image height in pixels.</param>
+    /// <param name="limits">The limits, or <see langword="null"/> to follow <see cref="PlotResourceLimits.Default"/>.</param>
+    /// <returns>The generated logo image.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The image would have too many pixels.</exception>
+    public static Image ScottPlotLogo(int width, int height, PlotResourceLimits? limits)
     {
-        using var surface = Drawing.CreateSurface(width, height);
+        using var surface = Drawing.CreateSurface(width, height, limits);
         using var canvas = surface.Canvas;
         using var paint = Paint.NewDisposablePaint();
         PixelRect canvasRect = new(0, width, height, 0);
@@ -147,7 +156,7 @@ public static class SampleImages
         fillStyle.Color = Colors.White;
         FillPolygon(canvas, canvasRect, paint, fillStyle, pointsZiggy);
 
-        return new(surface);
+        return new(surface, limits);
     }
 
     /// <summary>Creates a grayscale noise image with the default seed.</summary>
@@ -162,8 +171,19 @@ public static class SampleImages
     /// <param name="height">The image height in pixels.</param>
     /// <param name="seed">The seed used to generate repeatable noise.</param>
     /// <returns>The generated noise image.</returns>
-    public static Image NoiseGrayscale(int width, int height, int seed)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Image NoiseGrayscale(int width, int height, int seed) => NoiseGrayscale(width, height, seed, null);
+
+    /// <summary>Creates a grayscale noise image, within limits of its own.</summary>
+    /// <param name="width">The image width in pixels.</param>
+    /// <param name="height">The image height in pixels.</param>
+    /// <param name="seed">The seed used to generate repeatable noise.</param>
+    /// <param name="limits">The limits, or <see langword="null"/> to follow <see cref="PlotResourceLimits.Default"/>.</param>
+    /// <returns>The generated noise image.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The image would have too many pixels.</exception>
+    public static Image NoiseGrayscale(int width, int height, int seed, PlotResourceLimits? limits)
     {
+        (limits ?? PlotResourceLimits.Default).ThrowIfTooManyPixels(width, height, nameof(width));
         RandomDataGenerator gen = new(seed);
 
         var noise = new RectangularGrid<byte>(height, width);
@@ -183,14 +203,24 @@ public static class SampleImages
     /// <param name="width">The image width in pixels.</param>
     /// <param name="height">The image height in pixels.</param>
     /// <returns>The generated image.</returns>
-    public static Image NoisyText(string text, int width, int height)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Image NoisyText(string text, int width, int height) => NoisyText(text, width, height, null);
+
+    /// <summary>Creates a text image over a grayscale noise background, within limits of its own.</summary>
+    /// <param name="text">The text to draw.</param>
+    /// <param name="width">The image width in pixels.</param>
+    /// <param name="height">The image height in pixels.</param>
+    /// <param name="limits">The limits, or <see langword="null"/> to follow <see cref="PlotResourceLimits.Default"/>.</param>
+    /// <returns>The generated image.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The image would have too many pixels.</exception>
+    public static Image NoisyText(string text, int width, int height, PlotResourceLimits? limits)
     {
         PixelRect rect = new(0, width, height, 0);
-        using var surface = Drawing.CreateSurface((int)rect.Width, (int)rect.Height);
+        using var surface = Drawing.CreateSurface((int)rect.Width, (int)rect.Height, limits);
         using var canvas = surface.Canvas;
         using var paint = Paint.NewDisposablePaint();
 
-        using var noiseImage = NoiseGrayscale(width, height);
+        using var noiseImage = NoiseGrayscale(width, height, DefaultNoiseSeed, limits);
         noiseImage.Render(canvas, rect, paint, false);
 
         LineStyle ls = new(1, Colors.LightBlue.WithAlpha(HalfAlpha));
@@ -201,7 +231,7 @@ public static class SampleImages
 
         label.Render(canvas, rect.Center, paint, text);
 
-        return new(surface);
+        return new(surface, limits);
     }
 
     /// <summary>Fills a polygon clipped to the specified canvas rectangle.</summary>

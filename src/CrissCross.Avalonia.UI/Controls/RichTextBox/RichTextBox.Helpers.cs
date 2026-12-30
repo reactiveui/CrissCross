@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using System.Threading;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
@@ -17,16 +18,26 @@ namespace CrissCross.Avalonia.UI.Controls;
 /// <summary>Contains the helper types of <see cref="RichTextBox"/>.</summary>
 public partial class RichTextBox
 {
-    /// <summary>A saved editor state for undo and redo.</summary>
-    /// <param name="Html">The document HTML.</param>
-    /// <param name="SelectionStart">The selection start position.</param>
-    /// <param name="SelectionEnd">The selection end position.</param>
-    /// <param name="CaretIndex">The caret position.</param>
-    private readonly record struct RichTextHistoryEntry(
-        string Html,
-        int SelectionStart,
-        int SelectionEnd,
-        int CaretIndex);
+    /// <summary>Makes an edit that a person asked for, where nothing could handle a refusal.</summary>
+    /// <param name="edit">The edit, which leaves the document as it was when it is refused.</param>
+    /// <returns><see langword="false"/> when the edit was refused.</returns>
+    private static bool TryEdit(Action edit)
+    {
+        try
+        {
+            edit();
+            return true;
+        }
+        catch (Exception exception) when (IsRefusal(exception))
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Determines whether an exception says that content is over a limit of the editor or cannot be read.</summary>
+    /// <param name="exception">The exception.</param>
+    /// <returns><see langword="true"/> for a refusal, which leaves the document as it was.</returns>
+    private static bool IsRefusal(Exception exception) => exception is InvalidDataException or FormatException;
 
     /// <summary>Checks clipboard, drag and drop, file and image content for the editor.</summary>
     internal static class RichTextHelpers
@@ -89,41 +100,57 @@ public partial class RichTextBox
         /// <summary>Gets the path of a storage item.</summary>
         /// <param name="file">The storage item.</param>
         /// <returns>The local path when there is one. Otherwise the path part of the item URI.</returns>
-        internal static string? GetStorageItemPath(IStorageItem file)
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static string? GetStorageItemPath(IStorageItem file) => StorageItemPath(file.TryGetLocalPath(), file.Path);
+
+        /// <summary>Gets the path that names a storage item.</summary>
+        /// <param name="localPath">The path of the item on this machine, if it has one.</param>
+        /// <param name="address">The address of the item.</param>
+        /// <returns>The local path, or else the path of the address.</returns>
+        internal static string StorageItemPath(string? localPath, Uri address)
         {
-            var localPath = file.TryGetLocalPath();
             if (!string.IsNullOrWhiteSpace(localPath))
             {
                 return localPath;
             }
 
-            return file.Path.IsAbsoluteUri ? file.Path.AbsolutePath : file.Path.ToString();
+            return address.IsAbsoluteUri ? address.AbsolutePath : address.ToString();
         }
 
         /// <summary>Creates an image source for a storage file after checking its extension and content.</summary>
         /// <param name="file">The image file.</param>
+        /// <param name="maximumBytes">The largest image file that is embedded.</param>
         /// <returns>
         /// A file URI for a valid local image, a data URI for a valid image on a file server or with no local path, or the web address of an HTTP or HTTPS file that cannot be checked.
         /// Otherwise <see langword="null"/>.
         /// </returns>
-        internal static async Task<string?> TryCreateImageSourceAsync(IStorageFile file)
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static Task<string?> TryCreateImageSourceAsync(IStorageFile file, long maximumBytes) =>
+            TryCreateImageSourceAsync(file.OpenReadAsync, file.Path, file.TryGetLocalPath(), maximumBytes);
+
+        /// <summary>Creates an image source for a file after checking its extension and content.</summary>
+        /// <param name="open">Opens the content of the file.</param>
+        /// <param name="address">The address of the file.</param>
+        /// <param name="localPath">The path of the file on this machine, if it has one.</param>
+        /// <param name="maximumBytes">The largest image file that is embedded.</param>
+        /// <returns>The image source, as described for a storage file.</returns>
+        internal static async Task<string?> TryCreateImageSourceAsync(Func<Task<Stream>> open, Uri address, string? localPath, long maximumBytes)
         {
-            var path = GetStorageItemPath(file);
+            var path = StorageItemPath(localPath, address);
             if (!IsSupportedImagePath(path))
             {
                 return null;
             }
 
-            var dataUri = await TryCreateImageDataUriAsync(file.OpenReadAsync, path).ConfigureAwait(true);
+            var dataUri = await TryCreateImageDataUriAsync(open, path, maximumBytes).ConfigureAwait(true);
             if (!string.IsNullOrWhiteSpace(dataUri))
             {
-                var localPath = file.TryGetLocalPath();
                 return string.IsNullOrWhiteSpace(localPath) || LocalImagePath.IsNetworkPath(localPath)
                     ? dataUri
                     : new Uri(localPath, UriKind.Absolute).AbsoluteUri;
             }
 
-            return file.Path.Scheme is "http" or "https" ? file.Path.AbsoluteUri : null;
+            return address.Scheme is "http" or "https" ? address.AbsoluteUri : null;
         }
 
         /// <summary>Makes a simple guess whether text is HTML.</summary>
@@ -135,15 +162,16 @@ public partial class RichTextBox
 
         /// <summary>Removes any clipboard wrapper from text.</summary>
         /// <param name="textPayload">The clipboard or dropped text. May be <see langword="null"/>.</param>
+        /// <param name="limits">The limits.</param>
         /// <returns>The extracted fragment, or the original text when the fragment is blank. Blank input gives an empty string.</returns>
-        internal static string NormalizeClipboardText(string? textPayload)
+        internal static string NormalizeClipboardText(string? textPayload, ControlResourceLimits limits)
         {
             if (string.IsNullOrWhiteSpace(textPayload))
             {
                 return string.Empty;
             }
 
-            var fragment = HtmlClipboardUtilities.ExtractFragment(textPayload);
+            var fragment = HtmlClipboardUtilities.ExtractFragment(textPayload, limits);
             return string.IsNullOrWhiteSpace(fragment) ? textPayload : fragment;
         }
 
@@ -182,7 +210,7 @@ public partial class RichTextBox
                 return false;
             }
 
-            var extension = Path.GetExtension(path) ?? string.Empty;
+            var extension = Path.GetExtension(path);
             return extension.Equals(".png", StringComparison.OrdinalIgnoreCase)
                 || extension.Equals(".jpg", StringComparison.OrdinalIgnoreCase)
                 || extension.Equals(".jpeg", StringComparison.OrdinalIgnoreCase)
@@ -201,7 +229,7 @@ public partial class RichTextBox
                 return false;
             }
 
-            var extension = Path.GetExtension(path) ?? string.Empty;
+            var extension = Path.GetExtension(path);
             foreach (var supportedExtension in SupportedTextFileExtensions)
             {
                 if (extension.Equals(supportedExtension, StringComparison.OrdinalIgnoreCase))
@@ -234,16 +262,19 @@ public partial class RichTextBox
         /// <summary>Reads an image file into a Base64 data URI.</summary>
         /// <param name="open">Opens the image file.</param>
         /// <param name="path">The image path, which gives the expected image type.</param>
+        /// <param name="maximumBytes">The largest image file.</param>
         /// <returns>The data URI, or <see langword="null"/> when the file cannot be read or its content does not match its extension.</returns>
-        internal static async Task<string?> TryCreateImageDataUriAsync(Func<Task<Stream>> open, string? path)
+        internal static async Task<string?> TryCreateImageDataUriAsync(Func<Task<Stream>> open, string? path, long maximumBytes)
         {
             try
             {
-                await using var stream = await open().ConfigureAwait(true);
-                await using var buffer = new MemoryStream();
-                await stream.CopyToAsync(buffer).ConfigureAwait(true);
-                var bytes = buffer.ToArray();
-                return HasExpectedImageSignature(bytes, path) ? $"data:{GetImageMimeType(path)};base64,{Convert.ToBase64String(bytes)}" : null;
+                byte[]? bytes;
+                await using (var stream = await open().ConfigureAwait(true))
+                {
+                    bytes = await RichTextImageFiles.ReadAsync(stream, maximumBytes, CancellationToken.None).ConfigureAwait(true);
+                }
+
+                return bytes is not null && HasExpectedImageSignature(bytes, path) ? $"data:{GetImageMimeType(path)};base64,{Convert.ToBase64String(bytes)}" : null;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException or ArgumentException)
             {
@@ -265,13 +296,20 @@ public partial class RichTextBox
                     return null;
                 }
 
-                await using var stream = await open().ConfigureAwait(true);
-                if (stream.CanSeek && stream.Length > limit)
+                byte[]? content;
+                await using (var stream = await open().ConfigureAwait(true))
+                {
+                    content = stream.CanSeek && stream.Length > limit
+                        ? null
+                        : await RichTextImageFiles.ReadAsync(stream, limit, CancellationToken.None).ConfigureAwait(true);
+                }
+
+                if (content is null)
                 {
                     return null;
                 }
 
-                using var reader = new StreamReader(stream, Encoding.UTF8, true);
+                using var reader = new StreamReader(new MemoryStream(content, false), Encoding.UTF8, true);
                 var text = await reader.ReadToEndAsync().ConfigureAwait(true);
                 return Encoding.UTF8.GetByteCount(text) <= limit ? text : null;
             }

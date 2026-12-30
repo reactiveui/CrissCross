@@ -11,8 +11,9 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>A button that opens a flyout below itself.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class DropDownButton : Button
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
+[Microsoft.UI.Xaml.Data.Bindable]
+public partial class DropDownButton : Microsoft.UI.Xaml.Controls.Button
 {
     /// <summary>Property for <see cref="Flyout"/>.</summary>
     public static new readonly DependencyProperty FlyoutProperty = DependencyProperty.Register(
@@ -28,13 +29,13 @@ public partial class DropDownButton : Button
         typeof(DropDownButton),
         new(false, static (d, e) => ((DropDownButton)d).HandleIsDropDownOpenChanged((bool)e.NewValue)));
 
-    /// <summary>Opens the flyout.</summary>
-    private DropDownFlyout? _dropDown;
+    /// <summary>The values that change.</summary>
+    private DropDownButtonState _state;
 
     /// <summary>Initializes a new instance of the <see cref="DropDownButton"/> class.</summary>
     public DropDownButton()
     {
-        DefaultStyleKey = typeof(DropDownButton);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(DropDownButton));
         Click += (_, _) => OnClick();
     }
 
@@ -58,12 +59,21 @@ public partial class DropDownButton : Button
         set => SetValue(IsDropDownOpenProperty, value);
     }
 
-    /// <summary>Gets the helper that opens the flyout.</summary>
-    private DropDownFlyout DropDown => _dropDown ??= new(this, OnContextMenuOpened, OnContextMenuClosed);
+    /// <summary>Gets the flyout that shows the drop down, which is made on first use.</summary>
+    private DropDownFlyout DropDown
+    {
+        get
+        {
+            if (_state.DropDown is { } existing)
+            {
+                return existing;
+            }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+            var dropDown = new DropDownFlyout(this, OnContextMenuOpened, OnContextMenuClosed);
+            _state = _state with { DropDown = dropDown };
+            return dropDown;
+        }
+    }
 
     /// <summary>Tracks the open and close events of a new flyout.</summary>
     /// <param name="value">The new flyout. It can be null.</param>

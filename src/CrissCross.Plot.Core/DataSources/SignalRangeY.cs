@@ -32,11 +32,7 @@ public readonly struct SignalRangeY : IEquatable<SignalRangeY>
     public static bool operator !=(SignalRangeY left, SignalRangeY right) => !left.Equals(right);
 
     /// <inheritdoc />
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST1473",
-        Justification = "Value equality must compare exact bounds to remain transitive and consistent with GetHashCode; a tolerance would violate the equality contract.")]
-    public bool Equals(SignalRangeY other) => Min.Equals(other.Min) && Max.Equals(other.Max);
+    public bool Equals(SignalRangeY other) => ExactComparison.AreSameValue(Min, other.Min) && ExactComparison.AreSameValue(Max, other.Max);
 
     /// <inheritdoc />
     public override bool Equals(object? obj) => obj is SignalRangeY other && Equals(other);

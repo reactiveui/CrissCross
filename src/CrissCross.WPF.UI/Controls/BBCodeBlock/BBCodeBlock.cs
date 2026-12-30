@@ -9,6 +9,7 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Navigation;
+using CrissCross.ControlRules;
 #if REACTIVELIST_REACTIVE
 using CrissCross.Reactive.WPF.UI.Controls.BBCode;
 #else
@@ -23,8 +24,8 @@ namespace CrissCross.WPF.UI.Controls;
 
 /// <summary>Displays lightweight, theme-aware rich content expressed as BBCode.</summary>
 [ContentProperty(nameof(BBCode))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public class BBCodeBlock : TextBlock, ICommandSource
+[DebuggerDisplay("{ToString(),nq}")]
+public partial class BBCodeBlock : System.Windows.Controls.TextBlock, ICommandSource
 {
     /// <summary>Identifies the <see cref="BBCode"/> dependency property.</summary>
     public static readonly DependencyProperty BBCodeProperty = DependencyProperty.Register(
@@ -58,8 +59,19 @@ public class BBCodeBlock : TextBlock, ICommandSource
         typeof(BBCodeBlock),
         new(true));
 
-    /// <summary>The length of the command URI scheme and separator.</summary>
-    private const int CommandPrefixLength = 4;
+    /// <summary>Identifies <see cref="AllowRemoteImages"/>, whether image tags may load from the web.</summary>
+    public static readonly DependencyProperty AllowRemoteImagesProperty = DependencyProperty.Register(
+        nameof(AllowRemoteImages),
+        typeof(bool),
+        typeof(BBCodeBlock),
+        new(false, OnSettingChanged));
+
+    /// <summary>Identifies <see cref="ResourceLimits"/>, the limits on the markup and its images.</summary>
+    public static readonly DependencyProperty ResourceLimitsProperty = DependencyProperty.Register(
+        nameof(ResourceLimits),
+        typeof(ControlResourceLimits),
+        typeof(BBCodeBlock),
+        new(null, OnSettingChanged));
 
     /// <summary>Initializes static members of the <see cref="BBCodeBlock"/> class.</summary>
     static BBCodeBlock() =>
@@ -122,9 +134,21 @@ public class BBCodeBlock : TextBlock, ICommandSource
         set => SetValue(OpenExternalLinksProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <summary>Gets or sets a value indicating whether image tags may load from HTTP and HTTPS addresses.</summary>
+    /// <value>False by default, so only the app's own resources are shown.</value>
+    public bool AllowRemoteImages
+    {
+        get => (bool)GetValue(AllowRemoteImagesProperty);
+        set => SetValue(AllowRemoteImagesProperty, value);
+    }
+
+    /// <summary>Gets or sets the limits on the markup and its downloaded images.</summary>
+    /// <value>Null, the default, follows <see cref="ControlResourceLimits.Default"/>.</value>
+    public ControlResourceLimits? ResourceLimits
+    {
+        get => (ControlResourceLimits?)GetValue(ResourceLimitsProperty);
+        set => SetValue(ResourceLimitsProperty, value);
+    }
 
     /// <summary>Updates rendered content when the source property changes.</summary>
     /// <param name="dependencyObject">The changed control.</param>
@@ -135,20 +159,28 @@ public class BBCodeBlock : TextBlock, ICommandSource
         DependencyPropertyChangedEventArgs eventArgs) =>
         ((BBCodeBlock)dependencyObject).UpdateContent((string?)eventArgs.NewValue);
 
+    /// <summary>Renders again when a setting of the content changes.</summary>
+    /// <param name="dependencyObject">The changed control.</param>
+    /// <param name="eventArgs">The property change.</param>
+    private static void OnSettingChanged(DependencyObject dependencyObject, DependencyPropertyChangedEventArgs eventArgs)
+    {
+        var block = (BBCodeBlock)dependencyObject;
+        block.UpdateContent(block.BBCode);
+    }
+
     /// <summary>Handles navigation from rendered hyperlinks.</summary>
     /// <param name="sender">The event source.</param>
     /// <param name="eventArgs">The navigation request.</param>
     private void OnRequestNavigate(object sender, RequestNavigateEventArgs eventArgs)
     {
         eventArgs.Handled = true;
-        var address = eventArgs.Uri.OriginalString;
-        if (eventArgs.Uri.Scheme.Equals("cmd", StringComparison.OrdinalIgnoreCase))
+        if (BbCodeTags.CommandParameter(eventArgs.Uri) is { } parameter)
         {
-            ExecuteCommand(address.Length > CommandPrefixLength ? address[CommandPrefixLength..] : string.Empty);
+            ExecuteCommand(parameter);
             return;
         }
 
-        if (!OpenExternalLinks || eventArgs.Uri.Scheme is not ("http" or "https" or "mailto"))
+        if (!OpenExternalLinks || !BbCodeTags.IsExternalLink(eventArgs.Uri))
         {
             return;
         }
@@ -172,12 +204,7 @@ public class BBCodeBlock : TextBlock, ICommandSource
             return;
         }
 
-        if (Command?.CanExecute(parameter) != true)
-        {
-            return;
-        }
-
-        Command.Execute(parameter);
+        _ = CommandExecution.TryExecute(Command, parameter);
     }
 
     /// <summary>Parses and renders new BBCode content.</summary>
@@ -190,7 +217,8 @@ public class BBCodeBlock : TextBlock, ICommandSource
             return;
         }
 
-        var document = new BbCodeParser(source).Parse();
-        Inlines.Add(new BbCodeRenderer(this).Render(document));
+        var limits = ResourceLimits ?? ControlResourceLimits.Default;
+        var document = new BbCodeParser(source, limits).Parse();
+        Inlines.Add(new BbCodeRenderer(this, limits).Render(document));
     }
 }

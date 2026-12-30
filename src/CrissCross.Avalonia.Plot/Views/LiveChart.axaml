@@ -14,6 +14,9 @@
   d:DesignWidth="800"
   x:TypeArguments="local:LiveChartViewModel"
 >
+  <UserControl.Resources>
+    <local:PlotSettingsColorConverter x:Key="SeriesColorConverter" />
+  </UserControl.Resources>
   <UserControl.Styles>
     <Style Selector="abb|CheckBoxModern.plotLegend">
       <Setter Property="BoxSize" Value="22" />
@@ -69,8 +72,8 @@
                     Name="CheckBoxDataLogger"
                     Classes="plotLegend"
                     Margin="5"
-                    CheckBackground="{Binding ChartSettings.Color}"
-                    IsCheckedBackground="{Binding ChartSettings.Color}"
+                    CheckBackground="{Binding ChartSettings.Color, Converter={StaticResource SeriesColorConverter}}"
+                    IsCheckedBackground="{Binding ChartSettings.Color, Converter={StaticResource SeriesColorConverter}}"
                     IsChecked="{Binding ChartSettings.IsChecked, Mode=TwoWay}"
                     Opacity="{Binding ChartSettings.OpacityCheckBox}"
                     Foreground="{Binding ChartSettings.ColorText}"
@@ -107,8 +110,8 @@
                     Name="CheckBoxDataLogger"
                     Classes="plotLegend"
                     Margin="5"
-                    CheckBackground="{Binding ChartSettings.Color}"
-                    IsCheckedBackground="{Binding ChartSettings.Color}"
+                    CheckBackground="{Binding ChartSettings.Color, Converter={StaticResource SeriesColorConverter}}"
+                    IsCheckedBackground="{Binding ChartSettings.Color, Converter={StaticResource SeriesColorConverter}}"
                     IsChecked="{Binding ChartSettings.IsChecked, Mode=TwoWay}"
                     Opacity="{Binding ChartSettings.OpacityCheckBox}"
                     Foreground="{Binding ChartSettings.ColorText}"

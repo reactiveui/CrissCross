@@ -21,5 +21,5 @@ public record struct MouseWheelUp(Pixel Pixel) : IMouseButtonAction
     public readonly string Description => "mouse wheel up";
 
     /// <summary>Gets or sets the UTC time when this action was recorded.</summary>
-    public DateTime DateTime { get; set; } = UserActionTimestamp.UtcNow;
+    public DateTimeOffset DateTime { get; set; } = UserActionTimestamp.UtcNow;
 }

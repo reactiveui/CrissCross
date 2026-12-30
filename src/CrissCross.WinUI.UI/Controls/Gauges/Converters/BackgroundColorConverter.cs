@@ -11,15 +11,11 @@ namespace CrissCross.WinUI.UI.Controls.Gauges.Converters;
 #endif
 
 /// <summary>Turns a background color into a gradient that is gray in the center. Other brushes stay as they are.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public sealed partial class BackgroundColorConverter : IValueConverter
 {
     /// <summary>Provides the foreground gradient stop offset.</summary>
     private const double ForegroundGradientStopOffset = 0.982;
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <summary>Converts a value.</summary>
     /// <param name="value">The value produced by the binding source.</param>

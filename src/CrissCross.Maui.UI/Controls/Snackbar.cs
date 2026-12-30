@@ -30,7 +30,7 @@ public class Snackbar : ContentView
     public static readonly BindableProperty IsCloseButtonEnabledProperty = CreateProperty(nameof(IsCloseButtonEnabled), true);
 
     /// <summary>Bindable property for <see cref="Title"/>.</summary>
-    public static readonly BindableProperty TitleProperty = CreateProperty(nameof(Title), string.Empty);
+    public static readonly BindableProperty TitleProperty = CreateProperty<string?>(nameof(Title), null);
 
     /// <summary>Bindable property for <see cref="Message"/>.</summary>
     public static readonly BindableProperty MessageProperty = CreateProperty(nameof(Message), string.Empty);

@@ -4,20 +4,16 @@
 namespace CrissCross.Plot.AxisRules;
 
 /// <summary>Expands axis limits to preserve square pixels when zooming out.</summary>
-/// <param name="xAxis">The horizontal axis to adjust.</param>
-/// <param name="yAxis">The vertical axis to adjust.</param>
+/// <param name="horizontalAxis">The horizontal axis to adjust.</param>
+/// <param name="verticalAxis">The vertical axis to adjust.</param>
 [System.Diagnostics.DebuggerDisplay("SquareZoomOut: {_horizontalAxis}")]
-[System.Diagnostics.CodeAnalysis.SuppressMessage(
-    "StyleSharp",
-    "SST1305",
-    Justification = "The constructor parameter names are retained for existing named-argument callers.")]
-public class SquareZoomOut(IXAxis xAxis, IYAxis yAxis) : IAxisRule
+public class SquareZoomOut(IXAxis horizontalAxis, IYAxis verticalAxis) : IAxisRule
 {
     /// <summary>The horizontal axis to adjust.</summary>
-    private readonly IXAxis _horizontalAxis = xAxis;
+    private readonly IXAxis _horizontalAxis = horizontalAxis;
 
     /// <summary>The vertical axis to adjust.</summary>
-    private readonly IYAxis _verticalAxis = yAxis;
+    private readonly IYAxis _verticalAxis = verticalAxis;
 
     /// <summary>Applies this rule after layout to expand the axis ranges symmetrically.</summary>
     /// <param name="rp">The render pack containing the data rectangle.</param>
@@ -30,7 +26,7 @@ public class SquareZoomOut(IXAxis xAxis, IYAxis yAxis) : IAxisRule
         }
 
         var unitsPerPixel = Math.Max(Math.Abs(_horizontalAxis.Width) / rp.DataRect.Width, Math.Abs(_verticalAxis.Height) / rp.DataRect.Height);
-        AxisRangeResizer.SetLength(_horizontalAxis.Range, rp.DataRect.Width * unitsPerPixel);
-        AxisRangeResizer.SetLength(_verticalAxis.Range, rp.DataRect.Height * unitsPerPixel);
+        _horizontalAxis.Range = AxisRangeResizer.WithLength(_horizontalAxis.Range, rp.DataRect.Width * unitsPerPixel);
+        _verticalAxis.Range = AxisRangeResizer.WithLength(_verticalAxis.Range, rp.DataRect.Height * unitsPerPixel);
     }
 }

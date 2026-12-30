@@ -49,34 +49,47 @@ internal sealed class GifFrameRenderer
     /// <summary>The decoded color indexes of each frame, or null if frames are decoded when needed.</summary>
     private readonly byte[][]? _cachedIndexes;
 
-    /// <summary>The compressed data of the frame being decoded.</summary>
-    private byte[] _compressed = [];
-
-    /// <summary>The color indexes of the last decoded frame. They are reused for the next frame.</summary>
-    private byte[] _indexes = [];
-
-    /// <summary>The canvas before a frame that asks for its removal.</summary>
-    private byte[]? _savedPixels;
-
-    /// <summary>The frame that the canvas shows, or -1 for an empty canvas.</summary>
-    private int _shownFrame = -1;
+    /// <summary>The values that change.</summary>
+    private GifFrameRendererState _state = new() { Compressed = [], Indexes = [], ShownFrame = -1 };
 
     /// <summary>Initializes a new instance of the <see cref="GifFrameRenderer"/> class.</summary>
     /// <param name="metadata">The header, colors and frames of the GIF.</param>
     /// <param name="source">The seekable stream that the metadata came from.</param>
     /// <param name="cacheFrames">True to keep the decoded color indexes of every frame.</param>
     /// <exception cref="GifDecoderException">The GIF holds no frame.</exception>
-    internal GifFrameRenderer(GifDataStream metadata, Stream source, bool cacheFrames)
+    internal GifFrameRenderer(in GifDataStream metadata, Stream source, bool cacheFrames)
+        : this(metadata, source, cacheFrames, ControlResourceLimits.Default) { }
+
+    /// <summary>Initializes a new instance of the <see cref="GifFrameRenderer"/> class.</summary>
+    /// <param name="metadata">The parsed image.</param>
+    /// <param name="source">The stream that holds the image data. It must support seeking.</param>
+    /// <param name="cacheFrames">Whether to keep each frame's decoded pixels, if they fit the cache limit.</param>
+    /// <param name="limits">The most pixels and the most cached bytes to accept.</param>
+    /// <exception cref="GifDecoderException">The image has no frames.</exception>
+    /// <exception cref="InvalidDataException">The image or one of its frames has more pixels than the limit.</exception>
+    internal GifFrameRenderer(in GifDataStream metadata, Stream source, bool cacheFrames, ControlResourceLimits limits)
     {
         if (metadata is not { Frames: { Count: > 0 } frames, Header.LogicalScreenDescriptor: { } screen })
         {
             throw new GifDecoderException("The GIF has no frames.");
         }
 
+        // The sizes come from the file, so they are checked before anything is allocated from them.
+        GifLimits.EnsurePixels(screen.Width, screen.Height, limits.MaximumAnimationPixels);
+        foreach (var frame in frames)
+        {
+            GifLimits.EnsurePixels(frame.Descriptor.Width, frame.Descriptor.Height, limits.MaximumAnimationPixels);
+        }
+
+        var isCaching = cacheFrames
+            && GifLimits.FitsCache(
+                frames,
+                static frame => new(frame.Descriptor.Width, frame.Descriptor.Height),
+                limits.MaximumFrameCacheBytes);
         _frames = frames;
         _globalColors = metadata.GlobalColorTable;
         _source = source;
-        _cachedIndexes = cacheFrames ? new byte[frames.Count][] : null;
+        _cachedIndexes = isCaching ? new byte[frames.Count][] : null;
         Width = screen.Width;
         Height = screen.Height;
         Stride = Width * BytesPerPixel;
@@ -95,12 +108,6 @@ internal sealed class GifFrameRenderer
     /// <summary>Gets the canvas, from the top left pixel to the bottom right one.</summary>
     internal byte[] Pixels { get; }
 
-    /// <summary>Maps stored rows to display rows for a GIF that stores its rows in four passes.</summary>
-    /// <param name="height">The number of rows.</param>
-    /// <returns>The display row of each stored row.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static int[] GetInterlacedRows(int height) => GifRenderingHelpers.GetInterlacedRows(height);
-
     /// <summary>Gets how many pixels a frame can have at most, so that a damaged size does not take all memory.</summary>
     /// <param name="width">The width of the frame.</param>
     /// <param name="height">The height of the frame.</param>
@@ -110,10 +117,17 @@ internal sealed class GifFrameRenderer
         (int)Math.Min(Math.Min((long)width * height, (long)compressedLength * MaximumPixelsPerByte), Array.MaxLength);
 
     /// <summary>Decodes every frame that is not in the cache yet. It does nothing without a cache.</summary>
-    internal void CacheFrames()
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void CacheFrames() => CacheFrames(CancellationToken.None);
+
+    /// <summary>Decodes every frame into the cache until it is told to stop.</summary>
+    /// <param name="cancellationToken">Stops the decoding.</param>
+    /// <exception cref="OperationCanceledException">The decoding was stopped.</exception>
+    internal void CacheFrames(CancellationToken cancellationToken)
     {
         for (var index = 0; index < _cachedIndexes?.Length; index++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             _ = GetIndexes(index);
         }
     }
@@ -127,20 +141,20 @@ internal sealed class GifFrameRenderer
     /// </remarks>
     internal GifRect Render(int frameIndex)
     {
-        if (frameIndex < 0 || frameIndex >= _frames.Count || frameIndex == _shownFrame)
+        if (frameIndex < 0 || frameIndex >= _frames.Count || frameIndex == _state.ShownFrame)
         {
             return default;
         }
 
         var changed = default(GifRect);
-        if (frameIndex != _shownFrame + 1)
+        if (frameIndex != _state.ShownFrame + 1)
         {
             Array.Clear(Pixels);
-            _shownFrame = -1;
+            _state = _state with { ShownFrame = -1 };
             changed = new(0, 0, Width, Height);
         }
 
-        while (_shownFrame < frameIndex)
+        while (_state.ShownFrame < frameIndex)
         {
             changed = changed.Union(DrawNextFrame());
         }
@@ -177,26 +191,27 @@ internal sealed class GifFrameRenderer
     /// <returns>The visible area.</returns>
     private GifRect GetFrameArea(GifFrame frame)
     {
-        var descriptor = frame.Descriptor!;
+        var descriptor = frame.Descriptor;
         return GifRect.Clip(new(descriptor.Left, descriptor.Top, descriptor.Width, descriptor.Height), Width, Height);
     }
 
-    /// <summary>Removes the shown frame as it asks for, and draws the frame after it.</summary>
+    /// <summary>Draws the frame after the shown one.</summary>
     /// <returns>The area of the canvas that changed.</returns>
     private GifRect DrawNextFrame()
     {
-        var next = _shownFrame + 1;
+        var next = _state.ShownFrame + 1;
         var frame = _frames[next];
         var indexes = GetIndexes(next);
         var changed = RemoveShownFrame();
         if (frame.GraphicControl is { DisposalMethod: GifFrameDisposalMethod.RestorePrevious })
         {
-            _savedPixels ??= new byte[Pixels.Length];
-            Pixels.CopyTo(_savedPixels, 0);
+            var saved = _state.SavedPixels ?? new byte[Pixels.Length];
+            _state = _state with { SavedPixels = saved };
+            Pixels.CopyTo(saved, 0);
         }
 
         DrawIndexes(frame, indexes);
-        _shownFrame = next;
+        _state = _state with { ShownFrame = next };
         return changed.Union(GetFrameArea(frame));
     }
 
@@ -204,12 +219,12 @@ internal sealed class GifFrameRenderer
     /// <returns>The area of the canvas that changed.</returns>
     private GifRect RemoveShownFrame()
     {
-        if (_shownFrame < 0)
+        if (_state.ShownFrame < 0)
         {
             return default;
         }
 
-        var frame = _frames[_shownFrame];
+        var frame = _frames[_state.ShownFrame];
         var area = GetFrameArea(frame);
         switch (frame.GraphicControl?.DisposalMethod)
         {
@@ -223,9 +238,9 @@ internal sealed class GifFrameRenderer
                 return area;
             }
 
-            case GifFrameDisposalMethod.RestorePrevious when _savedPixels is not null:
+            case GifFrameDisposalMethod.RestorePrevious when _state.SavedPixels is { } saved:
             {
-                _savedPixels.CopyTo(Pixels, 0);
+                saved.CopyTo(Pixels, 0);
                 return area;
             }
 
@@ -245,7 +260,7 @@ internal sealed class GifFrameRenderer
         }
 
         var count = Decode(_frames[frameIndex]);
-        var indexes = _indexes.AsSpan(0, count);
+        var indexes = _state.Indexes.AsSpan(0, count);
         if (_cachedIndexes is not null)
         {
             _cachedIndexes[frameIndex] = indexes.ToArray();
@@ -254,27 +269,29 @@ internal sealed class GifFrameRenderer
         return indexes;
     }
 
-    /// <summary>Decompresses a frame.</summary>
+    /// <summary>Decodes the color indexes of a frame.</summary>
     /// <param name="frame">The frame.</param>
-    /// <returns>The number of decoded pixels. It is lower than the pixel count if the data is damaged.</returns>
+    /// <returns>The number of indexes decoded.</returns>
     private int Decode(GifFrame frame)
     {
-        var data = frame.ImageData!;
+        var data = frame.ImageData;
         _ = _source.Seek(data.CompressedDataStartOffset, SeekOrigin.Begin);
-        var length = GifHelpers.ReadDataBlocks(_source, ref _compressed);
-        var count = GetPixelLimit(frame.Descriptor!.Width, frame.Descriptor.Height, length);
+        var compressed = _state.Compressed;
+        var length = GifHelpers.ReadDataBlocks(_source, ref compressed);
+        _state = _state with { Compressed = compressed };
+        var count = GetPixelLimit(frame.Descriptor.Width, frame.Descriptor.Height, length);
         if (count == 0)
         {
             return 0;
         }
 
-        if (_indexes.Length < count)
+        if (_state.Indexes.Length < count)
         {
-            _indexes = new byte[count];
+            _state = _state with { Indexes = new byte[count] };
         }
 
-        using var decoder = new LzwDecompressStream(_compressed, length, data.LzwMinimumCodeSize);
-        return decoder.ReadAtLeast(_indexes.AsSpan(0, count), count, throwOnEndOfStream: false);
+        using var decoder = new LzwDecompressStream(compressed, length, data.LzwMinimumCodeSize);
+        return decoder.ReadAtLeast(_state.Indexes.AsSpan(0, count), count, throwOnEndOfStream: false);
     }
 
     /// <summary>Writes a frame's colors to the canvas. A transparent pixel keeps the color under it.</summary>
@@ -282,7 +299,7 @@ internal sealed class GifFrameRenderer
     /// <param name="indexes">The color index of each pixel, in stored row order.</param>
     private void DrawIndexes(GifFrame frame, ReadOnlySpan<byte> indexes)
     {
-        var descriptor = frame.Descriptor!;
+        var descriptor = frame.Descriptor;
         var area = GetFrameArea(frame);
         var colors = frame.LocalColorTable ?? _globalColors;
         if (colors is null || area.IsEmpty)
@@ -291,7 +308,7 @@ internal sealed class GifFrameRenderer
         }
 
         var transparentIndex = frame.GraphicControl is { HasTransparency: true } control ? control.TransparencyIndex : -1;
-        var rows = descriptor.Interlace ? GetInterlacedRows(descriptor.Height) : null;
+        var rows = descriptor.Interlace ? GifInterlace.GetRows(descriptor.Height) : null;
         for (var stored = 0; stored < descriptor.Height && stored * descriptor.Width < indexes.Length; stored++)
         {
             var row = rows is null ? stored : rows[stored];

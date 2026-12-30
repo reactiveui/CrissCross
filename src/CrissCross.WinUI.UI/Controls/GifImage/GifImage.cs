@@ -18,7 +18,7 @@ namespace CrissCross.WinUI.UI.Controls;
 /// To follow downloads, failures and playback, add handlers to the control with <see cref="AnimationBehavior"/>.
 /// </remarks>
 [TemplatePart(Name = ImagePartName, Type = typeof(NativeImage))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public partial class GifImage : Control
 {
     /// <summary>Property for <see cref="Source"/>.</summary>
@@ -84,18 +84,28 @@ public partial class GifImage : Control
         typeof(GifImage),
         new(true, OnPlaybackSettingChanged));
 
+    /// <summary>Property for <see cref="ResourceLimits"/>.</summary>
+    public static readonly DependencyProperty ResourceLimitsProperty = DependencyProperty.Register(
+        nameof(ResourceLimits),
+        typeof(ControlResourceLimits),
+        typeof(GifImage),
+        new(null, OnPlaybackSettingChanged));
+
     /// <summary>The name of the image in the template.</summary>
     private const string ImagePartName = "PART_Image";
 
-    /// <summary>The template image that shows the animation.</summary>
-    private NativeImage? _image;
+    /// <summary>Updates the inner radii when the border changes.</summary>
+    private static readonly DependencyPropertyChangedCallback BorderShapeChanged = OnBorderShapeChanged;
+
+    /// <summary>The values that change.</summary>
+    private GifImageState _state;
 
     /// <summary>Initializes a new instance of the <see cref="GifImage"/> class.</summary>
     public GifImage()
     {
-        DefaultStyleKey = typeof(GifImage);
-        _ = RegisterPropertyChangedCallback(CornerRadiusProperty, OnBorderShapeChanged);
-        _ = RegisterPropertyChangedCallback(BorderThicknessProperty, OnBorderShapeChanged);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(GifImage));
+        _ = RegisterPropertyChangedCallback(CornerRadiusProperty, BorderShapeChanged);
+        _ = RegisterPropertyChangedCallback(BorderThicknessProperty, BorderShapeChanged);
     }
 
     /// <summary>Gets or sets the file, application file or web address of the image.</summary>
@@ -109,71 +119,12 @@ public partial class GifImage : Control
         set => SetValue(SourceProperty, value);
     }
 
-    /// <summary>Gets or sets how the image fills the available area. The default preserves its proportions.</summary>
-    public Stretch Stretch
-    {
-        get => (Stretch)GetValue(StretchProperty);
-        set => SetValue(StretchProperty, value);
-    }
-
-    /// <summary>Gets or sets whether the image can scale up, down or both. The default allows both directions.</summary>
-    /// <remarks>Use one direction to keep the image from growing above or shrinking below its native size.</remarks>
-    public StretchDirection StretchDirection
-    {
-        get => (StretchDirection)GetValue(StretchDirectionProperty);
-        set => SetValue(StretchDirectionProperty, value);
-    }
-
-    /// <summary>Gets or sets how long or how often the animation repeats.</summary>
-    /// <value>A repeat count, a time limit or continuous playback. The default follows the GIF's repeat setting.</value>
-    public RepeatBehavior RepeatBehavior
-    {
-        get => (RepeatBehavior)GetValue(RepeatBehaviorProperty);
-        set => SetValue(RepeatBehaviorProperty, value);
-    }
-
-    /// <summary>Gets or sets the playback speed multiplier.</summary>
-    /// <value>The multiplier, or null for normal speed. Two plays twice as fast.</value>
-    public double? AnimationSpeedRatio
-    {
-        get => (double?)GetValue(AnimationSpeedRatioProperty);
-        set => SetValue(AnimationSpeedRatioProperty, value);
-    }
-
-    /// <summary>Gets or sets the duration of one pass through the frames.</summary>
-    /// <value>The duration, or null to use the delays in the GIF.</value>
-    public Duration? AnimationDuration
-    {
-        get => (Duration?)GetValue(AnimationDurationProperty);
-        set => SetValue(AnimationDurationProperty, value);
-    }
-
-    /// <summary>Gets or sets a value indicating whether the GIF plays in a XAML designer.</summary>
-    /// <value>True to enable playback in the designer; otherwise, false. The default is false.</value>
-    public bool AnimateInDesignMode
-    {
-        get => (bool)GetValue(AnimateInDesignModeProperty);
-        set => SetValue(AnimateInDesignModeProperty, value);
-    }
-
-    /// <summary>Gets or sets a value indicating whether playback starts when the animation loads.</summary>
-    /// <value>True to start without a separate play request; otherwise, false. The default is true.</value>
-    public bool AutoStart
-    {
-        get => (bool)GetValue(AutoStartProperty);
-        set => SetValue(AutoStartProperty, value);
-    }
-
     /// <summary>Gets the radii that round the image inside the border.</summary>
     public CornerRadius InnerCornerRadius
     {
         get => (CornerRadius)GetValue(InnerCornerRadiusProperty);
         private set => SetValue(InnerCornerRadiusProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <summary>Subtracts half the border thickness from the outer radii.</summary>
     /// <param name="outer">The outer radii.</param>
@@ -190,7 +141,7 @@ public partial class GifImage : Control
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        _image = GetTemplateChild(ImagePartName) as NativeImage;
+        _state = _state with { Image = GetTemplateChild(ImagePartName) as NativeImage };
         UpdateImage();
     }
 
@@ -219,28 +170,29 @@ public partial class GifImage : Control
     /// <param name="e">The property change data.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void OnPlaybackSettingChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
-        (d as GifImage)?.UpdateImage();
+        ((GifImage)d).UpdateImage();
 
     /// <summary>Copies the playback settings to the template image. Settings that did not change have no effect.</summary>
     private void UpdateImage()
     {
-        if (_image is null)
+        if (_state.Image is null)
         {
             return;
         }
 
-        AnimationBehavior.SetAnimateInDesignMode(_image, AnimateInDesignMode);
-        AnimationBehavior.SetAutoStart(_image, AutoStart);
-        AnimationBehavior.SetRepeatBehavior(_image, RepeatBehavior);
-        AnimationBehavior.SetAnimationSpeedRatio(_image, AnimationSpeedRatio);
-        AnimationBehavior.SetAnimationDuration(_image, AnimationDuration);
+        AnimationBehavior.SetAnimateInDesignMode(_state.Image, AnimateInDesignMode);
+        AnimationBehavior.SetAutoStart(_state.Image, AutoStart);
+        AnimationBehavior.SetRepeatBehavior(_state.Image, RepeatBehavior);
+        AnimationBehavior.SetAnimationSpeedRatio(_state.Image, AnimationSpeedRatio);
+        AnimationBehavior.SetAnimationDuration(_state.Image, AnimationDuration);
+        AnimationBehavior.SetResourceLimits(_state.Image, ResourceLimits);
         var source = UriLoader.Resolve(Source, BaseUri);
-        if (AnimationBehavior.GetSourceUri(_image) == source)
+        if (AnimationBehavior.GetSourceUri(_state.Image) == source)
         {
             // The framework treats an equal address as a change, which would load the image again.
             return;
         }
 
-        AnimationBehavior.SetSourceUri(_image, source);
+        AnimationBehavior.SetSourceUri(_state.Image, source);
     }
 }

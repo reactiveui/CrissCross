@@ -16,33 +16,16 @@ public class HorizontalEdge : IEdge
     public Vertex First { get; }
 
     /// <inheritdoc/>
-    public override bool Equals(object? obj)
-    {
-        if (obj is not HorizontalEdge other)
-        {
-            return false;
-        }
-
-        return First.i == other.First.i && First.j == other.First.j;
-    }
+    public override bool Equals(object? obj) => obj is HorizontalEdge other && GridEdges.StartAtSameVertex(First, other.First);
 
     /// <inheritdoc/>
-    public override int GetHashCode()
-    {
-        unchecked
-        {
-            var hash = 17;
-            hash = (hash * 23) + First.i.GetHashCode();
-            hash = (hash * 23) + First.j.GetHashCode();
-            return hash;
-        }
-    }
+    public override int GetHashCode() => GridEdges.GetStartHashCode(First);
 
     /// <inheritdoc/>
     public Coordinates Interpolate(RectangularGrid<Coordinates3d> coordinateGrid, double z)
     {
-        var first = coordinateGrid[First.j, First.i];
-        var second = coordinateGrid[First.j, First.i + 1];
+        var first = coordinateGrid[First.J, First.I];
+        var second = coordinateGrid[First.J, First.I + 1];
         var x = first.X + ((second.X - first.X) / (second.Z - first.Z) * (z - first.Z));
         return new(x, first.Y);
     }

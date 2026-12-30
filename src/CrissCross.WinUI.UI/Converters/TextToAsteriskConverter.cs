@@ -22,7 +22,7 @@ public sealed partial class TextToAsteriskConverter : IValueConverter
     /// <returns>The mask, or an empty string when the source or its string form is null.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public object Convert(object value, Type targetType, object parameter, string language) =>
-        new string('*', value?.ToString()?.Length ?? 0);
+        CrissCross.ControlRules.TextBoxRules.Mask(value);
 
     /// <summary>Leaves the source unchanged when the masked text changes.</summary>
     /// <param name="value">The target text. It is ignored.</param>

@@ -24,8 +24,7 @@ public sealed class ColorToSolidColorBrushConverterTests
     public async Task Convert_CreatesABrush()
     {
         var color = Color.FromArgb(0, 1, byte.MaxValue, 0);
-        var result = await WinUiThread.Run(() =>
-            ((SolidColorBrush)new ColorToSolidColorBrushConverter().Convert(color, typeof(Brush), string.Empty, string.Empty)).Color);
+        var result = ((SolidColorBrush)new ColorToSolidColorBrushConverter().Convert(color, typeof(Brush), string.Empty, string.Empty)).Color;
 
         await Assert.That(result).IsEqualTo(color);
     }

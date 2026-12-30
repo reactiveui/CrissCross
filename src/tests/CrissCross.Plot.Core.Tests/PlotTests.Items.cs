@@ -25,20 +25,20 @@ public sealed partial class PlotTests
         var text = plot.Add.Text("Note", 1, 1);
         plot.PlottableList.Add(first);
 
-        await Assert.That(plot.GetPlottables().SequenceEqual([first, second, text, first])).IsTrue();
-        await Assert.That(plot.GetPlottables<Marker>().SequenceEqual([first, second, first])).IsTrue();
+        await Assert.That(plot.PlottableList.SequenceEqual([first, second, text, first])).IsTrue();
+        await Assert.That(plot.PlottableList.FindAll(static item => item is Marker).SequenceEqual([first, second, first])).IsTrue();
         plot.Remove(first);
-        await Assert.That(plot.GetPlottables().SequenceEqual([second, text])).IsTrue();
+        await Assert.That(plot.PlottableList.SequenceEqual([second, text])).IsTrue();
         plot.Remove<Marker>(marker => marker == first);
-        await Assert.That(plot.GetPlottables().SequenceEqual([second, text])).IsTrue();
+        await Assert.That(plot.PlottableList.SequenceEqual([second, text])).IsTrue();
         plot.Remove<Marker>(marker => marker == second);
-        await Assert.That(plot.GetPlottables().SequenceEqual([text])).IsTrue();
+        await Assert.That(plot.PlottableList.SequenceEqual([text])).IsTrue();
         plot.Remove(text.GetType().BaseType!);
         await Assert.That(plot.PlottableList.Count).IsEqualTo(1);
         plot.Remove(text.GetType());
         await Assert.That(plot.PlottableList.Count).IsEqualTo(0);
         _ = plot.Add.Marker(1, 1);
-        plot.Clear<Text>();
+        plot.Remove<Text>(static _ => true);
         await Assert.That(plot.PlottableList.Count).IsEqualTo(1);
         plot.Clear();
         await Assert.That(plot.PlottableList.Count).IsEqualTo(0);
@@ -60,7 +60,7 @@ public sealed partial class PlotTests
         plot.MoveToTop(other);
         plot.MoveToBottom(other);
 
-        await Assert.That(plot.GetPlottables().SequenceEqual([first, second])).IsTrue();
+        await Assert.That(plot.PlottableList.SequenceEqual([first, second])).IsTrue();
     }
 
     /// <summary>Checks axes and panels are removed.</summary>

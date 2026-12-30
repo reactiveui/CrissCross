@@ -106,12 +106,12 @@
   <Style x:Key="ReactiveTreeViewItemContainerStyle" BasedOn="{StaticResource DefaultUiTreeViewItemStyle}" TargetType="controls:TreeViewItem" />
 
   <!-- The root of the template is the container itself, so its bindings reach the state of the tree item. -->
-  <DataTemplate x:Key="ReactiveTreeItemTemplate">
+  <DataTemplate x:DataType="controls:ReactiveTreeItem" x:Key="ReactiveTreeItemTemplate">
     <controls:TreeViewItem
       Style="{StaticResource ReactiveTreeViewItemContainerStyle}"
       Icon="{Binding Icon}"
       IsExpanded="{Binding IsExpanded, Mode=TwoWay}"
-      ItemsSource="{Binding Children.Items}"
+      ItemsSource="{Binding Converter={StaticResource ModelMemberConverter}, ConverterParameter=Children}"
     >
       <controls:ReactiveTreeItemHost Item="{Binding}" ViewModel="{Binding ViewModel}" />
     </controls:TreeViewItem>

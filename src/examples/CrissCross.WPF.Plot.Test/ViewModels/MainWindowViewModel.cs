@@ -5,16 +5,18 @@
 using System.Windows;
 using CrissCross.WPF.Plot.Test.Views;
 using CrissCross.WPF.UI;
+using CrissCross.WPF.UI.Configuration;
 using CrissCross.WPF.UI.Controls;
+using ReactiveUI;
 using ReactiveUI.SourceGenerators;
 using Splat;
 
 namespace CrissCross.WPF.Plot.Test.ViewModels;
 
 /// <summary>The view model for the main window. It sets up the navigation menu, window tracking and view registrations.</summary>
-/// <seealso cref="RxObject" />
+/// <seealso cref="IRxObject" />
 [System.Diagnostics.DebuggerDisplay("MainWindowViewModel: {NavigationModels}")]
-public partial class MainWindowViewModel : RxObject
+public sealed partial class MainWindowViewModel : ReactiveObject, IRxObject
 {
     /// <summary>Provides access to persisted window tracking.</summary>
     private readonly Tracker? _tracker;
@@ -22,6 +24,9 @@ public partial class MainWindowViewModel : RxObject
     /// <summary>Provides the application title.</summary>
     [Reactive]
     private string _applicationTitle = "CrissCross UI Plot Test";
+
+    /// <summary>The disposables and display name behind the <see cref="IRxObject"/> members.</summary>
+    private RxObjectState _state = RxObjectOperations.CreateState();
 
     /// <summary>Initializes a new instance of the <see cref="MainWindowViewModel"/> class.</summary>
     public MainWindowViewModel()
@@ -48,6 +53,38 @@ public partial class MainWindowViewModel : RxObject
     /// </value>
     public List<NavigationModel> NavigationModels { get; }
 
+    /// <inheritdoc/>
+    public string? Name => RxObjectOperations.GetName(this);
+
+    /// <inheritdoc/>
+    public string? DisplayName
+    {
+        get => _state.DisplayName;
+        set => RxObjectOperations.SetDisplayName(this, ref _state, value);
+    }
+
+    /// <summary>Gets a value indicating whether this instance has been disposed.</summary>
+    public bool IsDisposed => RxObjectOperations.IsDisposed(in _state);
+
+    /// <inheritdoc/>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void Dispose() => RxObjectOperations.Dispose(in _state, true);
+
+    /// <inheritdoc/>
+    public void WhenNavigatedFrom(IViewModelNavigationEventArgs e)
+    {
+    }
+
+    /// <inheritdoc/>
+    public void WhenNavigatedTo(IViewModelNavigationEventArgs e, CompositeDisposable disposables)
+    {
+    }
+
+    /// <inheritdoc/>
+    public void WhenNavigating(IViewModelNavigatingEventArgs e)
+    {
+    }
+
     /// <summary>Saves the main window size, position and state when it closes. Settings are kept separately for each virtual screen size.</summary>
     private void SetupTracker()
     {
@@ -56,12 +93,6 @@ public partial class MainWindowViewModel : RxObject
         _tracker
             ?.Configure(new TrackingRequest<MainWindow>())
             .Id(static w => w.Name, windowId)
-            .Property(static w => w.Height)
-            .Property(static w => w.Width)
-            .Property(static w => w.Left)
-            .Property(static w => w.Top)
-            .Property(static w => w.WindowState)
-            .PersistOn(static w => nameof(w.Closing))
-            .StopTrackingOn(static w => nameof(w.Closing));
+            .TrackWindowPlacement();
     }
 }

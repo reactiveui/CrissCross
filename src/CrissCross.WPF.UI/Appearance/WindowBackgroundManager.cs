@@ -23,6 +23,12 @@ namespace CrissCross.WPF.UI.Appearance;
 /// </example>
 public static class WindowBackgroundManager
 {
+    /// <summary>The handler that darkens a window each time it loads.</summary>
+    private static readonly RoutedEventHandler ApplyDarkModeHandler = ApplyDarkModeOnLoaded;
+
+    /// <summary>The handler that lightens a window each time it loads.</summary>
+    private static readonly RoutedEventHandler RemoveDarkModeHandler = RemoveDarkModeOnLoaded;
+
     /// <summary>Tries to apply dark theme to <see cref="Window" />.</summary>
     /// <param name="window">The window.</param>
     public static void ApplyDarkThemeToWindow(Window? window)
@@ -37,7 +43,10 @@ public static class WindowBackgroundManager
             _ = UnsafeNativeMethods.ApplyWindowDarkMode(window);
         }
 
-        window.Loaded += static (sender, _) => UnsafeNativeMethods.ApplyWindowDarkMode(sender as Window);
+        // Only the last choice runs when the window loads again, and each choice is attached once.
+        window.Loaded -= RemoveDarkModeHandler;
+        window.Loaded -= ApplyDarkModeHandler;
+        window.Loaded += ApplyDarkModeHandler;
     }
 
     /// <summary>Tries to remove dark theme from <see cref="Window" />.</summary>
@@ -54,7 +63,9 @@ public static class WindowBackgroundManager
             _ = UnsafeNativeMethods.RemoveWindowDarkMode(window);
         }
 
-        window.Loaded += static (sender, _) => UnsafeNativeMethods.RemoveWindowDarkMode(sender as Window);
+        window.Loaded -= ApplyDarkModeHandler;
+        window.Loaded -= RemoveDarkModeHandler;
+        window.Loaded += RemoveDarkModeHandler;
     }
 
     /// <summary>Forces change to application background.</summary>
@@ -82,12 +93,8 @@ public static class WindowBackgroundManager
         // using existing variable, though the OS build which (officially) supports setting DWM_SYSTEMBACKDROP_TYPE
         // attribute is build 22621
         // source: https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/ne-dwmapi-dwm_systembackdrop_type
-        if (Win32.Utilities.IsOSWindows11Insider1OrNewer && backdrop is not WindowBackdropType.None)
-        {
-            _ = WindowBackdrop.RemoveBackground(window);
-        }
+        ShowThemeBackdrop(window, backdrop, Win32.Utilities.Build);
 
-        _ = WindowBackdrop.ApplyBackdrop(window, backdrop);
         if (applicationTheme is ApplicationTheme.Dark)
         {
             ApplyDarkThemeToWindow(window);
@@ -116,7 +123,35 @@ public static class WindowBackgroundManager
                 RemoveDarkThemeFromWindow(windowSubWindow);
             }
 
-            _ = WindowBackdrop.RemoveTitlebarBackground(window);
+            _ = WindowBackdrop.RemoveTitlebarBackground(windowSubWindow);
         }
     }
+
+    /// <summary>Gives a window its backdrop in the way the Windows build needs after a theme change.</summary>
+    /// <param name="window">The window.</param>
+    /// <param name="backdrop">The backdrop.</param>
+    /// <param name="build">The Windows build number.</param>
+    internal static void ShowThemeBackdrop(Window window, WindowBackdropType backdrop, int build)
+    {
+        if (WindowBackdrop.ClearsBackgroundOnThemeUpdate(backdrop, build))
+        {
+            WindowBackdrop.ShowBackdropWhenReady(window, backdrop);
+        }
+        else
+        {
+            _ = WindowBackdrop.ApplyBackdrop(window, backdrop);
+        }
+    }
+
+    /// <summary>Gives a window the dark title bar once it is loaded.</summary>
+    /// <param name="sender">The window.</param>
+    /// <param name="e">The loaded data.</param>
+    private static void ApplyDarkModeOnLoaded(object sender, RoutedEventArgs e) =>
+        _ = UnsafeNativeMethods.ApplyWindowDarkMode(sender as Window);
+
+    /// <summary>Gives a window the light title bar once it is loaded.</summary>
+    /// <param name="sender">The window.</param>
+    /// <param name="e">The loaded data.</param>
+    private static void RemoveDarkModeOnLoaded(object sender, RoutedEventArgs e) =>
+        _ = UnsafeNativeMethods.RemoveWindowDarkMode(sender as Window);
 }

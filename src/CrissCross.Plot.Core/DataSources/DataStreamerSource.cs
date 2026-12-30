@@ -7,6 +7,9 @@ namespace CrissCross.Plot.DataSources;
 [System.Diagnostics.DebuggerDisplay("DataStreamerSource: {Data}")]
 public class DataStreamerSource
 {
+    /// <summary>Where the source is in its ring and the range of what it has been given.</summary>
+    private DataStreamerState _state = DataStreamerState.Empty;
+
     /// <summary>Initializes a new instance of the <see cref="DataStreamerSource"/> class.</summary>
     /// <param name="data">The circular buffer to manage.</param>
     public DataStreamerSource(double[] data) => Data = data;
@@ -18,10 +21,10 @@ public class DataStreamerSource
     public double[] Data { get; }
 
     /// <summary>Gets the index in <see cref="Data"/> where the next point will be added.</summary>
-    public int NextIndex { get; private set; }
+    public int NextIndex => _state.NextIndex;
 
     /// <summary>Gets the index in <see cref="Data"/> holding the newest data point.</summary>
-    public int NewestIndex { get; private set; }
+    public int NewestIndex => _state.NewestIndex;
 
     /// <summary>Gets value of the most recently added data point.</summary>
     public double NewestPoint => Data[NewestIndex];
@@ -30,7 +33,7 @@ public class DataStreamerSource
     public int Length => Data.Length;
 
     /// <summary>Gets the total number of data points added.</summary>
-    public int CountTotal { get; private set; }
+    public int CountTotal => _state.CountTotal;
 
     /// <summary>
     /// Gets or sets total of data points added the last time this plottable was rendered.
@@ -39,10 +42,10 @@ public class DataStreamerSource
     public int CountTotalOnLastRender { get; set; } = -1;
 
     /// <summary>Gets the minimum value of all known data, not just data in view.</summary>
-    public double DataMin { get; private set; } = double.PositiveInfinity;
+    public double DataMin => _state.DataMin;
 
     /// <summary>Gets the maximum value of all known data, not just data in view.</summary>
-    public double DataMax { get; private set; } = double.NegativeInfinity;
+    public double DataMax => _state.DataMax;
 
     /// <summary>Gets or sets the horizontal offset of the streamed data.</summary>
     public double OffsetX { get; set; }
@@ -57,24 +60,8 @@ public class DataStreamerSource
     /// <param name="value">The value to add.</param>
     public void Add(double value)
     {
-        Data[NextIndex] = value;
-        NextIndex++;
-
-        if (NextIndex >= Data.Length)
-        {
-            NextIndex = 0;
-        }
-
-        NewestIndex = NextIndex - 1;
-        if (NewestIndex < 0)
-        {
-            NewestIndex = Data.Length - 1;
-        }
-
-        DataMin = Math.Min(value, DataMin);
-        DataMax = Math.Max(value, DataMax);
-
-        CountTotal++;
+        Data[_state.NextIndex] = value;
+        _state = _state.Added(value, Data.Length);
     }
 
     /// <summary>Adds a collection of values to the circular buffer.</summary>
@@ -88,34 +75,32 @@ public class DataStreamerSource
     }
 
     /// <summary>Clears the buffer by setting all values to the specified value.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void Clear() =>
+        Clear(0);
+
+    /// <summary>Clears the buffer by setting all values to the specified value.</summary>
     /// <param name="value">The value assigned to every buffer entry.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2309",
-        Justification = "The optional default is retained to preserve the established source and binary API.")]
-    public void Clear(double value = 0)
+    public void Clear(double value)
     {
         for (int i = 0; i < Data.Length; i++)
         {
             Data[i] = value;
         }
 
-        DataMin = value;
-        DataMax = value;
-
-        NewestIndex = 0;
-        NextIndex = 0;
-        CountTotal = 0;
+        _state = DataStreamerState.Cleared(value);
     }
+
+    /// <summary>Gets axis limits for the streamed data.</summary>
+    /// <returns>The horizontal and vertical axis limits.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public AxisLimits GetAxisLimits() =>
+        GetAxisLimits(true);
 
     /// <summary>Gets axis limits for the streamed data.</summary>
     /// <param name="tight">Whether to use extrema of the current buffer.</param>
     /// <returns>The horizontal and vertical axis limits.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2309",
-        Justification = "The optional default is retained to preserve the established source and binary API.")]
-    public AxisLimits GetAxisLimits(bool tight = true)
+    public AxisLimits GetAxisLimits(bool tight)
     {
         if (double.IsInfinity(DataMin) || double.IsInfinity(DataMax))
         {
@@ -126,6 +111,8 @@ public class DataStreamerSource
         var maximumXCoordinate = minimumXCoordinate + (Data.Length * SamplePeriod);
         CoordinateRange horizontalRange = new(minimumXCoordinate, maximumXCoordinate);
         var verticalRange = tight ? CoordinateRange.Extrema(Data) : new(DataMin, DataMax);
-        return new(horizontalRange, verticalRange);
+
+        // The values are drawn moved by the offset, so the limits move with them.
+        return new(horizontalRange, new(verticalRange.Min + OffsetY, verticalRange.Max + OffsetY));
     }
 }

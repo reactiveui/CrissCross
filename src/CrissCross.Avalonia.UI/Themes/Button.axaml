@@ -3,19 +3,19 @@
         xmlns:controls="clr-namespace:CrissCross.Avalonia.UI.Controls;assembly=CrissCross.Avalonia.UI">
     
     <!-- CrissCross Button Style -->
-    <Style Selector=":is(controls|Button)">
-        <Setter Property="Appearance" Value="Secondary" />
-        <Setter Property="MouseOverBackground" Value="{DynamicResource ButtonBackgroundPointerOver}" />
-        <Setter Property="MouseOverBorderBrush" Value="{DynamicResource ButtonBorderBrushPointerOver}" />
-        <Setter Property="MouseOverForeground" Value="{DynamicResource ButtonForegroundPointerOver}" />
-        <Setter Property="PressedBackground" Value="{DynamicResource ButtonBackgroundPressed}" />
-        <Setter Property="PressedBorderBrush" Value="{DynamicResource ButtonBorderBrushPressed}" />
-        <Setter Property="PressedForeground" Value="{DynamicResource ButtonForegroundPressed}" />
+    <Style Selector=":is(controls|IInteractiveButton):is(Button)">
+        <Setter Property="controls:Button.Appearance" Value="Secondary" />
+        <Setter Property="controls:Button.MouseOverBackground" Value="{DynamicResource ButtonBackgroundPointerOver}" />
+        <Setter Property="controls:Button.MouseOverBorderBrush" Value="{DynamicResource ButtonBorderBrushPointerOver}" />
+        <Setter Property="controls:Button.MouseOverForeground" Value="{DynamicResource ButtonForegroundPointerOver}" />
+        <Setter Property="controls:Button.PressedBackground" Value="{DynamicResource ButtonBackgroundPressed}" />
+        <Setter Property="controls:Button.PressedBorderBrush" Value="{DynamicResource ButtonBorderBrushPressed}" />
+        <Setter Property="controls:Button.PressedForeground" Value="{DynamicResource ButtonForegroundPressed}" />
         <Setter Property="Background" Value="{DynamicResource ButtonBackground}" />
         <Setter Property="Foreground" Value="{DynamicResource ButtonForeground}" />
         <Setter Property="BorderBrush" Value="{DynamicResource ButtonBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="controls:Button.CornerRadius" Value="4" />
         <Setter Property="Padding" Value="12,6" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -25,13 +25,13 @@
                         Background="{TemplateBinding Background}"
                         BorderBrush="{TemplateBinding BorderBrush}"
                         BorderThickness="{TemplateBinding BorderThickness}"
-                        CornerRadius="{TemplateBinding CornerRadius}"
+                        CornerRadius="{TemplateBinding controls:Button.CornerRadius}"
                         Padding="{TemplateBinding Padding}">
                     <Grid ColumnDefinitions="Auto,*">
                         <!-- Icon -->
                         <ContentPresenter Name="PART_IconPresenter"
-                                          Content="{TemplateBinding Icon}"
-                                          IsVisible="{Binding Icon, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                          Content="{TemplateBinding controls:Button.Icon}"
+                                          IsVisible="{Binding (controls:Button.Icon), RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}"
                                           Margin="0,0,8,0"
                                           VerticalAlignment="Center"
                                           TextElement.Foreground="{TemplateBinding Foreground}" />
@@ -49,121 +49,145 @@
         </Setter>
     </Style>
     
-    <!-- Button without icon - single column layout -->
-    <Style Selector=":is(controls|Button)[Icon={x:Null}]">
-        <Setter Property="Template">
-            <ControlTemplate>
-                <Border Name="RootBorder"
-                        Background="{TemplateBinding Background}"
-                        BorderBrush="{TemplateBinding BorderBrush}"
-                        BorderThickness="{TemplateBinding BorderThickness}"
-                        CornerRadius="{TemplateBinding CornerRadius}"
-                        Padding="{TemplateBinding Padding}">
-                    <ContentPresenter Name="PART_ContentPresenter"
-                                      Content="{TemplateBinding Content}"
-                                      ContentTemplate="{TemplateBinding ContentTemplate}"
-                                      HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                      VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
-                                      TextElement.Foreground="{TemplateBinding Foreground}" />
-                </Border>
-            </ControlTemplate>
-        </Setter>
-    </Style>
-    
-    <Style Selector=":is(controls|Button)[Appearance=Primary]">
+    <Style Selector=":is(controls|Button)[Appearance=Primary],
+                     :is(controls|BezelButton)[Appearance=Primary],
+                     :is(controls|GelButton)[Appearance=Primary],
+                     :is(controls|CommandButton)[Appearance=Primary],
+                     :is(controls|AsyncCommandButton)[Appearance=Primary],
+                     :is(controls|NumericPushButton)[Appearance=Primary]">
         <Setter Property="Background" Value="{DynamicResource AccentButtonBackground}" />
-        <Setter Property="MouseOverBackground" Value="{DynamicResource AccentButtonBackgroundPointerOver}" />
-        <Setter Property="PressedBackground" Value="{DynamicResource AccentButtonBackgroundPressed}" />
+        <Setter Property="controls:Button.MouseOverBackground" Value="{DynamicResource AccentButtonBackgroundPointerOver}" />
+        <Setter Property="controls:Button.PressedBackground" Value="{DynamicResource AccentButtonBackgroundPressed}" />
         <Setter Property="Foreground" Value="{DynamicResource AccentButtonForeground}" />
-        <Setter Property="MouseOverForeground" Value="{DynamicResource AccentButtonForeground}" />
-        <Setter Property="PressedForeground" Value="{DynamicResource AccentButtonForeground}" />
+        <Setter Property="controls:Button.MouseOverForeground" Value="{DynamicResource AccentButtonForeground}" />
+        <Setter Property="controls:Button.PressedForeground" Value="{DynamicResource AccentButtonForeground}" />
     </Style>
 
-    <Style Selector=":is(controls|Button)[Appearance=Info]">
+    <Style Selector=":is(controls|Button)[Appearance=Info],
+                     :is(controls|BezelButton)[Appearance=Info],
+                     :is(controls|GelButton)[Appearance=Info],
+                     :is(controls|CommandButton)[Appearance=Info],
+                     :is(controls|AsyncCommandButton)[Appearance=Info],
+                     :is(controls|NumericPushButton)[Appearance=Info]">
         <Setter Property="Background" Value="{DynamicResource SystemFillColorAttention}" />
-        <Setter Property="MouseOverBackground" Value="{DynamicResource SystemFillColorAttention}" />
-        <Setter Property="PressedBackground" Value="{DynamicResource SystemFillColorAttention}" />
+        <Setter Property="controls:Button.MouseOverBackground" Value="{DynamicResource SystemFillColorAttention}" />
+        <Setter Property="controls:Button.PressedBackground" Value="{DynamicResource SystemFillColorAttention}" />
         <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-        <Setter Property="MouseOverForeground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-        <Setter Property="PressedForeground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+        <Setter Property="controls:Button.MouseOverForeground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+        <Setter Property="controls:Button.PressedForeground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
     </Style>
 
-    <Style Selector=":is(controls|Button)[Appearance=Danger]">
+    <Style Selector=":is(controls|Button)[Appearance=Danger],
+                     :is(controls|BezelButton)[Appearance=Danger],
+                     :is(controls|GelButton)[Appearance=Danger],
+                     :is(controls|CommandButton)[Appearance=Danger],
+                     :is(controls|AsyncCommandButton)[Appearance=Danger],
+                     :is(controls|NumericPushButton)[Appearance=Danger]">
         <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
-        <Setter Property="MouseOverBackground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
-        <Setter Property="PressedBackground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        <Setter Property="controls:Button.MouseOverBackground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        <Setter Property="controls:Button.PressedBackground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-        <Setter Property="MouseOverForeground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-        <Setter Property="PressedForeground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+        <Setter Property="controls:Button.MouseOverForeground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+        <Setter Property="controls:Button.PressedForeground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
     </Style>
 
-    <Style Selector=":is(controls|Button)[Appearance=Success]">
+    <Style Selector=":is(controls|Button)[Appearance=Success],
+                     :is(controls|BezelButton)[Appearance=Success],
+                     :is(controls|GelButton)[Appearance=Success],
+                     :is(controls|CommandButton)[Appearance=Success],
+                     :is(controls|AsyncCommandButton)[Appearance=Success],
+                     :is(controls|NumericPushButton)[Appearance=Success]">
         <Setter Property="Background" Value="{DynamicResource SystemFillColorSuccessBrush}" />
-        <Setter Property="MouseOverBackground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
-        <Setter Property="PressedBackground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+        <Setter Property="controls:Button.MouseOverBackground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+        <Setter Property="controls:Button.PressedBackground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-        <Setter Property="MouseOverForeground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-        <Setter Property="PressedForeground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+        <Setter Property="controls:Button.MouseOverForeground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+        <Setter Property="controls:Button.PressedForeground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
     </Style>
 
-    <Style Selector=":is(controls|Button)[Appearance=Caution]">
+    <Style Selector=":is(controls|Button)[Appearance=Caution],
+                     :is(controls|BezelButton)[Appearance=Caution],
+                     :is(controls|GelButton)[Appearance=Caution],
+                     :is(controls|CommandButton)[Appearance=Caution],
+                     :is(controls|AsyncCommandButton)[Appearance=Caution],
+                     :is(controls|NumericPushButton)[Appearance=Caution]">
         <Setter Property="Background" Value="{DynamicResource SystemFillColorCautionBrush}" />
-        <Setter Property="MouseOverBackground" Value="{DynamicResource SystemFillColorCautionBrush}" />
-        <Setter Property="PressedBackground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+        <Setter Property="controls:Button.MouseOverBackground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+        <Setter Property="controls:Button.PressedBackground" Value="{DynamicResource SystemFillColorCautionBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-        <Setter Property="MouseOverForeground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-        <Setter Property="PressedForeground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+        <Setter Property="controls:Button.MouseOverForeground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+        <Setter Property="controls:Button.PressedForeground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
     </Style>
 
-    <Style Selector=":is(controls|Button)[Appearance=Dark]">
+    <Style Selector=":is(controls|Button)[Appearance=Dark],
+                     :is(controls|BezelButton)[Appearance=Dark],
+                     :is(controls|GelButton)[Appearance=Dark],
+                     :is(controls|CommandButton)[Appearance=Dark],
+                     :is(controls|AsyncCommandButton)[Appearance=Dark],
+                     :is(controls|NumericPushButton)[Appearance=Dark]">
         <Setter Property="Background" Value="Black" />
-        <Setter Property="MouseOverBackground" Value="Black" />
-        <Setter Property="PressedBackground" Value="Black" />
+        <Setter Property="controls:Button.MouseOverBackground" Value="Black" />
+        <Setter Property="controls:Button.PressedBackground" Value="Black" />
         <Setter Property="Foreground" Value="White" />
-        <Setter Property="MouseOverForeground" Value="White" />
-        <Setter Property="PressedForeground" Value="White" />
+        <Setter Property="controls:Button.MouseOverForeground" Value="White" />
+        <Setter Property="controls:Button.PressedForeground" Value="White" />
     </Style>
 
-    <Style Selector=":is(controls|Button)[Appearance=Light]">
+    <Style Selector=":is(controls|Button)[Appearance=Light],
+                     :is(controls|BezelButton)[Appearance=Light],
+                     :is(controls|GelButton)[Appearance=Light],
+                     :is(controls|CommandButton)[Appearance=Light],
+                     :is(controls|AsyncCommandButton)[Appearance=Light],
+                     :is(controls|NumericPushButton)[Appearance=Light]">
         <Setter Property="Background" Value="White" />
-        <Setter Property="MouseOverBackground" Value="White" />
-        <Setter Property="PressedBackground" Value="White" />
+        <Setter Property="controls:Button.MouseOverBackground" Value="White" />
+        <Setter Property="controls:Button.PressedBackground" Value="White" />
         <Setter Property="Foreground" Value="Black" />
-        <Setter Property="MouseOverForeground" Value="Black" />
-        <Setter Property="PressedForeground" Value="Black" />
+        <Setter Property="controls:Button.MouseOverForeground" Value="Black" />
+        <Setter Property="controls:Button.PressedForeground" Value="Black" />
     </Style>
 
-    <Style Selector=":is(controls|Button)[Appearance=Transparent]">
+    <Style Selector=":is(controls|Button)[Appearance=Transparent],
+                     :is(controls|BezelButton)[Appearance=Transparent],
+                     :is(controls|GelButton)[Appearance=Transparent],
+                     :is(controls|CommandButton)[Appearance=Transparent],
+                     :is(controls|AsyncCommandButton)[Appearance=Transparent],
+                     :is(controls|NumericPushButton)[Appearance=Transparent]">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="MouseOverBackground" Value="Transparent" />
-        <Setter Property="PressedBackground" Value="Transparent" />
+        <Setter Property="controls:Button.MouseOverBackground" Value="Transparent" />
+        <Setter Property="controls:Button.PressedBackground" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource ButtonForeground}" />
-        <Setter Property="MouseOverForeground" Value="{DynamicResource ButtonForeground}" />
-        <Setter Property="PressedForeground" Value="{DynamicResource ButtonForeground}" />
+        <Setter Property="controls:Button.MouseOverForeground" Value="{DynamicResource ButtonForeground}" />
+        <Setter Property="controls:Button.PressedForeground" Value="{DynamicResource ButtonForeground}" />
     </Style>
 
-    <Style Selector=":is(controls|Button):pointerover:not(:disabled)">
-        <Setter Property="Foreground" Value="{Binding MouseOverForeground, RelativeSource={RelativeSource Self}}" />
+    <Style Selector=":is(controls|IInteractiveButton):is(Button):pointerover:not(:disabled)">
+        <Setter Property="Foreground" Value="{Binding (controls:Button.MouseOverForeground), RelativeSource={RelativeSource Self}}" />
     </Style>
 
-    <Style Selector=":is(controls|Button):pressed:not(:disabled)">
-        <Setter Property="Foreground" Value="{Binding PressedForeground, RelativeSource={RelativeSource Self}}" />
+    <Style Selector=":is(controls|IInteractiveButton):is(Button):pressed:not(:disabled)">
+        <Setter Property="Foreground" Value="{Binding (controls:Button.PressedForeground), RelativeSource={RelativeSource Self}}" />
     </Style>
 
     <!-- PointerOver State -->
-    <Style Selector=":is(controls|Button):pointerover:not(:disabled) /template/ Border#RootBorder">
-        <Setter Property="Background" Value="{Binding MouseOverBackground, RelativeSource={RelativeSource TemplatedParent}}" />
-        <Setter Property="BorderBrush" Value="{Binding MouseOverBorderBrush, RelativeSource={RelativeSource TemplatedParent}}" />
+    <Style Selector=":is(controls|IInteractiveButton):is(Button):pointerover:not(:disabled) /template/ Border#RootBorder">
+        <Setter Property="Background" Value="{Binding (controls:Button.MouseOverBackground), RelativeSource={RelativeSource TemplatedParent}}" />
+        <Setter Property="BorderBrush" Value="{Binding (controls:Button.MouseOverBorderBrush), RelativeSource={RelativeSource TemplatedParent}}" />
     </Style>
     
     <!-- Pressed State -->
-    <Style Selector=":is(controls|Button):pressed:not(:disabled) /template/ Border#RootBorder">
-        <Setter Property="Background" Value="{Binding PressedBackground, RelativeSource={RelativeSource TemplatedParent}}" />
-        <Setter Property="BorderBrush" Value="{Binding PressedBorderBrush, RelativeSource={RelativeSource TemplatedParent}}" />
+    <Style Selector=":is(controls|IInteractiveButton):is(Button):pressed:not(:disabled) /template/ Border#RootBorder">
+        <Setter Property="Background" Value="{Binding (controls:Button.PressedBackground), RelativeSource={RelativeSource TemplatedParent}}" />
+        <Setter Property="BorderBrush" Value="{Binding (controls:Button.PressedBorderBrush), RelativeSource={RelativeSource TemplatedParent}}" />
     </Style>
     
     <!-- Disabled State -->
-    <Style Selector=":is(controls|Button):disabled">
+    <Style Selector=":is(controls|Button):disabled,
+                     :is(controls|BezelButton):disabled,
+                     :is(controls|GelButton):disabled,
+                     :is(controls|CommandButton):disabled,
+                     :is(controls|AsyncCommandButton):disabled,
+                     :is(controls|NumericPushButton):disabled">
         <Setter Property="Opacity" Value="{DynamicResource DisabledTextControlOpacity}" />
         <Setter Property="Foreground" Value="{DynamicResource ButtonForegroundDisabled}" />
         <Setter Property="Background" Value="{DynamicResource ButtonBackgroundDisabled}" />

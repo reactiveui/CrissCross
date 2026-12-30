@@ -75,7 +75,8 @@ internal sealed partial class WindowsTextRangeProvider
                     var start = segment.StartIndex + cell.StartIndex;
                     if (position >= start && position < start + cell.Length)
                     {
-                        return FindSegment(cell.Segments, position - start) ?? segment;
+                        // A cell's segments follow one another over its whole length, so one of them holds the position.
+                        return FindSegment(cell.Segments, position - start)!;
                     }
                 }
             }
@@ -115,14 +116,14 @@ internal sealed partial class WindowsTextRangeProvider
         var initial = GetAttributeAt(attributeId, Start);
         if (initial is null)
         {
-            return WindowsAutomationNative.GetReservedNotSupportedValue();
+            return _node.Context.Calls.NotSupportedAttributeValue();
         }
 
         foreach (var boundary in WindowsTextUnits.GetBoundaries(Editor, WindowsTextUnit.Format))
         {
             if (boundary > Start && boundary < End && !Equals(initial, GetAttributeAt(attributeId, boundary)))
             {
-                return WindowsAutomationNative.GetReservedMixedAttributeValue();
+                return _node.Context.Calls.MixedAttributeValue();
             }
         }
 

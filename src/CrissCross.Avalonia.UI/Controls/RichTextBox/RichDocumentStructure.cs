@@ -3,8 +3,6 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Globalization;
-using AngleSharp.Dom;
-using AngleSharp.Html.Parser;
 using Avalonia;
 
 #if REACTIVELIST_REACTIVE
@@ -45,24 +43,29 @@ internal static class RichDocumentStructure
     /// <param name="html">The document HTML.</param>
     /// <param name="size">The default page size.</param>
     /// <param name="padding">The default margins.</param>
+    /// <param name="limits">The limits.</param>
     /// <returns>The sections in document order. There is always at least one.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The default or a section page size or margin leaves no valid printable area.</exception>
     /// <exception cref="FormatException">A section page size or margin attribute cannot be read.</exception>
     /// <remarks>Only <c>section</c> elements with a <c>data-section-id</c> attribute that are not inside another such element start a section.</remarks>
-    internal static List<Section> ReadSections(string html, Size size, in Thickness padding)
+    internal static List<Section> ReadSections(string html, Size size, in Thickness padding, ControlResourceLimits limits)
     {
         ValidateGeometry(size, padding);
-        var document = new HtmlParser(new HtmlParserOptions { IsKeepingSourceReferences = true }).ParseDocument(html);
         var sections = new List<Section>();
         var rangeEnd = 0;
-        foreach (var element in document.QuerySelectorAll("section[data-section-id]"))
+
+        // The projection checks the limits, so it comes before the parse of the whole source.
+        var projection = HtmlTextProjection.Create(html, limits);
+        var document = HtmlDocumentParser.Parse(html);
+        foreach (var element in document.FindAll(new HtmlMatch("section", SectionIdentifierAttribute)))
         {
-            if (element.SourceReference is not { } source || element.ParentElement?.Closest("section[data-section-id]") is not null)
+            if (element.ParentElement!.Closest(new("section", SectionIdentifierAttribute)) is not null)
             {
                 continue;
             }
 
-            var start = HtmlTextProjection.Create(html[..source.Position.Index]).Length;
+            // A section is never implied or rebuilt by the parser, so it was read from a tag in the source.
+            var start = projection.GetTextOffset(element.SourceIndex);
             if (start > rangeEnd)
             {
                 sections.Add(CreateSection(document, string.Empty, rangeEnd, start, size, padding));
@@ -71,11 +74,11 @@ internal static class RichDocumentStructure
             var sectionSize = new Size(ReadNumber(element, "data-page-width", size.Width), ReadNumber(element, "data-page-height", size.Height));
             var sectionPadding = ReadPadding(element.GetAttribute("data-page-padding"), padding);
             ValidateGeometry(sectionSize, sectionPadding);
-            rangeEnd = start + HtmlTextProjection.Create(element.InnerHtml).Length;
-            sections.Add(CreateSection(document, element.GetAttribute(SectionIdentifierAttribute) ?? string.Empty, start, rangeEnd, sectionSize, sectionPadding));
+            rangeEnd = start + HtmlTextProjection.Create(element.InnerHtml, limits).Length;
+            sections.Add(CreateSection(document, element.GetAttribute(SectionIdentifierAttribute)!, start, rangeEnd, sectionSize, sectionPadding));
         }
 
-        var length = HtmlTextProjection.Create(html).Length;
+        var length = projection.Length;
         if (rangeEnd < length || sections.Count == 0)
         {
             sections.Add(CreateSection(document, string.Empty, rangeEnd, length, size, padding));
@@ -105,7 +108,7 @@ internal static class RichDocumentStructure
     /// <param name="size">The page size.</param>
     /// <param name="padding">The margins.</param>
     /// <returns>The section.</returns>
-    private static Section CreateSection(IDocument document, string id, int start, int end, Size size, in Thickness padding) =>
+    private static Section CreateSection(HtmlNode document, string id, int start, int end, Size size, in Thickness padding) =>
         new(start, end, size, padding, RichPageRegion.Read(document, id, "header"), RichPageRegion.Read(document, id, "footer"));
 
     /// <summary>Reads a page size value from a section attribute, using invariant culture number format.</summary>
@@ -114,7 +117,7 @@ internal static class RichDocumentStructure
     /// <param name="fallback">The value to use when the attribute is missing.</param>
     /// <returns>The attribute value or <paramref name="fallback"/>.</returns>
     /// <exception cref="FormatException">The attribute is not a finite number above 0.</exception>
-    private static double ReadNumber(IElement element, string attribute, double fallback)
+    private static double ReadNumber(HtmlNode element, string attribute, double fallback)
     {
         var value = element.GetAttribute(attribute);
         if (value is null)
@@ -159,5 +162,5 @@ internal static class RichDocumentStructure
     /// <param name="Padding">The page margins.</param>
     /// <param name="Header">The header that repeats on the pages of the section.</param>
     /// <param name="Footer">The footer that repeats on the pages of the section.</param>
-    internal sealed record Section(int Start, int End, Size Size, Thickness Padding, RichPageRegion Header, RichPageRegion Footer);
+    internal readonly record struct Section(int Start, int End, Size Size, Thickness Padding, RichPageRegion Header, RichPageRegion Footer);
 }

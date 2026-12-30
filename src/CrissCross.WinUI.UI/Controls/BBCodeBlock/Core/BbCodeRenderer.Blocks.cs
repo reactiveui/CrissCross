@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -90,8 +91,8 @@ internal sealed partial class BbCodeRenderer
         ["ul"] = static (r, n) => r.CreateList(n),
         ["ol"] = static (r, n) => r.CreateList(n),
         ["list"] = static (r, n) => r.CreateList(n),
-        ["table"] = static (r, n) => r.CreateTable(BbCodeValues.GetRows(n)),
-        ["pipes"] = static (r, n) => r.CreateTable(BbCodeValues.GetPipeRows(n.GetText())),
+        ["table"] = static (r, n) => r.CreateTable(BbCodeRenderHelpers.GetRows(n)),
+        ["pipes"] = static (r, n) => r.CreateTable(BbCodeRenderHelpers.GetPipeRows(n.GetText())),
         ["left"] = static (r, n) => r.CreateAlignedBlock(n),
         ["center"] = static (r, n) => r.CreateAlignedBlock(n),
         ["right"] = static (r, n) => r.CreateAlignedBlock(n),
@@ -120,11 +121,18 @@ internal sealed partial class BbCodeRenderer
     /// <returns><c>true</c> when a node or one of its descendants is such an element; otherwise, <c>false</c>.</returns>
     internal static bool HasBlock(IEnumerable<BbCodeNode> nodes)
     {
-        foreach (var node in nodes)
+        // Walks with its own stack, so that a deep tree cannot overflow the thread's.
+        Stack<BbCodeNode> pending = new(nodes);
+        while (pending.TryPop(out var node))
         {
-            if (Blocks.ContainsKey(node.Name) || HasBlock(node.Children))
+            if (Blocks.ContainsKey(node.Name))
             {
                 return true;
+            }
+
+            foreach (var child in node.Children)
+            {
+                pending.Push(child);
             }
         }
 
@@ -139,7 +147,13 @@ internal sealed partial class BbCodeRenderer
         var info = BbCodeImage.Read(node);
         Microsoft.UI.Xaml.Controls.Image image = new() { Stretch = Stretch.Uniform, MaxWidth = MaximumImagePreviewWidth, Width = info.Width, Height = info.Height };
         ToolTipService.SetToolTip(image, ThemeResources.Find(_source, "BBCodeBlockImageUnavailableText"));
-        if (info.Address is not null)
+        var origin = BbImagePolicy.Classify(info.Address, _source.AllowRemoteImages);
+        if (origin == BbImageOrigin.Remote)
+        {
+            var limits = _source.EffectiveLimits;
+            _source.RemoteImageLoad = BbRemoteImage.LoadAsync(image, info.Address!, limits.MaximumImageBytes, limits.MaximumImagePixels, CancellationToken.None);
+        }
+        else if (origin == BbImageOrigin.Resource)
         {
             image.Source = new BitmapImage(info.Address);
         }
@@ -172,7 +186,7 @@ internal sealed partial class BbCodeRenderer
             content.Children.Add(author);
         }
 
-        content.Children.Add(CreateRichText(node.Children, QuoteInset));
+        content.Children.Add(CreateContent(node.Children, inset: QuoteInset));
         return new()
         {
             Style = FindStyle("BBCodeBlockCardStyle"),
@@ -191,7 +205,7 @@ internal sealed partial class BbCodeRenderer
         {
             Header = string.IsNullOrWhiteSpace(node.Value) ? "Spoiler" : node.Value,
             IsExpanded = false,
-            Content = CreateRichText(node.Children, SpoilerInset),
+            Content = CreateContent(node.Children, inset: SpoilerInset),
             Padding = new(StandardSpacing),
             Margin = new(0D, CompactSpacing, 0D, CompactSpacing),
         };
@@ -202,31 +216,30 @@ internal sealed partial class BbCodeRenderer
     private NativeGrid CreateBlur(BbCodeNode node)
     {
         NativeGrid grid = new();
-        if (_isBlurred)
+        if (_state.IsBlurred)
         {
-            grid.Children.Add(CreateBlurLayer(node, 1D));
+            grid.Children.Add(CreateBlurLayer(node, 1D, false));
             return grid;
         }
 
-        _isBlurred = true;
-        var areLinksOff = _areLinksOff;
-        _areLinksOff = true;
+        _state = _state with { IsBlurred = true };
+        var areLinksOff = _state.AreLinksOff;
+        _state = _state with { AreLinksOff = true };
         foreach (var x in BlurOffsets)
         {
             foreach (var y in BlurOffsets)
             {
-                var copy = CreateBlurLayer(node, BlurCopyOpacity);
+                var copy = CreateBlurLayer(node, BlurCopyOpacity, true);
                 copy.IsHitTestVisible = false;
-                copy.IsTextSelectionEnabled = false;
                 copy.RenderTransform = new TranslateTransform { X = x, Y = y };
                 AutomationProperties.SetAccessibilityView(copy, AccessibilityView.Raw);
                 grid.Children.Add(copy);
             }
         }
 
-        _areLinksOff = areLinksOff;
-        var content = CreateBlurLayer(node, 0D);
-        _isBlurred = false;
+        _state = _state with { AreLinksOff = areLinksOff };
+        var content = CreateBlurLayer(node, 0D, false);
+        _state = _state with { IsBlurred = false };
         ToolTipService.SetToolTip(content, "Blurred text");
         grid.Children.Add(content);
         return grid;
@@ -235,16 +248,13 @@ internal sealed partial class BbCodeRenderer
     /// <summary>Creates one copy of blurred content.</summary>
     /// <param name="node">The blur node.</param>
     /// <param name="opacity">The opacity of the copy.</param>
+    /// <param name="isSelectionOff">Whether the text cannot be selected.</param>
     /// <returns>The copy.</returns>
-    private RichTextBlock CreateBlurLayer(BbCodeNode node, double opacity)
+    private FrameworkElement CreateBlurLayer(BbCodeNode node, double opacity, bool isSelectionOff)
     {
-        var layer = CreateRichText(node.Children);
+        var foreground = BbCodeRenderHelpers.TryParseColor(node.Value, out var color) ? new SolidColorBrush(color) : null;
+        var layer = CreateContent(node.Children, new() { Foreground = foreground, IsSelectionOff = isSelectionOff });
         layer.Opacity = opacity;
-        if (BbCodeValues.TryParseColor(node.Value, out var color))
-        {
-            layer.Foreground = new SolidColorBrush(color);
-        }
-
         return layer;
     }
 
@@ -275,18 +285,18 @@ internal sealed partial class BbCodeRenderer
     private NativeStackPanel CreateList(BbCodeNode node)
     {
         NativeStackPanel panel = new() { Margin = new(ListIndent, CompactSpacing, 0D, CompactSpacing) };
-        var items = BbCodeValues.ExtractListItems(node);
-        var markerStyle = node.Name == "ol" ? "1" : node.Value ?? "disc";
+        var items = BbCodeRenderHelpers.ExtractListItems(node);
+        var markerStyle = BbCodeTags.ListStyle(node.Name, node.Value);
         for (var index = 0; index < items.Count; index++)
         {
             NativeGrid row = new();
             row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new() { Width = new(1D, GridUnitType.Star) });
-            var marker = CreateText($"{BbCodeValues.CreateListMarker(markerStyle, index + 1)} ");
+            var marker = CreateText($"{BbCodeRenderHelpers.CreateListMarker(markerStyle, index + 1)} ");
             marker.Margin = new(0D, 0D, ListMarkerSpacing, 0D);
 
             // The marker is about as wide as two characters of the font.
-            var content = CreateRichText(items[index], ListIndent + ListMarkerSpacing + _fontSize);
+            var content = CreateContent(items[index], inset: ListIndent + ListMarkerSpacing + _fontSize);
             NativeGrid.SetColumn(content, 1);
             row.Children.Add(marker);
             row.Children.Add(content);
@@ -329,8 +339,7 @@ internal sealed partial class BbCodeRenderer
     private NativeBorder CreateTableCell(BbCodeNode node)
     {
         var isHeader = node.Name == "th";
-        var content = CreateRichText(node.IsText ? new List<BbCodeNode> { node } : node.Children);
-        content.FontWeight = isHeader ? FontWeights.SemiBold : FontWeights.Normal;
+        var content = CreateContent(node.IsText ? new List<BbCodeNode> { node } : node.Children, new() { FontWeight = isHeader ? FontWeights.SemiBold : FontWeights.Normal });
         return new()
         {
             Style = FindStyle(isHeader ? FillStyleKey : "BBCodeBlockCardStyle"),
@@ -343,23 +352,20 @@ internal sealed partial class BbCodeRenderer
     /// <summary>Renders an aligned text block.</summary>
     /// <param name="node">The alignment node.</param>
     /// <returns>The aligned text.</returns>
-    private RichTextBlock CreateAlignedBlock(BbCodeNode node)
+    private FrameworkElement CreateAlignedBlock(BbCodeNode node)
     {
-        var text = CreateRichText(node.Children);
-        text.TextAlignment = BbCodeValues.GetAlignment(node);
-        _wideElements.Add((text, _inset, MinimumAlignedBlockWidth));
-        return text;
+        var content = CreateContent(node.Children, new() { Alignment = BbCodeRenderHelpers.GetAlignment(node) });
+        _wideElements.Add(new(content, _state.Inset, MinimumAlignedBlockWidth));
+        return content;
     }
 
     /// <summary>Renders a heading.</summary>
     /// <param name="node">The heading node.</param>
     /// <returns>The heading.</returns>
-    private RichTextBlock CreateHeading(BbCodeNode node)
+    private FrameworkElement CreateHeading(BbCodeNode node)
     {
-        var level = BbCodeValues.GetHeadingLevel(node);
-        var heading = CreateRichText(node.Children);
-        heading.FontWeight = FontWeights.SemiBold;
-        heading.FontSize = BbCodeValues.GetHeadingFontSize(level);
+        var level = BbCodeRenderHelpers.GetHeadingLevel(node);
+        var heading = CreateContent(node.Children, new() { FontWeight = FontWeights.SemiBold, FontSize = BbCodeRenderHelpers.GetHeadingFontSize(level) });
         heading.Margin = new(0D, StandardSpacing, 0D, CompactSpacing);
         AutomationProperties.SetHeadingLevel(heading, (AutomationHeadingLevel)level);
         return heading;
@@ -368,9 +374,9 @@ internal sealed partial class BbCodeRenderer
     /// <summary>Renders a paragraph.</summary>
     /// <param name="node">The paragraph node.</param>
     /// <returns>The paragraph.</returns>
-    private RichTextBlock CreateParagraph(BbCodeNode node)
+    private FrameworkElement CreateParagraph(BbCodeNode node)
     {
-        var paragraph = CreateRichText(node.Children);
+        var paragraph = CreateContent(node.Children);
         paragraph.Margin = new(0D, CompactSpacing, 0D, StandardSpacing);
         return paragraph;
     }
@@ -380,7 +386,7 @@ internal sealed partial class BbCodeRenderer
     /// <returns>The rating.</returns>
     private Microsoft.UI.Xaml.Controls.TextBlock CreateRating(BbCodeNode node)
     {
-        var (stars, description) = BbCodeValues.GetRating(node);
+        var (stars, description) = BbCodeRenderHelpers.GetRating(node);
         var rating = CreateText(stars, "BBCodeBlockRatingStyle");
         ToolTipService.SetToolTip(rating, description);
         AutomationProperties.SetName(rating, description);
@@ -393,10 +399,10 @@ internal sealed partial class BbCodeRenderer
     private NativeBorder CreateMediaLink(BbCodeNode node)
     {
         var value = node.Value ?? node.GetText().Trim();
-        BbCodeNode link = new("url", BbCodeValues.GetMediaAddress(node.Name, value), node.Attributes, string.Empty);
-        link.Children.Add(new(BbCodeValues.TryCreateAllowedUri(link.Value!, out _) ? $"\u25B6 Open {node.Name} media" : value));
+        BbCodeNode link = new("url", BbCodeRenderHelpers.GetMediaAddress(node.Name, value), node.Attributes, string.Empty);
+        link.Children.Add(new(BbCodeTags.TryCreateAllowedUri(link.Value!, out _) ? $"\u25B6 Open {node.Name} media" : value));
         List<BbCodeNode> content = [link];
-        return new() { Style = FindStyle(FillStyleKey), Padding = new(ContentPadding), Child = CreateRichText(content) };
+        return new() { Style = FindStyle(FillStyleKey), Padding = new(ContentPadding), Child = CreateContent(content) };
     }
 
     /// <summary>Creates a horizontal rule.</summary>
@@ -404,7 +410,7 @@ internal sealed partial class BbCodeRenderer
     private Rectangle CreateSeparator()
     {
         Rectangle separator = new() { Style = FindStyle("BBCodeBlockRuleStyle") };
-        _wideElements.Add((separator, _inset, MinimumSeparatorWidth));
+        _wideElements.Add(new(separator, _state.Inset, MinimumSeparatorWidth));
         return separator;
     }
 }

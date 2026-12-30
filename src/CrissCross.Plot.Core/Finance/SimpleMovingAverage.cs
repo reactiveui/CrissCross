@@ -20,26 +20,27 @@ public class SimpleMovingAverage
             prices[i] = ohlcs[i].Close;
         }
 
-        Means = Series.MovingAverage(prices, n);
+        var means = Series.MovingAverage(prices, n);
         var skippedCount = n - 1;
-        DateTimes = new DateTime[Means.Length];
-        Dates = new double[DateTimes.Length];
-        for (int i = 0; i < DateTimes.Length; i++)
+        var dateTimes = new DateTimeOffset[means.Length];
+        var dates = new double[means.Length];
+        for (int i = 0; i < dateTimes.Length; i++)
         {
-            DateTimes[i] = ohlcs[i + skippedCount].DateTime;
-            Dates[i] = DateTimes[i].ToOADate();
+            dateTimes[i] = ohlcs[i + skippedCount].DateTime;
+            dates[i] = dateTimes[i].DateTime.ToOADate();
         }
+
+        Means = Array.AsReadOnly(means);
+        DateTimes = Array.AsReadOnly(dateTimes);
+        Dates = Array.AsReadOnly(dates);
     }
 
     /// <summary>Gets the moving-average values.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2322", Justification = "Callers rely on the existing mutable array API.")]
-    public double[] Means { get; }
+    public IReadOnlyList<double> Means { get; }
 
     /// <summary>Gets the timestamps corresponding to the moving-average values.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2322", Justification = "Callers rely on the existing mutable array API.")]
-    public DateTime[] DateTimes { get; }
+    public IReadOnlyList<DateTimeOffset> DateTimes { get; }
 
     /// <summary>Gets the OLE Automation dates corresponding to the moving-average values.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2322", Justification = "Callers rely on the existing mutable array API.")]
-    public double[] Dates { get; }
+    public IReadOnlyList<double> Dates { get; }
 }

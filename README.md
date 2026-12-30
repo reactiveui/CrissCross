@@ -12,49 +12,37 @@
 [![License](https://img.shields.io/badge/license-MIT-blue)](https://github.com/reactiveui/CrissCross/blob/main/LICENSE)
 [![Discussions](https://img.shields.io/badge/discussions-ask%20a%20question-8A2BE2?logo=github&logoColor=white)](https://github.com/reactiveui/CrissCross/discussions)
 
+<img src="https://raw.githubusercontent.com/reactiveui/CrissCross/main/images/readme-hero.jpg" alt="One app shared by a desktop, a laptop, a tablet and a phone" width="100%">
+
 </div>
 
-CrissCross moves an app between screens by view model instead of by view.
-A view model asks to go to another view model.
-CrissCross finds the matching view, shows it, and keeps the history so the user can go back.
+CrissCross moves an app between screens by view model.
+A view model asks for another view model. CrissCross finds its view, shows it, and remembers the way back.
+Your view models never name a view, so one shared project can drive every UI framework.
 
-The same navigation code runs on every supported UI framework, so view models can live in a shared project.
-CrissCross also provides:
+**[Quick start](#quick-start)** · **[Examples](#examples)** · **[Packages](#packages)** · **[Documentation](https://github.com/reactiveui/CrissCross/blob/main/docs/README.md)** · **[Upgrade from version 6](https://github.com/reactiveui/CrissCross/blob/main/docs/migration/v6-to-v7.md)**
 
-- **Navigation events.** A view or view model can run code when navigation starts, arrives or leaves, and can cancel it.
-- **Several navigation hosts.** A navigation host is the area of a window that shows the current view. An app can have more than one, each with its own name and history.
-- **Shared state models** for paging, search, filters, validation and steppers.
-- **Themed controls** for WPF, Avalonia and MAUI.
-- **Live charts** for WPF, Avalonia and MAUI, fed by observables.
+## What you get
 
-## Contents
+| | |
+| --- | --- |
+| **Navigation** | Go to a view model, go back, pass data along, and stop a move that should not happen. Run several navigation areas side by side, each with its own history. |
+| **Controls** | App shells, inputs, lists, dialogs, gauges and notifications for WPF, WinUI and Avalonia, and native controls for MAUI, in light, dark and high contrast. |
+| **Charts** | Live charts that draw straight from your observables, with history, studies and settings that users can change. |
+| **Shared state** | Ready-made models for search, filters, paging, forms and steps that work with every framework. |
 
-- [Install](#install)
-- [Quick start](#quick-start)
-- [Packages](#packages)
-- [Documentation](#documentation)
-- [Supported platforms](#supported-platforms)
-- [Building and testing](#building-and-testing)
-- [Contribute](#contribute)
+## Quick start
 
-## Install
+This makes a WPF app with one view and a back button.
+[Getting started](https://github.com/reactiveui/CrissCross/blob/main/docs/getting-started/README.md) has the start-up code for the other frameworks.
 
-Each app needs the navigation package for its UI framework.
-This example is for WPF:
+**1. Install the package.** For another framework, replace `WPF` with `Avalonia`, `Maui`, `WinUI` or `WinForms`.
 
 ```bash
 dotnet add package CrissCross.WPF
 ```
 
-For WinForms, Avalonia or MAUI, replace `WPF` with `WinForms`, `Avalonia` or `MAUI`.
-The WinUI packages are not on NuGet yet, so [build them from source](https://github.com/reactiveui/CrissCross/blob/main/docs/UsageGuide.md#crisscrosswinui).
-Keep every CrissCross package in an app on the same version.
-
-## Quick start
-
-This WPF app opens one view in its main window and has a back button.
-
-First, set up ReactiveUI when the app starts:
+**2. Start ReactiveUI** in `App.xaml.cs`:
 
 ```csharp
 using System.Windows;
@@ -70,9 +58,7 @@ public partial class App : Application
 }
 ```
 
-Next, register each view with its view model.
-Call `SetupComplete` once, after the last registration.
-It runs any work that view models deferred with `BuildComplete`.
+**3. Register each view** with its view model, then call `SetupComplete` once:
 
 ```csharp
 using CrissCross;
@@ -90,8 +76,7 @@ public class MainWindowViewModel : RxObject
 }
 ```
 
-Make the main window a `NavigationWindow`.
-Give it a name, because CrissCross uses the name to find the host:
+**4. Make the main window a `NavigationWindow`.** CrissCross finds it by its name:
 
 ```xml
 <rxNav:NavigationWindow
@@ -106,14 +91,14 @@ Give it a name, because CrissCross uses the name to find the host:
 </rxNav:NavigationWindow>
 ```
 
-The `reactivemarbles` address in `xmlns:rxNav` is a fixed identifier, not a link.
-It did not change when the project moved to the ReactiveUI organisation, so existing XAML keeps working.
+The `xmlns:rxNav` address is a fixed name, not a link. Use it exactly as shown.
 
-Last, navigate to the first view and connect the back button:
+**5. Go to the first view**, and connect the back button:
 
 ```csharp
 using CrissCross;
 using ReactiveUI;
+using ReactiveUI.Primitives;
 
 public partial class MainWindow
 {
@@ -131,72 +116,120 @@ public partial class MainWindow
 }
 ```
 
-The [WPF sample](https://github.com/reactiveui/CrissCross/tree/main/src/examples/CrissCross.WPF.Test) is a complete app built this way, with two windows and three navigation hosts.
-The [examples folder](https://github.com/reactiveui/CrissCross/tree/main/src/examples) has a sample for each framework and galleries of the themed controls.
+The [WPF sample](https://github.com/reactiveui/CrissCross/tree/main/src/examples/CrissCross.WPF.Test) is a full app built this way.
+
+## Examples
+
+### Move between screens
+
+<img src="https://raw.githubusercontent.com/reactiveui/CrissCross/main/images/readme-navigation.jpg" alt="Three app screens joined by a path forward and a path back" width="100%">
+
+Navigate from a command in any view model:
+
+```csharp
+public sealed class ShellViewModel : RxObject, IUseHostedNavigation
+{
+    public ShellViewModel() =>
+        OpenSettings = ReactiveCommand.Create(() =>
+            this.NavigateToView(new NavigationKeyRequest<SettingsViewModel>()));
+
+    public ReactiveCommand<RxVoid, RxVoid> OpenSettings { get; }
+}
+```
+
+A view or view model can run code when navigation arrives or leaves, and can cancel it.
+See [Navigation](https://github.com/reactiveui/CrissCross/blob/main/docs/navigation/README.md).
+
+### Use themed controls
+
+<img src="https://raw.githubusercontent.com/reactiveui/CrissCross/main/images/readme-controls.jpg" alt="App controls in a light theme and a dark theme" width="100%">
+
+Bind a control to a state model, and the same view model works on WPF, Avalonia and MAUI:
+
+```xml
+<ui:DataPager
+    PaginationState="{Binding Paging}"
+    PageRequestCommand="{Binding PageRequested}" />
+```
+
+See the [controls overview](https://github.com/reactiveui/CrissCross/blob/main/docs/controls/README.md).
+
+### Draw live data
+
+<img src="https://raw.githubusercontent.com/reactiveui/CrissCross/main/images/readme-charts.jpg" alt="Line, area, bar and scatter charts" width="100%">
+
+Turn any observable into a series:
+
+```csharp
+Sources = [ReactivePlotSource.FromDateTimeLive(new PlotSeriesKey("Temperature", 0), temperature)];
+```
+
+```xml
+<plot:LiveChart TitleContent="Live measurements" ReactivePlotSources="{Binding Sources}" />
+```
+
+See [Live charts](https://github.com/reactiveui/CrissCross/blob/main/docs/charts/README.md).
+
+### See more
+
+The [examples folder](https://github.com/reactiveui/CrissCross/tree/main/src/examples) has a sample for each framework, and galleries that show every control.
 
 ## Packages
 
-| Package | Purpose |
-| --- | --- |
-| [CrissCross](https://www.nuget.org/packages/CrissCross/) | Navigation contracts, `RxObject` and the shared state models. Reference this from shared view model projects. |
-| [CrissCross.WPF](https://www.nuget.org/packages/CrissCross.WPF/) | Navigation window and host for WPF. |
-| [CrissCross.WinForms](https://www.nuget.org/packages/CrissCross.WinForms/) | Navigation form and host for WinForms. |
-| [CrissCross.WinUI](https://github.com/reactiveui/CrissCross/blob/main/docs/UsageGuide.md#crisscrosswinui) | Navigation window, shell and host for WinUI 3. Not on NuGet yet. |
-| [CrissCross.WinUI.UI](https://github.com/reactiveui/CrissCross/blob/main/docs/UsageGuide.md#crisscrosswinuiui) | Themed controls and app bar command routing for WinUI 3. Build from source. |
-| [CrissCross.Avalonia](https://www.nuget.org/packages/CrissCross.Avalonia/) | Navigation window and host for Avalonia. |
-| [CrissCross.MAUI](https://www.nuget.org/packages/CrissCross.MAUI/) | Navigation host for MAUI Shell. |
-| [CrissCross.WPF.UI](https://www.nuget.org/packages/CrissCross.WPF.UI/), [CrissCross.Avalonia.UI](https://www.nuget.org/packages/CrissCross.Avalonia.UI/), [CrissCross.Maui.UI](https://www.nuget.org/packages/CrissCross.Maui.UI/) | Themed controls. |
-| [CrissCross.WPF.Plot](https://www.nuget.org/packages/CrissCross.WPF.Plot/), [CrissCross.Avalonia.Plot](https://www.nuget.org/packages/CrissCross.Avalonia.Plot/), [CrissCross.Maui.Plot](https://www.nuget.org/packages/CrissCross.Maui.Plot/) | Live charts fed by observables. |
-| [CrissCross.Plot.Core](https://www.nuget.org/packages/CrissCross.Plot.Core/) | The plotting engine the chart packages use. It can also draw plots to image files. |
-| [CrissCross.WPF.WebView2](https://www.nuget.org/packages/CrissCross.WPF.WebView2/) | A WebView2 control that WPF content can sit on top of. |
+| UI framework | Navigation | Themed controls | Live charts |
+| --- | --- | --- | --- |
+| WPF | [CrissCross.WPF](https://www.nuget.org/packages/CrissCross.WPF/) | [CrissCross.WPF.UI](https://www.nuget.org/packages/CrissCross.WPF.UI/) | [CrissCross.WPF.Plot](https://www.nuget.org/packages/CrissCross.WPF.Plot/) |
+| Avalonia | [CrissCross.Avalonia](https://www.nuget.org/packages/CrissCross.Avalonia/) | [CrissCross.Avalonia.UI](https://www.nuget.org/packages/CrissCross.Avalonia.UI/) | [CrissCross.Avalonia.Plot](https://www.nuget.org/packages/CrissCross.Avalonia.Plot/) |
+| MAUI | [CrissCross.Maui](https://www.nuget.org/packages/CrissCross.Maui/) | [CrissCross.Maui.UI](https://www.nuget.org/packages/CrissCross.Maui.UI/) | [CrissCross.Maui.Plot](https://www.nuget.org/packages/CrissCross.Maui.Plot/) |
+| WinUI | [CrissCross.WinUI](https://www.nuget.org/packages/CrissCross.WinUI/) | [CrissCross.WinUI.UI](https://www.nuget.org/packages/CrissCross.WinUI.UI/) | [CrissCross.WinUI.Plot](https://www.nuget.org/packages/CrissCross.WinUI.Plot/) |
+| WinForms | [CrissCross.WinForms](https://www.nuget.org/packages/CrissCross.WinForms/) | | |
 
-Every package except `CrissCross.Plot.Core` also has a `.Reactive` version.
-A `.Reactive` package is for apps that use the `System.Reactive` builds of ReactiveUI, the `ReactiveUI.*.Reactive` packages.
-It has the same API under a `CrissCross.Reactive.*` namespace.
-Do not mix the two versions in one app.
+These work without a navigation package:
+
+- [CrissCross](https://www.nuget.org/packages/CrissCross/) has the navigation contracts, `RxObject` and the state models. Use it in shared view model projects.
+- [CrissCross.WPF.WebView2](https://www.nuget.org/packages/CrissCross.WPF.WebView2/) is a browser control that WPF content can sit on top of.
+- [CrissCross.Plot.Core](https://www.nuget.org/packages/CrissCross.Plot.Core/) draws plots to image files, with no UI.
+
+Does your app use the `ReactiveUI.*.Reactive` packages? Add `.Reactive` to the package name, such as `CrissCross.WPF.Reactive`.
+[Getting started](https://github.com/reactiveui/CrissCross/blob/main/docs/getting-started/README.md#apps-that-use-systemreactive) explains the difference.
 
 ## Documentation
 
-| Topic | Guide |
+| I want to | Guide |
 | --- | --- |
-| Set-up on each framework | [ReactiveUI startup](https://github.com/reactiveui/CrissCross/blob/main/docs/UsageGuide.md#reactiveui-startup) |
-| Navigation, state models and controls | [Usage guide](https://github.com/reactiveui/CrissCross/blob/main/docs/UsageGuide.md) |
-| Avalonia rich text box | [AvaloniaRichTextBox.md](https://github.com/reactiveui/CrissCross/blob/main/docs/AvaloniaRichTextBox.md) |
-| Streaming data into WPF charts | [reactive-wpf-plot-streams.md](https://github.com/reactiveui/CrissCross/blob/main/docs/reactive-wpf-plot-streams.md) |
-| Theme colours | [semantic-theme-palette.md](https://github.com/reactiveui/CrissCross/blob/main/docs/semantic-theme-palette.md) |
-| Upgrading navigation code | [navigation-property-migration.md](https://github.com/reactiveui/CrissCross/blob/main/docs/navigation-property-migration.md) |
+| Set up an app | [Getting started](https://github.com/reactiveui/CrissCross/blob/main/docs/getting-started/README.md) |
+| Upgrade from version 6 | [Upgrade guide](https://github.com/reactiveui/CrissCross/blob/main/docs/migration/v6-to-v7.md) |
+| Move between screens | [Navigation](https://github.com/reactiveui/CrissCross/blob/main/docs/navigation/README.md) |
+| Build windows for my framework | [WPF](https://github.com/reactiveui/CrissCross/blob/main/docs/wpf/README.md), [WinForms](https://github.com/reactiveui/CrissCross/blob/main/docs/winforms/README.md), [WinUI](https://github.com/reactiveui/CrissCross/blob/main/docs/winui/README.md), [Avalonia](https://github.com/reactiveui/CrissCross/blob/main/docs/avalonia/README.md), [MAUI](https://github.com/reactiveui/CrissCross/blob/main/docs/maui/README.md) |
+| Pick and theme controls | [Controls](https://github.com/reactiveui/CrissCross/blob/main/docs/controls/README.md), [themes](https://github.com/reactiveui/CrissCross/blob/main/docs/controls/themes.md) |
+| Share search, paging and form logic | [State models](https://github.com/reactiveui/CrissCross/blob/main/docs/state-models/README.md) |
+| Edit rich text and Word files | [Rich text editor](https://github.com/reactiveui/CrissCross/blob/main/docs/controls/rich-text-editor.md) |
+| Chart live or historic data | [Live charts](https://github.com/reactiveui/CrissCross/blob/main/docs/charts/README.md), [plotting engine](https://github.com/reactiveui/CrissCross/blob/main/docs/plotting-engine/README.md) |
+| Control memory use | [Limits](https://github.com/reactiveui/CrissCross/blob/main/docs/limits/README.md) |
+| Publish a trimmed or Native AOT app | [Trimming and Native AOT](https://github.com/reactiveui/CrissCross/blob/main/docs/aot/README.md) |
+| Fix a problem | [Troubleshooting](https://github.com/reactiveui/CrissCross/blob/main/docs/troubleshooting/README.md) |
 
 ## Supported platforms
 
 | Packages | Target frameworks |
 | --- | --- |
-| Core | `net47` to `net481`, `net10.0`, `net11.0`, and their Windows variants |
-| WPF, WinForms, WPF controls | `net47` to `net481`, `net10.0-windows`, `net11.0-windows`, `net10.0-windows10.0.19041.0`, `net11.0-windows10.0.19041.0` |
-| WPF WebView2 | `net47` to `net481`, `net10.0-windows`, `net11.0-windows` |
-| WPF charts | `net47` to `net481`, `net10.0-windows10.0.19041.0`, `net11.0-windows10.0.19041.0` |
-| Plotting engine | `net47` to `net481`, `net10.0`, `net11.0` |
-| WinUI | `net10.0-windows10.0.19041.0`, `net11.0-windows10.0.19041.0` |
-| Avalonia navigation, controls and charts | `net10.0`, `net11.0` |
-| MAUI navigation and controls | `net10.0` and `net11.0`, each with Android, iOS, tvOS, Mac Catalyst, macOS and Windows |
-| MAUI charts | `net10.0` and `net11.0`, each with Android, iOS, Mac Catalyst and Windows |
+| Core, plotting engine | .NET Framework 4.7 to 4.8.1, .NET 10, .NET 11 |
+| WPF, WinForms | .NET Framework 4.7 to 4.8.1, .NET 10, .NET 11, on Windows |
+| WinUI | .NET 10, .NET 11, on Windows 10 version 2004 or later |
+| Avalonia | .NET 10, .NET 11 |
+| MAUI navigation and controls | .NET 10, .NET 11, on Android, iOS, tvOS, Mac Catalyst, macOS and Windows |
+| MAUI charts | .NET 10, .NET 11, on Android, iOS, Mac Catalyst and Windows |
 
-## Building and testing
+## Contribute
 
-Run builds and tests from the `src` folder.
-The .NET SDK then picks up `src/global.json` and Microsoft.Testing.Platform.
+CrissCross is part of [ReactiveUI](https://github.com/reactiveui), and is released under the [MIT license](https://github.com/reactiveui/CrissCross/blob/main/LICENSE).
+The [third-party notices](https://github.com/reactiveui/CrissCross/blob/main/LICENSE_THIRDPARTY) cover included code and assets.
 
-```bash
-cd src
-dotnet workload restore CrissCross.slnx
-dotnet build CrissCross.slnx -c Release
-dotnet test --project tests/CrissCross.Tests/CrissCross.Tests.csproj -c Release
-```
-
-The solution builds on Linux and Windows.
-The iOS example is a separate build that needs the iOS workload.
-Tests that load WPF, WinForms or WinUI run only on Windows.
-The benchmarks are in `src/benchmarks`.
-[AGENTS.md](https://github.com/reactiveui/CrissCross/blob/main/AGENTS.md) sets out the coding, testing and performance rules.
+- **Ask a question** in [GitHub Discussions](https://github.com/reactiveui/CrissCross/discussions).
+- **Report a bug or ask for a feature** in a [GitHub issue](https://github.com/reactiveui/CrissCross/issues/new/choose).
+- **Send a change.** The [contributing guide](https://github.com/reactiveui/CrissCross/blob/main/CONTRIBUTING.md) has the steps and the rules.
+- **Report a security problem** in private, as the [security policy](https://github.com/reactiveui/CrissCross/blob/main/SECURITY.md) says.
+- **Sponsor the maintainers:** [reactivemarbles](https://github.com/sponsors/reactivemarbles), [glennawatson](https://github.com/sponsors/glennawatson) and [chrispulman](https://github.com/sponsors/chrispulman).
 
 ## Core team
 
@@ -218,32 +251,3 @@ The benchmarks are in `src/benchmarks`.
     </tr>
   </tbody>
 </table>
-
-## Contribute
-
-CrissCross is part of [ReactiveUI](https://github.com/reactiveui).
-It is released under the [MIT license](https://github.com/reactiveui/CrissCross/blob/main/LICENSE).
-The [third-party notices](https://github.com/reactiveui/CrissCross/blob/main/LICENSE_THIRDPARTY) cover included code and assets.
-We welcome contributions of every size, from bug reports and documentation to features and tests.
-
-- **Questions:** ask in [GitHub Discussions](https://github.com/reactiveui/CrissCross/discussions).
-- **Bugs and feature requests:** open a [GitHub issue](https://github.com/reactiveui/CrissCross/issues/new/choose).
-- **Larger changes:** open an issue or discussion first, so we can agree on the approach before you start.
-- **Contributor guide:** read [reactiveui.net/contribute](https://www.reactiveui.net/contribute/) for [building and testing](https://www.reactiveui.net/contribute/building-and-testing/) and [pull requests](https://www.reactiveui.net/contribute/pull-requests/).
-
-### Coding standards
-
-Every pull request must meet these standards.
-The build checks most of them.
-
-- Follow the [ReactiveUI C# style guide](https://www.reactiveui.net/contribute/software-style-guide/code-style/).
-- The `.editorconfig` and the StyleSharp, PerformanceSharp and SecuritySharp analyzers run on every build. Fix each finding in the code. Do not suppress it or relax the `.editorconfig`.
-- Add tests for every bug fix and new feature.
-- Document public APIs with XML documentation comments.
-- Write commit messages in the [Conventional Commits](https://www.reactiveui.net/contribute/software-style-guide/commit-message-convention/) format.
-- Follow the [Code of Conduct](https://www.reactiveui.net/code-of-conduct/).
-
-### Support the project
-
-- Sponsor the maintainers on GitHub Sponsors: [reactivemarbles](https://github.com/sponsors/reactivemarbles), [glennawatson](https://github.com/sponsors/glennawatson) and [chrispulman](https://github.com/sponsors/chrispulman).
-- Ask your employer to support open source, for example with the [balanced employee IP agreement](https://github.com/github/balanced-employee-ip-agreement).

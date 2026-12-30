@@ -22,14 +22,12 @@ public interface IZoomRectangle
     Pixel MouseUp { get; set; }
 
     /// <summary>Applies the rectangle to a horizontal axis.</summary>
-    /// <param name="xAxes">The horizontal axis to update.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1305", Justification = "Parameter name is retained for existing named-argument callers.")]
-    void Apply(IXAxis xAxes);
+    /// <param name="horizontalAxes">The horizontal axis to update.</param>
+    void Apply(IXAxis horizontalAxes);
 
     /// <summary>Applies the rectangle to a vertical axis.</summary>
-    /// <param name="yAxes">The vertical axis to update.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1305", Justification = "Parameter name is retained for existing named-argument callers.")]
-    void Apply(IYAxis yAxes);
+    /// <param name="verticalAxes">The vertical axis to update.</param>
+    void Apply(IYAxis verticalAxes);
 
     /// <summary>Renders the zoom rectangle.</summary>
     /// <param name="rp">The render pack to draw into.</param>

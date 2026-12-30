@@ -12,7 +12,7 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Shows active search filters as individual items.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public partial class FilterBar : ItemsControl, IItemCommandSource
 {
     /// <summary>Property for <see cref="QueryState"/>.</summary>
@@ -37,7 +37,7 @@ public partial class FilterBar : ItemsControl, IItemCommandSource
         new(null));
 
     /// <summary>Initializes a new instance of the <see cref="FilterBar"/> class.</summary>
-    public FilterBar() => DefaultStyleKey = typeof(FilterBar);
+    public FilterBar() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(FilterBar));
 
     /// <summary>Gets or sets the aggregate search state that supplies active filter tokens.</summary>
     public SearchQueryState? QueryState
@@ -60,10 +60,6 @@ public partial class FilterBar : ItemsControl, IItemCommandSource
         set => SetValue(ClearAllCommandProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <inheritdoc />
     bool IItemCommandSource.HasItemCommand(string name) => name == nameof(RemoveFilterCommand);
 
@@ -77,6 +73,6 @@ public partial class FilterBar : ItemsControl, IItemCommandSource
             return;
         }
 
-        filterBar.SetValue(ItemsSourceProperty, state.ActiveFilters);
+        filterBar.SetValue(ItemsSourceProperty, ItemList.Create(state.ActiveFilters));
     }
 }

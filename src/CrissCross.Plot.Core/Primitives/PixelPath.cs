@@ -12,11 +12,13 @@ namespace CrissCross.Plot;
 public readonly struct PixelPath(Pixel[] pixels, bool close) : IEquatable<PixelPath>
 {
     /// <summary>Gets the pixel coordinates in this path.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2322", Justification = "This mutable array field is retained for binary API compatibility.")]
-    public Pixel[] Pixels { get; } = pixels;
+    public IReadOnlyList<Pixel> Pixels => Buffer;
 
     /// <summary>Gets a value indicating whether this path is closed.</summary>
     public bool Close { get; } = close;
+
+    /// <summary>Gets the pixels as the array that drawing reads.</summary>
+    internal Pixel[] Buffer { get; } = pixels;
 
     /// <summary>Creates a closed path from an array of pixels.</summary>
     /// <param name="pixels">The pixel coordinates.</param>

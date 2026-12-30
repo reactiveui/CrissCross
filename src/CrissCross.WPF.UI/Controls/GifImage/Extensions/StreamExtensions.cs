@@ -39,24 +39,6 @@ internal static class StreamExtensions
             }
         }
 
-        /// <summary>Reads exactly the requested number of bytes before returning.</summary>
-        /// <param name="buffer">The array that receives the bytes.</param>
-        /// <param name="offset">The zero-based starting index in the array.</param>
-        /// <param name="count">The number of bytes to read.</param>
-        /// <exception cref="EndOfStreamException">The stream ends before the requested number of bytes is read.</exception>
-        internal void ReadAll(byte[] buffer, int offset, int count)
-        {
-            var n = 0;
-            for (var totalRead = 0; totalRead < count; totalRead += n)
-            {
-                n = stream.Read(buffer, offset + totalRead, count - totalRead);
-                if (n == 0)
-                {
-                    throw new EndOfStreamException();
-                }
-            }
-        }
-
         /// <summary>Reads one byte asynchronously.</summary>
         /// <param name="cancellationToken">Cancels a pending read.</param>
         /// <returns>A task that yields the byte from 0 to 255, or -1 at the end of the stream.</returns>
@@ -108,19 +90,12 @@ internal static class StreamExtensions
         /// <param name="count">The maximum number of bytes to read.</param>
         /// <param name="cancellationToken">Cancels a pending read.</param>
         /// <returns>A task that yields the number of bytes read. A read can return less than requested.</returns>
-#if NETFRAMEWORK
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
         internal Task<int> ReadBufferAsync(
             byte[] buffer,
             int offset,
             int count,
-            CancellationToken cancellationToken = default) => stream.ReadAsync(buffer, offset, count, cancellationToken);
-#else
-        internal Task<int> ReadBufferAsync(
-            byte[] buffer,
-            int offset,
-            int count,
-            CancellationToken cancellationToken = default) => stream.ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
-#endif
+            CancellationToken cancellationToken = default) => StreamBuffers.ReadAsync(stream, buffer, offset, count, cancellationToken).AsTask();
 
         /// <summary>Writes an array range to the current stream position.</summary>
         /// <param name="buffer">The source array containing the bytes to write.</param>
@@ -128,18 +103,11 @@ internal static class StreamExtensions
         /// <param name="count">The number of bytes to write.</param>
         /// <param name="cancellationToken">Cancels a pending write.</param>
         /// <returns>A task that completes when the range has been written.</returns>
-#if NETFRAMEWORK
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
         internal Task WriteBufferAsync(
             byte[] buffer,
             int offset,
             int count,
-            CancellationToken cancellationToken = default) => stream.WriteAsync(buffer, offset, count, cancellationToken);
-#else
-        internal Task WriteBufferAsync(
-            byte[] buffer,
-            int offset,
-            int count,
-            CancellationToken cancellationToken = default) => stream.WriteAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
-#endif
+            CancellationToken cancellationToken = default) => StreamBuffers.WriteAsync(stream, buffer, offset, count, cancellationToken).AsTask();
     }
 }

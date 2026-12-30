@@ -87,11 +87,7 @@ public readonly struct CoordinateLine : IEquatable<CoordinateLine>
     public double YSpan => Y2 - Y1;
 
     /// <summary>Gets the slope, or NaN for a vertical line.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST1473",
-        Justification = "Exact equality identifies a vertical line; a tolerance would change geometric behavior.")]
-    public double Slope => X1 == X2 ? double.NaN : YSpan / XSpan;
+    public double Slope => ExactComparison.AreEqual(X1, X2) ? double.NaN : YSpan / XSpan;
 
     /// <summary>Gets the slope angle in radians.</summary>
     public double SlopeRadians => Math.Atan(Slope);
@@ -135,23 +131,32 @@ public readonly struct CoordinateLine : IEquatable<CoordinateLine>
         : new(rect.Left, Y1, rect.Right, Y1);
 
     /// <summary>Gets the X position on the line at the given Y coordinate. A horizontal line has no single position, so the result is not a real number.</summary>
+    /// <returns>The corresponding X coordinate.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public double X() =>
+        X(0);
+
+    /// <summary>Gets the X position on the line at the given Y coordinate. A horizontal line has no single position, so the result is not a real number.</summary>
     /// <param name="y">The Y coordinate; defaults to zero.</param>
     /// <returns>The corresponding X coordinate.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("RoslynCommonAnalyzers", "SST2309", Justification = "The optional default is retained for compatibility with the existing public API.")]
-    public double X(double y = 0) => X1 + ((y - Y1) * XSpan / YSpan);
+    public double X(double y) => X1 + ((y - Y1) * XSpan / YSpan);
+
+    /// <summary>Gets the Y position on the line at the given X coordinate.</summary>
+    /// <returns>The corresponding Y coordinate.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public double Y() =>
+        Y(0);
 
     /// <summary>Gets the Y position on the line at the given X coordinate.</summary>
     /// <param name="x">The X coordinate; defaults to zero.</param>
     /// <returns>The corresponding Y coordinate.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("RoslynCommonAnalyzers", "SST2309", Justification = "The optional default is retained for compatibility with the existing public API.")]
-    public double Y(double x = 0) => (Slope * x) + YIntercept;
+    public double Y(double x) => (Slope * x) + YIntercept;
 
     /// <summary>Creates a translated copy of this line.</summary>
-    /// <param name="dX">The horizontal translation.</param>
-    /// <param name="dY">The vertical translation.</param>
+    /// <param name="deltaX">The horizontal translation.</param>
+    /// <param name="deltaY">The vertical translation.</param>
     /// <returns>The translated line.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("RoslynCommonAnalyzers", "SST1305", Justification = "The parameter names are retained for named-argument compatibility.")]
-    public CoordinateLine WithDelta(double dX, double dY) => new(X1 + dX, Y1 + dY, X2 + dX, Y2 + dY);
+    public CoordinateLine WithDelta(double deltaX, double deltaY) => new(X1 + deltaX, Y1 + deltaY, X2 + deltaX, Y2 + deltaY);
 
     /// <summary>Creates a line with its endpoints reversed.</summary>
     /// <returns>The line with its second endpoint first.</returns>
@@ -164,15 +169,11 @@ public readonly struct CoordinateLine : IEquatable<CoordinateLine>
     /// <summary>Determines whether this line equals another line.</summary>
     /// <param name="other">The line to compare.</param>
     /// <returns><see langword="true"/> when the endpoint coordinates match exactly.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST1473",
-        Justification = "Exact component equality is required for value equality and a hash code consistent with the compared endpoints.")]
     public bool Equals(CoordinateLine other) =>
-        X1.Equals(other.X1)
-        && X2.Equals(other.X2)
-        && Y1.Equals(other.Y1)
-        && Y2.Equals(other.Y2);
+        ExactComparison.AreSameValue(X1, other.X1)
+        && ExactComparison.AreSameValue(X2, other.X2)
+        && ExactComparison.AreSameValue(Y1, other.Y1)
+        && ExactComparison.AreSameValue(Y2, other.Y2);
 
     /// <summary>Determines whether this line equals the specified object.</summary>
     /// <param name="obj">The object to compare.</param>

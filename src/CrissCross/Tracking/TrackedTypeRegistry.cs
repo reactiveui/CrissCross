@@ -13,7 +13,7 @@ namespace CrissCross;
 #endif
 
 /// <summary>Holds the accessors that the CrissCross source generator registers when an assembly loads.</summary>
-/// <remarks>The settings tracker reads a type by reflection when it is not registered here.</remarks>
+/// <remarks>The settings tracker saves nothing by attribute for a type that neither is registered here nor derives from one that is.</remarks>
 public static class TrackedTypeRegistry
 {
     /// <summary>Guards the registered types.</summary>
@@ -23,7 +23,7 @@ public static class TrackedTypeRegistry
     private static readonly Dictionary<Type, TrackedTypeAccessors> _accessors = [];
 
     /// <summary>Registers a type's accessors, replacing any it already has.</summary>
-    /// <param name="type">The exact type they apply to. Derived types do not use them.</param>
+    /// <param name="type">The type they apply to, which derived types without accessors of their own also use.</param>
     /// <param name="accessors">The accessors.</param>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     public static void Register(Type type, TrackedTypeAccessors accessors)
@@ -48,5 +48,29 @@ public static class TrackedTypeRegistry
         {
             return _accessors.TryGetValue(type, out accessors);
         }
+    }
+
+    /// <summary>Finds the accessors of a type, or of its closest base type that has some.</summary>
+    /// <param name="type">The type to look for first.</param>
+    /// <param name="inheritedFrom">A base type whose accessors the caller already has, so the search stops before it, or <see langword="null"/>.</param>
+    /// <param name="accessors">The accessors, if a type searched is registered.</param>
+    /// <returns>Whether any were found.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="type"/> is <see langword="null"/>.</exception>
+    public static bool TryGetNearest(Type type, Type? inheritedFrom, [NotNullWhen(true)] out TrackedTypeAccessors? accessors)
+    {
+        ArgumentExceptionHelper.ThrowIfNull(type);
+        lock (_gate)
+        {
+            for (var current = type; current is not null && current != inheritedFrom; current = current.BaseType)
+            {
+                if (_accessors.TryGetValue(current, out accessors))
+                {
+                    return true;
+                }
+            }
+        }
+
+        accessors = null;
+        return false;
     }
 }

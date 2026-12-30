@@ -3,7 +3,6 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 
 namespace CrissCross.Plot;
 
@@ -75,24 +74,6 @@ public class Bar : IHasFill, IHasLine
 
     /// <summary>Gets or sets the color of the bar outline.</summary>
     public Color LineColor { get => LineStyle.Color; set => LineStyle.Color = value; }
-
-    /// <summary>Gets or sets the obsolete border color; use <see cref="LineColor"/> instead.</summary>
-    [SuppressMessage("RoslynCommonAnalyzers", "SST2310", Justification = "Retained as an obsolete public member for binary and source compatibility with the existing API.")]
-    [Obsolete("use LineColor", true)]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public Color BorderColor { get; set; }
-
-    /// <summary>Gets or sets the obsolete border line width; use <see cref="LineWidth"/> instead.</summary>
-    [SuppressMessage("RoslynCommonAnalyzers", "SST2310", Justification = "Retained as an obsolete public member for binary and source compatibility with the existing API.")]
-    [Obsolete("use LineWidth", true)]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public float BorderLineWidth { get; set; } = 1;
-
-    /// <summary>Gets or sets the obsolete error line width; use <see cref="LineWidth"/> instead.</summary>
-    [SuppressMessage("RoslynCommonAnalyzers", "SST2310", Justification = "Retained as an obsolete public member for binary and source compatibility with the existing API.")]
-    [Obsolete("use LineWidth", true)]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public float ErrorLineWidth { get; set; }
 
     // TODO: something like ErrorInDirectionOfValue?
     // Maybe ErrorPosition should be an enum containing: None, Upward, Downward, Both, or Extend.
@@ -168,10 +149,10 @@ public class Bar : IHasFill, IHasLine
                 left: Position - (Size / HalfDivisor),
                 right: Position + (Size / HalfDivisor),
                 bottom: Math.Min(ValueBase, Value - Error),
-                top: Value + Error)
+                top: Math.Max(ValueBase, Value + Error))
             : new AxisLimits(
                 left: Math.Min(ValueBase, Value - Error),
-                right: Value + Error,
+                right: Math.Max(ValueBase, Value + Error),
                 bottom: Position - (Size / HalfDivisor),
                 top: Position + (Size / HalfDivisor));
 

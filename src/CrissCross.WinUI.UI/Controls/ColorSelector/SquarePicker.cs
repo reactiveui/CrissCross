@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using Microsoft.UI.Xaml.Controls;
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WinUI.UI;
 #else
@@ -10,9 +12,31 @@ namespace CrissCross.WinUI.UI;
 
 /// <summary>Picks a hue on a ring, and saturation with value or lightness in the square inside it.</summary>
 /// <seealso cref="PickerControlBase" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class SquarePicker : PickerControlBase
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
+[Microsoft.UI.Xaml.Data.Bindable]
+public partial class SquarePicker : Control, IColorPickerHost
 {
+    /// <summary>Property for <see cref="ColorState"/>.</summary>
+    public static readonly DependencyProperty ColorStateProperty = DependencyProperty.Register(
+        nameof(ColorState),
+        typeof(ColorState),
+        typeof(SquarePicker),
+        ColorPickers.ColorStateMetadata());
+
+    /// <summary>Property for <see cref="SelectedColor"/>.</summary>
+    public static readonly DependencyProperty SelectedColorProperty = DependencyProperty.Register(
+        nameof(SelectedColor),
+        typeof(Color),
+        typeof(SquarePicker),
+        ColorPickers.SelectedColorMetadata());
+
+    /// <summary>Property for <see cref="Color"/>.</summary>
+    public static readonly DependencyProperty ColorProperty = DependencyProperty.Register(
+        nameof(Color),
+        typeof(NotifyableColor),
+        typeof(SquarePicker),
+        new(null));
+
     /// <summary>Property for <see cref="SmallChange"/>.</summary>
     public static readonly DependencyProperty SmallChangeProperty = DependencyProperty.Register(
         nameof(SmallChange),
@@ -44,11 +68,14 @@ public partial class SquarePicker : PickerControlBase
     /// <summary>The scale between a component from 0 to 1 and a position in the square.</summary>
     private const double PercentageScale = 100D;
 
-    /// <summary>Whether the picker copies the color to the square, so that the square must not write the color.</summary>
-    private bool _isReading;
+    /// <summary>The values that change.</summary>
+    private PickerControlBaseState _picker = ColorPickers.NewState();
+
+    /// <summary>The values that change.</summary>
+    private SquarePickerState _state;
 
     /// <summary>Initializes a new instance of the <see cref="SquarePicker"/> class.</summary>
-    public SquarePicker() => DefaultStyleKey = typeof(SquarePicker);
+    public SquarePicker() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(SquarePicker));
 
     /// <summary>Gets or sets the color model of the square. The default is HSV.</summary>
     public PickerType PickerType
@@ -78,18 +105,20 @@ public partial class SquarePicker : PickerControlBase
         set => SetValue(SquareYProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <inheritdoc/>
+    ref PickerControlBaseState IColorPickerHost.PickerState => ref _picker;
+
+    /// <inheritdoc/>
+    NotifyableColor? IColorPickerHost.ExistingColor => GetValue(ColorProperty) as NotifyableColor;
 
     /// <summary>Finds the position of a color in the square.</summary>
     /// <param name="state">The color.</param>
     /// <param name="pickerType">The color model of the square.</param>
     /// <returns>The horizontal and vertical positions from 0 to 100.</returns>
-    internal static (double X, double Y) GetSquare(ColorState state, PickerType pickerType) =>
+    internal static SquarePosition GetSquare(ColorState state, PickerType pickerType) =>
         pickerType == PickerType.HSL
-            ? (state.HSL_S * PercentageScale, state.HSL_L * PercentageScale)
-            : (state.HSV_S * PercentageScale, state.HSV_V * PercentageScale);
+            ? new(state.HSL_S * PercentageScale, state.HSL_L * PercentageScale)
+            : new(state.HSV_S * PercentageScale, state.HSV_V * PercentageScale);
 
     /// <summary>Moves a color to a position in the square.</summary>
     /// <param name="state">The color. Its hue and opacity stay the same.</param>
@@ -114,33 +143,53 @@ public partial class SquarePicker : PickerControlBase
         return state;
     }
 
+    /// <inheritdoc/>
+    protected override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+
+        // Reading the model creates it, which connects the bindings of the template.
+        _ = Color;
+    }
+
     /// <inheritdoc />
     protected override Size MeasureOverride(Size availableSize) => base.MeasureOverride(SquareLayout.Constrain(availableSize));
 
     /// <inheritdoc />
     protected override Size ArrangeOverride(Size finalSize) => SquareLayout.Arrange(this, finalSize);
 
-    /// <inheritdoc />
-    private protected override void OnComponentsChanged() => ReadSquare();
+    /// <inheritdoc/>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    void IColorPickerHost.OnComponentsChanged() => OnComponentsChanged();
+
+    /// <inheritdoc/>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    void IColorPickerHost.RaiseColorChanged(Windows.UI.Color color) => ColorChanged?.Invoke(this, new(color));
+
+    /// <summary>Follows a change of the color channels.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private void OnComponentsChanged() => ReadSquare();
 
     /// <summary>Moves the square to the current color.</summary>
     private void ReadSquare()
     {
-        _isReading = true;
+        _state = _state with { IsReading = true };
         try
         {
-            (SquareX, SquareY) = GetSquare(ColorState, PickerType);
+            var square = GetSquare(ColorState, PickerType);
+            SquareX = square.X;
+            SquareY = square.Y;
         }
         finally
         {
-            _isReading = false;
+            _state = _state with { IsReading = false };
         }
     }
 
     /// <summary>Changes the color to the position in the square.</summary>
     private void WriteSquare()
     {
-        if (_isReading)
+        if (_state.IsReading)
         {
             return;
         }

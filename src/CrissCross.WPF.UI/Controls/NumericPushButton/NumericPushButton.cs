@@ -8,6 +8,16 @@ using System.Windows.Threading;
 using ReactiveUI;
 #endif
 
+#if REACTIVE_SHIM
+using DoubleReplaySignal =
+    ReactiveUI.Primitives.Reactive.Signals.ReplaySignal<CrissCross.Reactive.WPF.UI.Controls.NumberPadReading<double>>;
+using FloatReplaySignal =
+    ReactiveUI.Primitives.Reactive.Signals.ReplaySignal<CrissCross.Reactive.WPF.UI.Controls.NumberPadReading<float>>;
+#else
+using DoubleReplaySignal = ReactiveUI.Primitives.Signals.ReplaySignal<CrissCross.WPF.UI.Controls.NumberPadReading<double>>;
+using FloatReplaySignal = ReactiveUI.Primitives.Signals.ReplaySignal<CrissCross.WPF.UI.Controls.NumberPadReading<float>>;
+#endif
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
 #else
@@ -15,7 +25,7 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Numeric Push Button.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public partial class NumericPushButton : System.Windows.Controls.Button, INumberPadButton, IDisposable
 {
     /// <summary>Defaults decimal points.</summary>
@@ -30,7 +40,7 @@ public partial class NumericPushButton : System.Windows.Controls.Button, INumber
         nameof(ErrorVisible),
         typeof(Visibility),
         typeof(NumericPushButton),
-        new(Visibility.Hidden));
+        new(Visibility.Hidden, static (d, _) => ((NumericPushButton)d).RestartErrorTimer()));
 
     /// <summary>The mask color property.</summary>
     public static readonly DependencyProperty MaskColorProperty = DependencyProperty.Register(
@@ -95,17 +105,25 @@ public partial class NumericPushButton : System.Windows.Controls.Button, INumber
         typeof(NumericPushButton),
         new(true, UpdateUseCrissCross));
 
+    /// <summary>The coercion of <see cref="UIElement.IsEnabled"/> that a button has without a keypad.</summary>
+    private static readonly CoerceValueCallback InheritedIsEnabled =
+        IsEnabledProperty.GetMetadata(typeof(System.Windows.Controls.Button)).CoerceValueCallback;
+
     /// <summary>Owns subscriptions that end when the button is disposed.</summary>
     private readonly CompositeDisposable _keypadDisposable = [];
 
-    /// <summary>The timer used to clear the visible error state.</summary>
-    private DispatcherTimer _errrorTimer = null!;
+    /// <summary>The values that change while the instance is in use.</summary>
+    private NumericPushButtonState _state = new() { ErrrorTimer = null!, IsEnabledFalseTimer = null! };
 
-    /// <summary>The timer used for temporary button disablement.</summary>
-    private DispatcherTimer _isEnabledFalseTimer = null!;
+    /// <summary>Initializes static members of the <see cref="NumericPushButton"/> class.</summary>
+    static NumericPushButton() =>
+        IsEnabledProperty.OverrideMetadata(typeof(NumericPushButton), new FrameworkPropertyMetadata { CoerceValueCallback = CoerceKeypadEnabled });
 
     /// <summary>Initializes a new instance of the <see cref="NumericPushButton"/> class.</summary>
     public NumericPushButton() => DefaultStyleKey = typeof(NumericPushButton);
+
+    /// <summary>Gets a value indicating whether the button is waiting to close its keypad.</summary>
+    internal bool IsClosingKeypad => _state.IsEnabledFalseTimer.IsEnabled;
 
     /// <summary>Gets a value indicating whether this instance is in design mode.</summary>
     /// <value>
@@ -116,17 +134,20 @@ public partial class NumericPushButton : System.Windows.Controls.Button, INumber
     /// <summary>Disposes the keypad.</summary>
     public void DisposeKeypad()
     {
-        _keypad?.Dispose();
-        _keypad = null;
+        _state.Keypad?.Dispose();
+        _state = _state with { Keypad = null };
+        _state.IsEnabledFalseTimer?.Stop();
+        HoldForKeypad(false);
     }
 
-    /// <summary>Releases unmanaged and - optionally - managed resources.</summary>
-    public void Dispose()
-    {
-        // Do not change this code. Put cleanup code in 'Dispose(bool disposing)' method
-        Dispose(disposing: true);
-        GC.SuppressFinalize(this);
-    }
+    /// <summary>Decides whether a value may be kept.</summary>
+    /// <param name="value">The value being set.</param>
+    /// <param name="minimum">The lower limit, or null for none.</param>
+    /// <param name="maximum">The upper limit, or null for none.</param>
+    /// <returns>True when the value is a number inside the limits.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal static bool IsWithinLimits(double value, double? minimum, double? maximum) =>
+        CrissCross.ControlRules.NumberLimits.IsWithin(value, minimum, maximum);
 
     /// <summary>Disposes the specified disposing.</summary>
     /// <param name="disposing">if set to <c>true</c> [disposing].</param>
@@ -142,11 +163,11 @@ public partial class NumericPushButton : System.Windows.Controls.Button, INumber
             return;
         }
 
-        _errrorTimer?.Stop();
-        _isEnabledFalseTimer?.Stop();
+        _state.ErrrorTimer?.Stop();
+        _state.IsEnabledFalseTimer?.Stop();
         _valueD.Dispose();
         _valueF.Dispose();
-        _keypad?.Dispose();
+        DisposeKeypad();
         _keypadDisposable.Dispose();
     }
 
@@ -155,19 +176,28 @@ public partial class NumericPushButton : System.Windows.Controls.Button, INumber
     /// <param name="e">Dependency Property Changed Event Arguments.</param>
     private static void MaximumChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is not NumericPushButton sb || sb._keypad is not NumberPad keypad || e.NewValue is not double max)
+        var sb = (NumericPushButton)d;
+        if (e.NewValue is not double max)
         {
             return;
         }
 
-        keypad.Value.Maximum = max;
+        var keypad = sb._state.Keypad;
+        if (keypad is not null)
+        {
+            keypad.Value.Maximum = max;
+        }
+
         if (sb.Value <= max)
         {
             return;
         }
 
-        sb.Value = max;
-        keypad.Value.Value = sb.Value;
+        sb.SetCurrentValue(ValueProperty, max);
+        if (keypad is not null)
+        {
+            keypad.Value.Value = max;
+        }
     }
 
     /// <summary>The minimum Changed.</summary>
@@ -175,19 +205,28 @@ public partial class NumericPushButton : System.Windows.Controls.Button, INumber
     /// <param name="e">Dependency Property Changed Event Arguments.</param>
     private static void MinimumChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is not NumericPushButton sb || sb._keypad is not NumberPad keypad || e.NewValue is not double minVal)
+        var sb = (NumericPushButton)d;
+        if (e.NewValue is not double minVal)
         {
             return;
         }
 
-        keypad.Value.Minimum = minVal;
+        var keypad = sb._state.Keypad;
+        if (keypad is not null)
+        {
+            keypad.Value.Minimum = minVal;
+        }
+
         if (sb.Value >= minVal)
         {
             return;
         }
 
-        sb.Value = minVal;
-        keypad.Value.Value = minVal;
+        sb.SetCurrentValue(ValueProperty, minVal);
+        if (keypad is not null)
+        {
+            keypad.Value.Value = minVal;
+        }
     }
 
     /// <summary>Change the units displayed.</summary>
@@ -195,14 +234,11 @@ public partial class NumericPushButton : System.Windows.Controls.Button, INumber
     /// <param name="e">Dependency Property Changed Event Arguments.</param>
     private static void UnitsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is not NumericPushButton sb || e.OldValue == e.NewValue)
-        {
-            return;
-        }
+        var sb = (NumericPushButton)d;
 
-        if (sb._keypad is not null)
+        if (sb._state.Keypad is not null)
         {
-            sb._keypad.Unit.Content = e.NewValue.ToString();
+            sb._state.Keypad.Unit.Content = e.NewValue.ToString();
         }
 
         _ = sb.UpdateSpinButtonContent();
@@ -213,12 +249,13 @@ public partial class NumericPushButton : System.Windows.Controls.Button, INumber
     /// <param name="e">Dependency Property Changed Event Arguments.</param>
     private static void UpdateDecimalPlaces(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is not NumericPushButton sb || sb._keypad is not NumberPad keypad || e.OldValue == e.NewValue)
+        var sb = (NumericPushButton)d;
+
+        if (sb._state.Keypad is NumberPad keypad)
         {
-            return;
+            keypad.Value.MaxDecimalPlaces = (int)e.NewValue;
         }
 
-        keypad.Value.MaxDecimalPlaces = (int)e.NewValue;
         _ = sb.UpdateSpinButtonContent();
     }
 
@@ -227,7 +264,8 @@ public partial class NumericPushButton : System.Windows.Controls.Button, INumber
     /// <param name="e">The <see cref="DependencyPropertyChangedEventArgs"/> instance containing the event data.</param>
     private static void UpdateMask(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is not NumericPushButton c || c._keypad is not NumberPad keypad)
+        var c = (NumericPushButton)d;
+        if (c._state.Keypad is not NumberPad keypad)
         {
             return;
         }
@@ -239,22 +277,16 @@ public partial class NumericPushButton : System.Windows.Controls.Button, INumber
     /// <summary>Updates the new line.</summary>
     /// <param name="d">The dependency object.</param>
     /// <param name="e">The <see cref="DependencyPropertyChangedEventArgs"/> instance containing the event data.</param>
-    private static void UpdateNewLine(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        if (d is not NumericPushButton sb || e.OldValue == e.NewValue)
-        {
-            return;
-        }
-
-        _ = sb.UpdateSpinButtonContent();
-    }
+    private static void UpdateNewLine(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
+        _ = ((NumericPushButton)d).UpdateSpinButtonContent();
 
     /// <summary>Updates the use criss cross.</summary>
     /// <param name="d">The d.</param>
     /// <param name="e">The <see cref="DependencyPropertyChangedEventArgs"/> instance containing the event data.</param>
     private static void UpdateUseCrissCross(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is not NumericPushButton c || c._keypad is not NumberPad keypad)
+        var c = (NumericPushButton)d;
+        if (c._state.Keypad is not NumberPad keypad)
         {
             return;
         }
@@ -277,13 +309,31 @@ public partial class NumericPushButton : System.Windows.Controls.Button, INumber
             return;
         }
 
-        if (newdbl <= sb.Maximum && newdbl >= sb.Minimum)
+        // Putting a rejected value back raises this callback again, which must neither publish nor reject.
+        if (sb._state.RestoringValue)
+        {
+            return;
+        }
+
+        if (IsWithinLimits(newdbl, sb.Minimum, sb.Maximum))
         {
             sb.UpdateText();
+            return;
         }
-        else
+
+        sb._state = sb._state with { RestoringValue = true };
+        sb.SetCurrentValue(e.Property, olddbl);
+        sb._state = sb._state with { RestoringValue = false };
+    }
+
+    /// <summary>Starts the delay that hides the error again, each time the error is shown.</summary>
+    private void RestartErrorTimer()
+    {
+        // The timers are made during construction, after which a style or a caller may show the error.
+        _state.ErrrorTimer?.Stop();
+        if (ErrorVisible == Visibility.Visible)
         {
-            sb.Value = olddbl;
+            _state.ErrrorTimer?.Start();
         }
     }
 
@@ -291,7 +341,7 @@ public partial class NumericPushButton : System.Windows.Controls.Button, INumber
     private void UpdateText()
     {
         _ = this.UpdateSpinButtonContent();
-        var v = (UserChanged, Value);
+        NumberPadReading<double> v = new(UserChanged, Value);
         if (_valueD.HasObservers)
         {
             _valueD.OnNext(v);
@@ -299,7 +349,7 @@ public partial class NumericPushButton : System.Windows.Controls.Button, INumber
 
         if (_valueF.HasObservers)
         {
-            _valueF.OnNext((UserChanged, (float)Value));
+            _valueF.OnNext(new(UserChanged, (float)Value));
         }
 
         ValueChanged?.Invoke(this, new NumberPadValueChangedEventArgs(UserChanged, Value));

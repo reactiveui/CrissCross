@@ -13,6 +13,9 @@ namespace CrissCross.Plot.Plottables;
 [System.Diagnostics.DebuggerDisplay("RadialGaugePlot: {Axes}")]
 public class RadialGaugePlot : IPlottable
 {
+    /// <summary>The values and their names.</summary>
+    private RadialGaugeState _state = new([], null);
+
     /// <summary>Initializes a new instance of the <see cref="RadialGaugePlot"/> class.</summary>
     /// <param name="levels">The initial level for each gauge.</param>
     /// <param name="colors">The color for each gauge.</param>
@@ -30,7 +33,7 @@ public class RadialGaugePlot : IPlottable
     public IAxes Axes { get; set; } = new Axes();
 
     /// <summary>Gets the original levels used to calculate gauge positions during rendering.</summary>
-    public double[] Levels { get; private set; } = [];
+    public double[] Levels => _state.Levels;
 
     /// <summary>Gets number of gauges.</summary>
     public int GaugeCount => Levels.Length;
@@ -42,11 +45,10 @@ public class RadialGaugePlot : IPlottable
     public bool CircularBackground { get; set; } = true;
 
     /// <summary>Gets the legend labels for each gauge, or null when the gauges have no legend labels.</summary>
-    public string[]? Labels { get; private set; }
+    public string[]? Labels => _state.Labels;
 
     /// <summary>Gets or sets the colors for each gauge.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2305", Justification = "Retained replaceable array property for source and binary compatibility.")]
-    public Color[] Colors { get; set; } = [];
+    public IReadOnlyList<Color> Colors { get; set; } = [];
 
     /// <summary>
     /// Gets or sets describes how transparent the unfilled background of each gauge is (0 to 1).
@@ -76,8 +78,8 @@ public class RadialGaugePlot : IPlottable
 
     /// <summary>
     /// Gets or sets angle (degrees) at which the gauges start.
-    /// 270° for North (default value), 0° for East, 90° for South, 180° for West, etc.
-    /// Expected values in the range [0°-360°], otherwise unexpected side-effects might happen.
+    /// 270 degrees for North (default value), 0 degrees for East, 90 degrees for South, 180 degrees for West, etc.
+    /// Expected values in the range [0, 360] degrees, otherwise unexpected side-effects might happen.
     /// </summary>
     public float StartingAngle { get; set; } = 270;
 
@@ -135,7 +137,7 @@ public class RadialGaugePlot : IPlottable
 
     /// <summary>Replaces the legend labels.</summary>
     /// <param name="labels">The label for each gauge, or <see langword="null"/> to show no legend items.</param>
-    public void SetLabels(string[]? labels) => Labels = labels;
+    public void SetLabels(string[]? labels) => _state = _state with { Labels = labels };
 
     /// <summary>Replaces the gauge levels while retaining the current colors.</summary>
     /// <param name="levels">The new level for each gauge.</param>
@@ -163,7 +165,7 @@ public class RadialGaugePlot : IPlottable
             Colors = [.. colors];
         }
 
-        Levels = levels;
+        _state = _state with { Levels = levels };
     }
 
     /// <summary>Validates the current gauge data.</summary>
@@ -175,7 +177,7 @@ public class RadialGaugePlot : IPlottable
     /// <exception cref="InvalidOperationException">Thrown when <c>Colors.Length != GaugeCount</c>.</exception>
     public void ValidateData(bool deep)
     {
-        if (Colors.Length != GaugeCount)
+        if (Colors.Count != GaugeCount)
         {
             throw new InvalidOperationException($"{nameof(Colors)} must be an array with length equal to number of values");
         }
@@ -217,7 +219,7 @@ public class RadialGaugePlot : IPlottable
     {
         ValidateData();
 
-        (double[] startAngles, double[] sweepAngles, double StartingAngleBackGauges) = GetGaugeAngles(
+        var angles = GetGaugeAngles(
             values: Levels,
             angleStart: StartingAngle,
             angleRange: MaximumAngle,
@@ -252,14 +254,14 @@ public class RadialGaugePlot : IPlottable
             RadialGauge gauge = new()
             {
                 MaximumSizeAngle = MaximumAngle,
-                StartAngle = startAngles[index],
-                SweepAngle = sweepAngles[index],
+                StartAngle = angles.StartAngles[index],
+                SweepAngle = angles.SweepAngles[index],
                 Color = Colors[index],
                 BackgroundColor = new(Colors[index].R, Colors[index].G, Colors[index].B, backgroundAlpha),
                 Width = gaugeWidth,
                 CircularBackground = CircularBackground,
                 Clockwise = Clockwise,
-                BackStartAngle = StartingAngleBackGauges,
+                BackStartAngle = angles.BackStartAngle,
                 StartCap = StartCap,
                 EndCap = EndCap,
                 Mode = GaugeMode,
@@ -274,26 +276,20 @@ public class RadialGaugePlot : IPlottable
     }
 
     /// <summary>Calculates the rotational angles for each gauge from the original level values.</summary>
-    /// <param name="values">The gauge levels.</param>
+    /// <param name="values">The gauge levels, of which there is at least one.</param>
     /// <param name="angleStart">The starting angle in degrees.</param>
     /// <param name="angleRange">The total available angle in degrees.</param>
     /// <param name="clockwise">Whether the gauges sweep clockwise.</param>
     /// <param name="mode">The gauge arrangement mode.</param>
     /// <returns>Starting angles, sweep angles, and the background start angle.</returns>
-    /// <exception cref="InvalidOperationException">Thrown when <c>values.Length == 0</c>.</exception>
-    private static (double[] StartAngles, double[] SweepAngles, double BackStartAngle) GetGaugeAngles(
+    private static GaugeAngles GetGaugeAngles(
         double[] values,
         double angleStart,
         double angleRange,
         bool clockwise,
         RadialGaugeMode mode)
     {
-        if (values.Length == 0)
-        {
-            throw new InvalidOperationException("Sequence contains no elements");
-        }
-
-        (double scaleMin, double scaleRange) = GetGaugeScale(values, mode);
+        var scale = GetGaugeScale(values, mode);
         var gaugeCount = values.Length;
         var startAngles = new double[gaugeCount];
         var sweepAngles = new double[gaugeCount];
@@ -301,7 +297,7 @@ public class RadialGaugePlot : IPlottable
         var angleSum = angleStart;
         for (int i = 0; i < gaugeCount; i++)
         {
-            var angleSwept = scaleRange > 0 ? angleRange * values[i] / scaleRange : 0;
+            var angleSwept = scale.Range > 0 ? angleRange * values[i] / scale.Range : 0;
             if (!clockwise)
             {
                 angleSwept *= -1;
@@ -313,20 +309,20 @@ public class RadialGaugePlot : IPlottable
             sweepAngles[i] = angleSwept;
         }
 
-        var backOffset = scaleRange > 0 ? angleRange * scaleMin / scaleRange : 0;
+        var backOffset = scale.Range > 0 ? angleRange * scale.Minimum / scale.Range : 0;
         if (!clockwise)
         {
             backOffset *= -1;
         }
 
-        return (startAngles, sweepAngles, angleStart + backOffset);
+        return new(startAngles, sweepAngles, angleStart + backOffset);
     }
 
     /// <summary>Gets the minimum and range used to scale the gauge level angles.</summary>
     /// <param name="values">The gauge levels.</param>
     /// <param name="mode">The gauge arrangement mode.</param>
     /// <returns>The minimum scale value and total scale range.</returns>
-    private static (double ScaleMinimum, double ScaleRange) GetGaugeScale(double[] values, RadialGaugeMode mode)
+    private static GaugeScale GetGaugeScale(double[] values, RadialGaugeMode mode)
     {
         var minimumValue = values[0];
         var maximumAbsoluteValue = Math.Abs(values[0]);
@@ -341,11 +337,11 @@ public class RadialGaugePlot : IPlottable
 
         if (mode is RadialGaugeMode.Sequential or RadialGaugeMode.SingleGauge)
         {
-            return (0, absoluteValueSum);
+            return new(0, absoluteValueSum);
         }
 
         var scaleMinimum = Math.Min(0, minimumValue);
-        return (scaleMinimum, maximumAbsoluteValue - scaleMinimum);
+        return new(scaleMinimum, maximumAbsoluteValue - scaleMinimum);
     }
 
     /// <summary>Contains constants used by radial gauge plots.</summary>

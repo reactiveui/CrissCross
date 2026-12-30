@@ -9,7 +9,7 @@ namespace CrissCross.Plot;
 /// from one plot to another.
 /// </summary>
 [System.Diagnostics.DebuggerDisplay("PlotStyle: {Palette}")]
-public class PlotStyle
+public class PlotStyle : IPlotStyle
 {
     /// <summary>Gets or sets the plot palette.</summary>
     public IPalette? Palette { get; set; }
@@ -72,72 +72,12 @@ public class PlotStyle
 
     /// <summary>Applies these style settings to the given plot.</summary>
     /// <param name="plot">The plot to update.</param>
-    public void Apply(Plot plot)
-    {
-        // plot
-        if (FigureBackgroundColor.HasValue)
-        {
-            plot.FigureBackground.Color = FigureBackgroundColor.Value;
-        }
-
-        if (DataBackgroundColor.HasValue)
-        {
-            plot.DataBackground.Color = DataBackgroundColor.Value;
-        }
-
-        if (Palette is not null)
-        {
-            plot.Add.Palette = Palette;
-        }
-
-        // axes and grids
-        if (AxisColor.HasValue)
-        {
-            plot.Axes.Color(AxisColor.Value);
-        }
-
-        if (GridMajorLineColor.HasValue)
-        {
-            plot.Grid.MajorLineColor = GridMajorLineColor.Value;
-        }
-
-        // legend
-        if (LegendBackgroundColor.HasValue)
-        {
-            plot.Legend.BackgroundColor = LegendBackgroundColor.Value;
-        }
-
-        if (LegendFontColor.HasValue)
-        {
-            plot.Legend.FontColor = LegendFontColor.Value;
-        }
-
-        if (!LegendOutlineColor.HasValue)
-        {
-            return;
-        }
-
-        plot.Legend.OutlineColor = LegendOutlineColor.Value;
-    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void Apply(Plot plot) => PlotStyleRules.Apply(this, plot);
 
     /// <summary>Returns a style with values cleared when they match the given style.</summary>
     /// <param name="other">The style to compare with this style.</param>
     /// <returns>A style containing only values that differ.</returns>
-    public PlotStyle WhereDifferentFrom(PlotStyle other) => new()
-        {
-            // TODO: can this be done with reflection?
-            // plot
-            Palette = Palette != other.Palette ? Palette : null,
-            FigureBackgroundColor = FigureBackgroundColor != other.FigureBackgroundColor ? FigureBackgroundColor : null,
-            DataBackgroundColor = DataBackgroundColor != other.DataBackgroundColor ? DataBackgroundColor : null,
-
-            // axes and grids
-            AxisColor = AxisColor != other.AxisColor ? AxisColor : null,
-            GridMajorLineColor = GridMajorLineColor != other.GridMajorLineColor ? GridMajorLineColor : null,
-
-            // legend
-            LegendBackgroundColor = LegendBackgroundColor != other.LegendBackgroundColor ? LegendBackgroundColor : null,
-            LegendFontColor = LegendFontColor != other.LegendFontColor ? LegendFontColor : null,
-            LegendOutlineColor = LegendOutlineColor != other.LegendOutlineColor ? LegendOutlineColor : null,
-        };
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public PlotStyle WhereDifferentFrom(IPlotStyle other) => PlotStyleRules.WhereDifferent(this, other);
 }

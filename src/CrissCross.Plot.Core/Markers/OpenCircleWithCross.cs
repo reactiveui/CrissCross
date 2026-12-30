@@ -12,16 +12,7 @@ internal sealed class OpenCircleWithCross : IMarker
     /// <inheritdoc/>
     public void Render(SKCanvas canvas, Paint paint, Pixel center, float size, MarkerStyle markerStyle)
     {
-        var offset = size / HalfSizeDivisor;
-
-        using SKPathBuilder builder = new();
-        builder.MoveTo(center.X + offset, center.Y);
-        builder.LineTo(center.X - offset, center.Y);
-        builder.MoveTo(center.X, center.Y + offset);
-        builder.LineTo(center.X, center.Y - offset);
-        using var path = builder.Detach();
-
-        Drawing.DrawPath(canvas, paint, path, markerStyle.LineStyle);
+        LineMarkerDrawing.DrawPlus(canvas, paint, center, size / HalfSizeDivisor, markerStyle.LineStyle);
         Drawing.DrawCircle(canvas, center, size / HalfSizeDivisor, markerStyle.LineStyle, paint);
     }
 }

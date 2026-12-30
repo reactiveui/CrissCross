@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Windows.Controls;
+using CrissCross.ControlRules;
 #if REACTIVELIST_REACTIVE
 using CrissCross.Reactive.WPF.UI.Converters;
 #else
@@ -17,79 +18,9 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Shows a short app notification near the bottom of its window.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public partial class Snackbar : ContentControl, IAppearanceControl, IIconControl
 {
-    /// <summary>Property for <see cref="IsCloseButtonEnabled"/>.</summary>
-    public static readonly DependencyProperty IsCloseButtonEnabledProperty = DependencyProperty.Register(
-        nameof(IsCloseButtonEnabled),
-        typeof(bool),
-        typeof(Snackbar),
-        new(true));
-
-    /// <summary>Property for <see cref="SlideTransform"/>.</summary>
-    public static readonly DependencyProperty SlideTransformProperty = DependencyProperty.Register(
-        nameof(SlideTransform),
-        typeof(TranslateTransform),
-        typeof(Snackbar),
-        new(new TranslateTransform()));
-
-    /// <summary>Property for <see cref="IsShown"/>.</summary>
-    public static readonly DependencyProperty IsShownProperty = DependencyProperty.Register(
-        nameof(IsShown),
-        typeof(bool),
-        typeof(Snackbar),
-        new(false));
-
-    /// <summary>Property for <see cref="Timeout"/>.</summary>
-    public static readonly DependencyProperty TimeoutProperty = DependencyProperty.Register(
-        nameof(Timeout),
-        typeof(TimeSpan),
-        typeof(Snackbar),
-        new(TimeSpan.FromSeconds(2)));
-
-    /// <summary>Property for <see cref="Title"/>.</summary>
-    public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(
-        nameof(Title),
-        typeof(object),
-        typeof(Snackbar),
-        new(null));
-
-    /// <summary>Property for <see cref="TitleTemplate"/>.</summary>
-    public static readonly DependencyProperty TitleTemplateProperty = DependencyProperty.Register(
-        nameof(TitleTemplate),
-        typeof(DataTemplate),
-        typeof(Snackbar),
-        new(null));
-
-    /// <summary>Property for <see cref="Icon"/>.</summary>
-    public static readonly DependencyProperty IconProperty = DependencyProperty.Register(
-        nameof(Icon),
-        typeof(IconElement),
-        typeof(Snackbar),
-        new(null, null, IconSourceElementConverter.ConvertToIconElement));
-
-    /// <summary>Property for <see cref="Appearance"/>.</summary>
-    public static readonly DependencyProperty AppearanceProperty = DependencyProperty.Register(
-        nameof(Appearance),
-        typeof(ControlAppearance),
-        typeof(Snackbar),
-        new(ControlAppearance.Secondary));
-
-    /// <summary>Property for <see cref="TemplateButtonCommand"/>.</summary>
-    public static readonly DependencyProperty TemplateButtonCommandProperty = DependencyProperty.Register(
-        nameof(TemplateButtonCommand),
-        typeof(IReactiveCommand),
-        typeof(Snackbar),
-        new(null));
-
-    /// <summary>Property for <see cref="ContentForeground"/>.</summary>
-    public static readonly DependencyProperty ContentForegroundProperty = DependencyProperty.Register(
-        nameof(ContentForeground),
-        typeof(Brush),
-        typeof(Snackbar),
-        new FrameworkPropertyMetadata(SystemColors.ControlTextBrush, FrameworkPropertyMetadataOptions.Inherits));
-
     /// <summary>Property for <see cref="Opened"/>.</summary>
     public static readonly RoutedEvent OpenedEvent = EventManager.RegisterRoutedEvent(
         nameof(Opened),
@@ -103,6 +34,9 @@ public partial class Snackbar : ContentControl, IAppearanceControl, IIconControl
         RoutingStrategy.Bubble,
         typeof(EventHandler<RoutedEventArgs>),
         typeof(Snackbar));
+
+    /// <summary>How long a message stays on screen when no time is given, in seconds.</summary>
+    private const int DefaultTimeoutSeconds = 2;
 
     /// <summary>Initializes a new instance of the <see cref="Snackbar" /> class.</summary>
     /// <param name="presenter">The presenter that schedules and displays this notification.</param>
@@ -147,32 +81,17 @@ public partial class Snackbar : ContentControl, IAppearanceControl, IIconControl
         }
     }
 
-    /// <summary>Gets the command that asks the presenter to hide the current notification.</summary>
-    public IReactiveCommand TemplateButtonCommand => (IReactiveCommand)GetValue(TemplateButtonCommandProperty);
-
-    /// <summary>Gets the presenter that manages this notification's display and queue position.</summary>
-    protected SnackbarPresenter Presenter { get; }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <summary>Gets or sets how long the notification is shown. The default is two seconds.</summary>
+    /// <value>Zero or more, or <c>Timeout.InfiniteTimeSpan</c> to show it until it is closed.</value>
+    /// <exception cref="ArgumentOutOfRangeException">The time is negative and not infinite, or too long to wait for.</exception>
+    public TimeSpan Timeout
+    {
+        get => (TimeSpan)GetValue(TimeoutProperty);
+        set => SetValue(TimeoutProperty, value);
+    }
 
     /// <summary>Adds this notification to the presenter's queue.</summary>
     public virtual void Show() => Show(false);
-
-    /// <summary>Queues this notification or starts replacing the one on screen.</summary>
-    /// <param name="immediately"><c>true</c> to replace the current notification; otherwise, <c>false</c> to queue.</param>
-    public virtual void Show(bool immediately)
-    {
-        if (immediately)
-        {
-            _ = Presenter.ImmediatelyDisplay(this);
-        }
-        else
-        {
-            Presenter.AddToQue(this);
-        }
-    }
 
     /// <summary>Adds this notification to the presenter's queue.</summary>
     /// <returns>A task that ends once the notification is queued, not when it is shown.</returns>
@@ -193,12 +112,65 @@ public partial class Snackbar : ContentControl, IAppearanceControl, IIconControl
         }
     }
 
-    /// <summary>Hides the <see cref="Snackbar"/>.</summary>
-    protected virtual void Hide() => _ = Presenter.HideCurrent();
+    /// <summary>Shows or hides on behalf of the presenter, keeping bindings, and raises the matching event.</summary>
+    /// <param name="shown">True when the snackbar is being shown.</param>
+    internal void SetShownByPresenter(bool shown)
+    {
+        if (IsShown == shown)
+        {
+            return;
+        }
+
+        SetCurrentValue(IsShownProperty, shown);
+        if (shown)
+        {
+            OnOpened();
+        }
+        else
+        {
+            OnClosed();
+        }
+    }
 
     /// <summary>This virtual method is called when Snackbar is opening and it raises the Opened event.</summary>
     protected virtual void OnOpened() => RaiseEvent(new(OpenedEvent, this));
 
     /// <summary>This virtual method is called when Snackbar is closing and it raises the Closed event.</summary>
     protected virtual void OnClosed() => RaiseEvent(new(ClosedEvent, this));
+
+    /// <summary>The default and the change callback of <see cref="IsCloseButtonEnabled"/>.</summary>
+    /// <returns>The metadata.</returns>
+    private static PropertyMetadata IsCloseButtonEnabledMetadata() =>
+        new(true);
+
+    /// <summary>The default and the change callback of <see cref="SlideTransform"/>.</summary>
+    /// <returns>The metadata.</returns>
+    private static PropertyMetadata SlideTransformMetadata() =>
+        new(new TranslateTransform());
+
+    /// <summary>The default and the change callback of <see cref="IsShown"/>.</summary>
+    /// <returns>The metadata.</returns>
+    private static PropertyMetadata IsShownMetadata() =>
+        new(false);
+
+    /// <summary>The default and the change callback of <see cref="Timeout"/>.</summary>
+    /// <returns>The metadata.</returns>
+    private static PropertyMetadata TimeoutMetadata() =>
+        new(TimeSpan.FromSeconds(DefaultTimeoutSeconds), null, static (_, value) => SnackbarTimeout.Check((TimeSpan)value));
+
+    /// <summary>The default and the change callback of <see cref="Icon"/>.</summary>
+    /// <returns>The metadata.</returns>
+    private static PropertyMetadata IconMetadata() =>
+        new(null, null, IconSourceElementConverter.ConvertToIconElement);
+
+    /// <summary>The default and the change callback of <see cref="Appearance"/>.</summary>
+    /// <returns>The metadata.</returns>
+    private static PropertyMetadata AppearanceMetadata() =>
+        new(ControlAppearance.Secondary);
+
+    /// <summary>The default and the change callback of <see cref="ContentForeground"/>.</summary>
+    /// <returns>The metadata.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static FrameworkPropertyMetadata ContentForegroundMetadata() =>
+        new(SystemColors.ControlTextBrush, FrameworkPropertyMetadataOptions.Inherits);
 }

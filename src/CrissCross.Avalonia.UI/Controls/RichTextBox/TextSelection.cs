@@ -85,7 +85,7 @@ public sealed class TextSelection
     /// <summary>Gets the range represented by the selection.</summary>
     /// <returns>The start position and length of the selection.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public (int Start, int Length) GetRange() => _document.GetRange(Start, End);
+    public DocumentSpan GetRange()=> _document.GetRange(Start, End);
 
     /// <summary>Updates the selection using absolute offsets.</summary>
     /// <param name="startOffset">The zero-based start position in the document.</param>

@@ -12,8 +12,8 @@ using CrissCross.WinUI.UI.Controls;
 namespace CrissCross.WinUI.UI.Tests;
 #endif
 
-/// <summary>Checks the sizing and displayed initials of <see cref="PersonPicture"/>.</summary>
-public sealed class PersonPictureTests
+/// <summary>Checks the sizes of <see cref="PersonPicture"/>.</summary>
+public sealed partial class PersonPictureTests
 {
     /// <summary>The size before the change.</summary>
     private const double OldSize = 50D;
@@ -43,123 +43,4 @@ public sealed class PersonPictureTests
     [Arguments(0D, 0.5D, 1D)]
     public async Task GetFontSize_IsAtLeastOne(double size, double ratio, double expected) =>
         await Assert.That(PersonPicture.GetFontSize(size, ratio)).IsEqualTo(expected);
-
-    /// <summary>Explicit initials take precedence while the fallback follows display name changes.</summary>
-    /// <returns>The completion of the test.</returns>
-    [Test]
-    public async Task Initials_UsesExplicitValueBeforeUpdatedDisplayName()
-    {
-        var result = string.Empty;
-        await WinUiThread.Run(async () =>
-        {
-            using var picture = new PersonPicture { DisplayName = "John Smith" };
-            await Assert.That(picture.TemplateSettings.ActualInitials).IsEqualTo("JS");
-
-            picture.Initials = "AB";
-            picture.DisplayName = "Jane Doe";
-            await Assert.That(picture.TemplateSettings.ActualInitials).IsEqualTo("AB");
-
-            picture.Initials = string.Empty;
-            await Assert.That(picture.TemplateSettings.ActualInitials).IsEqualTo("JD");
-
-            picture.DisplayName = string.Empty;
-            await Assert.That(picture.TemplateSettings.ActualInitials).IsNull();
-            result = picture.TemplateSettings.ActualInitials;
-        });
-
-        await Assert.That(result).IsNull();
-    }
-
-    /// <summary>Null text values are normalized and refresh the fallback initials.</summary>
-    /// <returns>The completion of the test.</returns>
-    [Test]
-    public async Task TextProperties_NormalizeNullAndRefreshInitials()
-    {
-        var result = string.Empty;
-        await WinUiThread.Run(async () =>
-        {
-            using var picture = new PersonPicture { DisplayName = "John Smith", Initials = "AB", BadgeGlyph = "!", BadgeText = "Alert" };
-            picture.Initials = null!;
-            picture.BadgeGlyph = null!;
-            picture.BadgeText = null!;
-            await Assert.That(picture.Initials).IsEqualTo(string.Empty);
-            await Assert.That(picture.BadgeGlyph).IsEqualTo(string.Empty);
-            await Assert.That(picture.BadgeText).IsEqualTo(string.Empty);
-            await Assert.That(picture.TemplateSettings.ActualInitials).IsEqualTo("JS");
-
-            picture.DisplayName = null!;
-            await Assert.That(picture.DisplayName).IsEqualTo(string.Empty);
-            await Assert.That(picture.TemplateSettings.ActualInitials).IsNull();
-            result = picture.TemplateSettings.ActualInitials;
-        });
-
-        await Assert.That(result).IsNull();
-    }
-
-    /// <summary>The badge selects an image, then a number, then a glyph as higher-priority values are cleared.</summary>
-    /// <returns>The completion of the test.</returns>
-    [Test]
-    public async Task Badge_UsesImageThenNumberThenGlyph()
-    {
-        const int badgeCount = 7;
-        const int cappedCount = 100;
-        await WinUiThread.Run(async () =>
-        {
-            using var picture = new PersonPicture();
-            await TestWindow.Show(picture, async () =>
-            {
-                var number = TestWindow.Find<Microsoft.UI.Xaml.Controls.TextBlock>(picture, "BadgeNumberTextBlock")!;
-                var glyph = TestWindow.Find<Microsoft.UI.Xaml.Controls.FontIcon>(picture, "BadgeGlyphIcon")!;
-                var ellipse = TestWindow.Find<Microsoft.UI.Xaml.Shapes.Ellipse>(picture, "BadgingEllipse")!;
-
-                picture.BadgeGlyph = "!";
-                await Assert.That(glyph.Glyph).IsEqualTo("!");
-                await Assert.That(number.Text).IsEqualTo(string.Empty);
-
-                picture.BadgeNumber = badgeCount;
-                await Assert.That(number.Text).IsEqualTo("7");
-                await Assert.That(glyph.Glyph).IsEqualTo(string.Empty);
-
-                picture.BadgeNumber = cappedCount;
-                await Assert.That(number.Text).IsEqualTo("99+");
-
-                var image = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
-                picture.BadgeImageSource = image;
-                await Assert.That((ellipse.Fill as Microsoft.UI.Xaml.Media.ImageBrush)?.ImageSource).IsSameReferenceAs(image);
-                await Assert.That(number.Text).IsEqualTo(string.Empty);
-                await Assert.That(glyph.Glyph).IsEqualTo(string.Empty);
-
-                picture.BadgeImageSource = null;
-                await Assert.That(number.Text).IsEqualTo("99+");
-                picture.BadgeNumber = 0;
-                await Assert.That(number.Text).IsEqualTo(string.Empty);
-                await Assert.That(glyph.Glyph).IsEqualTo("!");
-
-                picture.BadgeGlyph = string.Empty;
-                await Assert.That(glyph.Glyph).IsEqualTo(string.Empty);
-            });
-        });
-    }
-
-    /// <summary>A negative badge number hides the badge text instead of displaying a negative count.</summary>
-    /// <returns>The completion of the test.</returns>
-    [Test]
-    public async Task BadgeNumber_NegativeClearsTheNumberAndGlyph()
-    {
-        const int initialCount = 5;
-        await WinUiThread.Run(async () =>
-        {
-            using var picture = new PersonPicture { BadgeNumber = initialCount };
-            await TestWindow.Show(picture, async () =>
-            {
-                var number = TestWindow.Find<Microsoft.UI.Xaml.Controls.TextBlock>(picture, "BadgeNumberTextBlock")!;
-                var glyph = TestWindow.Find<Microsoft.UI.Xaml.Controls.FontIcon>(picture, "BadgeGlyphIcon")!;
-                await Assert.That(number.Text).IsEqualTo("5");
-
-                picture.BadgeNumber = -1;
-                await Assert.That(number.Text).IsEqualTo(string.Empty);
-                await Assert.That(glyph.Glyph).IsEqualTo(string.Empty);
-            });
-        });
-    }
 }

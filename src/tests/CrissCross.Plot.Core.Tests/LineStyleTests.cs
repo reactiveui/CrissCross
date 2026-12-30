@@ -140,7 +140,8 @@ public sealed class LineStyleTests
     {
         using var plot = new Plot();
         var chart = plot.Add.SmithChartAxis();
-        (chart.RealLineStyle.Color, chart.Imaginary.Color) = (Colors.Red, Colors.Blue);
+        chart.RealLineStyle.Color = Colors.Red;
+        chart.Imaginary.Color = Colors.Blue;
         await Assert.That(chart.AddRealTick(1).LineStyle.Color).IsEqualTo(Colors.Red);
         await Assert.That(chart.AddImaginaryTick(1).LineStyle.Color).IsEqualTo(Colors.Blue);
     }

@@ -15,6 +15,9 @@ public class SmithChartAxis : IPlottable, IManagesAxisLimits
     /// <summary>The divisor used to scale label padding.</summary>
     private const double LabelPaddingDivisor = 2;
 
+    /// <summary>The number of label paddings between the unit circle and the text of the chart.</summary>
+    private const double LabelTextPaddings = 2;
+
     /// <summary>The vertical label offset in pixels.</summary>
     private const float LabelVerticalOffsetPixels = 3;
 
@@ -63,7 +66,7 @@ public class SmithChartAxis : IPlottable, IManagesAxisLimits
     /// <summary>Gets the style used to render axis labels.</summary>
     public LabelStyle LabelStyle { get; } = new();
 
-    /// <summary>Gets or sets the label text associated with the chart axis.</summary>
+    /// <summary>Gets or sets the text drawn under the chart.</summary>
     public string? LabelText { get; set; }
 
     /// <summary>Gets or sets the fraction of a circle radius used to offset labels.</summary>
@@ -74,11 +77,10 @@ public class SmithChartAxis : IPlottable, IManagesAxisLimits
     /// <returns>The reflection coefficient in Cartesian coordinates.</returns>
     public static Coordinates CalculateGamma(Coordinates normalizedImpedance)
     {
-        // Γ = (z - 1) / (z + 1)
+        // Gamma = (z - 1) / (z + 1)
         //   = (R + jX - 1) / (R + jX + 1)
         //   = a + jc
-        var r = normalizedImpedance.X;
-        var x = normalizedImpedance.Y;
+        var (r, x) = normalizedImpedance;
 
         // Calculate the denominator (R + jX + 1)
         var denominatorReal = r + 1;
@@ -88,7 +90,7 @@ public class SmithChartAxis : IPlottable, IManagesAxisLimits
         var denominatorMagnitudeSquared =
             (denominatorReal * denominatorReal) + (denominatorImaginary * denominatorImaginary);
 
-        // Calculate the real and imaginary parts of Γ
+        // Calculate the real and imaginary parts of Gamma
         var a = (((r - 1) * denominatorReal) + (x * denominatorImaginary)) / denominatorMagnitudeSquared;
         var c = ((x * denominatorReal) - ((r - 1) * denominatorImaginary)) / denominatorMagnitudeSquared;
 
@@ -186,12 +188,18 @@ public class SmithChartAxis : IPlottable, IManagesAxisLimits
         AxisLimits limits = new(-1, 1, -1, 1);
         foreach (var tick in RealTicks)
         {
-            limits = limits.Expanded(tick.GetAxisLimits());
+            limits = limits.Expanded(tick.Limits);
         }
 
         foreach (var tick in ImaginaryTicks)
         {
-            limits = limits.Expanded(tick.GetAxisLimits());
+            limits = limits.Expanded(tick.Limits);
+        }
+
+        // Make room for the text under the chart, which would otherwise be clipped.
+        if (!string.IsNullOrEmpty(LabelText))
+        {
+            limits = limits.Expanded(new AxisLimits(0, 0, GetLabelTextPosition().Y - LabelPaddingFraction, 0));
         }
 
         return limits;
@@ -199,19 +207,7 @@ public class SmithChartAxis : IPlottable, IManagesAxisLimits
 
     /// <summary>Ensures square zoom behavior is applied to the plot axes.</summary>
     /// <param name="plot">The plot whose axes are updated.</param>
-    public virtual void UpdateAxisLimits(Plot plot)
-    {
-        foreach (var rule in plot.Axes.Rules)
-        {
-            if (rule is AxisRules.SquareZoomOut)
-            {
-                return;
-            }
-        }
-
-        AxisRules.SquareZoomOut squareRule = new(Axes.XAxis, Axes.YAxis);
-        plot.Axes.Rules.Add(squareRule);
-    }
+    public virtual void UpdateAxisLimits(Plot plot) => SquareAxisRules.Add(plot, Axes);
 
     /// <summary>Renders the Smith chart axis and its labels.</summary>
     /// <param name="rp">The render context.</param>
@@ -220,6 +216,27 @@ public class SmithChartAxis : IPlottable, IManagesAxisLimits
         RenderConstantRealCircles(rp, rp.Paint);
         RenderConstantImaginaryCurves(rp, rp.Paint);
         RenderCircleLabels(rp, rp.Paint);
+        RenderLabelText(rp, rp.Paint);
+    }
+
+    /// <summary>Finds where the text of the chart goes: under the unit circle, clear of the reactance labels.</summary>
+    /// <returns>The position.</returns>
+    private Coordinates GetLabelTextPosition() => new(0, -(1 + (LabelPaddingFraction * LabelTextPaddings)));
+
+    /// <summary>Renders the text of the chart.</summary>
+    /// <param name="rp">The render context.</param>
+    /// <param name="paint">The paint used for rendering.</param>
+    private void RenderLabelText(RenderPack rp, Paint paint)
+    {
+        if (LabelText is not { Length: > 0 } text)
+        {
+            return;
+        }
+
+        LabelStyle.Rotation = 0;
+        LabelStyle.Alignment = Alignment.MiddleCenter;
+        LabelStyle.Text = text;
+        LabelStyle.Render(rp.Canvas, Axes.GetPixel(GetLabelTextPosition()), paint);
     }
 
     /// <summary>Renders labels attached to the imaginary ticks.</summary>
@@ -227,11 +244,16 @@ public class SmithChartAxis : IPlottable, IManagesAxisLimits
     /// <param name="paint">The paint used for rendering.</param>
     private void RenderCircleLabels(RenderPack rp, Paint paint)
     {
-        foreach (PolarAxisCircle circle in ImaginaryTicks)
+        foreach (IPolarAxisCircle circle in ImaginaryTicks)
         {
-            var c = GetCoordinates(radius: circle.Radius, angle: circle.LabelAngle);
-            var px = Axes.GetPixel(c);
-            circle.LabelStyle.Render(rp.Canvas, px, paint, circle.LabelText);
+            PolarCircleDefaults.RenderLabel(rp, paint, Axes, circle, GetCoordinates(circle.Radius, circle.LabelAngle));
+        }
+
+        // A resistance circle is not centred on the chart, so its label angle is measured about the circle's own middle.
+        foreach (IPolarAxisCircle circle in RealTicks)
+        {
+            var onCircle = GetCoordinates(circle.Radius, circle.LabelAngle).WithDelta(circle.Origin.X, circle.Origin.Y);
+            PolarCircleDefaults.RenderLabel(rp, paint, Axes, circle, onCircle);
         }
     }
 
@@ -248,7 +270,15 @@ public class SmithChartAxis : IPlottable, IManagesAxisLimits
         {
             var radiusPx = (float)(pixelsPerUnit * part.Radius);
             var originPx = Axes.GetPixel(part.Origin);
-            Drawing.DrawCircle(rp.Canvas, originPx, radiusPx, part.LineStyle, paint);
+            if (Math.Abs(part.SweepAngle.Degrees) >= FullTurnDegrees - FullTurnComparisonTolerance)
+            {
+                Drawing.DrawCircle(rp.Canvas, originPx, radiusPx, part.LineStyle, paint);
+            }
+            else
+            {
+                PixelRect rect = new(originPx.X - radiusPx, originPx.X + radiusPx, originPx.Y + radiusPx, originPx.Y - radiusPx);
+                Drawing.DrawArc(rp.Canvas, paint, part.LineStyle, rect, (float)-part.StartAngle.Degrees, (float)-part.SweepAngle.Degrees);
+            }
 
             if (!(part.Re > 0))
             {
@@ -291,7 +321,7 @@ public class SmithChartAxis : IPlottable, IManagesAxisLimits
                 PolarCoordinates labelPoint =
                     new(1 + LabelPaddingFraction, Angle.FromDegrees(0));
 
-                LabelStyle.Text = "∞";
+                LabelStyle.Text = "\u221E"; // infinity
                 LabelStyle.Render(rp.Canvas, Axes.GetPixel(labelPoint.ToCartesian()), paint);
 
                 LabelStyle.Text = "0";
@@ -331,13 +361,13 @@ public class SmithChartAxis : IPlottable, IManagesAxisLimits
 
     /// <summary>Represents a constant-resistance circle on the Smith chart.</summary>
     [System.Diagnostics.DebuggerDisplay("RealTick: {Re}")]
-    public sealed class RealTick : PolarAxisCircle
+    public sealed class RealTick : IPolarAxisCircle
     {
         /// <summary>Initializes a new instance of the <see cref="RealTick"/> class.</summary>
         /// <param name="re">The normalized resistance represented by the circle.</param>
         public RealTick(double re)
-            : base(Math.Abs(1 / (1 + re)))
         {
+            Radius = Math.Abs(1 / (1 + re));
             Re = re;
             Origin = new(1 - (1 / (1 + re)), 0);
         }
@@ -345,13 +375,53 @@ public class SmithChartAxis : IPlottable, IManagesAxisLimits
         /// <summary>Gets or sets the normalized resistance represented by this circle.</summary>
         public double Re { get; set; }
 
+        /// <summary>Gets or sets the radius of the circle.</summary>
+        public double Radius { get; set; }
+
+        /// <summary>Gets or sets the center of the circle.</summary>
+        public Coordinates Origin { get; set; }
+
+        /// <summary>Gets or sets the starting angle of the arc.</summary>
+        public Angle StartAngle { get; set; } = Angle.FromDegrees(0);
+
+        /// <summary>Gets or sets the sweep angle of the arc.</summary>
+        public Angle SweepAngle { get; set; } = PolarCircleDefaults.Sweep;
+
+        /// <summary>Gets or sets the label style.</summary>
+        public LabelStyle LabelStyle { get; set; } = PolarCircleDefaults.CreateLabelStyle();
+
+        /// <summary>Gets or sets the label text.</summary>
+        public string LabelText { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the label angle.</summary>
+        public Angle LabelAngle { get; set; } = Angle.FromDegrees(0);
+
+        /// <summary>Gets or sets the circle line style.</summary>
+        public LineStyle LineStyle { get; set; } = PolarCircleDefaults.CreateLineStyle();
+
+        /// <summary>Gets or sets the width of the circle line.</summary>
+        public float LineWidth
+        {
+            get => LineStyle.Width;
+            set => LineStyle.Width = value;
+        }
+
+        /// <summary>Gets or sets the pattern of the circle line.</summary>
+        public LinePattern LinePattern
+        {
+            get => LineStyle.Pattern;
+            set => LineStyle.Pattern = value;
+        }
+
+        /// <summary>Gets or sets the color of the circle line.</summary>
+        public Color LineColor
+        {
+            get => LineStyle.Color;
+            set => LineStyle.Color = value;
+        }
+
         /// <summary>Gets the axis limits required to display this circle.</summary>
-        /// <returns>The limits enclosing the circle.</returns>
-        [System.Diagnostics.CodeAnalysis.SuppressMessage(
-            "Design",
-            "CA1024:Use properties where appropriate",
-            Justification = "This established public method is retained for API compatibility.")]
-        public AxisLimits GetAxisLimits() => new(
+        public AxisLimits Limits => new(
                 Origin.X - Radius,
                 Origin.X + Radius,
                 Origin.Y - Radius,
@@ -360,25 +430,36 @@ public class SmithChartAxis : IPlottable, IManagesAxisLimits
 
     /// <summary>Represents a constant-reactance curve on the Smith chart.</summary>
     [System.Diagnostics.DebuggerDisplay("ImaginaryTick: {Lm}")]
-    public sealed class ImaginaryTick : PolarAxisCircle
+    public sealed class ImaginaryTick : IPolarAxisCircle
     {
         /// <summary>The number of distinct intersections required for an arc.</summary>
         private const int RequiredIntersectionPointCount = 2;
+
+        /// <summary>Initializes a new instance of the <see cref="ImaginaryTick"/> class in the unit circle around the origin.</summary>
+        /// <param name="lm">The normalized reactance represented by the curve.</param>
+        public ImaginaryTick(double lm)
+            : this(lm, default, 1)
+        {
+        }
+
+        /// <summary>Initializes a new instance of the <see cref="ImaginaryTick"/> class in a unit circle.</summary>
+        /// <param name="lm">The normalized reactance represented by the curve.</param>
+        /// <param name="center">The center of the chart circle.</param>
+        public ImaginaryTick(double lm, Coordinates center)
+            : this(lm, center, 1)
+        {
+        }
 
         /// <summary>Initializes a new instance of the <see cref="ImaginaryTick"/> class.</summary>
         /// <param name="lm">The normalized reactance represented by the curve.</param>
         /// <param name="center">The center of the chart circle.</param>
         /// <param name="radius">The radius of the chart circle.</param>
-        [System.Diagnostics.CodeAnalysis.SuppressMessage(
-            "RoslynCommonAnalyzers",
-            "SST2309:Optional public API parameters",
-            Justification = "The optional center and radius defaults are retained for existing source compatibility.")]
         public ImaginaryTick(
             double lm,
-            Coordinates center = default,
-            double radius = 1)
-            : base(Math.Abs(1 / lm))
+            Coordinates center,
+            double radius)
         {
+            Radius = Math.Abs(1 / lm);
             Lm = lm;
             Origin = new(1, 1 / lm);
 
@@ -402,6 +483,54 @@ public class SmithChartAxis : IPlottable, IManagesAxisLimits
 
         /// <summary>Gets the intersections of the curve and the chart boundary.</summary>
         public IReadOnlyList<Coordinates> Points { get; }
+
+        /// <summary>Gets the axis limits required to display this curve, or no limits for zero reactance.</summary>
+        public AxisLimits Limits => ReadLimits();
+
+        /// <summary>Gets or sets the radius of the circle.</summary>
+        public double Radius { get; set; }
+
+        /// <summary>Gets or sets the center of the circle.</summary>
+        public Coordinates Origin { get; set; }
+
+        /// <summary>Gets or sets the starting angle of the arc.</summary>
+        public Angle StartAngle { get; set; } = Angle.FromDegrees(0);
+
+        /// <summary>Gets or sets the sweep angle of the arc.</summary>
+        public Angle SweepAngle { get; set; } = PolarCircleDefaults.Sweep;
+
+        /// <summary>Gets or sets the label style.</summary>
+        public LabelStyle LabelStyle { get; set; } = PolarCircleDefaults.CreateLabelStyle();
+
+        /// <summary>Gets or sets the label text.</summary>
+        public string LabelText { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the label angle.</summary>
+        public Angle LabelAngle { get; set; } = Angle.FromDegrees(0);
+
+        /// <summary>Gets or sets the circle line style.</summary>
+        public LineStyle LineStyle { get; set; } = PolarCircleDefaults.CreateLineStyle();
+
+        /// <summary>Gets or sets the width of the circle line.</summary>
+        public float LineWidth
+        {
+            get => LineStyle.Width;
+            set => LineStyle.Width = value;
+        }
+
+        /// <summary>Gets or sets the pattern of the circle line.</summary>
+        public LinePattern LinePattern
+        {
+            get => LineStyle.Pattern;
+            set => LineStyle.Pattern = value;
+        }
+
+        /// <summary>Gets or sets the color of the circle line.</summary>
+        public Color LineColor
+        {
+            get => LineStyle.Color;
+            set => LineStyle.Color = value;
+        }
 
         /// <summary>Calculates the angle of a point relative to the center of a circle.</summary>
         /// <param name="point">Target point.</param>
@@ -427,9 +556,9 @@ public class SmithChartAxis : IPlottable, IManagesAxisLimits
                 center.X + (radius * Math.Cos(angle.Radians)),
                 center.Y + (radius * Math.Sin(angle.Radians)));
 
-        /// <summary>Gets the axis limits required to display this curve.</summary>
+        /// <summary>Works out the limits of the curve.</summary>
         /// <returns>The limits enclosing the curve, or no limits for zero reactance.</returns>
-        public AxisLimits GetAxisLimits()
+        private AxisLimits ReadLimits()
         {
             if (Lm == 0)
             {

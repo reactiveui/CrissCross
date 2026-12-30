@@ -9,9 +9,12 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Represents an icon source that uses a glyph from the specified font.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public class FontIconSource : IconSource
+[DebuggerDisplay("{ToString(),nq}")]
+public class FontIconSource : DependencyObject, IIconSource
 {
+    /// <summary>Property for <see cref="Foreground"/>.</summary>
+    public static readonly DependencyProperty ForegroundProperty = IconSource.ForegroundProperty.AddOwner(typeof(FontIconSource));
+
     /// <summary>Property for <see cref="FontFamily"/>.</summary>
     public static readonly DependencyProperty FontFamilyProperty = DependencyProperty.Register(
         nameof(FontFamily),
@@ -83,13 +86,16 @@ public class FontIconSource : IconSource
         set => SetValue(GlyphProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <summary>Gets or sets the brush that colors the icon.</summary>
+    public Brush Foreground
+    {
+        get => (Brush)GetValue(ForegroundProperty);
+        set => SetValue(ForegroundProperty, value);
+    }
 
     /// <summary>Creates the icon element.</summary>
-    /// <returns>A IconElement.</returns>
-    public override IconElement CreateIconElement()
+    /// <returns>A new element.</returns>
+    public IIconElement CreateIconElement()
     {
         var fontIcon = new FontIcon { Glyph = Glyph };
 

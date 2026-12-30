@@ -14,6 +14,9 @@ public class LogMinorTickGenerator : IMinorTickGenerator
     /// <summary>Gets or sets the number of divisions between adjacent major ticks.</summary>
     public int Divisions { get; set; } = 5;
 
+    /// <summary>Gets or sets the limits for the ticks. <see langword="null"/> follows <see cref="PlotResourceLimits.Default"/>.</summary>
+    public PlotResourceLimits? ResourceLimits { get; set; }
+
     /// <summary>Gets the minor tick positions between the supplied major ticks.</summary>
     /// <param name="majorTicks">The major tick positions.</param>
     /// <param name="visibleRange">The visible coordinate range.</param>
@@ -41,6 +44,12 @@ public class LogMinorTickGenerator : IMinorTickGenerator
         if (offsetCount < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(Divisions));
+        }
+
+        // Unevenly spaced major ticks can ask for any number of minor ones; rather than draw them all, none are drawn.
+        if (!((((highestMajor - lowestMajor) / deltaMajor) + 1) * offsetCount <= (ResourceLimits ?? PlotResourceLimits.Default).MaximumMinorTicks))
+        {
+            return [];
         }
 
         List<double> minorTickOffsets = [];

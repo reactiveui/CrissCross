@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.Plot.DataSources;
 using CrissCross.Plot.Statistics;
 using CrissCross.Tests;
 using CsCheck;
@@ -24,7 +25,9 @@ public sealed class DataOperationsPropertyTests
     private static readonly Gen<RectangularGrid<double>> _grids =
         from rows in Gen.Int[1, MaximumSide]
         from columns in Gen.Int[1, MaximumSide]
-        from cells in Gen.Frequency((1, Gen.Const(double.NaN)), (MaximumValue, Gen.Int[-MaximumValue, MaximumValue].Select(static value => (double)value))).Array[rows * columns]
+        from cells in Weighted.Choose(
+            Weighted.Of(1, Gen.Const(double.NaN)),
+            Weighted.Of(MaximumValue, Gen.Int[-MaximumValue, MaximumValue].Select(static value => (double)value))).Array[rows * columns]
         select CreateGrid(rows, columns, cells);
 
     /// <summary>Checks missing values survive a change to nulls and back.</summary>
@@ -73,7 +76,7 @@ public sealed class DataOperationsPropertyTests
     [Test]
     public async Task Multiply2D_ScalesEveryCell()
     {
-        var checks = PropertyCheck.Holds(Gen.Select(_grids, Gen.Int[-MaximumValue, MaximumValue]), static input =>
+        var checks = PropertyCheck.Holds(Gen.Select(_grids, Gen.Int[-MaximumValue, MaximumValue], Drawn.Of), static input =>
         {
             var (grid, scale) = input;
             var before = Descriptive.ArrayTranspose(grid);
@@ -115,40 +118,21 @@ public sealed class DataOperationsPropertyTests
         await Assert.That(static () => DataOperations.SumVertically([[1], []])).Throws<InvalidDataException>();
     }
 
-    /// <summary>Checks a range holds every real value of a list or grid, and maps its ends to 0 and 1.</summary>
-    /// <returns>A task representing the asynchronous test.</returns>
-    [Test]
-    public async Task Range_FitsTheValues()
-    {
-        var inputs = _grids.Where(static grid => CountDifferent(grid) > 1);
-        var checks = PropertyCheck.Holds(inputs, static grid =>
-        {
-            var cells = GetCells(grid);
-            var range = Range.GetRange(grid);
-            foreach (var cell in cells)
-            {
-                if (!double.IsNaN(cell) && (cell < range.Min || cell > range.Max || !IsClose(range.Clamp(cell), cell)))
-                {
-                    return false;
-                }
-            }
-
-            return range == Range.GetRange(cells)
-                && cells.Contains(range.Min) && cells.Contains(range.Max)
-                && IsClose(range.Normalize(range.Min), 0) && IsClose(range.Normalize(range.Max), 1)
-                && IsClose(range.Normalize(range.Max + 1, true), 1) && range.Normalize(range.Max + 1) > 1
-                && IsClose(range.Clamp(range.Min - 1), range.Min) && IsClose(range.Clamp(range.Max + 1), range.Max);
-        });
-
-        await Assert.That(checks).IsGreaterThan(0);
-    }
-
     /// <summary>Checks ranges that make no sense are refused.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
+    [Cultures]
     public async Task Range_RefusesBadLimits()
     {
-        foreach (var (minimum, maximum) in new[] { (double.NaN, 0), (0, double.NaN), (double.NegativeInfinity, 0), (0, double.PositiveInfinity), (1D, 0D) })
+        Drawn<double, double>[] ranges =
+        [
+            new(double.NaN, 0),
+            new(0, double.NaN),
+            new(double.NegativeInfinity, 0),
+            new(0, double.PositiveInfinity),
+            new(1, 0),
+        ];
+        foreach (var (minimum, maximum) in ranges)
         {
             await Assert.That(() => new Range(minimum, maximum)).Throws<ArgumentException>();
         }
@@ -157,99 +141,19 @@ public sealed class DataOperationsPropertyTests
         await Assert.That(new Range(0, 1).ToString()).IsEqualTo("Range: [0, 1]");
     }
 
-    /// <summary>Checks a bell curve is highest at the mean, level on both sides, and falls as its formula says.</summary>
-    /// <returns>A task representing the asynchronous test.</returns>
-    [Test]
-    public async Task ProbabilityDensity_IsABellCurve()
-    {
-        var inputs = Gen.Select(Gen.Int[-MaximumValue, MaximumValue], Gen.Int[1, MaximumValue], Gen.Int[0, MaximumValue], Gen.Int[1, MaximumValue]);
-        var checks = PropertyCheck.Holds(inputs, static input =>
-        {
-            var (mean, deviation, distance, scale) = input;
-            var density = new ProbabilityDensity(mean, deviation);
-            var values = density.GetYs([mean, mean - distance, mean + distance], scale);
-            var expected = scale / Math.Sqrt(Math.Exp((double)(distance * distance) / (deviation * deviation)));
-            return IsClose(values[0], scale) && IsClose(values[1], values[^1]) && IsClose(values[1], expected);
-        });
-
-        await Assert.That(checks).IsGreaterThan(0);
-
-        var fitted = new ProbabilityDensity([0, 1, 1, 0]);
-        await Assert.That(IsClose(fitted.Mean, 1 - fitted.Mean)).IsTrue();
-        await Assert.That(IsClose(fitted.StDev, Descriptive.StandardDeviation([0D, 1, 1, 0]))).IsTrue();
-    }
-
-    /// <summary>Checks the parts of a divided figure fill it without gaps.</summary>
-    /// <returns>A task representing the asynchronous test.</returns>
-    [Test]
-    public async Task FractionRect_CellsFillTheFigure()
-    {
-        const float Width = 300;
-        const float Height = 200;
-        const float PixelTolerance = 0.01F;
-        var inputs =
-            from columns in Gen.Int[1, MaximumSide]
-            from rows in Gen.Int[1, MaximumSide]
-            from column in Gen.Int[0, columns - 1]
-            from row in Gen.Int[0, rows - 1]
-            select (columns, rows, column, row);
-        var checks = PropertyCheck.Holds(inputs, static input =>
-        {
-            var (columns, rows, column, row) = input;
-            var cell = FractionRect.GridCell(column, row, columns, rows).GetPixelRect(Width, Height);
-            var left = FractionRect.Column(column, columns).GetPixelRect(new(0, Width, Height, 0));
-            var top = FractionRect.Row(row, rows).GetPixelRect(Width, Height);
-            return Math.Abs(cell.Left - (Width * column / columns)) < PixelTolerance && Math.Abs(cell.Right - (Width * (column + 1) / columns)) < PixelTolerance
-                && Math.Abs(cell.Top - (Height * row / rows)) < PixelTolerance && Math.Abs(cell.Bottom - (Height * (row + 1) / rows)) < PixelTolerance
-                && Math.Abs(left.Left - cell.Left) < PixelTolerance && Math.Abs(left.Height - Height) < PixelTolerance
-                && Math.Abs(top.Top - cell.Top) < PixelTolerance && Math.Abs(top.Width - Width) < PixelTolerance;
-        });
-
-        await Assert.That(checks).IsGreaterThan(0);
-        await Assert.That(FractionRect.Full.GetPixelRect(Width, Height).Width).IsEqualTo(Width);
-    }
-
     /// <summary>Checks parts outside the figure are refused.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
     public async Task FractionRect_RefusesPartsOutsideTheFigure()
     {
         const double Half = 0.5;
-        foreach (var (left, top) in new[] { (-Half, 0), (1, 0), (0, -Half), (0D, 1D) })
+        foreach (var (left, top) in new[] { Drawn.Of<double, double>(-Half, 0), Drawn.Of<double, double>(1, 0), Drawn.Of<double, double>(0, -Half), Drawn.Of(0D, 1D) })
         {
             await Assert.That(() => new FractionRect(left, top, 0, 0)).Throws<ArgumentOutOfRangeException>();
         }
 
         await Assert.That(static () => new FractionRect(Half, 0, 1, 1)).Throws<ArgumentException>();
         await Assert.That(static () => new FractionRect(0, Half, 1, 1)).Throws<ArgumentException>();
-    }
-
-    /// <summary>Checks a random walk repeats for the same seed, and never jumps further than its speed limit.</summary>
-    /// <returns>A task representing the asynchronous test.</returns>
-    [Test]
-    public async Task RandomWalker2D_TakesShortSteps()
-    {
-        const int Steps = 50;
-        var checks = PropertyCheck.Holds(Gen.Int, static seed =>
-        {
-            Coordinates[] path = [.. new DataGenerators.RandomWalker2D(seed).Next(Steps)];
-            Coordinates[] again = [.. new DataGenerators.RandomWalker2D(seed).Next(Steps)];
-            var previous = Coordinates.Origin;
-            foreach (var point in path)
-            {
-                if (Math.Abs(point.X - previous.X) > 1 || Math.Abs(point.Y - previous.Y) > 1)
-                {
-                    return false;
-                }
-
-                previous = point;
-            }
-
-            return path.AsSpan().SequenceEqual(again);
-        });
-
-        await Assert.That(checks).IsGreaterThan(0);
-        await Assert.That(static () => new DataGenerators.RandomWalker2D(0).Next(-1)).Throws<ArgumentOutOfRangeException>();
     }
 
     /// <summary>Checks repeated names are reported with everything that uses them.</summary>
@@ -264,6 +168,36 @@ public sealed class DataOperationsPropertyTests
 
         names.Add("one", "third");
         await Assert.That(names.ShouldHaveNoDuplicates).Throws<InvalidOperationException>().WithMessageContaining("\"one\" is not unique as it is shared by: first, third");
+    }
+
+    /// <summary>Checks every list view lists the same items however it is read, and refuses places outside it.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task ListViews_AreReadEveryWay()
+    {
+        var inputs = Gen.Select(
+            Gen.Int[0, DataHelperCases.Maximum].Array[0, DataHelperCases.Maximum],
+            Gen.Int[-DataHelperCases.Maximum, DataHelperCases.Maximum],
+            Gen.Int[-DataHelperCases.Maximum, DataHelperCases.Maximum],
+            Drawn.Of);
+
+        var checks = PropertyCheck.Holds(inputs, static input =>
+        {
+            var (values, skip, take) = input;
+            IReadOnlyList<int> list = values;
+            var skipped = values.AsSpan(Math.Clamp(skip, 0, values.Length)).ToArray();
+            var taken = values.AsSpan(0, Math.Clamp(take, 0, values.Length)).ToArray();
+            var grown = list.GrowView(DataHelperCases.Pair, static (step, original, source) => source[original] + step);
+            var doubled = new int[values.Length + values.Length];
+            for (var i = 0; i < doubled.Length; i++)
+            {
+                doubled[i] = values[i / DataHelperCases.Pair] + (i % DataHelperCases.Pair);
+            }
+
+            return DataHelperCases.Lists(list.SkipView(skip), skipped) && DataHelperCases.Lists(list.TakeView(take), taken) && DataHelperCases.Lists(grown, doubled);
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
     }
 
     /// <summary>Checks two numbers are the same, allowing for rounding.</summary>
@@ -286,30 +220,6 @@ public sealed class DataOperationsPropertyTests
         }
 
         return grid;
-    }
-
-    /// <summary>Gets the cells of a grid, row by row.</summary>
-    /// <param name="grid">The grid.</param>
-    /// <returns>The cells.</returns>
-    private static double[] GetCells(RectangularGrid<double> grid)
-    {
-        var cells = new List<double>();
-        _ = Matches(grid, (row, column) =>
-        {
-            cells.Add(grid[row, column]);
-            return true;
-        });
-        return [.. cells];
-    }
-
-    /// <summary>Counts the different real values of a grid.</summary>
-    /// <param name="grid">The grid.</param>
-    /// <returns>The number of values.</returns>
-    private static int CountDifferent(RectangularGrid<double> grid)
-    {
-        HashSet<double> values = [.. GetCells(grid)];
-        _ = values.Remove(double.NaN);
-        return values.Count;
     }
 
     /// <summary>Checks a rule for every cell of a grid.</summary>

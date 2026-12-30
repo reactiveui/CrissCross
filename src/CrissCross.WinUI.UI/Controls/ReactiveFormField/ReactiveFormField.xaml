@@ -9,7 +9,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="controls:ReactiveFormField">
-          <StackPanel>
+          <StackPanel x:DataType="controls:ReactiveFormField">
             <VisualStateManager.VisualStateGroups>
               <VisualStateGroup x:Name="RequiredStates">
                 <VisualState x:Name="Required" />
@@ -58,7 +58,7 @@
             <ItemsControl Margin="2,4,0,0" IsTabStop="False" ItemsSource="{TemplateBinding Messages}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <TextBlock Foreground="#C42B1C" Text="{Binding DisplayText}" />
+                  <TextBlock Foreground="#C42B1C" Text="{Binding Converter={StaticResource ModelMemberConverter}, ConverterParameter=DisplayText}" />
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>

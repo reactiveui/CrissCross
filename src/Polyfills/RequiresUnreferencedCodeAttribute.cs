@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+#if !NET
 namespace System.Diagnostics.CodeAnalysis;
 
 /// <summary>Indicates that a member requires code that may be removed by trimming.</summary>
@@ -21,3 +22,4 @@ internal sealed class RequiresUnreferencedCodeAttribute(string message) : Attrib
     /// <summary>Gets the message describing the trimming requirement.</summary>
     public string Message { get; } = message;
 }
+#endif

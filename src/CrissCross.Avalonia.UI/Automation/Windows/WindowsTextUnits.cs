@@ -73,11 +73,11 @@ internal static class WindowsTextUnits
     /// <param name="offset">The insertion position.</param>
     /// <param name="count">The signed requested movement.</param>
     /// <returns>The resulting position and actual signed movement.</returns>
-    internal static (int Offset, int Moved) MoveEndpoint(List<int> boundaries, int offset, int count)
+    internal static EndpointMove MoveEndpoint(List<int> boundaries, int offset, int count)
     {
         if (count == 0)
         {
-            return (offset, 0);
+            return new(offset, 0);
         }
 
         var index = boundaries.BinarySearch(offset);
@@ -88,7 +88,7 @@ internal static class WindowsTextUnits
         }
 
         var target = (int)Math.Clamp((long)origin + count, 0, boundaries.Count - 1);
-        return (boundaries[target], target - origin);
+        return new(boundaries[target], target - origin);
     }
 
     /// <summary>Adds Unicode word starts, attaching trailing whitespace to the preceding word.</summary>
@@ -136,7 +136,7 @@ internal static class WindowsTextUnits
         TextSegment? previous = null;
         foreach (var segment in segments)
         {
-            if (previous?.HasSameFormatting(segment) != true || segment.Table is not null || previous?.Table is not null)
+            if (previous is null || !previous.HasSameFormatting(segment) || segment.Table is not null || previous.Table is not null)
             {
                 _ = result.Add(offset + segment.StartIndex);
             }

@@ -4,6 +4,8 @@
 
 using System.Collections;
 using System.Runtime.CompilerServices;
+using System.Windows.Input;
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -33,7 +35,7 @@ namespace CrissCross.WinUI.UI.Controls;
 [TemplatePart(Name = ElementTextBox, Type = typeof(TextBox))]
 [TemplatePart(Name = ElementSuggestionsPopup, Type = typeof(Popup))]
 [TemplatePart(Name = ElementSuggestionsList, Type = typeof(Microsoft.UI.Xaml.Controls.ListView))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public partial class AutoSuggestBox : ItemsControl, IIconControl
 {
     /// <summary>Identifies the <see cref="OriginalItemsSource"/> dependency property.</summary>
@@ -63,26 +65,15 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
     /// <summary>Reads the property that <see cref="ItemsControl.DisplayMemberPath"/> names.</summary>
     private readonly Microsoft.UI.Xaml.Controls.TextBlock _displayMemberReader = new();
 
-    /// <summary>The text that code last put in the text box, until the text box reports it.</summary>
-    private string? _expectedText;
-
-    /// <summary>The reason for the change to the expected text.</summary>
-    private AutoSuggestionBoxTextChangeReason _expectedReason;
-
-    /// <summary>The suggestion chosen since the list opened.</summary>
-    private object? _chosenItem;
-
-    /// <summary>Closes the list when the window moves or is no longer active.</summary>
-    private WindowDismissal? _dismissal;
-
     /// <summary>Initializes a new instance of the <see cref="AutoSuggestBox"/> class.</summary>
     public AutoSuggestBox()
     {
-        DefaultStyleKey = typeof(AutoSuggestBox);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(AutoSuggestBox));
         OriginalItemsSource = Array.Empty<object>();
         Loaded += static (sender, _) => ((AutoSuggestBox)sender).AcquireTemplateResources();
         Unloaded += UnloadedEvents.Create<AutoSuggestBox>(static element => element.ReleaseTemplateResources());
         SetValue(FocusCommandProperty, ReactiveCommand.Create(Focus));
+        _ = RegisterPropertyChangedCallback(DisplayMemberPathProperty, static (sender, _) => ((AutoSuggestBox)sender).ForwardDisplayMemberPath());
     }
 
     /// <summary>Occurs when the user presses Enter in the text box to submit the current query.</summary>
@@ -94,19 +85,33 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
     /// <summary>Occurs when the editable text changes. The event reports what caused the change.</summary>
     public event EventHandler<AutoSuggestBoxTextChangedEventArgs>? TextChanged;
 
-    /// <summary>Gets or sets the unfiltered suggestions for the built-in text search.</summary>
-    /// <value>The source list. The default is an empty list.</value>
+    /// <summary>Gets or sets the unfiltered suggestions for the built-in text search. The default is an empty list.</summary>
     public IList OriginalItemsSource
     {
         get => (IList)GetValue(OriginalItemsSourceProperty);
         set => SetValue(OriginalItemsSourceProperty, value);
     }
 
+    /// <summary>Gets or sets the editable text box supplied by the template.</summary>
+    private TextBox? TextBox
+    {
+        get => _state.TextBox;
+        set => _state = _state with { TextBox = value };
+    }
+
     /// <summary>Gets or sets the popup supplied by the template.</summary>
-    private Popup? SuggestionsPopup { get; set; }
+    private Popup? SuggestionsPopup
+    {
+        get => _state.SuggestionsPopup;
+        set => _state = _state with { SuggestionsPopup = value };
+    }
 
     /// <summary>Gets or sets the list view supplied by the template.</summary>
-    private Microsoft.UI.Xaml.Controls.ListView? SuggestionsList { get; set; }
+    private Microsoft.UI.Xaml.Controls.ListView? SuggestionsList
+    {
+        get => _state.SuggestionsList;
+        set => _state = _state with { SuggestionsList = value };
+    }
 
     /// <summary>Sets focus to the editable text box inside the control.</summary>
     /// <returns><c>true</c> when focus is applied to the inner text box; otherwise, <c>false</c>.</returns>
@@ -123,6 +128,77 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
         AutoSuggestionBoxTextChangeReason expectedReason) =>
         string.Equals(text, expectedText, StringComparison.Ordinal) ? expectedReason : AutoSuggestionBoxTextChangeReason.UserInput;
 
+    /// <summary>Closes the list on Escape, submits on Enter, or moves to the open list on Down.</summary>
+    /// <param name="box">The box.</param>
+    /// <param name="key">The key pressed in the text box.</param>
+    /// <param name="text">The text in the text box.</param>
+    /// <returns>Whether the key must go no further.</returns>
+    internal static bool HandleTextKey(AutoSuggestBox box, VirtualKey key, string text)
+    {
+        switch (key)
+        {
+            case VirtualKey.Escape:
+            {
+                box.CloseSuggestions();
+                return false;
+            }
+
+            case VirtualKey.Enter:
+            {
+                box.CloseSuggestions();
+                box.OnQuerySubmitted(text);
+                return false;
+            }
+
+            case VirtualKey.Down when box.IsSuggestionListOpen && box.SuggestionsList is { Items.Count: > 0 } list:
+            {
+                list.SelectedIndex = Math.Max(0, list.SelectedIndex);
+                _ = list.Focus(FocusState.Keyboard);
+                return true;
+            }
+
+            default:
+            {
+                return false;
+            }
+        }
+    }
+
+    /// <summary>Notes whether the pointer is over the list.</summary>
+    /// <param name="box">The box.</param>
+    /// <param name="isOver">Whether the pointer is over the list.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void SetPointerOverList(AutoSuggestBox box, bool isOver) => box._state = box._state with { IsPointerOverList = isOver };
+
+    /// <summary>Closes the list after the input focus left the window content, unless the user is in the list.</summary>
+    /// <param name="box">The box.</param>
+    /// <remarks>The list is in a window of its own, so a click in it takes the input focus from the content.</remarks>
+    internal static void LeaveWindow(AutoSuggestBox box)
+    {
+        if (box._state.IsPointerOverList)
+        {
+            return;
+        }
+
+        box.CloseSuggestions();
+    }
+
+    /// <summary>Returns to the text box and closes the list on Escape.</summary>
+    /// <param name="box">The box.</param>
+    /// <param name="key">The key pressed in the list.</param>
+    /// <returns>Whether the key must go no further.</returns>
+    internal static bool HandleListKey(AutoSuggestBox box, VirtualKey key)
+    {
+        if (key != VirtualKey.Escape)
+        {
+            return false;
+        }
+
+        _ = box.Focus();
+        box.CloseSuggestions();
+        return true;
+    }
+
     /// <summary>Finds the required template parts and attaches their input handlers.</summary>
     /// <remarks>The template must supply a text box, a popup and a list view under their required part names.</remarks>
     protected override void OnApplyTemplate()
@@ -130,10 +206,17 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
         ReleaseTemplateResources();
         base.OnApplyTemplate();
 
-        TextBox = GetTemplateChild(ElementTextBox, default(TextBox));
-        SuggestionsPopup = GetTemplateChild(ElementSuggestionsPopup, default(Popup));
-        SuggestionsList = GetTemplateChild(ElementSuggestionsList, default(Microsoft.UI.Xaml.Controls.ListView));
-        SuggestionsPopup.PlacementTarget = TextBox;
+        // A control outside a window has no parts yet, and a template of the app may leave some out. An exception
+        // thrown from here ends the process when the framework applies the template itself.
+        TextBox = GetTemplateChild(ElementTextBox) as TextBox;
+        SuggestionsPopup = GetTemplateChild(ElementSuggestionsPopup) as Popup;
+        SuggestionsList = GetTemplateChild(ElementSuggestionsList) as Microsoft.UI.Xaml.Controls.ListView;
+        if (SuggestionsPopup is not null)
+        {
+            SuggestionsPopup.PlacementTarget = TextBox;
+        }
+
+        ForwardDisplayMemberPath();
 
         // An element can have only one parent, so each control needs an icon of its own.
         if (Icon is null && ReadLocalValue(IconProperty) == DependencyProperty.UnsetValue)
@@ -184,6 +267,8 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
         SuggestionsList.ItemClick += SuggestionsListOnItemClick;
         SuggestionsList.PreviewKeyDown += SuggestionsListOnPreviewKeyDown;
         SuggestionsList.LostFocus += OnPartLostFocus;
+        SuggestionsList.PointerEntered += SuggestionsListOnPointerEntered;
+        SuggestionsList.PointerExited += SuggestionsListOnPointerExited;
     }
 
     /// <summary>Detaches the input handlers and stops watching the window.</summary>
@@ -207,6 +292,8 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
             SuggestionsList.ItemClick -= SuggestionsListOnItemClick;
             SuggestionsList.PreviewKeyDown -= SuggestionsListOnPreviewKeyDown;
             SuggestionsList.LostFocus -= OnPartLostFocus;
+            SuggestionsList.PointerEntered -= SuggestionsListOnPointerEntered;
+            SuggestionsList.PointerExited -= SuggestionsListOnPointerExited;
         }
 
         IsSuggestionListOpen = false;
@@ -274,8 +361,7 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
             return;
         }
 
-        _expectedText = text;
-        _expectedReason = reason;
+        _state = _state with { ExpectedText = text, ExpectedReason = reason };
         TextBox.Text = text;
     }
 
@@ -283,8 +369,8 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
     /// <param name="isOpen">True to open the popup.</param>
     private void OnIsSuggestionListOpenChanged(bool isOpen)
     {
-        _dismissal?.Stop();
-        _dismissal = null;
+        _state.Dismissal?.Stop();
+        _state = _state with { Dismissal = null };
         if (SuggestionsPopup is null)
         {
             return;
@@ -292,13 +378,14 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
 
         if (isOpen && XamlRoot is { } root)
         {
-            _chosenItem = null;
+            _state = _state with { ChosenItem = null, IsPointerOverList = false };
             if (SuggestionsPopup.Child is FrameworkElement content)
             {
                 content.MinWidth = ActualWidth;
             }
 
-            _dismissal = new(root, CloseSuggestions);
+            WindowDismissal? dismissal = new(root, CloseSuggestions, () => LeaveWindow(this));
+            _state = _state with { Dismissal = dismissal };
         }
 
         SuggestionsPopup.IsOpen = isOpen;
@@ -311,43 +398,37 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
     /// <summary>Follows the popup when the system closes it.</summary>
     /// <param name="sender">The popup.</param>
     /// <param name="e">The event data.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void OnSuggestionsPopupClosed(object? sender, object e) => CloseSuggestions();
+    private void OnSuggestionsPopupClosed(object? sender, object e)
+    {
+        // The event arrives later, and by then the list may be open again.
+        if (sender is Popup { IsOpen: true })
+        {
+            return;
+        }
+
+        CloseSuggestions();
+    }
 
     /// <summary>Closes suggestions on Escape, submits on Enter, or focuses the open list on Down Arrow.</summary>
     /// <param name="sender">The editable text box that received the keystroke.</param>
     /// <param name="e">The key event data.</param>
-    private void TextBoxOnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        switch (e.Key)
-        {
-            case VirtualKey.Escape:
-            {
-                CloseSuggestions();
-                return;
-            }
+    [ExcludeFromCodeCoverage]
+    private void TextBoxOnPreviewKeyDown(object sender, KeyRoutedEventArgs e) =>
+        e.Handled |= HandleTextKey(this, e.Key, ((TextBox)sender).Text);
 
-            case VirtualKey.Enter:
-            {
-                CloseSuggestions();
-                OnQuerySubmitted(((TextBox)sender).Text);
-                return;
-            }
+    /// <summary>Notes that the pointer is over the list.</summary>
+    /// <param name="sender">The list.</param>
+    /// <param name="e">The event data.</param>
+    [ExcludeFromCodeCoverage]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void SuggestionsListOnPointerEntered(object sender, PointerRoutedEventArgs e) => SetPointerOverList(this, true);
 
-            case VirtualKey.Down when IsSuggestionListOpen && SuggestionsList is { Items.Count: > 0 } list:
-            {
-                e.Handled = true;
-                list.SelectedIndex = Math.Max(0, list.SelectedIndex);
-                _ = list.Focus(FocusState.Keyboard);
-                return;
-            }
-
-            default:
-            {
-                return;
-            }
-        }
-    }
+    /// <summary>Notes that the pointer has left the list.</summary>
+    /// <param name="sender">The list.</param>
+    /// <param name="e">The event data.</param>
+    [ExcludeFromCodeCoverage]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void SuggestionsListOnPointerExited(object sender, PointerRoutedEventArgs e) => SetPointerOverList(this, false);
 
     /// <summary>Closes the suggestions when the focus leaves both the text box and the list.</summary>
     /// <param name="sender">The part that lost focus.</param>
@@ -386,8 +467,8 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
     private void TextBoxOnTextChanged(object sender, TextChangedEventArgs e)
     {
         var text = ((TextBox)sender).Text;
-        var reason = GetReason(text, _expectedText, _expectedReason);
-        _expectedText = null;
+        var reason = GetReason(text, _state.ExpectedText, _state.ExpectedReason);
+        _state = _state with { ExpectedText = null };
         Text = text;
         OnTextChanged(reason, text);
 
@@ -397,7 +478,7 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
             return;
         }
 
-        _chosenItem = null;
+        _state = _state with { ChosenItem = null };
         if (SuggestionsList is not null)
         {
             SuggestionsList.SelectedItem = null;
@@ -414,17 +495,8 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
     /// <summary>Closes the list on Escape and puts the focus back in the text box.</summary>
     /// <param name="sender">The suggestions list that received the keystroke.</param>
     /// <param name="e">The key event data.</param>
-    private void SuggestionsListOnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        if (e.Key != VirtualKey.Escape)
-        {
-            return;
-        }
-
-        e.Handled = true;
-        _ = Focus();
-        CloseSuggestions();
-    }
+    [ExcludeFromCodeCoverage]
+    private void SuggestionsListOnPreviewKeyDown(object sender, KeyRoutedEventArgs e) => e.Handled |= HandleListKey(this, e.Key);
 
     /// <summary>Chooses the suggestion that the user clicked or accepted with Enter, and closes the list.</summary>
     /// <param name="sender">The suggestions list.</param>
@@ -446,13 +518,25 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
     /// <param name="item">The suggestion.</param>
     private void Choose(object? item)
     {
-        if (item is null || Equals(item, _chosenItem))
+        if (item is null || Equals(item, _state.ChosenItem))
         {
             return;
         }
 
-        _chosenItem = item;
+        _state = _state with { ChosenItem = item };
         OnSuggestionChosen(item);
+    }
+
+    /// <summary>Gives the list the member that names a suggestion.</summary>
+    /// <remarks>A template binding of a member path is reported as unsafe for trimming, so the value is copied here.</remarks>
+    private void ForwardDisplayMemberPath()
+    {
+        if (SuggestionsList is null)
+        {
+            return;
+        }
+
+        SuggestionsList.DisplayMemberPath = DisplayMemberPath;
     }
 
     /// <summary>Gets the text of a suggestion from the property that <see cref="ItemsControl.DisplayMemberPath"/> names, or from the item itself.</summary>

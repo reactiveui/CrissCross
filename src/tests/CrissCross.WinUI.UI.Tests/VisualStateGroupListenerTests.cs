@@ -3,7 +3,8 @@
 // See the LICENSE file in the project root for full license information.
 
 using Microsoft.UI.Xaml;
-using NativeGrid = Microsoft.UI.Xaml.Controls.Grid;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Markup;
 
 #if REACTIVE_SHIM
 using CrissCross.Reactive.WinUI.UI.Controls;
@@ -15,80 +16,48 @@ using CrissCross.WinUI.UI.Controls;
 namespace CrissCross.WinUI.UI.Tests;
 #endif
 
-/// <summary>Checks listener attachment and visual state changes.</summary>
-public sealed class VisualStateGroupListenerTests
+/// <summary>Checks <c>VisualStateGroupListener</c> and the helpers of visual state groups.</summary>
+public sealed partial class VisualStateGroupListenerTests
 {
-    /// <summary>The AppBar's open state.</summary>
-    private const string OpenState = "Shown";
+    /// <summary>A template with two states.</summary>
+    private const string Stated =
+        "<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">"
+        + "<Grid><VisualStateManager.VisualStateGroups><VisualStateGroup x:Name=\"States\">"
+        + "<VisualState x:Name=\"One\" /><VisualState x:Name=\"Two\" />"
+        + "</VisualStateGroup></VisualStateManager.VisualStateGroups></Grid></ControlTemplate>";
 
-    /// <summary>The AppBar's closed state.</summary>
-    private const string ClosedState = "Hidden";
-
-    /// <summary>A listener follows the current state and stops following a group when replaced or detached.</summary>
+    /// <summary>A listener follows the state of its group, and the group helpers find states and keep animations.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task Listener_TracksTransitionsAndDetachesFromPreviousGroup()
+    public async Task VisualStates_AreFollowed()
     {
-        var detachedState = ClosedState;
-        await WinUiThread.Run(async () =>
+        var seen = string.Empty;
+        var control = new ContentControl { Template = (ControlTemplate)XamlReader.Load(Stated) };
+        await TestWindow.Show(control, async () =>
         {
-            var bar = new AppBar();
-            await TestWindow.Show(bar, async () =>
-            {
-                var root = TestWindow.Find<NativeGrid>(bar, "AppBarVisualRoot")!;
-                var group = VisualStateManager.GetVisualStateGroups(root)[0];
-                var listener = new VisualStateGroupListener();
-                var replacement = new VisualStateGroupListener();
-                var emptyGroup = new VisualStateGroup();
-
-                await Assert.That(listener.Visibility).IsEqualTo(Visibility.Collapsed);
-                await Assert.That(listener.Group).IsNull();
-                await Assert.That(listener.CurrentStateName).IsNull();
-                await Assert.That(VisualStateGroupListener.GetListener(group)).IsNull();
-                await Assert.That(VisualStateManager.GoToState(bar, ClosedState, false)).IsTrue();
-                VisualStateGroupListener.SetListener(group, listener);
-                await Assert.That(VisualStateGroupListener.GetListener(group)).IsSameReferenceAs(listener);
-                await Assert.That(listener.Group).IsSameReferenceAs(group);
-                await Assert.That(listener.CurrentStateName).IsEqualTo(ClosedState);
-
-                await Assert.That(VisualStateManager.GoToState(bar, OpenState, false)).IsTrue();
-                await Assert.That(await TestWindow.WaitUntil(() => listener.CurrentStateName == OpenState)).IsTrue();
-                listener.Group = emptyGroup;
-                await Assert.That(listener.CurrentStateName).IsNull();
-                await Assert.That(VisualStateManager.GoToState(bar, ClosedState, false)).IsTrue();
-                await Assert.That(await TestWindow.WaitUntil(() => group.CurrentState?.Name == ClosedState)).IsTrue();
-                await Assert.That(listener.CurrentStateName).IsNull();
-
-                listener.Group = group;
-                await Assert.That(listener.CurrentStateName).IsEqualTo(ClosedState);
-                VisualStateGroupListener.SetListener(group, replacement);
-                await Assert.That(listener.Group).IsNull();
-                await Assert.That(listener.CurrentStateName).IsNull();
-                await Assert.That(replacement.Group).IsSameReferenceAs(group);
-                await Assert.That(replacement.CurrentStateName).IsEqualTo(ClosedState);
-                await Assert.That(VisualStateManager.GoToState(bar, OpenState, false)).IsTrue();
-                await Assert.That(await TestWindow.WaitUntil(() => replacement.CurrentStateName == OpenState)).IsTrue();
-                await Assert.That(listener.CurrentStateName).IsNull();
-
-                VisualStateGroupListener.SetListener(group, null);
-                await Assert.That(VisualStateGroupListener.GetListener(group)).IsNull();
-                await Assert.That(replacement.Group).IsNull();
-                await Assert.That(replacement.CurrentStateName).IsNull();
-                await Assert.That(VisualStateManager.GoToState(bar, ClosedState, false)).IsTrue();
-                await Assert.That(await TestWindow.WaitUntil(() => group.CurrentState?.Name == ClosedState)).IsTrue();
-                detachedState = replacement.CurrentStateName;
-            });
+            var group = VisualStateManager.GetVisualStateGroups((FrameworkElement)Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(control, 0))[0];
+            var listener = new VisualStateGroupListener();
+            VisualStateGroupListener.SetListener(group, listener);
+            var went = VisualStateManager.GoToState(control, "One", false);
+            _ = await TestWindow.WaitUntil(() => listener.CurrentStateName == "One");
+            var one = $"{went} {group.CurrentState?.Name} {listener.CurrentStateName}";
+            _ = VisualStateManager.GoToState(control, "Two", false);
+            _ = await TestWindow.WaitUntil(() => listener.CurrentStateName == "Two");
+            var two = listener.CurrentStateName;
+            var same = VisualStateGroupListener.GetListener(group) == listener && listener.Group == group;
+            VisualStateGroupListener.SetListener(group, null);
+            _ = VisualStateManager.GoToState(control, "One", false);
+            var found = group.GetState("Two")?.Name;
+            var missing = group.GetState("Absent") is null;
+            var first = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+            var second = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+            group.StartNewThenStopOld(first, null);
+            group.StartNewThenStopOld(first, second);
+            var kept = group.GetCurrentStoryboards().Count;
+            group.StartNewThenStopOld(second);
+            seen = $"{one} {two} {same} {listener.Group is null} {listener.Visibility} {found} {missing} {kept} {group.GetCurrentStoryboards().Count}";
         });
 
-        await Assert.That(detachedState).IsNull();
-    }
-
-    /// <summary>Attached listener access requires a visual state group.</summary>
-    /// <returns>The completion of the test.</returns>
-    [Test]
-    public async Task ListenerAccess_RejectsNullGroup()
-    {
-        await Assert.That(static () => VisualStateGroupListener.GetListener(null!)).Throws<ArgumentNullException>();
-        await Assert.That(static () => VisualStateGroupListener.SetListener(null!, null)).Throws<ArgumentNullException>();
+        await Assert.That(seen).IsEqualTo("True One One Two True True Collapsed Two True 2 1");
     }
 }

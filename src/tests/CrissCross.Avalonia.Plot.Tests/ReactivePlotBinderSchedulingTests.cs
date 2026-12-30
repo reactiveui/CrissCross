@@ -150,17 +150,12 @@ public sealed partial class ReactivePlotBinderTests
     public async Task DataLoggerAdapter_PreservesLegacyMaxPointCount()
     {
         var points = Observable.Return(
-            (
-                Name: (string?)"Logger",
-                Value: (IList<double>?)[LoggerFirstValue, LoggerSecondValue],
-                Axis: DefaultAxisIndex,
-                NMaxPoints: LegacyMaxPointCount));
+            new CappedSeriesValues((string?)"Logger", (IList<double>?)[LoggerFirstValue, LoggerSecondValue], DefaultAxisIndex, LegacyMaxPointCount));
         var source = ReactivePlotSource.FromDataLoggerPoints(points);
 
         var update = await source.Updates.FirstAsync();
-        var maxPoints = typeof(ReactivePlotUpdate).GetProperty("MaxPoints")?.GetValue(update);
 
-        await Assert.That(maxPoints).IsEqualTo(LegacyMaxPointCount);
+        await Assert.That(update.MaxPoints).IsEqualTo(LegacyMaxPointCount);
     }
 
     /// <summary>Verifies Bind BatchingPreservesMixedSeriesKeys.</summary>

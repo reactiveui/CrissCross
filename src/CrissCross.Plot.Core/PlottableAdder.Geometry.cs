@@ -12,6 +12,15 @@ namespace CrissCross.Plot;
 /// <summary>Provides geometry and annotation plottable creation methods.</summary>
 public partial class PlottableAdder
 {
+    /// <summary>The width used when none is given.</summary>
+    private const float DefaultWidth = 2;
+
+    /// <summary>The space left of and right of added bars, as a fraction of the data span.</summary>
+    private const double BarSideMargin = 0.05;
+
+    /// <summary>The space above added bars, as a fraction of the data span.</summary>
+    private const double BarTopMargin = 0.07;
+
     /// <summary>Creates and adds a CandlestickPlot to this plot.</summary>
     /// <param name="ohlcs">The ohlcs to use.</param>
     /// <returns>The created CandlestickPlot.</returns>
@@ -42,13 +51,12 @@ public partial class PlottableAdder
     public Ellipse Circle(Coordinates center, double radius) => Ellipse(center, radius, radius);
 
     /// <summary>Creates and adds an Ellipse to this plot.</summary>
-    /// <param name="xCenter">The x-coordinate of the center.</param>
-    /// <param name="yCenter">The y-coordinate of the center.</param>
+    /// <param name="centerX">The x-coordinate of the center.</param>
+    /// <param name="centerY">The y-coordinate of the center.</param>
     /// <param name="radius">The radius of the circle.</param>
     /// <returns>The created Ellipse.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1305", Justification = "Existing public parameter names support named-argument callers.")]
-    public Ellipse Circle(double xCenter, double yCenter, double radius) => Circle(new(xCenter, yCenter), radius);
+    public Ellipse Circle(double centerX, double centerY, double radius) => Circle(new(centerX, centerY), radius);
 
     /// <summary>Creates and adds an Ellipse to this plot.</summary>
     /// <param name="center">The center coordinate of the shape.</param>
@@ -60,22 +68,27 @@ public partial class PlottableAdder
     public Ellipse CircleSector(Coordinates center, double radius, Angle startAngle, Angle sweepAngle) => EllipticalSector(center, radius, radius, startAngle, sweepAngle);
 
     /// <summary>Creates and adds an Ellipse to this plot.</summary>
-    /// <param name="xCenter">The x-coordinate of the center.</param>
-    /// <param name="yCenter">The y-coordinate of the center.</param>
+    /// <param name="centerX">The x-coordinate of the center.</param>
+    /// <param name="centerY">The y-coordinate of the center.</param>
     /// <param name="radius">The radius of the circle.</param>
     /// <param name="startAngle">The starting angle of the arc or sector.</param>
     /// <param name="sweepAngle">The angular distance covered by the arc or sector.</param>
     /// <returns>The created Ellipse.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1305", Justification = "Existing public parameter names support named-argument callers.")]
-    public Ellipse CircleSector(int xCenter, int yCenter, int radius, Angle startAngle, Angle sweepAngle) => CircleSector(new(xCenter, yCenter), radius, startAngle, sweepAngle);
+    public Ellipse CircleSector(int centerX, int centerY, int radius, Angle startAngle, Angle sweepAngle) => CircleSector(new(centerX, centerY), radius, startAngle, sweepAngle);
+
+    /// <summary>Creates and adds a color-bar panel for the supplied color-axis source.</summary>
+    /// <param name="source">The source that provides plot data.</param>
+    /// <returns>The created ColorBar.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public ColorBar ColorBar(IHasColorAxis source) =>
+        ColorBar(source, Edge.Right);
 
     /// <summary>Creates and adds a color-bar panel for the supplied color-axis source.</summary>
     /// <param name="source">The source that provides plot data.</param>
     /// <param name="edge">The plot edge where the color bar is placed.</param>
     /// <returns>The created ColorBar.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public ColorBar ColorBar(IHasColorAxis source, Edge edge = Edge.Right)
+    public ColorBar ColorBar(IHasColorAxis source, Edge edge)
     {
         ColorBar colorBar = new(source, edge);
 
@@ -83,28 +96,39 @@ public partial class PlottableAdder
         return colorBar;
     }
 
+    /// <summary>Creates and adds a ContourLines with ten contours to this plot.</summary>
+    /// <param name="coordinates">The coordinates to plot.</param>
+    /// <returns>The created ContourLines.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public ContourLines ContourLines(RectangularGrid<Coordinates3d> coordinates) => ContourLines(coordinates, DefaultContourCount);
+
     /// <summary>Creates and adds a ContourLines to this plot.</summary>
     /// <param name="coordinates">The coordinates to plot.</param>
     /// <param name="count">The number of contours to draw.</param>
     /// <returns>The created ContourLines.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-
-    public ContourLines ContourLines(RectangularGrid<Coordinates3d> coordinates, int count = 10)
+    public ContourLines ContourLines(RectangularGrid<Coordinates3d> coordinates, int count)
     {
-        ContourLines contour = new() { ContourLineCount = count };
+        var contour = NewContourLines(count);
         contour.Update(coordinates);
         Plot.Attach(contour);
         return contour;
     }
 
+    /// <summary>Creates and adds a ContourLines with ten contours to this plot.</summary>
+    /// <param name="coordinates">The coordinates to plot.</param>
+    /// <returns>The created ContourLines.</returns>
+    /// <exception cref="ArgumentException">Fewer than three points are supplied, or the points lie in a line. Nothing is added to the plot.</exception>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public ContourLines ContourLines(Coordinates3d[] coordinates) => ContourLines(coordinates, DefaultContourCount);
+
     /// <summary>Creates and adds a ContourLines to this plot.</summary>
     /// <param name="coordinates">The coordinates to plot.</param>
     /// <param name="count">The number of contours to draw.</param>
     /// <returns>The created ContourLines.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public ContourLines ContourLines(Coordinates3d[] coordinates, int count = 10)
+    /// <exception cref="ArgumentException">Fewer than three points are supplied, or the points lie in a line. Nothing is added to the plot.</exception>
+    public ContourLines ContourLines(Coordinates3d[] coordinates, int count)
     {
-        ContourLines contour = new() { ContourLineCount = count };
+        var contour = NewContourLines(count);
         contour.Update(coordinates);
         Plot.Attach(contour);
         return contour;
@@ -174,10 +198,16 @@ public partial class PlottableAdder
 
     /// <summary>Creates and adds a DataStreamer to this plot.</summary>
     /// <param name="points">The number of points to allocate.</param>
+    /// <returns>The created DataStreamer.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public DataStreamer DataStreamer(int points) =>
+        DataStreamer(points, 1);
+
+    /// <summary>Creates and adds a DataStreamer to this plot.</summary>
+    /// <param name="points">The number of points to allocate.</param>
     /// <param name="period">The interval between samples.</param>
     /// <returns>The created DataStreamer.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public DataStreamer DataStreamer(int points, double period = 1)
+    public DataStreamer DataStreamer(int points, double period)
     {
         var data = Generate.NaN(points);
 
@@ -204,10 +234,18 @@ public partial class PlottableAdder
     /// <param name="center">The center coordinate of the shape.</param>
     /// <param name="radiusX">The radius along the x-axis.</param>
     /// <param name="radiusY">The radius along the y-axis.</param>
+    /// <returns>The created Ellipse.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Ellipse Ellipse(Coordinates center, double radiusX, double radiusY) =>
+        Ellipse(center, radiusX, radiusY, null);
+
+    /// <summary>Creates and adds an Ellipse to this plot.</summary>
+    /// <param name="center">The center coordinate of the shape.</param>
+    /// <param name="radiusX">The radius along the x-axis.</param>
+    /// <param name="radiusY">The radius along the y-axis.</param>
     /// <param name="rotation">An optional rotation applied to the shape.</param>
     /// <returns>The created Ellipse.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Ellipse Ellipse(Coordinates center, double radiusX, double radiusY, Angle? rotation = null)
+    public Ellipse Ellipse(Coordinates center, double radiusX, double radiusY, Angle? rotation)
     {
         var color = GetNextColor();
 
@@ -218,16 +256,35 @@ public partial class PlottableAdder
     }
 
     /// <summary>Creates and adds an Ellipse to this plot.</summary>
-    /// <param name="xCenter">The x-coordinate of the center.</param>
-    /// <param name="yCenter">The y-coordinate of the center.</param>
+    /// <param name="centerX">The x-coordinate of the center.</param>
+    /// <param name="centerY">The y-coordinate of the center.</param>
+    /// <param name="radiusX">The radius along the x-axis.</param>
+    /// <param name="radiusY">The radius along the y-axis.</param>
+    /// <returns>The created Ellipse.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Ellipse Ellipse(double centerX, double centerY, double radiusX, double radiusY) =>
+        Ellipse(centerX, centerY, radiusX, radiusY, null);
+
+    /// <summary>Creates and adds an Ellipse to this plot.</summary>
+    /// <param name="centerX">The x-coordinate of the center.</param>
+    /// <param name="centerY">The y-coordinate of the center.</param>
     /// <param name="radiusX">The radius along the x-axis.</param>
     /// <param name="radiusY">The radius along the y-axis.</param>
     /// <param name="rotation">An optional rotation applied to the shape.</param>
     /// <returns>The created Ellipse.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1305", Justification = "Existing public parameter names support named-argument callers.")]
-    public Ellipse Ellipse(double xCenter, double yCenter, double radiusX, double radiusY, Angle? rotation = null) => Ellipse(new(xCenter, yCenter), radiusX, radiusY, rotation);
+    public Ellipse Ellipse(double centerX, double centerY, double radiusX, double radiusY, Angle? rotation) => Ellipse(new(centerX, centerY), radiusX, radiusY, rotation);
+
+    /// <summary>Creates and adds an Ellipse to this plot.</summary>
+    /// <param name="center">The center coordinate of the shape.</param>
+    /// <param name="radiusX">The radius along the x-axis.</param>
+    /// <param name="radiusY">The radius along the y-axis.</param>
+    /// <param name="startAngle">The starting angle of the arc or sector.</param>
+    /// <param name="sweepAngle">The angular distance covered by the arc or sector.</param>
+    /// <returns>The created Ellipse.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Ellipse EllipticalArc(Coordinates center, double radiusX, double radiusY, Angle startAngle, Angle sweepAngle) =>
+        EllipticalArc(center, radiusX, radiusY, startAngle, sweepAngle, null);
 
     /// <summary>Creates and adds an Ellipse to this plot.</summary>
     /// <param name="center">The center coordinate of the shape.</param>
@@ -237,8 +294,7 @@ public partial class PlottableAdder
     /// <param name="sweepAngle">The angular distance covered by the arc or sector.</param>
     /// <param name="rotation">An optional rotation applied to the shape.</param>
     /// <returns>The created Ellipse.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Ellipse EllipticalArc(Coordinates center, double radiusX, double radiusY, Angle startAngle, Angle sweepAngle, Angle? rotation = null)
+    public Ellipse EllipticalArc(Coordinates center, double radiusX, double radiusY, Angle startAngle, Angle sweepAngle, Angle? rotation)
     {
         var color = GetNextColor();
 
@@ -259,8 +315,20 @@ public partial class PlottableAdder
     }
 
     /// <summary>Creates and adds an Ellipse to this plot.</summary>
-    /// <param name="xCenter">The x-coordinate of the center.</param>
-    /// <param name="yCenter">The y-coordinate of the center.</param>
+    /// <param name="centerX">The x-coordinate of the center.</param>
+    /// <param name="centerY">The y-coordinate of the center.</param>
+    /// <param name="radiusX">The radius along the x-axis.</param>
+    /// <param name="radiusY">The radius along the y-axis.</param>
+    /// <param name="startAngle">The starting angle of the arc or sector.</param>
+    /// <param name="sweepAngle">The angular distance covered by the arc or sector.</param>
+    /// <returns>The created Ellipse.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Ellipse EllipticalArc(double centerX, double centerY, double radiusX, double radiusY, Angle startAngle, Angle sweepAngle) =>
+        EllipticalArc(centerX, centerY, radiusX, radiusY, startAngle, sweepAngle, null);
+
+    /// <summary>Creates and adds an Ellipse to this plot.</summary>
+    /// <param name="centerX">The x-coordinate of the center.</param>
+    /// <param name="centerY">The y-coordinate of the center.</param>
     /// <param name="radiusX">The radius along the x-axis.</param>
     /// <param name="radiusY">The radius along the y-axis.</param>
     /// <param name="startAngle">The starting angle of the arc or sector.</param>
@@ -268,10 +336,19 @@ public partial class PlottableAdder
     /// <param name="rotation">An optional rotation applied to the shape.</param>
     /// <returns>The created Ellipse.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1305", Justification = "Existing public parameter names support named-argument callers.")]
-    public Ellipse EllipticalArc(double xCenter, double yCenter, double radiusX, double radiusY, Angle startAngle, Angle sweepAngle, Angle? rotation = null) =>
-        EllipticalArc(new(xCenter, yCenter), radiusX, radiusY, startAngle, sweepAngle, rotation);
+    public Ellipse EllipticalArc(double centerX, double centerY, double radiusX, double radiusY, Angle startAngle, Angle sweepAngle, Angle? rotation) =>
+        EllipticalArc(new(centerX, centerY), radiusX, radiusY, startAngle, sweepAngle, rotation);
+
+    /// <summary>Creates and adds an Ellipse to this plot.</summary>
+    /// <param name="center">The center coordinate of the shape.</param>
+    /// <param name="radiusX">The radius along the x-axis.</param>
+    /// <param name="radiusY">The radius along the y-axis.</param>
+    /// <param name="startAngle">The starting angle of the arc or sector.</param>
+    /// <param name="sweepAngle">The angular distance covered by the arc or sector.</param>
+    /// <returns>The created Ellipse.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Ellipse EllipticalSector(Coordinates center, double radiusX, double radiusY, Angle startAngle, Angle sweepAngle) =>
+        EllipticalSector(center, radiusX, radiusY, startAngle, sweepAngle, null);
 
     /// <summary>Creates and adds an Ellipse to this plot.</summary>
     /// <param name="center">The center coordinate of the shape.</param>
@@ -281,8 +358,7 @@ public partial class PlottableAdder
     /// <param name="sweepAngle">The angular distance covered by the arc or sector.</param>
     /// <param name="rotation">An optional rotation applied to the shape.</param>
     /// <returns>The created Ellipse.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Ellipse EllipticalSector(Coordinates center, double radiusX, double radiusY, Angle startAngle, Angle sweepAngle, Angle? rotation = null)
+    public Ellipse EllipticalSector(Coordinates center, double radiusX, double radiusY, Angle startAngle, Angle sweepAngle, Angle? rotation)
     {
         var color = GetNextColor();
 
@@ -303,8 +379,20 @@ public partial class PlottableAdder
     }
 
     /// <summary>Creates and adds an Ellipse to this plot.</summary>
-    /// <param name="xCenter">The x-coordinate of the center.</param>
-    /// <param name="yCenter">The y-coordinate of the center.</param>
+    /// <param name="centerX">The x-coordinate of the center.</param>
+    /// <param name="centerY">The y-coordinate of the center.</param>
+    /// <param name="radiusX">The radius along the x-axis.</param>
+    /// <param name="radiusY">The radius along the y-axis.</param>
+    /// <param name="startAngle">The starting angle of the arc or sector.</param>
+    /// <param name="sweepAngle">The angular distance covered by the arc or sector.</param>
+    /// <returns>The created Ellipse.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Ellipse EllipticalSector(double centerX, double centerY, double radiusX, double radiusY, Angle startAngle, Angle sweepAngle) =>
+        EllipticalSector(centerX, centerY, radiusX, radiusY, startAngle, sweepAngle, null);
+
+    /// <summary>Creates and adds an Ellipse to this plot.</summary>
+    /// <param name="centerX">The x-coordinate of the center.</param>
+    /// <param name="centerY">The y-coordinate of the center.</param>
     /// <param name="radiusX">The radius along the x-axis.</param>
     /// <param name="radiusY">The radius along the y-axis.</param>
     /// <param name="startAngle">The starting angle of the arc or sector.</param>
@@ -312,20 +400,17 @@ public partial class PlottableAdder
     /// <param name="rotation">An optional rotation applied to the shape.</param>
     /// <returns>The created Ellipse.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1305", Justification = "Existing public parameter names support named-argument callers.")]
-    public Ellipse EllipticalSector(double xCenter, double yCenter, double radiusX, double radiusY, Angle startAngle, Angle sweepAngle, Angle? rotation = null) =>
-        EllipticalSector(new(xCenter, yCenter), radiusX, radiusY, startAngle, sweepAngle, rotation);
+    public Ellipse EllipticalSector(double centerX, double centerY, double radiusX, double radiusY, Angle startAngle, Angle sweepAngle, Angle? rotation) =>
+        EllipticalSector(new(centerX, centerY), radiusX, radiusY, startAngle, sweepAngle, rotation);
 
     /// <summary>Creates and adds an ErrorBar to this plot.</summary>
     /// <param name="xs">The x-coordinate values.</param>
     /// <param name="ys">The y-coordinate values.</param>
-    /// <param name="yErrors">The y-axis error magnitudes.</param>
+    /// <param name="errorsY">The y-axis error magnitudes.</param>
     /// <returns>The created ErrorBar.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1305", Justification = "Existing public parameter names support named-argument callers.")]
-    public ErrorBar ErrorBar(IReadOnlyList<double> xs, IReadOnlyList<double> ys, IReadOnlyList<double> yErrors)
+    public ErrorBar ErrorBar(IReadOnlyList<double> xs, IReadOnlyList<double> ys, IReadOnlyList<double> errorsY)
     {
-        ErrorBar eb = new(xs, ys, null, null, yErrors, yErrors) { Color = GetNextColor(), };
+        ErrorBar eb = new(xs, ys, null, null, errorsY, errorsY) { Color = GetNextColor(), };
 
         Plot.Attach(eb);
         return eb;
@@ -338,11 +423,11 @@ public partial class PlottableAdder
     /// <returns>The created FillY.</returns>
     public FillY FillY(double[] xs, double[] ys1, double[] ys2)
     {
-        List<(double, double, double)> data = new();
+        var data = new FillYPoint[xs.Length];
 
         for (int i = 0; i < xs.Length; i++)
         {
-            data.Add((xs[i], ys1[i], ys2[i]));
+            data[i] = new(xs[i], ys1[i], ys2[i]);
         }
 
         return FillY(data);
@@ -363,7 +448,7 @@ public partial class PlottableAdder
     /// <summary>Fill the vertical range between two Y points for each X point.</summary>
     /// <param name="data">The data points to plot.</param>
     /// <returns>The created FillY.</returns>
-    public FillY FillY(ICollection<(double X, double Top, double Bottom)> data)
+    public FillY FillY(ICollection<FillYPoint> data)
     {
         FillY rangePlot = new();
         rangePlot.FillStyle.Color = GetNextColor();
@@ -380,7 +465,7 @@ public partial class PlottableAdder
     /// <param name="data">The data points to plot.</param>
     /// <param name="function">The function used to map each input value.</param>
     /// <returns>The created FillY.</returns>
-    public FillY FillY<T>(ICollection<T> data, Func<T, (double X, double Top, double Bottom)> function)
+    public FillY FillY<T>(ICollection<T> data, Func<T, FillYPoint> function)
     {
         var rangePlot = new FillY();
         rangePlot.FillStyle.Color = GetNextColor();
@@ -441,11 +526,25 @@ public partial class PlottableAdder
 
     /// <summary>Creates and adds bars for the supplied histogram.</summary>
     /// <param name="histogram">The histogram data to display.</param>
+    /// <returns>The created HistogramBars.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public HistogramBars Histogram(Histogram histogram) =>
+        Histogram(histogram, null, true);
+
+    /// <summary>Creates and adds bars for the supplied histogram.</summary>
+    /// <param name="histogram">The histogram data to display.</param>
+    /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
+    /// <returns>The created HistogramBars.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public HistogramBars Histogram(Histogram histogram, Color? color) =>
+        Histogram(histogram, color, true);
+
+    /// <summary>Creates and adds bars for the supplied histogram.</summary>
+    /// <param name="histogram">The histogram data to display.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <param name="disableBottomPadding">true to remove bottom-axis padding; otherwise, false.</param>
     /// <returns>The created HistogramBars.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public HistogramBars Histogram(Histogram histogram, Color? color = null, bool disableBottomPadding = true)
+    public HistogramBars Histogram(Histogram histogram, Color? color, bool disableBottomPadding)
     {
         HistogramBars hb = new(histogram);
         Plot.Attach(hb);
@@ -459,7 +558,8 @@ public partial class PlottableAdder
 
         if (disableBottomPadding)
         {
-            Plot.Axes.Margins(bottom: 0);
+            // No space below the bars, and the usual space on the other sides.
+            Plot.Axes.Margins(BarSideMargin, BarSideMargin, 0, BarTopMargin);
         }
 
         return hb;
@@ -467,12 +567,35 @@ public partial class PlottableAdder
 
     /// <summary>Creates and adds a HorizontalLine to this plot.</summary>
     /// <param name="y">The y to use.</param>
+    /// <returns>The created HorizontalLine.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public HorizontalLine HorizontalLine(double y) =>
+        HorizontalLine(y, DefaultWidth, null, default);
+
+    /// <summary>Creates and adds a HorizontalLine to this plot.</summary>
+    /// <param name="y">The y to use.</param>
+    /// <param name="width">The width to use.</param>
+    /// <returns>The created HorizontalLine.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public HorizontalLine HorizontalLine(double y, float width) =>
+        HorizontalLine(y, width, null, default);
+
+    /// <summary>Creates and adds a HorizontalLine to this plot.</summary>
+    /// <param name="y">The y to use.</param>
+    /// <param name="width">The width to use.</param>
+    /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
+    /// <returns>The created HorizontalLine.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public HorizontalLine HorizontalLine(double y, float width, Color? color) =>
+        HorizontalLine(y, width, color, default);
+
+    /// <summary>Creates and adds a HorizontalLine to this plot.</summary>
+    /// <param name="y">The y to use.</param>
     /// <param name="width">The width to use.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <param name="pattern">The pattern to use.</param>
     /// <returns>The created HorizontalLine.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public HorizontalLine HorizontalLine(double y, float width = 2, Color? color = null, LinePattern pattern = default)
+    public HorizontalLine HorizontalLine(double y, float width, Color? color, LinePattern pattern)
     {
         var color2 = color ?? GetNextColor();
         HorizontalLine line = new() { LineWidth = width, LineColor = color2, LabelBackgroundColor = color2, LabelFontColor = Colors.White, LinePattern = pattern, Y = y };
@@ -483,25 +606,34 @@ public partial class PlottableAdder
     /// <summary>Creates and adds a HorizontalSpan to this plot.</summary>
     /// <param name="x1">The first x-coordinate.</param>
     /// <param name="x2">The second x-coordinate.</param>
+    /// <returns>The created HorizontalSpan.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public HorizontalSpan HorizontalSpan(double x1, double x2) =>
+        HorizontalSpan(x1, x2, null);
+
+    /// <summary>Creates and adds a HorizontalSpan to this plot.</summary>
+    /// <param name="x1">The first x-coordinate.</param>
+    /// <param name="x2">The second x-coordinate.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created HorizontalSpan.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public HorizontalSpan HorizontalSpan(double x1, double x2, Color? color = null)
-    {
-        HorizontalSpan span = new() { X1 = x1, X2 = x2 };
-        span.FillStyle.Color = color ?? GetNextColor().WithAlpha(SpanFillAlpha);
-        span.LineStyle.Color = span.FillStyle.Color.WithAlpha(SpanBorderAlpha);
-        Plot.Attach(span);
-        return span;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public HorizontalSpan HorizontalSpan(double x1, double x2, Color? color) =>
+        AttachSpan(new HorizontalSpan { X1 = x1, X2 = x2 }, color);
+
+    /// <summary>Creates and adds an ImageMarker to this plot.</summary>
+    /// <param name="location">The location to use.</param>
+    /// <param name="image">The image to use.</param>
+    /// <returns>The created ImageMarker.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public ImageMarker ImageMarker(Coordinates location, Image image) =>
+        ImageMarker(location, image, 1);
 
     /// <summary>Creates and adds an ImageMarker to this plot.</summary>
     /// <param name="location">The location to use.</param>
     /// <param name="image">The image to use.</param>
     /// <param name="scale">The scale to use.</param>
     /// <returns>The created ImageMarker.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public ImageMarker ImageMarker(Coordinates location, Image image, float scale = 1)
+    public ImageMarker ImageMarker(Coordinates location, Image image, float scale)
     {
         ImageMarker marker = new() { Location = location, Image = image, Scale = scale, };
 
@@ -522,4 +654,23 @@ public partial class PlottableAdder
 
         return marker;
     }
+
+    /// <summary>Colors a span and adds it to the plot.</summary>
+    /// <typeparam name="T">The kind of span.</typeparam>
+    /// <param name="span">The span.</param>
+    /// <param name="color">The fill color, or <see langword="null"/> for the next color of the plot.</param>
+    /// <returns>The same span, now on the plot.</returns>
+    private T AttachSpan<T>(T span, Color? color)
+        where T : IPlottable, IHasLine, IHasFill
+    {
+        span.FillStyle.Color = color ?? GetNextColor().WithAlpha(SpanFillAlpha);
+        span.LineStyle.Color = span.FillStyle.Color.WithAlpha(SpanBorderAlpha);
+        Plot.Attach(span);
+        return span;
+    }
+
+    /// <summary>Makes contour lines that keep within the limits of the plot. The caller gives them points, then adds them.</summary>
+    /// <param name="count">The number of contours to draw.</param>
+    /// <returns>The contour lines.</returns>
+    private ContourLines NewContourLines(int count) => new() { ContourLineCount = count, ResourceLimits = Plot.ResourceLimits };
 }

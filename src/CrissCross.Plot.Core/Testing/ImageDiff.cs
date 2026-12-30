@@ -10,11 +10,19 @@ public class ImageDiff
     /// <summary>Initializes a new instance of the <see cref="ImageDiff"/> class.</summary>
     /// <param name="img1">The first image.</param>
     /// <param name="img2">The second image.</param>
+    /// <exception cref="InvalidOperationException">Thrown when <c>img1.Size != img2.Size</c>.</exception>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public ImageDiff(Image img1, Image img2)
+        : this(img1, img2, true)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="ImageDiff"/> class.</summary>
+    /// <param name="img1">The first image.</param>
+    /// <param name="img2">The second image.</param>
     /// <param name="saveDiffImage">Whether to save an image visualizing the pixel differences.</param>
     /// <exception cref="InvalidOperationException">Thrown when <c>img1.Size != img2.Size</c>.</exception>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The optional default is retained for source and binary compatibility.")]
-
-    public ImageDiff(Image img1, Image img2, bool saveDiffImage = true)
+    public ImageDiff(Image img1, Image img2, bool saveDiffImage)
     {
         const int PercentageScale = 100;
 

@@ -2,64 +2,68 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
+using System.Windows.Input;
+
 #if REACTIVE_SHIM
 using CrissCross.Reactive.WinUI.UI.Controls;
+
 namespace CrissCross.Reactive.WinUI.UI.Tests;
 #else
 using CrissCross.WinUI.UI.Controls;
+
 namespace CrissCross.WinUI.UI.Tests;
 #endif
 
-/// <summary>Checks how item buttons find commands on their containing controls.</summary>
-public sealed class ItemCommandTests
+/// <summary>Checks <see cref="ItemCommand"/>.</summary>
+public sealed partial class ItemCommandTests
 {
-    /// <summary>A detached button connects when loaded and follows changes to the command at its source.</summary>
+    /// <summary>A button takes the command of the nearest control that has one of that name.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task Loaded_ConnectsToTheAncestorAndTracksItsCommand()
+    public async Task CommandName_ConnectsToTheSourceAbove()
     {
-        var unresolved = false;
-        await WinUiThread.Run(async () =>
+        var seen = string.Empty;
+        var early = new Microsoft.UI.Xaml.Controls.Button();
+        ItemCommand.SetCommandName(early, nameof(FilterBar.RemoveFilterCommand));
+        var unknown = new Microsoft.UI.Xaml.Controls.Button();
+        ItemCommand.SetCommandName(unknown, "Absent");
+        var bar = new FilterBar { RemoveFilterCommand = new IdleCommand() };
+        bar.Items.Add(early);
+        bar.Items.Add(unknown);
+        await TestWindow.Show(bar, async () =>
         {
-            var original = new TestDataCommand();
-            var replacement = new TestDataCommand();
-            var filters = new FilterBar { RemoveFilterCommand = original, ItemTemplate = null };
-            var button = new Microsoft.UI.Xaml.Controls.Button();
-            filters.Items.Add(new Microsoft.UI.Xaml.Controls.Border { Child = button });
-
-            ItemCommand.SetCommandName(button, nameof(FilterBar.RemoveFilterCommand));
-            await Assert.That(ItemCommand.GetCommandName(button)).IsEqualTo(nameof(FilterBar.RemoveFilterCommand));
-            await Assert.That(button.Command).IsNull();
-
-            await TestWindow.Show(filters, async () =>
-            {
-                await Assert.That(await TestWindow.WaitUntil(() => ReferenceEquals(button.Command, original))).IsTrue();
-                filters.RemoveFilterCommand = replacement;
-                await Assert.That(await TestWindow.WaitUntil(() => ReferenceEquals(button.Command, replacement))).IsTrue();
-
-                ItemCommand.SetCommandName(button, null);
-                await Assert.That(ItemCommand.GetCommandName(button)).IsNull();
-                await Assert.That(button.Command).IsNull();
-
-                ItemCommand.SetCommandName(button, nameof(FilterBar.ClearAllCommand));
-                unresolved = button.Command is null;
-            });
+            _ = await TestWindow.WaitUntil(() => early.Command is not null);
+            var connected = ReferenceEquals(early.Command, bar.RemoveFilterCommand);
+            var late = new Microsoft.UI.Xaml.Controls.Button();
+            bar.Items.Add(late);
+            _ = await TestWindow.WaitUntil(() => late.IsLoaded);
+            ItemCommand.SetCommandName(late, nameof(FilterBar.RemoveFilterCommand));
+            var atOnce = late.Command is not null;
+            ItemCommand.SetCommandName(late, null);
+            seen = $"{connected} {atOnce} {late.Command is null} {unknown.Command is null} {ItemCommand.GetCommandName(early)}";
         });
-        await Assert.That(unresolved).IsTrue();
+
+        await Assert.That(seen).IsEqualTo("True True True True RemoveFilterCommand");
     }
 
-    /// <summary>An attached value on an element that cannot run commands is ignored.</summary>
-    /// <returns>The completion of the test.</returns>
-    [Test]
-    public async Task CommandName_OnAnElementWithoutACommandCanBeReadBack()
+    /// <summary>A command that does nothing.</summary>
+    private sealed class IdleCommand : ICommand
     {
-        var value = await WinUiThread.Run(static () =>
+        /// <inheritdoc />
+        public event EventHandler? CanExecuteChanged
         {
-            var element = new Microsoft.UI.Xaml.Controls.Border();
-            element.SetValue(ItemCommand.CommandNameProperty, nameof(FilterBar.RemoveFilterCommand));
-            return element.GetValue(ItemCommand.CommandNameProperty) as string;
-        });
+            add { }
+            remove { }
+        }
 
-        await Assert.That(value).IsEqualTo(nameof(FilterBar.RemoveFilterCommand));
+        /// <inheritdoc />
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public bool CanExecute(object? parameter) => true;
+
+        /// <inheritdoc />
+        public void Execute(object? parameter)
+        {
+        }
     }
 }

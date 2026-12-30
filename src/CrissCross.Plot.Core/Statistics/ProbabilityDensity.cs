@@ -21,12 +21,11 @@ public class ProbabilityDensity
 
     /// <summary>Initializes a new instance of the <see cref="ProbabilityDensity"/> class from its mean and standard deviation.</summary>
     /// <param name="mean">The distribution mean.</param>
-    /// <param name="stDev">The distribution standard deviation.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1305", Justification = "The parameter name is retained for named-argument compatibility.")]
-    public ProbabilityDensity(double mean, double stDev)
+    /// <param name="standardDeviation">The distribution standard deviation.</param>
+    public ProbabilityDensity(double mean, double standardDeviation)
     {
         Mean = mean;
-        StDev = stDev;
+        StDev = standardDeviation;
     }
 
     /// <summary>Gets the mean of the distribution.</summary>
@@ -37,10 +36,16 @@ public class ProbabilityDensity
 
     /// <summary>Calculates the density at an X coordinate.</summary>
     /// <param name="x">The coordinate at which to calculate the density.</param>
+    /// <returns>The scaled probability density.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public double GetY(double x) =>
+        GetY(x, 1);
+
+    /// <summary>Calculates the density at an X coordinate.</summary>
+    /// <param name="x">The coordinate at which to calculate the density.</param>
     /// <param name="scale">A scale factor applied to the density.</param>
     /// <returns>The scaled probability density.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The optional scale default is retained for source and binary compatibility.")]
-    public double GetY(double x, double scale = 1)
+    public double GetY(double x, double scale)
     {
         var u = (x - Mean) / StDev;
         return Math.Exp(GaussianExponentMultiplier * u * u) * scale;
@@ -48,10 +53,16 @@ public class ProbabilityDensity
 
     /// <summary>Calculates the density at each specified X coordinate.</summary>
     /// <param name="xs">The coordinates at which to calculate densities.</param>
+    /// <returns>The scaled densities.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public double[] GetYs(double[] xs) =>
+        GetYs(xs, 1);
+
+    /// <summary>Calculates the density at each specified X coordinate.</summary>
+    /// <param name="xs">The coordinates at which to calculate densities.</param>
     /// <param name="scale">A scale factor applied to each density.</param>
     /// <returns>The scaled densities.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The optional scale default is retained for source and binary compatibility.")]
-    public double[] GetYs(double[] xs, double scale = 1)
+    public double[] GetYs(double[] xs, double scale)
     {
         var ys = new double[xs.Length];
         for (int i = 0; i < xs.Length; i++)

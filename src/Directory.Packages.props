@@ -102,8 +102,10 @@
   </ItemGroup>
 
   <ItemGroup Label="ReactiveUI Source Generators">
-    <!-- Capped at the compiler in the .NET 11 SDK. A generator built against a newer Roslyn does not load. -->
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+    <!-- The compiler in the first .NET 10 SDK, the oldest that can build a project using CrissCross. A generator built against a newer Roslyn does not load there. -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" Condition="'$(IsBenchmarkProject)' != 'true'" />
+    <!-- BenchmarkDotNet uses Roslyn as an ordinary library and needs a newer one. -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" Condition="'$(IsBenchmarkProject)' == 'true'" />
     <PackageVersion Include="ReactiveUI.SourceGenerators" Version="7.2.0" />
   </ItemGroup>
 
@@ -124,12 +126,17 @@
     <PackageVersion Include="System.Drawing.Common" Version="$(SystemDrawingCommonVersion)" />
   </ItemGroup>
 
+  <!-- ReactiveUI.WinUI and ReactiveUI.Hosting.Extensions.WinUI ask for different Windows App SDK versions. This pins
+       every WinUI project to one, so a restore downloads the SDK once. MAUI keeps the version each MAUI release needs. -->
+  <ItemGroup Label="Platform - WinUI" Condition="$(MSBuildProjectName.Contains('WinUI'))">
+    <PackageVersion Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+  </ItemGroup>
+
   <ItemGroup Label="Platform - MAUI">
     <PackageVersion Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
   </ItemGroup>
 
   <ItemGroup Label="UI Libraries">
-    <PackageVersion Include="AngleSharp" Version="1.11.3" />
     <PackageVersion Include="ReactiveUI.Hosting.Extensions.ReactiveUI.Wpf" Version="$(ExtensionsHostingVersion)" />
     <PackageVersion Include="ReactiveUI.Hosting.Extensions.ReactiveUI.Avalonia" Version="$(ExtensionsHostingVersion)" />
     <PackageVersion Include="ReactiveUI.Hosting.Extensions.ReactiveUI.WinForms" Version="$(ExtensionsHostingVersion)" />
@@ -150,15 +157,12 @@
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="$(SkiaSharpVersion)" />
     <PackageVersion Include="SkiaSharp.NativeAssets.WebAssembly" Version="$(SkiaSharpVersion)" />
     <PackageVersion Include="SkiaSharp.Views.Maui.Controls" Version="$(SkiaSharpVersion)" />
+    <PackageVersion Include="SkiaSharp.Views.WinUI" Version="$(SkiaSharpVersion)" />
     <PackageVersion Include="SkiaSharp.Views.WPF" Version="$(SkiaSharpVersion)" />
     <PackageVersion Include="HarfBuzzSharp.NativeAssets.Linux" Version="15.0.0.100" />
     <PackageVersion Include="HarfBuzzSharp.NativeAssets.WebAssembly" Version="15.0.0.100" />
     <PackageVersion Include="OpenTK" Version="$(OpenTKVersion)" />
     <PackageVersion Include="OpenTK.GLWpfControl" Version="$(OpenTKGLWpfControlVersion)" />
-  </ItemGroup>
-
-  <ItemGroup Label="Polyfills">
-    <PackageVersion Include="Polyfill" Version="12.0.0" />
   </ItemGroup>
 
   <ItemGroup Label="Testing">
@@ -177,7 +181,6 @@
     <PackageVersion Include="StyleSharp.Analyzers" Version="$(RoslynCommonAnalyzersVersion)" />
     <PackageVersion Include="PerformanceSharp.Analyzers" Version="$(RoslynCommonAnalyzersVersion)" />
     <PackageVersion Include="SecuritySharp.Analyzers" Version="$(RoslynCommonAnalyzersVersion)" />
-    <PackageVersion Include="Roslynator.Analyzers" Version="5.1.0" />
   </ItemGroup>
 
   <ItemGroup Label="Build / SourceLink / Versioning">

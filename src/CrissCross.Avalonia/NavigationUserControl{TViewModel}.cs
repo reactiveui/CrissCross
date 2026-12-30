@@ -3,6 +3,8 @@
 // See the LICENSE file in the project root for full license information.
 
 using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using ReactiveUI;
 using Splat;
 
@@ -12,33 +14,35 @@ namespace CrissCross.Reactive.Avalonia;
 namespace CrissCross.Avalonia;
 #endif
 
-/// <summary>Hosts Avalonia navigation content in a user control.</summary>
+/// <summary>Hosts Avalonia navigation content in a user control with a typed view model.</summary>
 /// <typeparam name="TViewModel">The type of the view model.</typeparam>
-/// <seealso cref="NavigationUserControl" />
-/// <seealso cref="IViewFor&lt;TViewModel&gt;" />
+/// <remarks>
+/// It behaves as <see cref="NavigationUserControl"/> does, and takes its view model from the service locator, or
+/// creates one, when it enters a visual tree.
+/// </remarks>
 [System.Diagnostics.DebuggerDisplay("NavigationUserControl: {BindingRoot}")]
-public class NavigationUserControl<TViewModel> : NavigationUserControl, IViewFor<TViewModel>
+public partial class NavigationUserControl<TViewModel> : UserControl, INavigationHostControl, IViewFor<TViewModel>
     where TViewModel : class, IRxObject, new()
 {
+    /// <inheritdoc cref="NavigationUserControl.ViewModelProperty"/>
+    public static readonly StyledProperty<object?> ViewModelProperty = NavigationUserControl.ViewModelProperty;
+
+    /// <inheritdoc cref="NavigationUserControl.NavigateBackIsEnabledProperty"/>
+    public static readonly StyledProperty<bool?> NavigateBackIsEnabledProperty =
+        NavigationUserControl.NavigateBackIsEnabledProperty;
+
+    /// <inheritdoc cref="NavigationUserControl.NavigationFrameProperty"/>
+    public static readonly StyledProperty<ViewModelRoutedViewHost?> NavigationFrameProperty =
+        NavigationUserControl.NavigationFrameProperty;
+
+    /// <summary>The navigation host name, which is <see langword="null"/> before it is resolved.</summary>
+    private NavigationHostNameState _state;
+
     /// <summary>Initializes a new instance of the <see cref="NavigationUserControl{TViewModel}"/> class.</summary>
     public NavigationUserControl() => AttachedToVisualTree += OnAttachedToVisualTree;
 
-    /// <summary>Gets the binding root view model.</summary>
-    public TViewModel? BindingRoot => ViewModel;
-
-    /// <inheritdoc/>
-    public new TViewModel? ViewModel
-    {
-        get => (TViewModel?)base.ViewModel;
-        set => base.ViewModel = value;
-    }
-
-    /// <inheritdoc/>
-    object? IViewFor.ViewModel
-    {
-        get => ViewModel;
-        set => ViewModel = (TViewModel?)value;
-    }
+    /// <inheritdoc cref="NavigationUserControl.CanNavigateBack"/>
+    public IObservable<bool?>? CanNavigateBack => NavigationFrame?.CanNavigateBackObservable;
 
     /// <summary>Initializes the view model when the control enters a visual tree.</summary>
     /// <param name="sender">The event sender.</param>

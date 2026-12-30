@@ -6,7 +6,7 @@ namespace CrissCross.Plot.LayoutEngines;
 
 /// <summary>Measures panels and adds the padding needed to fit them around the data area.</summary>
 [System.Diagnostics.DebuggerDisplay("Automatic: {SizeForAxisPanelsWithoutData}")]
-public class Automatic : LayoutEngineBase, ILayoutEngine
+public class Automatic : ILayoutEngine
 {
     /// <summary>Gets or sets the size used for axis panels when they have no data.</summary>
     public float SizeForAxisPanelsWithoutData { get; set; } = 10;
@@ -23,37 +23,39 @@ public class Automatic : LayoutEngineBase, ILayoutEngine
 
         foreach (var panel in panels)
         {
-            if (panel is IXAxis xAxis)
+            if (panel is IXAxis horizontalAxis)
             {
-                xAxis.RegenerateTicks(figureRect.Width, paint);
+                horizontalAxis.RegenerateTicks(figureRect.Width, paint);
             }
 
-            if (panel is IYAxis yAxis)
+            if (panel is IYAxis verticalAxis)
             {
-                yAxis.RegenerateTicks(figureRect.Height, paint);
+                verticalAxis.RegenerateTicks(figureRect.Height, paint);
             }
         }
 
-        var panelSizes = MeasurePanels(panels, paint);
-        var panelOffsets = GetPanelOffsets(panels, panelSizes);
-        float left = 0;
-        float right = 0;
-        float bottom = 0;
-        float top = 0;
+        var panelSizes = LayoutPanels.Measure(panels, paint);
+        var panelOffsets = LayoutPanels.GetOffsets(panels, panelSizes);
+        PixelPadding paddingNeededForPanels = new(0, 0, 0, 0);
 
         foreach (var panel in panels)
         {
-            (left, right, bottom, top) = panel.Edge switch
+            var left = paddingNeededForPanels.Left;
+            var right = paddingNeededForPanels.Right;
+            var bottom = paddingNeededForPanels.Bottom;
+            var top = paddingNeededForPanels.Top;
+            var size = panelSizes[panel];
+            paddingNeededForPanels = panel.Edge switch
             {
-                Edge.Left => (left + panelSizes[panel], right, bottom, top),
-                Edge.Right => (left, right + panelSizes[panel], bottom, top),
-                Edge.Bottom => (left, right, bottom + panelSizes[panel], top),
-                Edge.Top => (left, right, bottom, top + panelSizes[panel]),
-                _ => (left, right, bottom, top),
+                Edge.Left => new(left + size, right, bottom, top),
+                Edge.Right => new(left, right + size, bottom, top),
+                Edge.Bottom => new(left, right, bottom + size, top),
+
+                // The top, or an edge that is none of the four, which placing the panels refuses.
+                _ => new(left, right, bottom, top + size),
             };
         }
 
-        PixelPadding paddingNeededForPanels = new(left, right, bottom, top);
         var dataRectWidth = Math.Max(0, figureRect.Width - paddingNeededForPanels.Horizontal);
         var dataRectHeight = Math.Max(0, figureRect.Height - paddingNeededForPanels.Vertical);
         PixelSize dataRectSize = new(dataRectWidth, dataRectHeight);

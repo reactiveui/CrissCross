@@ -20,22 +20,10 @@ public interface ITimeUnit
     /// <param name="dateTime">The date-time value to advance.</param>
     /// <param name="increment">The number of units to advance.</param>
     /// <returns>The advanced date-time value.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2016",
-        Justification = "This API performs calendar tick calculations without timezone conversion; changing DateTime to DateTimeOffset would break implementers.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2309",
-        Justification = "The default increment is retained for source and binary compatibility.")]
-    DateTime Next(DateTime dateTime, int increment = 1);
+    DateTimeOffset Next(DateTimeOffset dateTime, int increment);
 
     /// <summary>Snaps the specified date-time value to a suitable tick position.</summary>
     /// <param name="dateTime">The date-time value to snap.</param>
     /// <returns>The snapped date-time value.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2016",
-        Justification = "This API performs calendar tick calculations without timezone conversion; changing DateTime to DateTimeOffset would break implementers.")]
-    DateTime Snap(DateTime dateTime);
+    DateTimeOffset Snap(DateTimeOffset dateTime);
 }

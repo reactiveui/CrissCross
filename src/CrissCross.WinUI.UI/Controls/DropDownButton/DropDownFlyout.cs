@@ -17,41 +17,52 @@ namespace CrissCross.WinUI.UI.Controls;
 /// <param name="closed">Handles the close event.</param>
 internal sealed class DropDownFlyout(FrameworkElement owner, EventHandler<object> opened, EventHandler<object> closed)
 {
-    /// <summary>The current flyout.</summary>
-    private FlyoutBase? _flyout;
+    /// <summary>The values that change.</summary>
+    private DropDownFlyoutState _state;
+
+    /// <summary>Checks whether a control shows a flyout.</summary>
+    /// <param name="flyout">The flyout.</param>
+    /// <param name="presenter">The control in an open popup.</param>
+    /// <returns>True if the control has the content or items of the flyout.</returns>
+    internal static bool IsPresenter(FlyoutBase? flyout, Control presenter) => flyout switch
+    {
+        Microsoft.UI.Xaml.Controls.Flyout plain => presenter is ContentControl content && plain.Content is not null && ReferenceEquals(plain.Content, content.Content),
+        MenuFlyout { Items.Count: > 0 } menu => presenter is ItemsControl items && items.Items.Contains(menu.Items[0]),
+        _ => false,
+    };
 
     /// <summary>Replaces the flyout.</summary>
     /// <param name="value">The new flyout. A null value leaves the button without one.</param>
     internal void Attach(object? value)
     {
-        if (_flyout is not null)
+        if (_state.Flyout is not null)
         {
-            _flyout.Opened -= OnOpened;
-            _flyout.Closed -= closed;
+            _state.Flyout.Opened -= OnOpened;
+            _state.Flyout.Closed -= closed;
         }
 
-        _flyout = value as FlyoutBase;
-        if (_flyout is null)
+        _state = _state with { Flyout = value as FlyoutBase };
+        if (_state.Flyout is null)
         {
             return;
         }
 
-        _flyout.Opened += OnOpened;
-        _flyout.Closed += closed;
+        _state.Flyout.Opened += OnOpened;
+        _state.Flyout.Closed += closed;
     }
 
     /// <summary>Opens or closes the flyout.</summary>
     /// <param name="isOpen">Whether the flyout should be open.</param>
     internal void SetIsOpen(bool isOpen)
     {
-        if (_flyout is null || _flyout.IsOpen == isOpen)
+        if (_state.Flyout is null || _state.Flyout.IsOpen == isOpen)
         {
             return;
         }
 
         if (!isOpen)
         {
-            _flyout.Hide();
+            _state.Flyout.Hide();
             return;
         }
 
@@ -60,7 +71,7 @@ internal sealed class DropDownFlyout(FrameworkElement owner, EventHandler<object
             return;
         }
 
-        _flyout.ShowAt(owner, new() { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft });
+        _state.Flyout.ShowAt(owner, new() { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft });
     }
 
     /// <summary>Makes the open flyout at least as wide as the button, then reports it.</summary>
@@ -70,7 +81,7 @@ internal sealed class DropDownFlyout(FrameworkElement owner, EventHandler<object
     {
         foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(owner.XamlRoot))
         {
-            if (popup.Child is not Control presenter || !IsPresenter(presenter))
+            if (popup.Child is not Control presenter || !IsPresenter(_state.Flyout, presenter))
             {
                 continue;
             }
@@ -81,14 +92,4 @@ internal sealed class DropDownFlyout(FrameworkElement owner, EventHandler<object
 
         opened(sender, e);
     }
-
-    /// <summary>Checks whether a control shows the current flyout.</summary>
-    /// <param name="presenter">The control in an open popup.</param>
-    /// <returns>True if the control has the content or items of the flyout.</returns>
-    private bool IsPresenter(Control presenter) => (_flyout, presenter) switch
-    {
-        (Microsoft.UI.Xaml.Controls.Flyout flyout, ContentControl content) => flyout.Content is not null && ReferenceEquals(flyout.Content, content.Content),
-        (MenuFlyout { Items.Count: > 0 } menu, ItemsControl items) => items.Items.Contains(menu.Items[0]),
-        _ => false,
-    };
 }

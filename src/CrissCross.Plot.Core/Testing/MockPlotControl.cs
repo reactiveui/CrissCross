@@ -14,19 +14,12 @@ public class MockPlotControl : IPlotControl
     /// <summary>The divisor used to calculate the center point of the control.</summary>
     private const float HalfDimensionDivisor = 2;
 
-    /// <summary>Initializes a new instance of the <see cref="MockPlotControl"/> class.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2403",
-        Justification = "The mock must pass itself to its plot and input processor to emulate a live control during initialization.")]
-    public MockPlotControl()
-    {
-        Plot = new() { PlotControl = this };
-        Multiplot = new Multiplot(Plot);
-        UserInputProcessor = new(this) { IsEnabled = true };
+    /// <summary>What the control holds.</summary>
+    private MockPlotControlState _state;
 
-        // Force a render on startup so pixel drag actions can be used immediately.
-        Refresh();
+    /// <summary>Initializes a new instance of the <see cref="MockPlotControl"/> class, which <see cref="Create"/> then connects.</summary>
+    private MockPlotControl()
+    {
     }
 
     /// <summary>Gets or sets the mock control width in pixels.</summary>
@@ -39,16 +32,16 @@ public class MockPlotControl : IPlotControl
     public Pixel Center => new((float)Width / HalfDimensionDivisor, (float)Height / HalfDimensionDivisor);
 
     /// <summary>Gets the plot displayed by this control.</summary>
-    public Plot Plot { get; private set; }
+    public Plot Plot => _state.Plot;
 
     /// <summary>Gets or sets the multiplot managed by this control.</summary>
-    public IMultiplot Multiplot { get; set; }
+    public IMultiplot Multiplot { get; set; } = null!;
 
     /// <summary>Gets the graphics context; this mock does not use hardware acceleration.</summary>
     public GRContext? GRContext => null;
 
     /// <summary>Gets the processor that handles simulated user input.</summary>
-    public UserInputProcessor UserInputProcessor { get; }
+    public UserInputProcessor UserInputProcessor { get; private set; } = null!;
 
     /// <summary>Gets or sets the optional menu used by this mock control.</summary>
     public IPlotMenu? Menu { get; set; }
@@ -57,10 +50,22 @@ public class MockPlotControl : IPlotControl
     public float DisplayScale { get; set; } = 1;
 
     /// <summary>Gets the number of times this control has been refreshed.</summary>
-    public int RefreshCount { get; private set; }
+    public int RefreshCount => _state.RefreshCount;
 
     /// <summary>Gets the number of context-menu requests made by this control.</summary>
-    public int ContextMenuLaunchCount { get; private set; }
+    public int ContextMenuLaunchCount => _state.ContextMenuLaunchCount;
+
+    /// <summary>Makes a control with its own plot, drawn once so that dragging in pixels works at once.</summary>
+    /// <returns>The control.</returns>
+    public static MockPlotControl Create()
+    {
+        MockPlotControl control = new();
+        control._state = new(new() { PlotControl = control }, 0, 0);
+        control.Multiplot = new Multiplot(control.Plot);
+        control.UserInputProcessor = new(control) { IsEnabled = true };
+        control.Refresh();
+        return control;
+    }
 
     /// <summary>Returns the simulated display scale.</summary>
     /// <returns>The current <see cref="DisplayScale"/> value.</returns>
@@ -70,7 +75,7 @@ public class MockPlotControl : IPlotControl
     /// <summary>Runs every step of a drawing with the current mock dimensions, without painting a picture that nobody can see.</summary>
     public void Refresh()
     {
-        RefreshCount++;
+        _state = _state with { RefreshCount = RefreshCount + 1 };
         using var canvas = new SKNoDrawCanvas(Width, Height);
         Multiplot.Render(canvas, new(0, Width, Height, 0));
     }
@@ -84,7 +89,7 @@ public class MockPlotControl : IPlotControl
     public void Reset(Plot plot)
     {
         var oldPlot = Plot;
-        Plot = plot;
+        _state = _state with { Plot = plot };
         Plot.PlotControl = this;
         oldPlot.Dispose();
         Multiplot.Reset(plot);
@@ -92,7 +97,7 @@ public class MockPlotControl : IPlotControl
 
     /// <summary>Records a request to show the context menu at the specified position.</summary>
     /// <param name="position">The position where the menu should be shown.</param>
-    public void ShowContextMenu(Pixel position) => ++ContextMenuLaunchCount;
+    public void ShowContextMenu(Pixel position) => _state = _state with { ContextMenuLaunchCount = ContextMenuLaunchCount + 1 };
 
     /// <summary>Simulates a scroll-wheel-up action at the specified pixel.</summary>
     /// <param name="pixel">The pixel position of the pointer.</param>

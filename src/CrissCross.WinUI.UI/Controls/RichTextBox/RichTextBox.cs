@@ -9,7 +9,7 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Edits text with formats, and can show as plain text that the user can only select.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public partial class RichTextBox : Microsoft.UI.Xaml.Controls.RichEditBox
 {
     /// <summary>Identifies the <see cref="IsTextSelectionEnabled"/> dependency property.</summary>
@@ -20,7 +20,7 @@ public partial class RichTextBox : Microsoft.UI.Xaml.Controls.RichEditBox
         new(false, static (d, e) => SelectableText.Apply((RichTextBox)d, IsReadOnlyProperty, "DefaultUiRichTextBoxTextSelectionEnabledControlTemplate", (bool)e.NewValue)));
 
     /// <summary>Initializes a new instance of the <see cref="RichTextBox"/> class.</summary>
-    public RichTextBox() => DefaultStyleKey = typeof(RichTextBox);
+    public RichTextBox() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(RichTextBox));
 
     /// <summary>Gets or sets a value indicating whether the box shows as plain text that the user can select but not change.</summary>
     public bool IsTextSelectionEnabled
@@ -28,8 +28,4 @@ public partial class RichTextBox : Microsoft.UI.Xaml.Controls.RichEditBox
         get => (bool)GetValue(IsTextSelectionEnabledProperty);
         set => SetValue(IsTextSelectionEnabledProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

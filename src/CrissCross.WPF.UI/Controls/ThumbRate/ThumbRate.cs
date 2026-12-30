@@ -3,6 +3,8 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Drawing;
+using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 using ReactiveUI;
 
 #if REACTIVELIST_REACTIVE
@@ -14,7 +16,7 @@ namespace CrissCross.WPF.UI.Controls;
 /// <summary>Allows to rate positively or negatively by clicking on one of the thumbs.</summary>
 [ToolboxItem(true)]
 [ToolboxBitmap(typeof(ThumbRate), "ThumbRate.bmp")]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class ThumbRate : System.Windows.Controls.Control
 {
     /// <summary>Property for <see cref="State"/>.</summary>
@@ -59,22 +61,10 @@ public class ThumbRate : System.Windows.Controls.Control
     /// <summary>Gets command triggered after clicking the button.</summary>
     public IReactiveCommand TemplateButtonCommand => (IReactiveCommand)GetValue(TemplateButtonCommandProperty);
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Triggered by clicking a button in the control template.</summary>
     /// <param name="parameter">The parameter.</param>
-    protected virtual void OnTemplateButtonClick(ThumbRateState parameter)
-    {
-        if (State == parameter)
-        {
-            State = ThumbRateState.None;
-            return;
-        }
-
-        State = parameter;
-    }
+    protected virtual void OnTemplateButtonClick(ThumbRateState parameter) =>
+        State = ThumbChoice.Next(State, parameter, ThumbRateState.None);
 
     /// <summary>Raises the routed event when the rating changes.</summary>
     /// <param name="previousState">The rating before the change.</param>
@@ -85,13 +75,7 @@ public class ThumbRate : System.Windows.Controls.Control
     /// <summary>Passes a rating change to the control's override.</summary>
     /// <param name="d">The object that received the change. The callback acts only on thumb rating controls.</param>
     /// <param name="e">The change data with the old and new ratings.</param>
-    private static void OnStateChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        if (d is not ThumbRate thumbRate)
-        {
-            return;
-        }
-
-        thumbRate.OnStateChanged((ThumbRateState)e.OldValue, (ThumbRateState)e.NewValue);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void OnStateChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
+        ((ThumbRate)d).OnStateChanged((ThumbRateState)e.OldValue, (ThumbRateState)e.NewValue);
 }
