@@ -9,12 +9,13 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Shows that part of a view is busy without replacing its content or changing its layout.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 [TemplateVisualState(GroupName = "BusyStates", Name = "Busy")]
 [TemplateVisualState(GroupName = "BusyStates", Name = "Idle")]
 [TemplateVisualState(GroupName = "CancelStates", Name = "Cancellable")]
 [TemplateVisualState(GroupName = "CancelStates", Name = "NotCancellable")]
 [TemplatePart(Name = ProgressRingPart, Type = typeof(ProgressRing))]
+[Microsoft.UI.Xaml.Data.Bindable]
 public partial class BusyOverlay : Microsoft.UI.Xaml.Controls.ContentControl
 {
     /// <summary>Property for <see cref="Operation"/>.</summary>
@@ -37,11 +38,11 @@ public partial class BusyOverlay : Microsoft.UI.Xaml.Controls.ContentControl
     /// <summary>The highest value of the ring.</summary>
     private const double RingMaximum = 100D;
 
-    /// <summary>The ring that shows the progress.</summary>
-    private ProgressRing? _ring;
+    /// <summary>The values that change.</summary>
+    private BusyOverlayState _state;
 
     /// <summary>Initializes a new instance of the <see cref="BusyOverlay"/> class.</summary>
-    public BusyOverlay() => DefaultStyleKey = typeof(BusyOverlay);
+    public BusyOverlay() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(BusyOverlay));
 
     /// <summary>Gets or sets the operation shown by the overlay.</summary>
     /// <value>The operation, or null if there is none. Assigning an operation sets <see cref="IsBusy"/> to its active state at that time.</value>
@@ -58,15 +59,11 @@ public partial class BusyOverlay : Microsoft.UI.Xaml.Controls.ContentControl
         set => SetValue(IsBusyProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <inheritdoc />
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        _ring = GetTemplateChild(ProgressRingPart) as ProgressRing;
+        _state = _state with { Ring = GetTemplateChild(ProgressRingPart) as ProgressRing };
         UpdateStates();
     }
 
@@ -75,11 +72,7 @@ public partial class BusyOverlay : Microsoft.UI.Xaml.Controls.ContentControl
     /// <param name="args">The change data containing the new operation, if one was assigned.</param>
     private static void OnOperationChanged(DependencyObject dependencyObject, DependencyPropertyChangedEventArgs args)
     {
-        if (dependencyObject is not BusyOverlay overlay)
-        {
-            return;
-        }
-
+        var overlay = (BusyOverlay)dependencyObject;
         overlay.IsBusy = args.NewValue is BusyOperation operation && operation.IsActive;
         overlay.UpdateStates();
     }
@@ -90,14 +83,14 @@ public partial class BusyOverlay : Microsoft.UI.Xaml.Controls.ContentControl
         var operation = Operation;
         _ = VisualStateManager.GoToState(this, IsBusy ? "Busy" : "Idle", false);
         _ = VisualStateManager.GoToState(this, operation is { IsCancellable: true } ? "Cancellable" : "NotCancellable", false);
-        if (_ring is null)
+        if (_state.Ring is null)
         {
             return;
         }
 
         // The ring turns only while it is visible, because its animation runs on the UI thread.
         var isDeterminate = operation is { IsDeterminate: true };
-        _ring.IsIndeterminate = IsBusy && !isDeterminate;
-        _ring.Progress = isDeterminate ? operation!.Progress!.Value * RingMaximum : 0D;
+        _state.Ring.IsIndeterminate = IsBusy && !isDeterminate;
+        _state.Ring.Progress = isDeterminate ? operation!.Progress!.Value * RingMaximum : 0D;
     }
 }

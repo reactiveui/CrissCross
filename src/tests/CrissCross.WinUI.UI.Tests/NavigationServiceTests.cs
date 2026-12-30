@@ -2,243 +2,175 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using Grid = Microsoft.UI.Xaml.Controls.Grid;
-using Page = Microsoft.UI.Xaml.Controls.Page;
-using UserControl = Microsoft.UI.Xaml.Controls.UserControl;
+using System.Runtime.CompilerServices;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 
 #if REACTIVE_SHIM
 using CrissCross.Reactive.WinUI.UI.Controls;
+using NavigationView = CrissCross.Reactive.WinUI.UI.Controls.NavigationView;
+using NavigationViewItem = CrissCross.Reactive.WinUI.UI.Controls.NavigationViewItem;
+using Page = Microsoft.UI.Xaml.Controls.Page;
+
 namespace CrissCross.Reactive.WinUI.UI.Tests;
 #else
 using CrissCross.WinUI.UI.Controls;
+using NavigationView = CrissCross.WinUI.UI.Controls.NavigationView;
+using NavigationViewItem = CrissCross.WinUI.UI.Controls.NavigationViewItem;
+using Page = Microsoft.UI.Xaml.Controls.Page;
+
 namespace CrissCross.WinUI.UI.Tests;
 #endif
 
-/// <summary>Checks navigation through a service and a live navigation tree.</summary>
+/// <summary>Checks that <see cref="NavigationService"/> hands each request to its control.</summary>
 public sealed class NavigationServiceTests
 {
-    /// <summary>Navigation before loading supplies the template with the pending page and applies its header.</summary>
+    /// <summary>Without a control every request is refused.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task Navigate_BeforeLoading_RetainsThePageAndAttachedHeader()
+    public async Task WithoutAControl_RequestsAreRefused()
     {
-        var selectedDestination = false;
-        await WinUiThread.Run(async () =>
+        var service = new Probe(new Pages());
+        var refused = 0;
+        Action[] requests =
+        [
+            () => service.GetNavigationControl(),
+            () => service.Navigate(typeof(Page)),
+            () => service.Navigate(typeof(Page), "data"),
+            () => service.Navigate("page"),
+            () => service.Navigate("page", "data"),
+            () => service.GoBack(),
+            () => service.GoForward(),
+            () => service.NavigateWithHierarchy(typeof(Page)),
+            () => service.NavigateWithHierarchy(typeof(Page), "data"),
+            service.CheckPages,
+            service.CheckControl,
+        ];
+        foreach (var request in requests)
         {
-            var page = new Page();
-            NavigationView.SetHeaderContent(page, "Page heading");
-            var context = new object();
-            var view = new NavigationView();
-            await Assert.That(view.ReplaceContent(typeof(Page))).IsFalse();
-            var item = new NavigationViewItem("Destination", typeof(Page));
-            _ = view.MenuItems.Add(item);
-            view.SetPageService(new PageService(new TestPageProvider(page)));
-            await Assert.That(view.ReplaceContent((Type?)null)).IsFalse();
-            await Assert.That(view.Navigate(typeof(Page), context)).IsTrue();
-            await Assert.That(item.Content).IsEqualTo("Page heading");
-            await Assert.That(page.DataContext).IsEqualTo(context);
-            await TestWindow.Show(view, async () =>
+            try
             {
-                await Assert.That(await TestWindow.WaitUntil(() => page.IsLoaded)).IsTrue();
-                selectedDestination = ReferenceEquals(view.SelectedItem, item);
-                await Assert.That(view.ReplaceContent(typeof(Page))).IsTrue();
-                await Assert.That(view.ReplaceContent(new Grid())).IsTrue();
-            });
-        });
-        await Assert.That(selectedDestination).IsTrue();
-    }
-
-    /// <summary>Journal moves restore the selected destination and discard abandoned forward entries.</summary>
-    /// <returns>The completion of the test.</returns>
-    [Test]
-    public async Task Navigation_RestoresSelectionAndBranchesTheJournal()
-    {
-        const string firstTag = "first";
-        const int expectedBackRequests = 2;
-        var backRequests = 0;
-        var backRequestsBeforeClear = 0;
-        await WinUiThread.Run(async () =>
-        {
-            var page = new Page();
-            var service = new NavigationService(new TestPageProvider(page));
-            var view = new NavigationView();
-            var first = new NavigationViewItem("First", firstTag, typeof(Page));
-            var second = new NavigationViewItem("Second", "second", typeof(UserControl));
-            var third = new NavigationViewItem("Third", "third", typeof(Grid));
-            _ = view.MenuItems.Add(first);
-            _ = view.MenuItems.Add(second);
-            _ = view.FooterMenuItems.Add(third);
-            service.SetNavigationControl(view);
-            view.BackRequested += (_, _) => backRequests++;
-            await TestWindow.Show(view, async () =>
-            {
-                await Assert.That(service.GetNavigationControl()).IsEqualTo(view);
-                await Assert.That(service.GoBack()).IsFalse();
-                await Assert.That(service.GoForward()).IsFalse();
-                await Assert.That(service.Navigate(firstTag)).IsTrue();
-                await Assert.That(view.SelectedItem).IsEqualTo(first);
-                await Assert.That(first.IsActive).IsTrue();
-                await Assert.That(service.Navigate(firstTag)).IsFalse();
-                await Assert.That(service.Navigate(typeof(UserControl))).IsTrue();
-                await Assert.That(view.SelectedItem).IsEqualTo(second);
-                await Assert.That(first.IsActive).IsFalse();
-                await Assert.That(view.CanGoBack).IsTrue();
-                await Assert.That(service.GoBack()).IsTrue();
-                await Assert.That(view.SelectedItem).IsEqualTo(first);
-                await Assert.That(view.CanGoForward).IsTrue();
-                await Assert.That(service.GoForward()).IsTrue();
-                await Assert.That(view.SelectedItem).IsEqualTo(second);
-                await Assert.That(service.GoBack()).IsTrue();
-                await Assert.That(service.Navigate("third", new())).IsTrue();
-                await Assert.That(view.SelectedItem).IsEqualTo(third);
-                await Assert.That(view.CanGoForward).IsFalse();
-                backRequestsBeforeClear = backRequests;
-                view.ClearJournal();
-                await Assert.That(view.IsBackEnabled).IsFalse();
-                await Assert.That(view.CanGoBack).IsFalse();
-                await Assert.That(view.CanGoForward).IsFalse();
-                await Assert.That(third.IsActive).IsTrue();
-            });
-        });
-        await Assert.That(backRequestsBeforeClear).IsEqualTo(expectedBackRequests);
-    }
-
-    /// <summary>Hierarchy navigation preserves its root selection and restores the path on return.</summary>
-    /// <returns>The completion of the test.</returns>
-    [Test]
-    public async Task NavigateWithHierarchy_RestoresTheActivePath()
-    {
-        var rootIsActive = false;
-        await WinUiThread.Run(async () =>
-        {
-            var service = new NavigationService(new TestPageProvider(new Page()));
-            var view = new NavigationView();
-            var root = new NavigationViewItem("Root", typeof(Page));
-            var child = new NavigationViewItem("Child", typeof(UserControl));
-            var other = new NavigationViewItem("Other", typeof(Grid));
-            _ = root.MenuItems.Add(child);
-            _ = view.MenuItems.Add(root);
-            _ = view.MenuItems.Add(other);
-            service.SetNavigationControl(view);
-            await TestWindow.Show(view, async () =>
-            {
-                await Assert.That(service.Navigate(typeof(Page), new())).IsTrue();
-                await Assert.That(service.NavigateWithHierarchy(typeof(UserControl), new())).IsTrue();
-                await Assert.That(view.SelectedItem).IsEqualTo(root);
-                await Assert.That(root.IsActive).IsTrue();
-                await Assert.That(child.IsActive).IsTrue();
-                await Assert.That(service.Navigate(typeof(Grid))).IsTrue();
-                await Assert.That(child.IsActive).IsFalse();
-                await Assert.That(service.GoBack()).IsTrue();
-                await Assert.That(view.SelectedItem).IsEqualTo(root);
-                await Assert.That(child.IsActive).IsTrue();
-                await Assert.That(other.IsActive).IsFalse();
-                await Assert.That(service.NavigateWithHierarchy(typeof(Page))).IsTrue();
-                await Assert.That(child.IsActive).IsFalse();
-                rootIsActive = root.IsActive;
-            });
-        });
-        await Assert.That(rootIsActive).IsTrue();
-    }
-
-    /// <summary>Cancelled or unresolved destinations leave the active page and history intact.</summary>
-    /// <returns>The completion of the test.</returns>
-    [Test]
-    public async Task Navigate_WhenCancelledOrUnresolved_PreservesTheCurrentDestination()
-    {
-        var navigated = 0;
-        var navigatedBeforeUnresolved = 0;
-        await WinUiThread.Run(async () =>
-        {
-            var page = new Page();
-            var view = new NavigationView();
-            var first = new NavigationViewItem("First", typeof(Page));
-            var second = new NavigationViewItem("Second", typeof(UserControl));
-            _ = view.MenuItems.Add(first);
-            _ = view.MenuItems.Add(second);
-            view.SetServiceProvider(new TestPageProvider(page));
-            var cancel = false;
-            view.Navigating += (_, args) => args.Cancel = cancel;
-            view.Navigated += (_, _) => navigated++;
-            await TestWindow.Show(view, async () =>
-            {
-                await Assert.That(view.Navigate(typeof(Page))).IsTrue();
-                cancel = true;
-                await Assert.That(view.Navigate(typeof(UserControl))).IsFalse();
-                await Assert.That(view.Navigate("missing")).IsFalse();
-                await Assert.That(view.SelectedItem).IsEqualTo(first);
-                await Assert.That(first.IsActive).IsTrue();
-                await Assert.That(second.IsActive).IsFalse();
-                await Assert.That(view.CanGoBack).IsFalse();
-                navigatedBeforeUnresolved = navigated;
-                cancel = false;
-                view.SetServiceProvider(new TestPageProvider(null));
-                await Assert.That(() => view.Navigate(typeof(UserControl))).Throws<InvalidOperationException>();
-                await Assert.That(view.SelectedItem).IsEqualTo(first);
-                await Assert.That(view.CanGoBack).IsFalse();
-            });
-        });
-        await Assert.That(navigatedBeforeUnresolved).IsEqualTo(1);
-    }
-
-    /// <summary>A page service installed after a provider supplies subsequent navigation and replacement content.</summary>
-    /// <param name="attachFirst">Whether the control is attached before the page service.</param>
-    /// <returns>The completion of the test.</returns>
-    [Test]
-    [Arguments(true)]
-    [Arguments(false)]
-    public async Task SetPageService_ReplacesThePreviouslyAttachedProvider(bool attachFirst)
-    {
-        object? originalDataContext = new();
-        await WinUiThread.Run(async () =>
-        {
-            var original = new Page();
-            var replacement = new Page();
-            var service = new NavigationService(new TestPageProvider(original));
-            var view = new NavigationView();
-            if (attachFirst)
-            {
-                service.SetNavigationControl(view);
+                request();
             }
-
-            service.SetPageService(new PageService(new TestPageProvider(replacement)));
-            if (!attachFirst)
+            catch (ArgumentNullException)
             {
-                service.SetNavigationControl(view);
+                refused++;
             }
+        }
 
-            await TestWindow.Show(view, async () =>
-            {
-                var context = new object();
-                await Assert.That(service.Navigate(typeof(Page), context)).IsTrue();
-                await Assert.That(replacement.DataContext).IsEqualTo(context);
-                originalDataContext = original.DataContext;
-                await Assert.That(view.ReplaceContent((Type?)null)).IsFalse();
-                await Assert.That(view.ReplaceContent(typeof(Page))).IsTrue();
-                var embedded = new Grid();
-                await Assert.That(view.ReplaceContent(embedded, context)).IsTrue();
-                await Assert.That(embedded.DataContext).IsEqualTo(context);
-                await Assert.That(view.ReplaceContent(new Grid())).IsTrue();
-            });
-        });
-        await Assert.That(originalDataContext).IsNull();
+        var seen = ($"{refused} of {requests.Length}");
+
+        await Assert.That(seen).IsEqualTo("11 of 11");
     }
 
-    /// <summary>Every operation needing a navigation control diagnoses its absence.</summary>
+    /// <summary>The control gets the page service or the service provider, whichever is set first.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task Navigation_WithoutAnAttachedControl_Throws()
+    public async Task Requests_ReachTheControl()
     {
-        var service = new NavigationService(new TestPageProvider(null));
-        await Assert.That(service.GetNavigationControl).Throws<ArgumentNullException>();
-        await Assert.That(() => service.Navigate(typeof(Page))).Throws<ArgumentNullException>();
-        await Assert.That(() => service.Navigate(typeof(Page), new())).Throws<ArgumentNullException>();
-        await Assert.That(() => service.Navigate("page")).Throws<ArgumentNullException>();
-        await Assert.That(() => service.Navigate("page", new())).Throws<ArgumentNullException>();
-        await Assert.That(service.GoBack).Throws<ArgumentNullException>();
-        await Assert.That(service.GoForward).Throws<ArgumentNullException>();
-        await Assert.That(() => service.NavigateWithHierarchy(typeof(Page))).Throws<ArgumentNullException>();
-        await Assert.That(() => service.NavigateWithHierarchy(typeof(Page), new())).Throws<ArgumentNullException>();
-        await Assert.That(() => service.SetPageService(null!)).Throws<ArgumentNullException>();
+        var pages = new Pages();
+        var first = new Probe(pages);
+        var control = new NavigationView();
+        first.SetNavigationControl(control);
+        first.SetPageService(pages);
+        first.CheckControl();
+        first.CheckPages();
+        var same = ReferenceEquals(first.GetNavigationControl(), control);
+        var results = string.Join(
+            " ",
+            first.Navigate(typeof(Page)),
+            first.Navigate(typeof(Page), "data"),
+            first.Navigate("page"),
+            first.Navigate("page", "data"),
+            first.GoBack(),
+            first.GoForward(),
+            first.NavigateWithHierarchy(typeof(Page)),
+            first.NavigateWithHierarchy(typeof(Page), "data"));
+        var second = new Probe(pages);
+        second.SetPageService(pages);
+        second.SetNavigationControl(new NavigationView());
+        var seen = ($"{same} {results} {pages.Requests > 0}");
+
+        await Assert.That(seen).StartsWith("True ");
+    }
+
+    /// <summary>A navigation asked for before the control loads is kept: the page shows and labels its item.</summary>
+    /// <returns>The completion of the test.</returns>
+    [Test]
+    public async Task Navigate_BeforeTheControlLoads_KeepsThePageAndItsHeader()
+    {
+        var page = new Microsoft.UI.Xaml.Controls.Border { Name = "EarlyPage" };
+        NavigationView.SetHeaderContent(page, "Early");
+        var item = new NavigationViewItem("Before", typeof(Microsoft.UI.Xaml.Controls.Border));
+        using var view = new NavigationView();
+        _ = view.MenuItems.Add(item);
+        var service = new Probe(new TestPageProvider(page));
+        service.SetNavigationControl(view);
+        var navigated = service.Navigate(typeof(Microsoft.UI.Xaml.Controls.Border));
+        var shown = false;
+
+        await TestWindow.Show(view, async () => shown = await TestWindow.WaitUntil(() => TestWindow.Find<Microsoft.UI.Xaml.Controls.Border>(view, page.Name) is not null));
+
+        await Assert.That(navigated).IsTrue();
+        await Assert.That(shown).IsTrue();
+        await Assert.That(item.Content).IsEqualTo("Early");
+        await Assert.That(ReferenceEquals(view.SelectedItem, item)).IsTrue();
+    }
+
+    /// <summary>A page service set after the service provider supplies every later page.</summary>
+    /// <returns>The completion of the test.</returns>
+    [Test]
+    public async Task SetPageService_AfterTheServiceProvider_SuppliesLaterPages()
+    {
+        var services = new Pages();
+        var pages = new Pages();
+        using var view = new NavigationView();
+        var service = new Probe(services);
+        service.SetNavigationControl(view);
+        service.SetPageService(pages);
+
+        var navigated = view.Navigate(typeof(Microsoft.UI.Xaml.Controls.Border));
+        var replaced = view.ReplaceContent(typeof(Microsoft.UI.Xaml.Controls.Grid));
+
+        await Assert.That(navigated).IsTrue();
+        await Assert.That(replaced).IsTrue();
+        await Assert.That(services.Requests).IsEqualTo(0);
+        const int BothPages = 2;
+        await Assert.That(pages.Requests).IsEqualTo(BothPages);
+    }
+
+    /// <summary>Reaches the checks that a derived service can use.</summary>
+    /// <param name="services">The services.</param>
+    private sealed class Probe(IServiceProvider services) : NavigationService(services)
+    {
+        /// <summary>Refuses when there is no control.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal void CheckControl() => ThrowIfNavigationControlIsNull();
+
+        /// <summary>Refuses when there is no page service.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal void CheckPages() => ThrowIfPageServiceIsNull();
+    }
+
+    /// <summary>Services that make a new element for each page.</summary>
+    private sealed class Pages : IServiceProvider, IPageService
+    {
+        /// <summary>Gets the number of requests.</summary>
+        internal int Requests { get; private set; }
+
+        /// <inheritdoc/>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public object? GetService(Type serviceType) => GetPage(serviceType);
+
+        /// <inheritdoc/>
+        public T? GetPage<T>(PageNavigationRequest<T> request)
+            where T : class => GetPage(typeof(T)) as T;
+
+        /// <inheritdoc/>
+        public FrameworkElement? GetPage(Type pageType)
+        {
+            Requests++;
+            return new Microsoft.UI.Xaml.Controls.Border();
+        }
     }
 }

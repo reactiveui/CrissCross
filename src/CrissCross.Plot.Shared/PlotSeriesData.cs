@@ -3,6 +3,9 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+#if !NETFRAMEWORK
+using CrissCross.Plot;
+#endif
 
 #if PLOT_MAUI && REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Maui.Plot;
@@ -12,6 +15,10 @@ namespace CrissCross.Maui.Plot;
 namespace CrissCross.Reactive.Avalonia.Plot;
 #elif PLOT_AVALONIA
 namespace CrissCross.Avalonia.Plot;
+#elif PLOT_WINUI && REACTIVELIST_REACTIVE
+namespace CrissCross.Reactive.WinUI.Plot;
+#elif PLOT_WINUI
+namespace CrissCross.WinUI.Plot;
 #elif REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.Plot;
 #else
@@ -74,7 +81,7 @@ public sealed record PlotSeriesData
     public static PlotSeriesData Numeric(string name, int axis, IReadOnlyList<double> x, IReadOnlyList<double> y) =>
         new(new PlotSeriesKey(name, axis), x, y);
 
-    /// <summary>Creates a DateTime XY series using OLE Automation date values for CrissCross.Plot compatibility.</summary>
+    /// <summary>Creates a date XY series. Each date is drawn at its clock time, whatever its offset.</summary>
     /// <param name="name">The series name.</param>
     /// <param name="axis">The Y-axis index.</param>
     /// <param name="timestamps">The timestamps.</param>
@@ -83,11 +90,36 @@ public sealed record PlotSeriesData
     public static PlotSeriesData DateTime(
         string name,
         int axis,
+        IReadOnlyList<DateTimeOffset> timestamps,
+        IReadOnlyList<double> y)
+    {
+        ArgumentExceptionHelper.ThrowIfNull(timestamps);
+
+        var x = new double[timestamps.Count];
+        for (var i = 0; i < timestamps.Count; i++)
+        {
+            x[i] = timestamps[i].DateTime.ToOADate();
+        }
+
+        return new(new PlotSeriesKey(name, axis), x, y, PlotXAxisKind.OADate);
+    }
+
+    /// <summary>Creates a date XY series from clock times.</summary>
+    /// <param name="name">The series name.</param>
+    /// <param name="axis">The Y-axis index.</param>
+    /// <param name="timestamps">The clock times.</param>
+    /// <param name="y">The Y values.</param>
+    /// <returns>The normalized series.</returns>
+    [OverloadResolutionPriority(1)]
+    public static PlotSeriesData DateTime(
+        string name,
+        int axis,
         IReadOnlyList<DateTime> timestamps,
         IReadOnlyList<double> y)
     {
         ArgumentExceptionHelper.ThrowIfNull(timestamps);
 
+        // A DateTime is already a clock time. Converting the list to DateTimeOffset first would only allocate.
         var x = new double[timestamps.Count];
         for (var i = 0; i < timestamps.Count; i++)
         {
@@ -96,6 +128,54 @@ public sealed record PlotSeriesData
 
         return new(new PlotSeriesKey(name, axis), x, y, PlotXAxisKind.OADate);
     }
+
+#if NET
+    /// <summary>Creates a date XY series from days. Each day is drawn at its start.</summary>
+    /// <param name="name">The series name.</param>
+    /// <param name="axis">The Y-axis index.</param>
+    /// <param name="dates">The days.</param>
+    /// <param name="y">The Y values.</param>
+    /// <returns>The normalized series.</returns>
+    public static PlotSeriesData DateTime(
+        string name,
+        int axis,
+        IReadOnlyList<DateOnly> dates,
+        IReadOnlyList<double> y)
+    {
+        ArgumentExceptionHelper.ThrowIfNull(dates);
+
+        var x = new double[dates.Count];
+        for (var i = 0; i < x.Length; i++)
+        {
+            x[i] = NumericConversion.ToNumber(dates[i]);
+        }
+
+        return new(new PlotSeriesKey(name, axis), x, y, PlotXAxisKind.OADate);
+    }
+
+    /// <summary>Creates a date XY series from times of day. Each time is drawn at the part of one day that has passed.</summary>
+    /// <param name="name">The series name.</param>
+    /// <param name="axis">The Y-axis index.</param>
+    /// <param name="times">The times of day.</param>
+    /// <param name="y">The Y values.</param>
+    /// <returns>The normalized series.</returns>
+    public static PlotSeriesData TimeOfDay(
+        string name,
+        int axis,
+        IReadOnlyList<TimeOnly> times,
+        IReadOnlyList<double> y)
+    {
+        ArgumentExceptionHelper.ThrowIfNull(times);
+
+        var x = new double[times.Count];
+        for (var i = 0; i < x.Length; i++)
+        {
+            x[i] = NumericConversion.ToNumber(times[i]);
+        }
+
+        return new(new PlotSeriesKey(name, axis), x, y, PlotXAxisKind.OADate);
+    }
+#endif
 
     /// <summary>Creates an update that replaces a rendered series with this snapshot.</summary>
     /// <param name="plotType">The target chart type.</param>

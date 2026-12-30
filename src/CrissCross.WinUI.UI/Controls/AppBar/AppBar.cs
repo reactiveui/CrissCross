@@ -16,7 +16,7 @@ namespace CrissCross.WinUI.UI;
 [TemplatePart(Name = BarPart, Type = typeof(FrameworkElement))]
 [TemplateVisualState(Name = ShownState, GroupName = "BarStates")]
 [TemplateVisualState(Name = HiddenState, GroupName = "BarStates")]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public partial class AppBar : Control, IHaveAppBar
 {
     /// <summary>Identifies the dependency property that allows the bar to open.</summary>
@@ -25,13 +25,6 @@ public partial class AppBar : Control, IHaveAppBar
         typeof(bool),
         typeof(AppBar),
         new(true, static (d, e) => ((AppBar)d).OnAppBarEnabledChanged((bool)e.NewValue)));
-
-    /// <summary>Identifies the dependency property that keeps the bar open on outside clicks.</summary>
-    public static readonly DependencyProperty AppBarIsStickyProperty = DependencyProperty.Register(
-        nameof(AppBarIsSticky),
-        typeof(bool),
-        typeof(AppBar),
-        new(false));
 
     /// <summary>Identifies the left-side items property. The bar is 88 effective pixels high.</summary>
     public static readonly DependencyProperty AppBarLeftProperty = DependencyProperty.Register(
@@ -59,19 +52,10 @@ public partial class AppBar : Control, IHaveAppBar
     /// <summary>Receives every press in the window, also those that a control has handled.</summary>
     private readonly PointerEventHandler _rootPointerPressed;
 
-    /// <summary>The content of the window while the bar is loaded.</summary>
-    private UIElement? _root;
-
-    /// <summary>Tracks whether the bar has started showing and has not started hiding.</summary>
-    private bool _appBarVisible;
-
-    /// <summary>Tracks whether the pointer is over the bar so clicks there do not hide it.</summary>
-    private bool _isPointerOver;
-
     /// <summary>Initializes a new instance of the <see cref="AppBar"/> class.</summary>
     public AppBar()
     {
-        DefaultStyleKey = typeof(AppBar);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(AppBar));
         _rootPointerPressed = OnRootPointerPressed;
         AppBarLeft = [];
         AppBarRight = [];
@@ -89,56 +73,67 @@ public partial class AppBar : Control, IHaveAppBar
         set => SetValue(AppBarEnabledProperty, value);
     }
 
-    /// <summary>Gets a value indicating whether the bar stays open when the user clicks outside it.</summary>
-    /// <value><c>true</c> to stay open; otherwise, <c>false</c>, the default.</value>
-    [Description("Gets the AppBar Sticky state.")]
-    [Category("CrissCross")]
-    public bool AppBarIsSticky
-    {
-        get => (bool)GetValue(AppBarIsStickyProperty);
-        private set => SetValue(AppBarIsStickyProperty, value);
-    }
-
-    /// <summary>Gets or sets the elements shown on the left side of the bar.</summary>
-    [Description("Gets or sets the AppBarLeft content.")]
-    [Category("CrissCross")]
-    public ObservableCollection<FrameworkElement> AppBarLeft
-    {
-        get => (ObservableCollection<FrameworkElement>)GetValue(AppBarLeftProperty);
-        set => SetValue(AppBarLeftProperty, value);
-    }
-
-    /// <summary>Gets or sets the elements shown on the right side of the bar.</summary>
-    [Description("Gets or sets the AppBarRight content.")]
-    [Category("CrissCross")]
-    public ObservableCollection<FrameworkElement> AppBarRight
-    {
-        get => (ObservableCollection<FrameworkElement>)GetValue(AppBarRightProperty);
-        set => SetValue(AppBarRightProperty, value);
-    }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Checks whether a press outside the bar opens it.</summary>
     /// <param name="isVisible">Whether the bar is open.</param>
     /// <param name="isRightButton">Whether the right button is pressed.</param>
     /// <returns>True for a right click while the bar is closed; otherwise, false.</returns>
-    internal static bool Opens(bool isVisible, bool isRightButton) => !isVisible && isRightButton;
+    internal static bool Opens(bool isVisible, bool isRightButton) =>
+        CrissCross.ControlRules.AppBarPresses.Decide(overBar: false, isVisible, sticky: false, isRightButton) is true;
 
     /// <summary>Checks whether a press outside the bar closes it.</summary>
     /// <param name="isVisible">Whether the bar is open.</param>
     /// <param name="isRightButton">Whether the right button is pressed.</param>
     /// <param name="isSticky">Whether the bar stays open.</param>
     /// <returns>True for any other click while an open bar is not sticky; otherwise, false.</returns>
-    internal static bool Closes(bool isVisible, bool isRightButton, bool isSticky) => isVisible && !isRightButton && !isSticky;
+    internal static bool Closes(bool isVisible, bool isRightButton, bool isSticky) =>
+        CrissCross.ControlRules.AppBarPresses.Decide(overBar: false, isVisible, isSticky, isRightButton) is false;
+
+    /// <summary>Notes whether the pointer is over the bar.</summary>
+    /// <param name="appBar">The app bar.</param>
+    /// <param name="isOver">Whether the pointer is over it.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void SetPointerOver(AppBar appBar, bool isOver) => appBar._state = appBar._state with { IsPointerOver = isOver };
+
+    /// <summary>Opens or closes the bar after a press, unless the pointer is over the bar.</summary>
+    /// <param name="appBar">The app bar.</param>
+    /// <param name="isRightButton">Whether the right button is pressed.</param>
+    internal static void HandleRootPress(AppBar appBar, bool isRightButton)
+    {
+        if (appBar._state.IsPointerOver)
+        {
+            return;
+        }
+
+        if (Opens(appBar._state.AppBarVisible, isRightButton))
+        {
+            appBar.ShowAppBar(false);
+        }
+        else if (Closes(appBar._state.AppBarVisible, isRightButton, appBar.AppBarIsSticky))
+        {
+            appBar.HideAppBar();
+        }
+    }
+
+    /// <summary>Gets the content of the window that shows an element.</summary>
+    /// <param name="root">The root of the element, or null when it is not shown.</param>
+    /// <returns>The content, or null when there is none.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static UIElement? GetContent(XamlRoot? root) => root?.Content;
+
+    /// <summary>Listens to the presses in the content of the window, instead of any earlier content.</summary>
+    /// <param name="root">The content, or null to listen to none.</param>
+    internal void ListenTo(UIElement? root)
+    {
+        DetachRoot();
+        _state = _state with { Root = root };
+        _state.Root?.AddHandler(PointerPressedEvent, _rootPointerPressed, true);
+    }
 
     /// <inheritdoc />
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        if (!_appBarVisible)
+        if (!_state.AppBarVisible)
         {
             return;
         }
@@ -148,18 +143,20 @@ public partial class AppBar : Control, IHaveAppBar
 
     /// <summary>Notes that the pointer is over the bar.</summary>
     /// <param name="e">The pointer event data.</param>
+    [ExcludeFromCodeCoverage]
     protected override void OnPointerEntered(PointerRoutedEventArgs e)
     {
         base.OnPointerEntered(e);
-        _isPointerOver = true;
+        SetPointerOver(this, true);
     }
 
     /// <summary>Notes that the pointer has left the bar.</summary>
     /// <param name="e">The pointer event data.</param>
+    [ExcludeFromCodeCoverage]
     protected override void OnPointerExited(PointerRoutedEventArgs e)
     {
         base.OnPointerExited(e);
-        _isPointerOver = false;
+        SetPointerOver(this, false);
     }
 
     /// <summary>Hides the bar when it is no longer allowed to open.</summary>
@@ -179,9 +176,7 @@ public partial class AppBar : Control, IHaveAppBar
     /// <param name="e">Not used.</param>
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        DetachRoot();
-        _root = XamlRoot?.Content;
-        _root?.AddHandler(PointerPressedEvent, _rootPointerPressed, true);
+        ListenTo(GetContent(XamlRoot));
         this.AppBarIsStickyListener(() => AppBarIsSticky, isSticky => AppBarIsSticky = isSticky);
         this.AppBarLeftListener(() => AppBarLeft);
         this.AppBarRightListener(() => AppBarRight);
@@ -189,40 +184,28 @@ public partial class AppBar : Control, IHaveAppBar
         this.HideAppBarListener(HideAppBar);
     }
 
-    /// <summary>Releases the window input.</summary>
+    /// <summary>Releases the window input and the message listeners. Loading registers both again.</summary>
     private void OnUnloaded()
     {
-        _isPointerOver = false;
+        _state = _state with { IsPointerOver = false };
         DetachRoot();
+        AppBarMixins.RemoveElementListeners(this);
     }
 
     /// <summary>Stops listening to the window content.</summary>
     private void DetachRoot()
     {
-        _root?.RemoveHandler(PointerPressedEvent, _rootPointerPressed);
-        _root = null;
+        _state.Root?.RemoveHandler(PointerPressedEvent, _rootPointerPressed);
+        _state = _state with { Root = null };
     }
 
-    /// <summary>Opens or closes the bar after a press outside it.</summary>
+    /// <summary>Passes a press in the window on.</summary>
     /// <param name="sender">The window content.</param>
     /// <param name="e">The pointer event data.</param>
-    private void OnRootPointerPressed(object sender, PointerRoutedEventArgs e)
-    {
-        if (_isPointerOver)
-        {
-            return;
-        }
-
-        var isRightButton = e.GetCurrentPoint(this).Properties.IsRightButtonPressed;
-        if (Opens(_appBarVisible, isRightButton))
-        {
-            ShowAppBar(false);
-        }
-        else if (Closes(_appBarVisible, isRightButton, AppBarIsSticky))
-        {
-            HideAppBar();
-        }
-    }
+    [ExcludeFromCodeCoverage]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnRootPointerPressed(object sender, PointerRoutedEventArgs e) =>
+        HandleRootPress(this, e.GetCurrentPoint(this).Properties.IsRightButtonPressed);
 
     /// <summary>Opens the bar if it is enabled and closed.</summary>
     /// <param name="isSticky"><c>true</c> to keep the bar open on outside clicks; otherwise, <c>false</c>.</param>
@@ -246,12 +229,12 @@ public partial class AppBar : Control, IHaveAppBar
     /// <param name="isVisible">Whether the bar should be open.</param>
     private void SetVisible(bool isVisible)
     {
-        if (_appBarVisible == isVisible)
+        if (_state.AppBarVisible == isVisible)
         {
             return;
         }
 
-        _appBarVisible = isVisible;
+        _state = _state with { AppBarVisible = isVisible };
         _ = VisualStateManager.GoToState(this, isVisible ? ShownState : HiddenState, true);
     }
 }

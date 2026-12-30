@@ -71,15 +71,31 @@ public static class KernelDensity
     /// <summary>Estimates the density at a value using the selected kernel and bandwidth rule.</summary>
     /// <param name="x">The value at which to estimate density.</param>
     /// <param name="values">The observed values used for the estimate.</param>
+    /// <returns>The estimated density.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double Estimate(double x, IReadOnlyList<double> values) =>
+        Estimate(x, values, KdeKernel.Epanechnikov, KdeBandWidthRule.Scotts);
+
+    /// <summary>Estimates the density at a value using the selected kernel and bandwidth rule.</summary>
+    /// <param name="x">The value at which to estimate density.</param>
+    /// <param name="values">The observed values used for the estimate.</param>
+    /// <param name="kernel">The kernel used to estimate density.</param>
+    /// <returns>The estimated density.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double Estimate(double x, IReadOnlyList<double> values, KdeKernel kernel) =>
+        Estimate(x, values, kernel, KdeBandWidthRule.Scotts);
+
+    /// <summary>Estimates the density at a value using the selected kernel and bandwidth rule.</summary>
+    /// <param name="x">The value at which to estimate density.</param>
+    /// <param name="values">The observed values used for the estimate.</param>
     /// <param name="kernel">The kernel used to estimate density.</param>
     /// <param name="bandwidthRule">The rule used to select the bandwidth.</param>
     /// <returns>The estimated density.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "SST2309", Justification = "The optional kernel and bandwidth defaults are part of the established public API.")]
     public static double Estimate(
         double x,
         IReadOnlyList<double> values,
-        KdeKernel kernel = KdeKernel.Epanechnikov,
-        KdeBandWidthRule bandwidthRule = KdeBandWidthRule.Scotts)
+        KdeKernel kernel,
+        KdeBandWidthRule bandwidthRule)
     {
         var kernelFunction = GetKernel(kernel);
         var bandwidth = GetBandWidth(bandwidthRule, values);
@@ -89,15 +105,31 @@ public static class KernelDensity
     /// <summary>Estimates densities for each input value using the selected kernel and bandwidth rule.</summary>
     /// <param name="xs">The values at which to estimate density.</param>
     /// <param name="values">The observed values used for the estimates.</param>
+    /// <returns>A lazily evaluated sequence of density estimates.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static IEnumerable<double> Estimate(IEnumerable<double> xs, IReadOnlyList<double> values) =>
+        Estimate(xs, values, KdeKernel.Epanechnikov, KdeBandWidthRule.Scotts);
+
+    /// <summary>Estimates densities for each input value using the selected kernel and bandwidth rule.</summary>
+    /// <param name="xs">The values at which to estimate density.</param>
+    /// <param name="values">The observed values used for the estimates.</param>
+    /// <param name="kernel">The kernel used to estimate density.</param>
+    /// <returns>A lazily evaluated sequence of density estimates.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static IEnumerable<double> Estimate(IEnumerable<double> xs, IReadOnlyList<double> values, KdeKernel kernel) =>
+        Estimate(xs, values, kernel, KdeBandWidthRule.Scotts);
+
+    /// <summary>Estimates densities for each input value using the selected kernel and bandwidth rule.</summary>
+    /// <param name="xs">The values at which to estimate density.</param>
+    /// <param name="values">The observed values used for the estimates.</param>
     /// <param name="kernel">The kernel used to estimate density.</param>
     /// <param name="bandwidthRule">The rule used to select the bandwidth.</param>
     /// <returns>A lazily evaluated sequence of density estimates.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "SST2309", Justification = "The optional kernel and bandwidth defaults are part of the established public API.")]
     public static IEnumerable<double> Estimate(
         IEnumerable<double> xs,
         IReadOnlyList<double> values,
-        KdeKernel kernel = KdeKernel.Epanechnikov,
-        KdeBandWidthRule bandwidthRule = KdeBandWidthRule.Scotts)
+        KdeKernel kernel,
+        KdeBandWidthRule bandwidthRule)
     {
         var kernelFunction = GetKernel(kernel);
         var bandwidth = GetBandWidth(bandwidthRule, values);

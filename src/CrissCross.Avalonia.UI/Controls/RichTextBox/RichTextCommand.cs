@@ -40,6 +40,10 @@ internal sealed class RichTextCommand : ICommand
 
     /// <summary>Runs the command. Nothing happens when <see cref="CanExecute"/> returns <see langword="false"/>.</summary>
     /// <param name="parameter">The command parameter. May be <see langword="null"/>.</param>
+    /// <remarks>
+    /// Commands run from menus and keys, where nothing could handle a refusal. A change that would put the document over a limit of
+    /// the editor is not made.
+    /// </remarks>
     public void Execute(object? parameter)
     {
         if (!CanExecute(parameter))
@@ -47,7 +51,14 @@ internal sealed class RichTextCommand : ICommand
             return;
         }
 
-        _execute(parameter);
+        try
+        {
+            _execute(parameter);
+        }
+        catch (InvalidDataException)
+        {
+            // The document refused the change and is as it was.
+        }
     }
 
     /// <summary>Raises the <see cref="CanExecuteChanged"/> event.</summary>

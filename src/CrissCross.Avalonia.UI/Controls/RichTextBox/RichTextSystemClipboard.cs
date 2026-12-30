@@ -17,11 +17,11 @@ internal static class RichTextSystemClipboard
 {
     /// <summary>The platform HTML clipboard format.</summary>
     private static readonly DataFormat<byte[]> HtmlFormat = DataFormat.CreateBytesPlatformFormat(
-        GetPlatformFormatName("HTML Format", "public.html", "text/html"));
+        ChooseFormatName(new(OperatingSystem.IsWindows(), OperatingSystem.IsMacOS()), "HTML Format", "public.html", "text/html"));
 
     /// <summary>The platform RTF clipboard format.</summary>
     private static readonly DataFormat<byte[]> RtfFormat = DataFormat.CreateBytesPlatformFormat(
-        GetPlatformFormatName("Rich Text Format", "public.rtf", "text/rtf"));
+        ChooseFormatName(new(OperatingSystem.IsWindows(), OperatingSystem.IsMacOS()), "Rich Text Format", "public.rtf", "text/rtf"));
 
     /// <summary>Gets a value indicating whether a platform clipboard is available.</summary>
     /// <param name="clipboard">The platform clipboard.</param>
@@ -32,8 +32,9 @@ internal static class RichTextSystemClipboard
     /// <param name="clipboard">The platform clipboard.</param>
     /// <param name="plainText">The plain-text representation.</param>
     /// <param name="htmlText">The optional HTML representation.</param>
+    /// <param name="limits">The limits.</param>
     /// <returns>A task that completes when the clipboard has been updated.</returns>
-    internal static async Task WriteAsync(IClipboard? clipboard, string plainText, string? htmlText)
+    internal static async Task WriteAsync(IClipboard? clipboard, string plainText, string? htmlText, ControlResourceLimits limits)
     {
         if (clipboard is null)
         {
@@ -44,10 +45,9 @@ internal static class RichTextSystemClipboard
         item.SetText(plainText);
         if (!string.IsNullOrWhiteSpace(htmlText))
         {
-            htmlText = HtmlDocumentNormalizer.ToStandaloneFragment(htmlText);
-            var payload = OperatingSystem.IsWindows() ? HtmlClipboardUtilities.CreateClipboardHtml(htmlText) : htmlText;
-            item.Set(HtmlFormat, Encoding.UTF8.GetBytes(payload));
-            if (RtfDocumentConverter.TryToRtf(htmlText) is { } rtf)
+            htmlText = HtmlDocumentNormalizer.ToStandaloneFragment(htmlText, limits);
+            item.Set(HtmlFormat, Encoding.UTF8.GetBytes(ChoosePayload(htmlText, OperatingSystem.IsWindows())));
+            if (RtfDocumentConverter.TryToClipboardRtf(htmlText, limits) is { } rtf)
             {
                 item.Set(RtfFormat, Encoding.Latin1.GetBytes(rtf));
             }
@@ -102,18 +102,25 @@ internal static class RichTextSystemClipboard
             rtfBytes is null ? null : Encoding.Latin1.GetString(rtfBytes).TrimEnd('\0'));
     }
 
-    /// <summary>Gets the native clipboard identifier for the current platform.</summary>
+    /// <summary>Gets the HTML as a platform's clipboard holds it.</summary>
+    /// <param name="html">The HTML.</param>
+    /// <param name="windows">Whether the platform is Windows, which wants a header naming where the fragment is.</param>
+    /// <returns>The clipboard payload.</returns>
+    internal static string ChoosePayload(string html, bool windows) => windows ? HtmlClipboardUtilities.CreateClipboardHtml(html) : html;
+
+    /// <summary>Gets the native clipboard identifier for a platform.</summary>
+    /// <param name="platform">Whether the platform is Windows, and whether it is macOS.</param>
     /// <param name="windows">The Windows identifier.</param>
     /// <param name="mac">The macOS uniform type identifier.</param>
     /// <param name="unix">The Unix MIME type.</param>
     /// <returns>The native identifier.</returns>
-    private static string GetPlatformFormatName(string windows, string mac, string unix)
+    internal static string ChooseFormatName(in ClipboardPlatform platform, string windows, string mac, string unix)
     {
-        if (OperatingSystem.IsWindows())
+        if (platform.IsWindows)
         {
             return windows;
         }
 
-        return OperatingSystem.IsMacOS() ? mac : unix;
+        return platform.IsMac ? mac : unix;
     }
 }

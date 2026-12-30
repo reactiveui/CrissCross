@@ -13,13 +13,9 @@ namespace CrissCross.WinUI.UI.Controls;
 /// <summary>Exposes a person picture as text to assistive technology.</summary>
 /// <param name="owner">The picture.</param>
 /// <seealso cref="FrameworkElementAutomationPeer" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public partial class PersonPictureAutomationPeer(PersonPicture owner) : FrameworkElementAutomationPeer(owner)
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Gets the control type for automation clients.</summary>
     /// <returns>The text control type.</returns>
     protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Text;

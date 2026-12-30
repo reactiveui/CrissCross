@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\ReactiveShim.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>$(CrissCrossModernTargets)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\CrissCross.Maui.Tests\**\*.cs"
+             Exclude="..\CrissCross.Maui.Tests\bin\**;..\CrissCross.Maui.Tests\obj\**"
+             LinkBase="CrissCross.Maui.Tests" />
+    <ProjectReference Include="..\..\CrissCross.Maui.Reactive\CrissCross.Maui.Reactive.csproj" />
+    <Using Include="CrissCross.Reactive" />
+    <Using Include="ReactiveUI.Reactive" />
+    <!-- Microsoft.Maui.Controls also has a NavigationType. -->
+    <Using Include="CrissCross.Reactive.NavigationType" Alias="NavigationType" />
+    <Using Include="TUnit.Core" />
+    <Using Include="TUnit.Assertions" />
+    <Using Include="TUnit.Assertions.Extensions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\Drawn\*.cs" LinkBase="Drawn" />
+    <Compile Include="..\Shared\Generators\*.cs" LinkBase="Generators" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\Executors\SharedInstallation.cs" Link="Helpers\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

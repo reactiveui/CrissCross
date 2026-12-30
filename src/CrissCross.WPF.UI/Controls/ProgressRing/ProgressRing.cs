@@ -3,6 +3,8 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Drawing;
+using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 using Brush = System.Windows.Media.Brush;
 using Brushes = System.Windows.Media.Brushes;
 
@@ -15,39 +17,14 @@ namespace CrissCross.WPF.UI.Controls;
 /// <summary>Rotating loading ring.</summary>
 [ToolboxItem(true)]
 [ToolboxBitmap(typeof(ProgressRing), "ProgressRing.bmp")]
+[DebuggerDisplay("{ToString(),nq}")]
 public partial class ProgressRing : System.Windows.Controls.Control
 {
-    /// <summary>Property for <see cref="IsIndeterminate"/>.</summary>
-    public static readonly DependencyProperty IsIndeterminateProperty = DependencyProperty.Register(
-        nameof(IsIndeterminate),
-        typeof(bool),
-        typeof(ProgressRing),
-        new(false, Callbacks.OnIsIndeterminateChanged));
-
-    /// <summary>Property for backward compatibility with common ProgressRing templates expecting IsActive.</summary>
-    public static readonly DependencyProperty IsActiveProperty = DependencyProperty.Register(
-        nameof(IsActive),
-        typeof(bool),
-        typeof(ProgressRing),
-        new(false, Callbacks.OnIsActiveChanged));
-
-    /// <summary>Property for <see cref="CoverRingStroke"/>.</summary>
-    public static readonly DependencyProperty CoverRingStrokeProperty = DependencyProperty.Register(
-        nameof(CoverRingStroke),
-        typeof(Brush),
-        typeof(ProgressRing),
-        new FrameworkPropertyMetadata(
-            Brushes.Black,
-            FrameworkPropertyMetadataOptions.AffectsRender
-                | FrameworkPropertyMetadataOptions.SubPropertiesDoNotAffectRender
-                | FrameworkPropertyMetadataOptions.Inherits));
-
-    /// <summary>Property for <see cref="CoverRingVisibility"/>.</summary>
-    public static readonly DependencyProperty CoverRingVisibilityProperty = DependencyProperty.Register(
-        nameof(CoverRingVisibility),
-        typeof(Visibility),
-        typeof(ProgressRing),
-        new(System.Windows.Visibility.Visible));
+    /// <summary>Gets the arc end angle when indeterminate.</summary>
+    public double IndeterminateAngle
+    {
+        get => (double)GetValue(IndeterminateAngleProperty);
+    }
 
     /// <summary>Gets or sets background ring fill.</summary>
     public Brush CoverRingStroke
@@ -57,27 +34,33 @@ public partial class ProgressRing : System.Windows.Controls.Control
     }
 
     /// <summary>Re-draws end angle depending on <see cref="Progress"/>.</summary>
-    protected void UpdateProgressAngle()
-    {
-        var percentage = Progress;
-        if (percentage > MaximumProgress)
-        {
-            percentage = MaximumProgress;
-        }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    protected void UpdateProgressAngle() => EngAngle = ProgressArc.EndAngle(Progress);
 
-        if (percentage < MinimumProgress)
-        {
-            percentage = MinimumProgress;
-        }
+    /// <summary>The default and the change callback of <see cref="IsIndeterminate"/>.</summary>
+    /// <returns>The metadata.</returns>
+    private static PropertyMetadata IsIndeterminateMetadata() =>
+        new(false, Callbacks.OnIsIndeterminateChanged);
 
-        var endAngle = DegreesPerProgressPercent * percentage;
-        if (endAngle >= FullCircleDegrees)
-        {
-            endAngle = MaximumArcDegrees;
-        }
+    /// <summary>The default and the change callback of <see cref="IsActive"/>.</summary>
+    /// <returns>The metadata.</returns>
+    private static PropertyMetadata IsActiveMetadata() =>
+        new(false, Callbacks.OnIsActiveChanged);
 
-        EngAngle = endAngle;
-    }
+    /// <summary>The default and the change callback of <see cref="CoverRingStroke"/>.</summary>
+    /// <returns>The metadata.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static FrameworkPropertyMetadata CoverRingStrokeMetadata() =>
+        new(
+            Brushes.Black,
+            FrameworkPropertyMetadataOptions.AffectsRender
+                | FrameworkPropertyMetadataOptions.SubPropertiesDoNotAffectRender
+                | FrameworkPropertyMetadataOptions.Inherits);
+
+    /// <summary>The default and the change callback of <see cref="CoverRingVisibility"/>.</summary>
+    /// <returns>The metadata.</returns>
+    private static PropertyMetadata CoverRingVisibilityMetadata() =>
+        new(System.Windows.Visibility.Visible);
 
     /// <summary>Contains dependency-property callbacks that must run after static field initialization.</summary>
     private static class Callbacks
@@ -85,29 +68,17 @@ public partial class ProgressRing : System.Windows.Controls.Control
         /// <summary>Keeps <see cref="IsActive"/> synchronized with <see cref="IsIndeterminate"/>.</summary>
         /// <param name="dependencyObject">The progress ring.</param>
         /// <param name="e">The property-change data.</param>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void OnIsIndeterminateChanged(
             DependencyObject dependencyObject,
-            DependencyPropertyChangedEventArgs e)
-        {
-            if (dependencyObject is not ProgressRing progressRing || e.NewValue is not bool isIndeterminate)
-            {
-                return;
-            }
-
-            progressRing.SetCurrentValue(IsActiveProperty, isIndeterminate);
-        }
+            DependencyPropertyChangedEventArgs e) =>
+            ((ProgressRing)dependencyObject).SetCurrentValue(IsActiveProperty, e.NewValue);
 
         /// <summary>Keeps <see cref="IsIndeterminate"/> synchronized with <see cref="IsActive"/>.</summary>
         /// <param name="dependencyObject">The progress ring.</param>
         /// <param name="e">The property-change data.</param>
-        public static void OnIsActiveChanged(DependencyObject dependencyObject, DependencyPropertyChangedEventArgs e)
-        {
-            if (dependencyObject is not ProgressRing progressRing || e.NewValue is not bool isActive)
-            {
-                return;
-            }
-
-            progressRing.SetCurrentValue(IsIndeterminateProperty, isActive);
-        }
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static void OnIsActiveChanged(DependencyObject dependencyObject, DependencyPropertyChangedEventArgs e) =>
+            ((ProgressRing)dependencyObject).SetCurrentValue(IsIndeterminateProperty, e.NewValue);
     }
 }

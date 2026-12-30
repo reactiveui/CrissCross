@@ -141,7 +141,7 @@ public class InteractiveRectangle : IPlottable, IHasInteractiveHandles
     /// <summary>Gets the handle for the first or second vertical edge, if hit.</summary>
     /// <param name="rect">The coordinate rectangle to test.</param>
     /// <returns>The matching vertical-edge handle, or <see langword="null"/>.</returns>
-    private InteractiveHandle? GetXEdgeHandle(CoordinateRect rect)
+    private InteractiveHandle? GetXEdgeHandle(in CoordinateRect rect)
     {
         var centerWithinY = rect.Center.Y >= YMin && rect.Center.Y <= YMax;
         if (rect.ContainsX(X1) && centerWithinY)
@@ -157,7 +157,7 @@ public class InteractiveRectangle : IPlottable, IHasInteractiveHandles
     /// <summary>Gets the handle for the first or second horizontal edge, if hit.</summary>
     /// <param name="rect">The coordinate rectangle to test.</param>
     /// <returns>The matching horizontal-edge handle, or <see langword="null"/>.</returns>
-    private InteractiveHandle? GetYEdgeHandle(CoordinateRect rect)
+    private InteractiveHandle? GetYEdgeHandle(in CoordinateRect rect)
     {
         var centerWithinX = rect.Center.X >= XMin && rect.Center.X <= XMax;
         if (rect.ContainsY(Y1) && centerWithinX)
@@ -173,7 +173,7 @@ public class InteractiveRectangle : IPlottable, IHasInteractiveHandles
     /// <summary>Gets the body handle when the rectangle contains the selection center.</summary>
     /// <param name="rect">The coordinate rectangle to test.</param>
     /// <returns>The body handle, or <see langword="null"/>.</returns>
-    private InteractiveHandle? GetBodyHandle(CoordinateRect rect)
+    private InteractiveHandle? GetBodyHandle(in CoordinateRect rect)
     {
         var centerWithinX = rect.Center.X >= XMin && rect.Center.X <= XMax;
         var centerWithinY = rect.Center.Y >= YMin && rect.Center.Y <= YMax;

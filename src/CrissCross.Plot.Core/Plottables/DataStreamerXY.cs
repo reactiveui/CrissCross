@@ -82,14 +82,16 @@ public class DataStreamerXY(int capacity) : IPlottable, IManagesAxisLimits, IHas
     /// <param name="plot">The plot whose axes are updated.</param>
     public void UpdateAxisLimits(Plot plot)
     {
-        if (!ManageAxisLimits)
+        if (!ManageAxisLimits || !IsVisible)
         {
             return;
         }
 
+        // The view may be managed before the first render has given this item its axes.
+        plot.Axes.ReplaceNullAxesWithDefaults();
         var dataLimits = GetAxisLimits();
-        Axes.XAxis.Range.Set(dataLimits.XRange);
-        Axes.YAxis.Range.Set(dataLimits.YRange);
+        Axes.XAxis.Range = dataLimits.XRange;
+        Axes.YAxis.Range = dataLimits.YRange;
     }
 
     /// <summary>Adds a point with numeric X and Y coordinates.</summary>
@@ -102,11 +104,22 @@ public class DataStreamerXY(int capacity) : IPlottable, IManagesAxisLimits, IHas
     /// <param name="x">The date/time converted to an OLE Automation date.</param>
     /// <param name="y">The Y coordinate.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2016:DateTime public boundary",
-        Justification = "Retained for compatibility; the existing overload explicitly converts DateTime to its OLE Automation date.")]
-    public void Add(DateTime x, double y) => Buffer.Add(new(x.ToOADate(), y));
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+    public void Add(DateTimeOffset x, double y) => Buffer.Add(new(x.DateTime.ToOADate(), y));
+
+#if NET
+    /// <summary>Adds a point whose X coordinate is the start of a day.</summary>
+    /// <param name="x">The day.</param>
+    /// <param name="y">The Y coordinate.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Add(DateOnly x, double y) => Buffer.Add(new(NumericConversion.ToNumber(x), y));
+
+    /// <summary>Adds a point whose X coordinate is a time of day, as the part of a day that has passed.</summary>
+    /// <param name="x">The time of day.</param>
+    /// <param name="y">The Y coordinate.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Add(TimeOnly x, double y) => Buffer.Add(new(NumericConversion.ToNumber(x), y));
+#endif
 
     /// <summary>Adds a coordinate pair to the stream.</summary>
     /// <param name="point">The coordinate pair to add.</param>
@@ -117,11 +130,11 @@ public class DataStreamerXY(int capacity) : IPlottable, IManagesAxisLimits, IHas
     /// <param name="rp">The render pack containing the canvas and paint.</param>
     public virtual void Render(RenderPack rp)
     {
-        List<(Pixel Point, int Order)> orderedPixels = [];
+        List<OrderedPixel> orderedPixels = [];
         var order = 0;
         foreach (var coordinate in Buffer)
         {
-            orderedPixels.Add((Axes.GetPixel(coordinate), order));
+            orderedPixels.Add(new(Axes.GetPixel(coordinate), order));
             order++;
         }
 

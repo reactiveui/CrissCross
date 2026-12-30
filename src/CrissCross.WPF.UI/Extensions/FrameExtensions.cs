@@ -19,7 +19,15 @@ public static class FrameExtensions
     {
         /// <summary>Gets the data context of the active content element.</summary>
         /// <value>The element's data context, or <see langword="null"/> if the frame has no active framework element.</value>
-        public object? DataContext => frame?.Content is not FrameworkElement element ? null : element.DataContext;
+        /// <remarks>
+        /// <c>Frame.DataContext</c> hides this property, so <c>frame.DataContext</c> reads the frame's own context.
+        /// Use <c>ContentDataContext</c> instead.
+        /// </remarks>
+        public object? DataContext => frame.ContentDataContext;
+
+        /// <summary>Gets the data context of the element the frame shows.</summary>
+        /// <value>The element's data context, or <see langword="null"/> if the frame shows no framework element.</value>
+        public object? ContentDataContext => frame?.Content is not FrameworkElement element ? null : element.DataContext;
 
         /// <summary>Removes all back entries without navigating away from the current content.</summary>
         public void CleanNavigation()

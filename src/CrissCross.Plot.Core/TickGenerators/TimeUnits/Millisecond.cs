@@ -7,14 +7,6 @@ namespace CrissCross.Plot.TickGenerators.TimeUnits;
 
 /// <summary>Represents a millisecond time unit.</summary>
 [System.Diagnostics.DebuggerDisplay("Millisecond: {Divisors}")]
-[System.Diagnostics.CodeAnalysis.SuppressMessage(
-    "StyleSharp",
-    "SST2016",
-    Justification = "This implementation must retain DateTime signatures defined by the public ITimeUnit API.")]
-[System.Diagnostics.CodeAnalysis.SuppressMessage(
-    "StyleSharp",
-    "SST2309",
-    Justification = "The default increment is part of the public ITimeUnit API contract.")]
 public class Millisecond : ITimeUnit
 {
     /// <inheritdoc/>
@@ -24,21 +16,13 @@ public class Millisecond : ITimeUnit
     public TimeSpan MinSize => TimeSpan.FromMilliseconds(1);
 
     /// <inheritdoc/>
-    public DateTime Snap(DateTime dateTime) => new(dateTime.Year, dateTime.Month, dateTime.Day, dateTime.Hour, dateTime.Minute, dateTime.Second, dateTime.Millisecond, DateTimeKind.Unspecified);
-
-    /// <inheritdoc/>
-    public string GetDateTimeFormatString()
-    {
-#if NETFRAMEWORK
-        var clockHas24Hours = CultureInfo.CurrentCulture.DateTimeFormat.LongTimePattern.IndexOf('H') >= 0;
-#else
-        var clockHas24Hours = CultureInfo.CurrentCulture.DateTimeFormat.LongTimePattern.Contains('H');
-#endif
-        var hourSpecifier = clockHas24Hours ? "HH" : "hh";
-        return $"{CultureInfo.CurrentCulture.DateTimeFormat.ShortDatePattern}\n{hourSpecifier}:mm:ss.fff";
-    }
+    public DateTimeOffset Snap(DateTimeOffset dateTime) => new(dateTime.Year, dateTime.Month, dateTime.Day, dateTime.Hour, dateTime.Minute, dateTime.Second, dateTime.Millisecond, dateTime.Offset);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public DateTime Next(DateTime dateTime, int increment = 1) => dateTime.AddMilliseconds(increment);
+    public string GetDateTimeFormatString() => SubsecondTimeUnits.GetFormatString("fff");
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public DateTimeOffset Next(DateTimeOffset dateTime, int increment) => dateTime.AddMilliseconds(increment);
 }

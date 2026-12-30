@@ -149,28 +149,28 @@ public partial class MainWindow : NavigationWindow<MainViewModel>
         navHeader.Margin = new(MediumSpacing, MediumSpacing, MediumSpacing, LargeHorizontalSpacing);
         navHeader.Classes.Add("gallery-shell-text");
         navStack.Children.Add(navHeader);
-        AddNavigationButton(navStack, "🏠 Home", static model => model.GotoHome);
+        AddNavigationButton(navStack, "\U0001F3E0 Home", static model => model.GotoHome); // house emoji
         navStack.Children.Add(
             CreateNavigationExpander(
                 "Basic Controls",
                 includeTopMargin: true,
-                [("Button", static model => model.GotoButtons), ("CheckBox", static model => model.GotoCheckBox), ("RadioButton", static model => model.GotoRadioButton)]));
+                [new("Button", static model => model.GotoButtons), new("CheckBox", static model => model.GotoCheckBox), new("RadioButton", static model => model.GotoRadioButton)]));
         navStack.Children.Add(
             CreateNavigationExpander(
                 "Input Controls",
                 includeTopMargin: false,
-                [("TextBox", static model => model.GotoInput), ("ComboBox", static model => model.GotoComboBox), ("Slider", static model => model.GotoSlider)]));
+                [new("TextBox", static model => model.GotoInput), new("ComboBox", static model => model.GotoComboBox), new("Slider", static model => model.GotoSlider)]));
         navStack.Children.Add(
-            CreateNavigationExpander("Date & Time", includeTopMargin: false, [("DatePicker", static model => model.GotoDatePicker)]));
+            CreateNavigationExpander("Date & Time", includeTopMargin: false, [new("DatePicker", static model => model.GotoDatePicker)]));
         navStack.Children.Add(
-            CreateNavigationExpander("Color Controls", includeTopMargin: false, [("ColorPicker", static model => model.GotoColorPicker)]));
+            CreateNavigationExpander("Color Controls", includeTopMargin: false, [new("ColorPicker", static model => model.GotoColorPicker)]));
         navStack.Children.Add(
-            CreateNavigationExpander("Progress", includeTopMargin: false, [("ProgressBar", static model => model.GotoProgress)]));
+            CreateNavigationExpander("Progress", includeTopMargin: false, [new("ProgressBar", static model => model.GotoProgress)]));
         AddNavigationButton(navStack, "BBCodeBlock", static model => model.GotoBBCodeBlock);
         AddNavigationButton(navStack, "Workflow & Feedback", static model => model.GotoWorkflow);
         AddNavigationButton(navStack, "Industrial Controls", static model => model.GotoIndustrial);
         AddNavigationButton(navStack, "Control & Host Catalog", static model => model.GotoControlCatalog);
-        AddNavigationButton(navStack, "✨ Reactive Feature Playground", static model => model.GotoFeaturePlayground);
+        AddNavigationButton(navStack, "\u2728 Reactive Feature Playground", static model => model.GotoFeaturePlayground); // sparkles
 
         var border = new UI.Controls.Border { BorderThickness = new(0, 0, NavigationBorderThickness, 0), Child = new ScrollViewer { Content = navStack } };
         border.Classes.Add("gallery-navigation");
@@ -185,7 +185,7 @@ public partial class MainWindow : NavigationWindow<MainViewModel>
     private static UI.Controls.Expander CreateNavigationExpander(
         string header,
         bool includeTopMargin,
-        (string Content, Func<MainViewModel, ICommand> SelectCommand)[] items)
+        NavigationEntry[] items)
     {
         var stack = new UI.Controls.StackPanel { Margin = new(LargeHorizontalSpacing, MediumSpacing, 0, MediumSpacing) };
         foreach (var item in items)

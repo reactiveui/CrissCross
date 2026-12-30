@@ -8,8 +8,11 @@ namespace CrissCross.Tests;
 
 /// <summary>Tests for EventSignal.</summary>
 [System.Diagnostics.DebuggerDisplay("{DebuggerDisplay,nq}")]
-public class EventSignalTests
+public partial class EventSignalTests
 {
+    /// <summary>Provides the expected count for single-item assertions.</summary>
+    private const int ExpectedSingleCount = 1;
+
     /// <summary>Gets a debugger-safe representation of this test fixture.</summary>
     [System.Diagnostics.DebuggerBrowsable(System.Diagnostics.DebuggerBrowsableState.Never)]
     private string DebuggerDisplay => ToString() ?? GetType().Name;
@@ -38,6 +41,26 @@ public class EventSignalTests
         await Assert.That(source.RemoveCount).IsEqualTo(1);
         await Assert.That(received.Count).IsEqualTo(1);
         await Assert.That(ReferenceEquals(received[0], args)).IsTrue();
+    }
+
+    /// <summary>Verifies event-signal subscriptions remove handlers exactly once and stop forwarding after disposal.</summary>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    [Test]
+    public async Task EventSignals_UnsubscribeOnceAndStopForwardingAfterDisposal()
+    {
+        var source = new CountingEventSource();
+        var received = new List<EventArgs>();
+        var observable = EventSignal.From<EventArgs>(source.AddHandler, source.RemoveHandler);
+
+        var subscription = observable.Subscribe(received.Add);
+        source.Raise(EventArgs.Empty);
+        subscription.Dispose();
+        subscription.Dispose();
+        source.Raise(EventArgs.Empty);
+
+        await Assert.That(source.AddCount).IsEqualTo(ExpectedSingleCount);
+        await Assert.That(source.RemoveCount).IsEqualTo(ExpectedSingleCount);
+        await Assert.That(received.Count).IsEqualTo(ExpectedSingleCount);
     }
 
     /// <summary>Wraps the test event as an observable that registers and removes its handler.</summary>
@@ -100,5 +123,39 @@ public class EventSignalTests
         /// <param name="args">The original event data to forward.</param>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Raise(TestEventArgs args) => _raised?.Invoke(this, args);
+    }
+
+    /// <summary>Provides a counting event source for event-signal subscription tests.</summary>
+    private sealed class CountingEventSource
+    {
+        /// <summary>Stores the subscribed event handlers.</summary>
+        private EventHandler<EventArgs>? _raised;
+
+        /// <summary>Gets the number of handler add operations.</summary>
+        public int AddCount { get; private set; }
+
+        /// <summary>Gets the number of handler remove operations.</summary>
+        public int RemoveCount { get; private set; }
+
+        /// <summary>Adds a handler and records the subscription.</summary>
+        /// <param name="handler">The handler to add.</param>
+        public void AddHandler(EventHandler<EventArgs> handler)
+        {
+            AddCount++;
+            _raised += handler;
+        }
+
+        /// <summary>Removes a handler and records the unsubscription.</summary>
+        /// <param name="handler">The handler to remove.</param>
+        public void RemoveHandler(EventHandler<EventArgs> handler)
+        {
+            RemoveCount++;
+            _raised -= handler;
+        }
+
+        /// <summary>Raises the event with the supplied arguments.</summary>
+        /// <param name="args">The event arguments.</param>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void Raise(EventArgs args) => _raised?.Invoke(this, args);
     }
 }

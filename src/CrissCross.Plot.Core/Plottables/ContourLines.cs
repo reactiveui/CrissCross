@@ -12,20 +12,14 @@ public class ContourLines : IPlottable, IHasLine
     /// <summary>The number of endpoint-inclusive levels added to the requested contour count.</summary>
     private const int EndpointLevelCount = 2;
 
-    /// <summary>The explicit contour levels, or null to calculate levels automatically.</summary>
-    private double[]? _contourLineLevels;
-
-    /// <summary>The cached axis limits for the current contour lines.</summary>
-    private AxisLimits _axisLimits = AxisLimits.NoLimits;
-
-    /// <summary>Indicates whether the current data came from a rectangular grid.</summary>
-    private bool _rectangularGrid;
+    /// <summary>What was worked out from the last data.</summary>
+    private ContourLinesState _state = new(AxisLimits.NoLimits, null, [], 0, 0, false);
 
     /// <summary>Gets or sets the number of contour lines when explicit levels are not supplied.</summary>
     public int ContourLineCount { get; set; } = 10;
 
     /// <summary>Gets the explicit contour levels, or <see langword="null"/> when levels are calculated automatically.</summary>
-    public IReadOnlyList<double>? ContourLineLevels => _contourLineLevels;
+    public IReadOnlyList<double>? ContourLineLevels => _state.Levels;
 
     /// <summary>Gets or sets whether this plot is visible.</summary>
     public bool IsVisible { get; set; } = true;
@@ -37,7 +31,7 @@ public class ContourLines : IPlottable, IHasLine
     public IEnumerable<LegendItem> LegendItems => LegendItem.None;
 
     /// <summary>Gets the contour lines currently displayed.</summary>
-    public List<ContourLine> Lines { get; private set; } = [];
+    public List<ContourLine> Lines => _state.Lines;
 
     /// <summary>Gets or sets the line style used to render contours.</summary>
     public LineStyle LineStyle { get; set; } = new() { Width = 1, Color = Colors.Black };
@@ -57,30 +51,36 @@ public class ContourLines : IPlottable, IHasLine
     /// <summary>Gets or sets the colormap used to color contours by height.</summary>
     public IColormap? Colormap { get; set; }
 
+    /// <summary>Gets or sets the limits for the levels made on update. <see langword="null"/> follows <see cref="PlotResourceLimits.Default"/>.</summary>
+    public PlotResourceLimits? ResourceLimits { get; set; }
+
     /// <summary>Gets the minimum z-value in the source data.</summary>
-    public double MinZ { get; private set; }
+    public double MinZ => _state.MinZ;
 
     /// <summary>Gets the maximum z-value in the source data.</summary>
-    public double MaxZ { get; private set; }
+    public double MaxZ => _state.MaxZ;
 
     /// <summary>Gets the axis limits occupied by the contour lines.</summary>
     /// <returns>The cached axis limits.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public AxisLimits GetAxisLimits() => _axisLimits;
+    public AxisLimits GetAxisLimits() => _state.Limits;
 
     /// <summary>Sets the explicit contour levels.</summary>
     /// <param name="levels">The explicit levels, an empty sequence for no contours, or null to calculate levels automatically.</param>
-    public void SetContourLineLevels(IEnumerable<double>? levels) => _contourLineLevels = levels?.ToArray();
+    public void SetContourLineLevels(IEnumerable<double>? levels)
+    {
+        var copy = levels?.ToArray();
+        _state = _state with { Levels = copy };
+    }
 
     /// <summary>Updates contour lines from arbitrarily placed data points.</summary>
     /// <param name="coordinates">The scattered three-dimensional coordinates.</param>
+    /// <exception cref="ArgumentException">Fewer than three points are supplied, or the points lie in a line. The plot keeps its old lines.</exception>
     public void Update(IEnumerable<Coordinates3d> coordinates)
     {
-        _rectangularGrid = false;
         Triangulation.TriangulatedIrregularNetwork tin = new(coordinates);
-        MinZ = tin.MinZ;
-        MaxZ = tin.MaxZ;
-        var levels = _contourLineLevels ?? tin.GetZsByCount(ContourLineCount);
+        _state = _state with { MinZ = tin.MinZ, MaxZ = tin.MaxZ, RectangularGrid = false };
+        var levels = _state.Levels ?? tin.GetZsByCount(ContourLineCount, ResourceLimits);
         Lines.Clear();
         Lines.AddRange(tin.GetContourLines(levels));
         UpdateAxisLimits();
@@ -91,7 +91,6 @@ public class ContourLines : IPlottable, IHasLine
     /// <exception cref="InvalidOperationException">Thrown when <c>!hasCoordinates</c>.</exception>
     public void Update(RectangularGrid<Coordinates3d> coordinateGrid)
     {
-        _rectangularGrid = true;
         var hasCoordinates = false;
         double minZ = 0;
         double maxZ = 0;
@@ -115,10 +114,10 @@ public class ContourLines : IPlottable, IHasLine
             throw new InvalidOperationException("Sequence contains no elements");
         }
 
-        MinZ = minZ;
-        MaxZ = maxZ;
-        var levels = _contourLineLevels ?? GetAutomaticLevels();
-        Lines = Triangulation.RectangularGrid.GetContourLines(coordinateGrid, levels);
+        _state = _state with { MinZ = minZ, MaxZ = maxZ, RectangularGrid = true };
+        var levels = _state.Levels ?? GetAutomaticLevels();
+        var lines = Triangulation.RectangularGrid.GetContourLines(coordinateGrid, levels);
+        _state = _state with { Lines = lines };
         UpdateAxisLimits();
     }
 
@@ -142,13 +141,13 @@ public class ContourLines : IPlottable, IHasLine
                 LineStyle.Color = Colormap.GetColor(fraction);
             }
 
-            if (_rectangularGrid)
+            if (_state.RectangularGrid)
             {
                 Drawing.DrawPath(rp.Canvas, rp.Paint, path, LineStyle, Lines[i].Z.ToString("0.###"), LabelStyle);
             }
             else
             {
-                Drawing.StrokePixels(rp.Canvas, rp.Paint, path.Pixels, LineStyle, builder, close: false);
+                Drawing.StrokePixels(rp.Canvas, rp.Paint, path.Buffer, LineStyle, builder, close: false);
             }
         }
     }
@@ -174,10 +173,10 @@ public class ContourLines : IPlottable, IHasLine
         {
             foreach (var point in line.Path.Points)
             {
-                limits.Expand(point);
+                limits = limits.Including(point);
             }
         }
 
-        _axisLimits = limits.AxisLimits;
+        _state = _state with { Limits = limits.AxisLimits };
     }
 }

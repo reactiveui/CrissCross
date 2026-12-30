@@ -11,6 +11,9 @@ namespace CrissCross.Plot;
 [System.Diagnostics.DebuggerDisplay("RenderPack: {Canvas}")]
 public class RenderPack(Plot plot, PixelRect figureRect, SKCanvas canvas) : IDisposable
 {
+    /// <summary>The areas of the drawing.</summary>
+    private RenderPackState _state;
+
     /// <summary>Indicates whether this render pack has been disposed.</summary>
     private int _disposed;
 
@@ -27,13 +30,13 @@ public class RenderPack(Plot plot, PixelRect figureRect, SKCanvas canvas) : IDis
     public PixelRect FigureRect { get; } = figureRect;
 
     /// <summary>Gets the scaled figure rectangle.</summary>
-    public PixelRect ScaledFigureRect { get; private set; }
+    public PixelRect ScaledFigureRect => _state.ScaledFigureRect;
 
     /// <summary>Gets the data rectangle.</summary>
-    public PixelRect DataRect { get; private set; }
+    public PixelRect DataRect => _state.DataRect;
 
     /// <summary>Gets the layout calculated for the render.</summary>
-    public Layout Layout { get; private set; }
+    public Layout Layout => _state.Layout;
 
     /// <summary>Gets the plot being rendered.</summary>
     public Plot Plot { get; } = plot;
@@ -60,20 +63,21 @@ public class RenderPack(Plot plot, PixelRect figureRect, SKCanvas canvas) : IDis
             throw new InvalidOperationException("CalculateLayout() must only be called once per render");
         }
 
-        ScaledFigureRect = new(
+        PixelRect scaled = new(
             left: FigureRect.Left / Plot.ScaleFactorF,
             right: FigureRect.Right / Plot.ScaleFactorF,
             bottom: FigureRect.Bottom / Plot.ScaleFactorF,
             top: FigureRect.Top / Plot.ScaleFactorF);
+        _state = _state with { ScaledFigureRect = scaled };
 
-        Layout = Plot.Layout.LayoutEngine.GetLayout(ScaledFigureRect, Plot, Paint);
-        DataRect = Layout.DataRect;
+        var layout = Plot.Layout.LayoutEngine.GetLayout(ScaledFigureRect, Plot, Paint);
+        _state = _state with { Layout = layout, DataRect = layout.DataRect };
     }
 
     /// <summary>Creates a render pack with the same layout that draws on another canvas.</summary>
     /// <param name="canvas">The canvas to draw on.</param>
     /// <returns>The new render pack.</returns>
-    internal RenderPack CopyTo(SKCanvas canvas) => new(Plot, FigureRect, canvas) { ScaledFigureRect = ScaledFigureRect, Layout = Layout, DataRect = DataRect };
+    internal RenderPack CopyTo(SKCanvas canvas) => new(Plot, FigureRect, canvas) { _state = _state };
 
     /// <summary>Disposes managed resources when requested and marks this render pack disposed.</summary>
     /// <param name="disposing"><see langword="true"/> to dispose managed resources.</param>

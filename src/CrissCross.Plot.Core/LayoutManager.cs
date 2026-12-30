@@ -33,8 +33,16 @@ public class LayoutManager(Plot plot)
     /// Hiding all panels allows the data area to the extend to the edge of the figure.
     /// This method hides the title, but call <c>Plot.Title()</c> to re-enable it.
     /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Frameless() =>
+        Frameless(true);
+
+    /// <summary>
+    /// Helper method to set visibility of all axes and title panels.
+    /// Hiding all panels allows the data area to the extend to the edge of the figure.
+    /// This method hides the title, but call <c>Plot.Title()</c> to re-enable it.
+    /// </summary>
     /// <param name="hideAllPanels">Whether to hide every axis and title panel.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The optional default is part of the existing public API.")]
-    public void Frameless(bool hideAllPanels = true) => _plot.Axes.Frameless(hideAllPanels);
+    public void Frameless(bool hideAllPanels) => _plot.Axes.Frameless(hideAllPanels);
 }

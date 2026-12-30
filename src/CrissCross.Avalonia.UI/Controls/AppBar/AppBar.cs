@@ -10,6 +10,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -49,8 +50,8 @@ public class AppBar : TemplatedControl
     public static readonly StyledProperty<bool> IsOpenProperty = AvaloniaProperty.Register<AppBar, bool>(
         nameof(IsOpen));
 
-    /// <summary>The window that reports clicks outside the bar, while the bar is in one.</summary>
-    private TopLevel? _topLevel;
+    /// <summary>The window that is listened to.</summary>
+    private AppBarState _state;
 
     /// <summary>Initializes a new instance of the <see cref="AppBar"/> class. The left and right content collections start empty.</summary>
     public AppBar()
@@ -120,19 +121,23 @@ public class AppBar : TemplatedControl
     /// <summary>Hides the application bar by setting <see cref="IsOpen"/> to <see langword="false"/>, even when the bar is sticky.</summary>
     public void HideAppBar() => IsOpen = false;
 
+    /// <summary>Checks whether an element is a bar or is inside it, including in a popup that the bar opened.</summary>
+    /// <param name="bar">The bar.</param>
+    /// <param name="element">The element.</param>
+    /// <returns><see langword="true"/> when the element belongs to the bar.</returns>
+    internal static bool Owns(ILogical bar, ILogical? element) => ReferenceEquals(element, bar) || (element is not null && bar.IsLogicalAncestorOf(element));
+
     /// <inheritdoc/>
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        _topLevel = TopLevel.GetTopLevel(this);
-        _topLevel?.AddHandler(PointerPressedEvent, OnWindowPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
+        Watch(TopLevel.GetTopLevel(this));
     }
 
     /// <inheritdoc/>
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        _topLevel?.RemoveHandler(PointerPressedEvent, OnWindowPressed);
-        _topLevel = null;
+        Watch(null);
         base.OnDetachedFromVisualTree(e);
     }
 
@@ -141,16 +146,27 @@ public class AppBar : TemplatedControl
     /// <param name="e">The event data.</param>
     private void OnWindowPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (!IsOpen || AppBarIsSticky || e.GetCurrentPoint(null).Properties.IsRightButtonPressed || Owns(e.Source as ILogical))
+        var asked = AppBarPresses.Decide(
+            Owns(this, e.Source as ILogical),
+            IsOpen,
+            AppBarIsSticky,
+            e.GetCurrentPoint(null).Properties.IsRightButtonPressed);
+        if (asked == true)
         {
-            return;
+            ShowAppBar();
         }
-
-        SetCurrentValue(IsOpenProperty, false);
+        else if (asked == false)
+        {
+            SetCurrentValue(IsOpenProperty, false);
+        }
     }
 
-    /// <summary>Checks whether an element is the bar or is inside it, including in a popup that the bar opened.</summary>
-    /// <param name="element">The element.</param>
-    /// <returns><see langword="true"/> when the element belongs to the bar.</returns>
-    private bool Owns(ILogical? element) => ReferenceEquals(element, this) || (element is not null && this.IsLogicalAncestorOf(element));
+    /// <summary>Listens for presses anywhere in a window, in place of any window listened to before.</summary>
+    /// <param name="topLevel">The window, or <see langword="null"/> to stop listening.</param>
+    private void Watch(TopLevel? topLevel)
+    {
+        _state.TopLevel?.RemoveHandler(PointerPressedEvent, OnWindowPressed);
+        _state = new(topLevel);
+        topLevel?.AddHandler(PointerPressedEvent, OnWindowPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
+    }
 }

@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml.Data;
 
 #if REACTIVELIST_REACTIVE
@@ -18,22 +19,6 @@ public sealed class MinConverter
     /// <param name="parameter">The unused converter argument.</param>
     /// <returns>The smallest value, or the first of equal smallest values.</returns>
     /// <exception cref="InvalidOperationException">No values were supplied.</exception>
-    public object Convert(object[] values, object? parameter)
-    {
-        if (values.Length == 0)
-        {
-            throw new InvalidOperationException("At least one value is required.");
-        }
-
-        var minimum = values[0];
-        for (var index = 1; index < values.Length; index++)
-        {
-            if (Comparer<object>.Default.Compare(values[index], minimum) < 0)
-            {
-                minimum = values[index];
-            }
-        }
-
-        return minimum;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public object Convert(object[] values, object? parameter) => SmallestValue.Of(values);
 }

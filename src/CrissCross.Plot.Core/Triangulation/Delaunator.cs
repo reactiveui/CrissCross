@@ -107,19 +107,15 @@ public class Delaunator
     /// <summary>The circumcenter Y coordinate.</summary>
     private readonly double _cy;
 
-    /// <summary>The first point in the hull.</summary>
-    private int _hullStart;
-
-    /// <summary>The number of points in the hull.</summary>
-    private int _hullSize;
-
-    /// <summary>The number of populated half-edges.</summary>
-    private int _trianglesLen;
+    /// <summary>What changes as this is used.</summary>
+    private DelaunatorState _state;
 
     /// <summary>Initializes a new instance of the <see cref="Delaunator"/> class.</summary>
     /// <param name="points">The points to triangulate.</param>
     /// <exception cref="ArgumentNullException"><paramref name="points"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">Fewer than three points are supplied.</exception>
+    /// <exception cref="ArgumentException">
+    /// Fewer than three points are supplied, or the points lie in a line, to within the rounding of their coordinates.
+    /// </exception>
     public Delaunator(Coordinates3d[] points)
     {
         ArgumentExceptionHelper.ThrowIfNull(points);
@@ -130,6 +126,7 @@ public class Delaunator
         }
 
         Points = points;
+        ValidateNotInALine(points);
         _coordinates = ProjectCoordinates(Points);
 
         var n = points.Length;
@@ -146,9 +143,9 @@ public class Delaunator
 
         var ids = new int[n];
 
-        var (cx, cy) = InitializeIdsAndGetCenter(ids);
+        var middle = InitializeIdsAndGetCenter(ids);
 
-        var i0 = FindCenterSeed(cx, cy);
+        var i0 = FindCenterSeed(middle.X, middle.Y);
         var i0x = _coordinates[CoordinateComponentCount * i0];
         var i0y = _coordinates[(CoordinateComponentCount * i0) + 1];
 
@@ -191,10 +188,10 @@ public class Delaunator
         _hullPrev = [];
 
         //// trim typed triangle mesh arrays
-        var triangles = new int[_trianglesLen];
-        var halfEdges = new int[_trianglesLen];
-        Array.Copy(Triangles, triangles, _trianglesLen);
-        Array.Copy(HalfEdges, halfEdges, _trianglesLen);
+        var triangles = new int[_state.TrianglesLength];
+        var halfEdges = new int[_state.TrianglesLength];
+        Array.Copy(Triangles, triangles, _state.TrianglesLength);
+        Array.Copy(HalfEdges, halfEdges, _state.TrianglesLength);
         Triangles = triangles;
         HalfEdges = halfEdges;
     }
@@ -305,10 +302,15 @@ public class Delaunator
     }
 
     /// <summary>Gets Voronoi edges using a triangle vertex selector.</summary>
+    /// <returns>The Voronoi edges.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public IEnumerable<Edge3D> GetVoronoEdges() =>
+        GetVoronoEdges(null);
+
+    /// <summary>Gets Voronoi edges using a triangle vertex selector.</summary>
     /// <param name="triangleVerticeSelector">The triangle vertex selector.</param>
     /// <returns>The Voronoi edges.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "SST2309", Justification = "The existing optional parameter and its null default are part of the public API.")]
-    public IEnumerable<Edge3D> GetVoronoEdges(Func<int, Coordinates3d>? triangleVerticeSelector = null)
+    public IEnumerable<Edge3D> GetVoronoEdges(Func<int, Coordinates3d>? triangleVerticeSelector)
     {
         triangleVerticeSelector ??= GetCentroid;
         for (var e = 0; e < Triangles.Length; e++)
@@ -335,10 +337,15 @@ public class Delaunator
     public IEnumerable<Edge3D> GetVoronoEdgesBasedOnCentroids() => GetVoronoEdges(GetCentroid);
 
     /// <summary>Gets Voronoi cells using a triangle vertex selector.</summary>
+    /// <returns>The Voronoi cells.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public IEnumerable<VoronoiCell> GetVoronoiCells() =>
+        GetVoronoiCells(null);
+
+    /// <summary>Gets Voronoi cells using a triangle vertex selector.</summary>
     /// <param name="triangleVerticeSelector">The triangle vertex selector.</param>
     /// <returns>The Voronoi cells.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "SST2309", Justification = "The existing optional parameter and its null default are part of the public API.")]
-    public IEnumerable<VoronoiCell> GetVoronoiCells(Func<int, Coordinates3d>? triangleVerticeSelector = null)
+    public IEnumerable<VoronoiCell> GetVoronoiCells(Func<int, Coordinates3d>? triangleVerticeSelector)
     {
         triangleVerticeSelector ??= GetCentroid;
 
@@ -502,7 +509,7 @@ public class Delaunator
     /// <param name="c">The third triangle vertex.</param>
     /// <param name="point">The point being tested.</param>
     /// <returns>Whether the point is inside the circumcircle.</returns>
-    private static bool InCircle((double X, double Y) a, (double X, double Y) b, (double X, double Y) c, (double X, double Y) point)
+    private static bool InCircle(Coordinates a, Coordinates b, Coordinates c, Coordinates point)
     {
         var dx = a.X - point.X;
         var dy = a.Y - point.Y;
@@ -548,7 +555,7 @@ public class Delaunator
 
         var temp = ids[i];
         var tempDist = dists[temp];
-        while (true)
+        do
         {
             do
             {
@@ -560,13 +567,12 @@ public class Delaunator
                 j--;
             }
             while (dists[ids[j]] > tempDist);
-            if (j < i)
+            if (j >= i)
             {
-                break;
+                Swap(ids, i, j);
             }
-
-            Swap(ids, i, j);
         }
+        while (j >= i);
 
         ids[left + 1] = ids[j];
         ids[j] = temp;
@@ -711,25 +717,65 @@ public class Delaunator
         return (dx * dx) + (dy * dy);
     }
 
+    /// <summary>Makes the error for points that no triangle can be made from.</summary>
+    /// <returns>The error.</returns>
+    private static ArgumentException Refused() =>
+        new("No Delaunay triangulation exists for these points: they lie in a line, or are too far apart to measure.", "points");
+
+    /// <summary>
+    /// Rejects points that all lie on one line. Points worked out along a slope are rarely exactly in line, and the thin triangles
+    /// between them are only rounding, so a distance from the line as small as the rounding of the coordinates counts as on it.
+    /// </summary>
+    /// <param name="points">The points, at least one.</param>
+    /// <exception cref="ArgumentException">The points lie in a line.</exception>
+    private static void ValidateNotInALine(Coordinates3d[] points)
+    {
+        const double RoundingShare = 1e-14;
+        var first = points[0];
+        var largest = 0D;
+        var length = 0D;
+        var alongX = 0D;
+        var alongY = 0D;
+        foreach (var point in points)
+        {
+            largest = Math.Max(largest, Math.Max(Math.Abs(point.X), Math.Abs(point.Y)));
+            var x = point.X - first.X;
+            var y = point.Y - first.Y;
+            var reach = Math.Max(Math.Abs(x), Math.Abs(y));
+            if (!(reach > length))
+            {
+                continue;
+            }
+
+            length = reach;
+            alongX = x;
+            alongY = y;
+        }
+
+        var tolerance = (RoundingShare * largest) + (RoundingShare * length);
+        foreach (var point in points)
+        {
+            // Dividing by the length first keeps the product from overflowing.
+            if (Math.Abs((alongX / length * (point.Y - first.Y)) - (alongY / length * (point.X - first.X))) > tolerance)
+            {
+                return;
+            }
+        }
+
+        throw Refused();
+    }
+
     /// <summary>Rejects a positive-infinite seed circumradius.</summary>
     /// <param name="radius">The smallest squared circumradius.</param>
-    /// <exception cref="Exception">No Delaunay triangulation exists for the input.</exception>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "Design",
-        "CA2201",
-        Justification = "The public constructor historically throws exactly System.Exception for this input; changing its type changes observable behavior.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "Design",
-        "SST2409",
-        Justification = "The public constructor historically throws exactly System.Exception for this input; changing its type changes observable behavior.")]
+    /// <exception cref="ArgumentException">No Delaunay triangulation exists for the input.</exception>
     private static void ValidateSeedRadius(double radius)
     {
-        if (radius != double.PositiveInfinity)
+        if (!double.IsPositiveInfinity(radius))
         {
             return;
         }
 
-        throw new Exception("No Delaunay triangulation exists for this input.");
+        throw Refused();
     }
 
     /// <summary>Joins each point to the next, and the last to the first.</summary>
@@ -758,9 +804,9 @@ public class Delaunator
     /// <returns>The hull point indices.</returns>
     private int[] CreateHullIndices()
     {
-        var hull = new int[_hullSize];
-        var current = _hullStart;
-        for (var i = 0; i < _hullSize; i++)
+        var hull = new int[_state.HullSize];
+        var current = _state.HullStart;
+        for (var i = 0; i < _state.HullSize; i++)
         {
             hull[i] = current;
             current = _hullNext[current];
@@ -786,8 +832,7 @@ public class Delaunator
         Quicksort(ids, dists, 0, ids.Length - 1);
 
         // set up the seed triangle as the starting hull
-        _hullStart = i0;
-        _hullSize = EdgePointCount;
+        _state = _state with { HullStart = i0, HullSize = EdgePointCount };
 
         _hullPrev[i2] = i1;
         _hullNext[i0] = i1;
@@ -804,7 +849,7 @@ public class Delaunator
         _hullHash[HashKey(_coordinates[CoordinateComponentCount * i1], _coordinates[(CoordinateComponentCount * i1) + 1])] = i1;
         _hullHash[HashKey(_coordinates[CoordinateComponentCount * i2], _coordinates[(CoordinateComponentCount * i2) + 1])] = i2;
 
-        _trianglesLen = 0;
+        _state = _state with { TrianglesLength = 0 };
         _ = AddTriangle(i0, i1, i2, -1, -1, -1);
     }
 
@@ -894,7 +939,7 @@ public class Delaunator
         // recursively flip triangles from the point until they satisfy the Delaunay condition
         _hullTri[i] = Legalize(t + LastTriangleVertexOffset);
         _hullTri[e] = t; // keep track of boundary triangles on the hull
-        _hullSize++;
+        _state = _state with { HullSize = _state.HullSize + 1 };
 
         var next = WalkForward(i, x, y, e);
         if (e == start)
@@ -904,7 +949,7 @@ public class Delaunator
 
         // update the hull indices
         _hullPrev[i] = e;
-        _hullStart = e;
+        _state = _state with { HullStart = e };
         _hullPrev[next] = i;
         _hullNext[e] = i;
         _hullNext[i] = next;
@@ -936,7 +981,7 @@ public class Delaunator
             var t = AddTriangle(next, i, q, _hullTri[i], -1, _hullTri[next]);
             _hullTri[i] = Legalize(t + LastTriangleVertexOffset);
             _hullNext[next] = next; // mark as removed
-            _hullSize--;
+            _state = _state with { HullSize = _state.HullSize - 1 };
             next = q;
 
             q = _hullNext[next];
@@ -967,7 +1012,7 @@ public class Delaunator
             _ = Legalize(t + LastTriangleVertexOffset);
             _hullTri[q] = t;
             _hullNext[e] = e; // mark as removed
-            _hullSize--;
+            _state = _state with { HullSize = _state.HullSize - 1 };
             e = q;
 
             q = _hullPrev[e];
@@ -1041,7 +1086,7 @@ public class Delaunator
     /// <param name="i1x">The second seed X coordinate.</param>
     /// <param name="i1y">The second seed Y coordinate.</param>
     /// <returns>The third seed index and squared radius.</returns>
-    private (int Index, double Radius) FindThirdSeed(int i0, int i1, double i0x, double i0y, double i1x, double i1y)
+    private ThirdSeed FindThirdSeed(int i0, int i1, double i0x, double i0y, double i1x, double i1y)
     {
         var minRadius = double.PositiveInfinity;
 
@@ -1065,13 +1110,13 @@ public class Delaunator
             minRadius = r;
         }
 
-        return (i2, minRadius);
+        return new(i2, minRadius);
     }
 
     /// <summary>Initializes the point indices and calculates the center of their bounds.</summary>
     /// <param name="ids">The point indices to initialize.</param>
     /// <returns>The bounding box center.</returns>
-    private (double X, double Y) InitializeIdsAndGetCenter(int[] ids)
+    private Coordinates InitializeIdsAndGetCenter(int[] ids)
     {
         var minX = double.PositiveInfinity;
         var minY = double.PositiveInfinity;
@@ -1105,7 +1150,7 @@ public class Delaunator
             ids[i] = i;
         }
 
-        return ((minX + maxX) / CoordinateComponentCount, (minY + maxY) / CoordinateComponentCount);
+        return new((minX + maxX) / CoordinateComponentCount, (minY + maxY) / CoordinateComponentCount);
     }
 
     /// <summary>Projects triangle edge indices onto the point array.</summary>
@@ -1127,8 +1172,9 @@ public class Delaunator
         var i = 0;
         int ar;
 
-        // recursion eliminated with a fixed-size stack
-        while (true)
+        // Recursion is replaced by a fixed-size stack of edges. The loop ends when an edge is legal and the stack is empty.
+        var isDone = false;
+        do
         {
             var b = HalfEdges[a];
 
@@ -1152,13 +1198,13 @@ public class Delaunator
 
             if (b == -1)
             { // convex hull edge
-                if (i == 0)
+                isDone = i == 0;
+                if (!isDone)
                 {
-                    break;
+                    i--;
+                    a = _edgeStack[i];
                 }
 
-                i--;
-                a = _edgeStack[i];
                 continue;
             }
 
@@ -1172,10 +1218,10 @@ public class Delaunator
             var p1 = Triangles[bl];
 
             var illegal = InCircle(
-                (_coordinates[CoordinateComponentCount * p0], _coordinates[(CoordinateComponentCount * p0) + 1]),
-                (_coordinates[CoordinateComponentCount * pr], _coordinates[(CoordinateComponentCount * pr) + 1]),
-                (_coordinates[CoordinateComponentCount * pl], _coordinates[(CoordinateComponentCount * pl) + 1]),
-                (_coordinates[CoordinateComponentCount * p1], _coordinates[(CoordinateComponentCount * p1) + 1]));
+                new(_coordinates[CoordinateComponentCount * p0], _coordinates[(CoordinateComponentCount * p0) + 1]),
+                new(_coordinates[CoordinateComponentCount * pr], _coordinates[(CoordinateComponentCount * pr) + 1]),
+                new(_coordinates[CoordinateComponentCount * pl], _coordinates[(CoordinateComponentCount * pl) + 1]),
+                new(_coordinates[CoordinateComponentCount * p1], _coordinates[(CoordinateComponentCount * p1) + 1]));
 
             if (illegal)
             {
@@ -1190,15 +1236,15 @@ public class Delaunator
             }
             else
             {
-                if (i == 0)
+                isDone = i == 0;
+                if (!isDone)
                 {
-                    break;
+                    i--;
+                    a = _edgeStack[i];
                 }
-
-                i--;
-                a = _edgeStack[i];
             }
         }
+        while (!isDone);
 
         return ar;
     }
@@ -1220,7 +1266,7 @@ public class Delaunator
         // edge swapped on the other side of the hull (rare); fix the halfedge reference
         if (hbl == -1)
         {
-            var e = _hullStart;
+            var e = _state.HullStart;
             do
             {
                 if (_hullTri[e] == bl)
@@ -1230,7 +1276,7 @@ public class Delaunator
                 }
 
                 e = _hullPrev[e];
-            } while (e != _hullStart);
+            } while (e != _state.HullStart);
         }
 
         Link(a, hbl);
@@ -1248,7 +1294,7 @@ public class Delaunator
     /// <returns>The first new half-edge index.</returns>
     private int AddTriangle(int i0, int i1, int i2, int a, int b, int c)
     {
-        var t = _trianglesLen;
+        var t = _state.TrianglesLength;
 
         Triangles[t] = i0;
         Triangles[t + 1] = i1;
@@ -1258,7 +1304,7 @@ public class Delaunator
         Link(t + 1, b);
         Link(t + LastTriangleVertexOffset, c);
 
-        _trianglesLen += EdgePointCount;
+        _state = _state with { TrianglesLength = _state.TrianglesLength + EdgePointCount };
         return t;
     }
 

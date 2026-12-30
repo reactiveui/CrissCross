@@ -54,15 +54,16 @@ public class Chip : Button
     }
 
     /// <summary>Copies the values of a new model to the chip.</summary>
-    /// <param name="bindable">The chip whose model changed. Other object types are ignored.</param>
+    /// <param name="bindable">The chip whose model changed.</param>
     /// <param name="newValue">The new model. A value that is not a chip model is ignored.</param>
     private static void OnModelChanged(BindableObject bindable, object newValue)
     {
-        if (bindable is not Chip chip || newValue is not ChipModel model)
+        if (newValue is not ChipModel model)
         {
             return;
         }
 
+        var chip = (Chip)bindable;
         chip.Text = model.Text;
         chip.IsEnabled = model.IsInteractive;
         chip.SetValue(IsSelectedProperty, model.IsSelected);

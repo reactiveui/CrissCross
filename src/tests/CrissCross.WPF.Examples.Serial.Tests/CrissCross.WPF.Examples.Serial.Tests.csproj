@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsWindowsOnlyTestProject>true</IsWindowsOnlyTestProject>
+    <TargetFrameworks>$(CrissCrossWindowsTargets)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>CrissCross.WPF.Examples.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- These tests change state that the whole process shares, so only one runs at a time. -->
+    <AssemblyAttribute Include="TUnit.Core.NotInParallelAttribute" />
+    <AssemblyAttribute Include="CrissCross.WPF.UI.Tests.WpfUiThreadShutdownAttribute" />
+    <AssemblyAttribute Include="TUnit.Core.Executors.TestExecutorAttribute&lt;CrissCross.WPF.Examples.Tests.ExampleTestExecutor&gt;" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\CrissCross.WPF.UI.Tests\WpfUiTestExecutor.cs" Link="Executors\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\WpfUiThreadShutdownAttribute.cs" Link="Executors\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\TestPageRegistrations.cs" Link="Executors\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\UiWait.cs" Link="Executors\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- A "/Assets/..." address in markup is looked up in the running assembly, which is this one here. -->
+    <Resource Include="..\..\examples\CrissCross.WPF.UI.Test\Assets\*.*" Link="Assets\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\examples\CrissCross.WPF.Test\CrissCross.WPF.Example.csproj" />
+    <ProjectReference Include="..\..\examples\CrissCross.WPF.UI.CC_Nav.Test\CrissCross.WPF.UI.CC_Nav.Example.csproj" />
+    <ProjectReference Include="..\..\examples\CrissCross.WPF.UI.Test\CrissCross.WPF.UI.Example.csproj" />
+    <ProjectReference Include="..\..\examples\CrissCross.WPF.Plot.Test\CrissCross.WPF.Plot.Example.csproj" />
+    <ProjectReference Include="..\..\examples\CrissCross.WPF.WebView2.Test\CrissCross.WPF.WebView2.Example.csproj" />
+    <Using Include="CrissCross.WPF.UI.Tests" />
+    <Using Include="TUnit.Core" />
+    <Using Include="TUnit.Assertions" />
+    <Using Include="TUnit.Assertions.Extensions" />
+  </ItemGroup>
+
+</Project>
+

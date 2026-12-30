@@ -28,6 +28,9 @@ public class LabelStyle
     /// <summary>The path effect used when rendering text.</summary>
     private readonly SKPathEffect _solidPathEffect = LinePattern.Solid.GetPathEffect();
 
+    /// <summary>Where the label was last drawn.</summary>
+    private LabelStyleState _state;
+
     /// <summary>Gets or sets a value indicating whether right-to-left language support is enabled globally.</summary>
     public static bool RTLSupport { get; set; }
 
@@ -36,12 +39,6 @@ public class LabelStyle
 
     /// <summary>Gets or sets a value indicating whether the resolved font uses italic text when Font is null.</summary>
     public bool Italic { get; set; }
-
-    /// <summary>Gets or sets the obsolete antialias setting; rendering uses the background and text settings instead.</summary>
-    [Obsolete("use AntiAliasBackground and AntiAliasText", true)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("RoslynCommonAnalyzers", "SST2310", Justification = "AntiAlias remains available to compiled consumers of the obsolete public member.")]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public bool AntiAlias { get; set; } = true;
 
     /// <summary>Gets or sets the point marker radius in pixels; nonpositive values hide the marker.</summary>
     public float PointSize { get; set; }
@@ -80,13 +77,6 @@ public class LabelStyle
     /// <summary>Gets or sets the text color.</summary>
     public Color ForeColor { get; set; } = Colors.Black;
 
-    /// <summary>Gets or sets the obsolete background color property.</summary>
-    [Obsolete("use BackgroundColor", true)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("RoslynCommonAnalyzers", "SST2310", Justification = "BackColor remains available to compiled consumers of the obsolete public member.")]
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public Color BackColor { get; set; }
-
     /// <summary>Gets or sets the background color.</summary>
     public Color BackgroundColor { get; set; } = Colors.Transparent;
 
@@ -97,7 +87,7 @@ public class LabelStyle
     public float BorderWidth { get; set; } = 1;
 
     /// <summary>Gets the pixel rectangle calculated during the last background render.</summary>
-    public PixelRect LastRenderPixelRect { get; private set; }
+    public PixelRect LastRenderPixelRect => _state.LastRenderPixelRect;
 
     /// <summary>Gets or sets the shadow color.</summary>
     public Color ShadowColor { get; set; } = Colors.Transparent;
@@ -117,8 +107,21 @@ public class LabelStyle
     /// <summary>Gets or sets the typeface, or null to resolve it from the font name and style.</summary>
     public SKTypeface? Font { get; set; } = Fonts.DefaultFontStyle;
 
-    /// <summary>Gets or sets the name used to resolve the typeface.</summary>
-    public string FontName { get; set; } = Fonts.Default;
+    /// <summary>Gets or sets the name used to resolve the typeface. Choosing another name discards <see cref="Font"/>.</summary>
+    public string FontName
+    {
+        get;
+        set
+        {
+            // A typeface given earlier, such as the plot wide default, would otherwise hide the new name.
+            if (value != field)
+            {
+                Font = null;
+            }
+
+            field = value;
+        }
+    } = Fonts.Default;
 
     /// <summary>Gets or sets the font size.</summary>
     public float FontSize { get; set; } = DefaultFontSize;
@@ -197,7 +200,9 @@ public class LabelStyle
 
         var lines = string.IsNullOrEmpty(text) ? [] : text.Split('\n');
         ApplyToPaint(paint);
-        (float lineHeight, SKFontMetrics metrics) = paint.GetFontMetrics();
+        var font = paint.GetFontMetrics();
+        var lineHeight = font.LineHeight;
+        var metrics = font.Metrics;
         var lineWidths = new float[lines.Length];
         for (int i = 0; i < lines.Length; i++)
         {
@@ -256,8 +261,9 @@ public class LabelStyle
         {
             Alignment.UpperLeft or Alignment.UpperCenter or Alignment.UpperRight => bounds.Top + verticalOffset,
             Alignment.MiddleLeft or Alignment.MiddleCenter or Alignment.MiddleRight => bounds.LeftCenter.Y - (CenterFraction * textHeight),
-            Alignment.LowerLeft or Alignment.LowerCenter or Alignment.LowerRight => bounds.Bottom - textHeight - verticalOffset,
-            _ => throw new ArgumentOutOfRangeException(nameof(alignment), alignment, "The alignment value is not supported."),
+
+            // The horizontal position has already refused an alignment that is none of the nine.
+            _ => bounds.Bottom - textHeight - verticalOffset,
         };
     }
 
@@ -266,13 +272,29 @@ public class LabelStyle
     /// <param name="px">The label location.</param>
     /// <param name="paint">The paint used for drawing.</param>
     /// <param name="text">The text to render.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void Render(SKCanvas canvas, Pixel px, Paint paint, string text) =>
+        Render(canvas, px, paint, text, true);
+
+    /// <summary>Sets the label text and renders the label.</summary>
+    /// <param name="canvas">The destination canvas.</param>
+    /// <param name="px">The label location.</param>
+    /// <param name="paint">The paint used for drawing.</param>
+    /// <param name="text">The text to render.</param>
     /// <param name="bottom">True to use the bottom text metric; false to use the vertical offset. Defaults to true.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "SST2309", Justification = "The optional bottom argument and its true default preserve existing source calls to this overload.")]
-    public void Render(SKCanvas canvas, Pixel px, Paint paint, string text, bool bottom = true)
+    public void Render(SKCanvas canvas, Pixel px, Paint paint, string text, bool bottom)
     {
         Text = text;
         Render(canvas, px, paint, bottom);
     }
+
+    /// <summary>Renders the current label text or image.</summary>
+    /// <param name="canvas">The destination canvas.</param>
+    /// <param name="px">The label location.</param>
+    /// <param name="paint">The paint used for drawing.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void Render(SKCanvas canvas, Pixel px, Paint paint) =>
+        Render(canvas, px, paint, true);
 
     // TODO: deprecate this and require a string to be passed in
     /// <summary>Renders the current label text or image.</summary>
@@ -280,8 +302,7 @@ public class LabelStyle
     /// <param name="px">The label location.</param>
     /// <param name="paint">The paint used for drawing.</param>
     /// <param name="bottom">True to use the bottom text metric; false to use the vertical offset. Defaults to true.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "SST2309", Justification = "The optional bottom argument and its true default preserve existing source calls to this overload.")]
-    public void Render(SKCanvas canvas, Pixel px, Paint paint, bool bottom = true)
+    public void Render(SKCanvas canvas, Pixel px, Paint paint, bool bottom)
     {
         if (!IsVisible)
         {
@@ -325,55 +346,54 @@ public class LabelStyle
     /// <param name="strings">The strings to measure.</param>
     /// <param name="paint">The paint used to measure the strings.</param>
     /// <returns>The first string with the greatest height and its measurement, or an empty string and zero.</returns>
-    public (string Text, float Height) MeasureHighestString(string[] strings, Paint paint)
+    public TallestText MeasureHighestString(string[] strings, Paint paint)
     {
-        float maxHeight = 0;
-        var maxText = string.Empty;
-
-        for (int i = 0; i < strings.Length; i++)
-        {
-            var size = MeasureSize(strings[i], paint);
-            if (!(size.Height > maxHeight))
-            {
-                continue;
-            }
-
-            maxHeight = size.Height;
-            maxText = strings[i];
-        }
-
-        return (maxText, maxHeight);
+        var highest = FindLargestText(this, strings, paint, true);
+        return new(highest.Text, highest.Extent);
     }
 
     /// <summary>Finds the string with the greatest measured width.</summary>
     /// <param name="strings">The strings to measure.</param>
     /// <param name="paint">The paint used to measure the strings.</param>
     /// <returns>The first string with the greatest width and its measurement, or an empty string and zero.</returns>
-    public (string Text, PixelLength Width) MeasureWidestString(string[] strings, Paint paint)
+    public WidestText MeasureWidestString(string[] strings, Paint paint)
     {
-        float maxWidth = 0;
-        var maxText = string.Empty;
+        var widest = FindLargestText(this, strings, paint, false);
+        return new(widest.Text, widest.Extent);
+    }
+
+    /// <summary>Finds the first string that measures the most in one direction.</summary>
+    /// <param name="style">The style the strings are drawn with.</param>
+    /// <param name="strings">The strings to measure.</param>
+    /// <param name="paint">The paint used to measure the strings.</param>
+    /// <param name="byHeight">Whether to compare heights instead of widths.</param>
+    /// <returns>The string and its size in that direction, or an empty string and zero.</returns>
+    internal static TextExtent FindLargestText(LabelStyle style, string[] strings, Paint paint, bool byHeight)
+    {
+        float largest = 0;
+        var largestText = string.Empty;
 
         for (int i = 0; i < strings.Length; i++)
         {
-            var size = MeasureSize(strings[i], paint);
-            if (!(size.Width > maxWidth))
+            var size = style.MeasureSize(strings[i], paint);
+            var extent = byHeight ? size.Height : size.Width;
+            if (!(extent > largest))
             {
                 continue;
             }
 
-            maxWidth = size.Width;
-            maxText = strings[i];
+            largest = extent;
+            largestText = strings[i];
         }
 
-        return (maxText, maxWidth);
+        return new(largestText, largest);
     }
 
     /// <summary>Measures only the size of the text, which needs no arrays when the text has one line.</summary>
     /// <param name="text">The text to measure.</param>
     /// <param name="paint">The paint used to measure the text.</param>
     /// <returns>The same size as <see cref="Measure(string, Paint)"/>.</returns>
-    private PixelSize MeasureSize(string text, Paint paint)
+    internal PixelSize MeasureSize(string text, Paint paint)
     {
         if (Image is not null || string.IsNullOrEmpty(text) || text.AsSpan().IndexOf('\n') >= 0)
         {
@@ -457,11 +477,7 @@ public class LabelStyle
         ApplyTextPaint(paint);
         var verticalOffset = bottom ? -measured.Bottom : measured.VerticalOffset;
 
-#if NETFRAMEWORK
-        if (Text.IndexOf('\n') >= 0)
-#else
         if (Text.Contains('\n'))
-#endif
         {
             DrawMultilineText(canvas, Text.Split('\n'), measured, paint, textRect, verticalOffset);
             return;
@@ -565,8 +581,9 @@ public class LabelStyle
             Drawing.DrawRoundRectangle(canvas, backgroundRect, paint, BorderRadiusX, BorderRadiusY);
         }
 
-        // TODO: support rotation
-        LastRenderPixelRect = renderedRect.WithDelta(px.X + OffsetX, px.Y + OffsetY);
+        // The canvas is turned about the label position, so the box reported is the upright one around the turned shape.
+        var turned = SKMatrix.CreateRotationDegrees(Rotation).MapRect(renderedRect.ToSKRect()).ToPixelRect();
+        _state = new(turned.WithDelta(px.X + OffsetX, px.Y + OffsetY));
     }
 
     /// <summary>Draws the point marker when enabled.</summary>

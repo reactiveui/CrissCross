@@ -9,7 +9,8 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Shows an optional icon beside the content of a tree item.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{Content?.ToString() ?? GetType().Name,nq}")]
+[Microsoft.UI.Xaml.Data.Bindable]
 public partial class TreeViewItem : Microsoft.UI.Xaml.Controls.TreeViewItem
 {
     /// <summary>Property for <see cref="Icon"/>.</summary>
@@ -28,7 +29,15 @@ public partial class TreeViewItem : Microsoft.UI.Xaml.Controls.TreeViewItem
         new(Visibility.Collapsed));
 
     /// <summary>Initializes a new instance of the <see cref="TreeViewItem"/> class.</summary>
-    public TreeViewItem() => DefaultStyleKey = typeof(TreeViewItem);
+    public TreeViewItem()
+    {
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(TreeViewItem));
+
+        if (DerivedControlStyles.IsSubclass(GetType(), typeof(TreeViewItem)))
+        {
+            Loading += static (sender, _) => DerivedControlStyles.Apply(sender, typeof(TreeViewItem));
+        }
+    }
 
     /// <summary>Gets or sets the icon shown beside this item. Null collapses the icon.</summary>
     public IconElement? Icon
@@ -43,8 +52,4 @@ public partial class TreeViewItem : Microsoft.UI.Xaml.Controls.TreeViewItem
         get => (Visibility)GetValue(IconVisibilityProperty);
         set => SetValue(IconVisibilityProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => Content?.ToString() ?? GetType().Name;
 }

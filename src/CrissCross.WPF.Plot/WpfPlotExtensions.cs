@@ -44,17 +44,7 @@ internal static class WpfPlotExtensions
         internal void ProcessMouseDown(FrameworkElement fe, MouseButtonEventArgs e)
         {
             SyncModifierKeys(processor);
-            var pixel = e.ToPixel(fe);
-
-            Interactivity.IUserAction action = e.ChangedButton switch
-            {
-                MouseButton.Left => new Interactivity.UserActions.LeftMouseDown(pixel),
-                MouseButton.Middle => new Interactivity.UserActions.MiddleMouseDown(pixel),
-                MouseButton.Right => new Interactivity.UserActions.RightMouseDown(pixel),
-                _ => new Interactivity.UserActions.Unknown(e.ChangedButton.ToString(), "pressed"),
-            };
-
-            processor.Process(action);
+            processor.Process(PlotInputMapping.ToMouseDownAction(e.ChangedButton, e.ToPixel(fe)));
         }
 
         /// <summary>Processes a mouse button release.</summary>
@@ -63,17 +53,7 @@ internal static class WpfPlotExtensions
         internal void ProcessMouseUp(FrameworkElement fe, MouseButtonEventArgs e)
         {
             SyncModifierKeys(processor);
-            var pixel = e.ToPixel(fe);
-
-            Interactivity.IUserAction action = e.ChangedButton switch
-            {
-                MouseButton.Left => new Interactivity.UserActions.LeftMouseUp(pixel),
-                MouseButton.Middle => new Interactivity.UserActions.MiddleMouseUp(pixel),
-                MouseButton.Right => new Interactivity.UserActions.RightMouseUp(pixel),
-                _ => new Interactivity.UserActions.Unknown(e.ChangedButton.ToString(), "released"),
-            };
-
-            processor.Process(action);
+            processor.Process(PlotInputMapping.ToMouseUpAction(e.ChangedButton, e.ToPixel(fe)));
         }
 
         /// <summary>Processes a mouse movement.</summary>
@@ -93,13 +73,7 @@ internal static class WpfPlotExtensions
         internal void ProcessMouseWheel(FrameworkElement fe, MouseWheelEventArgs e)
         {
             SyncModifierKeys(processor);
-            var pixel = e.ToPixel(fe);
-
-            Interactivity.IUserAction action = e.Delta > 0
-                ? new Interactivity.UserActions.MouseWheelUp(pixel)
-                : new Interactivity.UserActions.MouseWheelDown(pixel);
-
-            processor.Process(action);
+            processor.Process(PlotInputActions.Wheel(e.Delta, e.ToPixel(fe)));
         }
 
         /// <summary>Processes a key press.</summary>
@@ -127,18 +101,8 @@ internal static class WpfPlotExtensions
     {
         /// <summary>Maps a WPF key to a plot key.</summary>
         /// <returns>The plot key.</returns>
-        internal Interactivity.Key ToKey()
-        {
-            var key = e.Key == Key.System ? e.SystemKey : e.Key; // required to capture Alt
-
-            return key switch
-            {
-                Key.LeftCtrl or Key.RightCtrl => Interactivity.StandardKeys.Control,
-                Key.LeftAlt or Key.RightAlt => Interactivity.StandardKeys.Alt,
-                Key.LeftShift or Key.RightShift => Interactivity.StandardKeys.Shift,
-                _ => new Interactivity.Key(key.ToString()),
-            };
-        }
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal Interactivity.Key ToKey() => PlotInputMapping.ToPlotKey(e.Key, e.SystemKey);
     }
 
     /// <summary>Extension members for mouse events.</summary>
@@ -199,28 +163,7 @@ internal static class WpfPlotExtensions
 
     /// <summary>Synchronizes the processor's modifier keys with WPF.</summary>
     /// <param name="processor">The input processor.</param>
-    private static void SyncModifierKeys(Interactivity.UserInputProcessor processor)
-    {
-        var mods = Keyboard.Modifiers;
-        processor.KeyState.Remove(Interactivity.StandardKeys.Alt);
-        processor.KeyState.Remove(Interactivity.StandardKeys.Control);
-        processor.KeyState.Remove(Interactivity.StandardKeys.Shift);
-
-        if ((mods & ModifierKeys.Alt) == ModifierKeys.Alt)
-        {
-            processor.KeyState.Add(Interactivity.StandardKeys.Alt);
-        }
-
-        if ((mods & ModifierKeys.Control) == ModifierKeys.Control)
-        {
-            processor.KeyState.Add(Interactivity.StandardKeys.Control);
-        }
-
-        if ((mods & ModifierKeys.Shift) != ModifierKeys.Shift)
-        {
-            return;
-        }
-
-        processor.KeyState.Add(Interactivity.StandardKeys.Shift);
-    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static void SyncModifierKeys(Interactivity.UserInputProcessor processor) =>
+        PlotInputMapping.SetModifierKeys(processor, Keyboard.Modifiers);
 }

@@ -13,7 +13,7 @@ namespace CrissCross.WPF.UI.Controls;
 
 /// <summary>Displays its content in a popup and raises routed events when the popup opens or closes.</summary>
 [TemplatePart(Name = "PART_Popup", Type = typeof(Popup))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class Flyout : System.Windows.Controls.ContentControl
 {
     /// <summary>Property for <see cref="IsOpen"/>.</summary>
@@ -47,8 +47,8 @@ public class Flyout : System.Windows.Controls.ContentControl
     /// <summary>The template part name for the popup.</summary>
     private const string ElementPopup = "PART_Popup";
 
-    /// <summary>The popup found in the active template, if any.</summary>
-    private Popup? _popup;
+    /// <summary>The values that change while the instance is in use.</summary>
+    private FlyoutState _state;
 
     /// <summary>Occurs when the template popup opens.</summary>
     public event EventHandler<RoutedEventArgs> Opened
@@ -81,30 +81,27 @@ public class Flyout : System.Windows.Controls.ContentControl
         set => SetValue(PlacementProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Replaces the open and close subscriptions when WPF applies a new template.</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
 
-        if (_popup is not null)
+        if (_state.Popup is not null)
         {
-            _popup.Opened -= OnPopupOpened;
-            _popup.Closed -= OnPopupClosed;
+            _state.Popup.Opened -= OnPopupOpened;
+            _state.Popup.Closed -= OnPopupClosed;
         }
 
-        _popup = GetTemplateChild(ElementPopup) as Popup;
+        var popup = GetTemplateChild(ElementPopup) as Popup;
+        _state = _state with { Popup = popup };
 
-        if (_popup is null)
+        if (_state.Popup is null)
         {
             return;
         }
 
-        _popup.Opened += OnPopupOpened;
-        _popup.Closed += OnPopupClosed;
+        _state.Popup.Opened += OnPopupOpened;
+        _state.Popup.Closed += OnPopupClosed;
     }
 
     /// <summary>Opens the flyout without replacing a binding on its open state.</summary>

@@ -166,8 +166,8 @@ public class ContentDialog : ContentControl
         ContentDialogButtonClickEventArgs
     >(nameof(ButtonClicked), RoutingStrategies.Bubble);
 
-    /// <summary>Completes the task returned by <c>ShowAsync</c> with the dialog result.</summary>
-    private TaskCompletionSource<ContentDialogResult>? _tcs;
+    /// <summary>The showing of the dialog.</summary>
+    private ContentDialogState _state;
 
     /// <summary>Initializes a new instance of the <see cref="ContentDialog"/> class.</summary>
     public ContentDialog() => AddHandler(global::Avalonia.Controls.Button.ClickEvent, OnTemplateButtonClick);
@@ -360,7 +360,7 @@ public class ContentDialog : ContentControl
     public async Task<ContentDialogResult> ShowAsync(CancellationToken cancellationToken)
     {
         var presenter = ContentPresenter ?? throw new InvalidOperationException("ContentPresenter is not set");
-        if (_tcs is not null)
+        if (_state.Completion is not null)
         {
             throw new InvalidOperationException("The dialog is already shown.");
         }
@@ -368,7 +368,7 @@ public class ContentDialog : ContentControl
         cancellationToken.ThrowIfCancellationRequested();
 
         var completion = new TaskCompletionSource<ContentDialogResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _tcs = completion;
+        _state = new(completion);
         var tokenRegistration = cancellationToken.UnsafeRegister(
             o => completion.TrySetCanceled((CancellationToken)o!),
             cancellationToken);
@@ -385,7 +385,7 @@ public class ContentDialog : ContentControl
         finally
         {
             await tokenRegistration.DisposeAsync();
-            _tcs = null;
+            _state = default;
             presenter.Content = null;
             OnClosed(result);
         }
@@ -410,7 +410,7 @@ public class ContentDialog : ContentControl
             return;
         }
 
-        _tcs?.TrySetResult(result);
+        _state.Completion?.TrySetResult(result);
     }
 
     /// <summary>Handles a button click. It raises <see cref="ButtonClicked"/> and then hides the dialog with the matching result.</summary>
@@ -443,30 +443,9 @@ public class ContentDialog : ContentControl
     /// <param name="e">The click.</param>
     private void OnTemplateButtonClick(object? sender, RoutedEventArgs e)
     {
-        if (e.Source is not Control source || !ReferenceEquals(source.TemplatedParent, this))
+        if (TemplateButtonSource.Find(e.Source, this, ContentDialogButton.Primary, ContentDialogButton.Secondary, ContentDialogButton.Close) is { } button)
         {
-            return;
-        }
-
-        switch (source.Name)
-        {
-            case "PART_PrimaryButton":
-                {
-                    OnButtonClick(ContentDialogButton.Primary);
-                    break;
-                }
-
-            case "PART_SecondaryButton":
-                {
-                    OnButtonClick(ContentDialogButton.Secondary);
-                    break;
-                }
-
-            case "PART_CloseButton":
-                {
-                    OnButtonClick(ContentDialogButton.Close);
-                    break;
-                }
+            OnButtonClick(button);
         }
     }
 }

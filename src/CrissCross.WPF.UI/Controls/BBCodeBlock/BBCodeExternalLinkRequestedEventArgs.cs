@@ -9,7 +9,7 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Provides the external URI requested by a BBCode hyperlink.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public sealed class BBCodeExternalLinkRequestedEventArgs : EventArgs
 {
     /// <summary>Initializes a new instance of the <see cref="BBCodeExternalLinkRequestedEventArgs"/> class.</summary>
@@ -19,8 +19,4 @@ public sealed class BBCodeExternalLinkRequestedEventArgs : EventArgs
 
     /// <summary>Gets the external URI requested by the user.</summary>
     public Uri Uri { get; }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

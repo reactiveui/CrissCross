@@ -9,10 +9,64 @@ namespace CrissCross.Plot;
 #nullable enable
 
 /// <summary>Generates sample data for plotting and testing.</summary>
-public static class Generate
+public static partial class Generate
 {
     /// <summary>The shared random-walk generator.</summary>
     public static readonly RandomWalker RandomWalker;
+
+    /// <summary>The count used when none is given.</summary>
+    private const int DefaultCount = 51;
+
+    /// <summary>The year used when none is given.</summary>
+    private const int DefaultYear = 2023;
+
+    /// <summary>The mult used when none is given.</summary>
+    private const double DefaultMult = 1000;
+
+    /// <summary>The noise used when none is given.</summary>
+    private const double DefaultNoise = .5;
+
+    /// <summary>The tau used when none is given.</summary>
+    private const double DefaultTau = 5;
+
+    /// <summary>The cycles used when none is given.</summary>
+    private const uint DefaultCycles = 20;
+
+    /// <summary>The points per cycle used when none is given.</summary>
+    private const uint DefaultPointsPerCycle = 1_000;
+
+    /// <summary>The duty used when none is given.</summary>
+    private const double DefaultDuty = .5;
+
+    /// <summary>The point count used when none is given.</summary>
+    private const int DefaultPointCount = 1000;
+
+    /// <summary>The oscillations used when none is given.</summary>
+    private const double DefaultOscillations = 2;
+
+    /// <summary>The sine count used when none is given.</summary>
+    private const int DefaultSineCount = 5;
+
+    /// <summary>The x period used when none is given.</summary>
+    private const double DefaultXPeriod = .2;
+
+    /// <summary>The y period used when none is given.</summary>
+    private const double DefaultYPeriod = .2;
+
+    /// <summary>The multiple used when none is given.</summary>
+    private const double DefaultMultiple = 100;
+
+    /// <summary>The columns used when none is given.</summary>
+    private const int DefaultColumns = 10;
+
+    /// <summary>The rows used when none is given.</summary>
+    private const int DefaultRows = 10;
+
+    /// <summary>The width used when none is given.</summary>
+    private const double DefaultWidth = .1;
+
+    /// <summary>The height used when none is given.</summary>
+    private const double DefaultHeight = .1;
 
     /// <summary>Constant used to preserve a generated sample value.</summary>
     private const double TwoPiFactor = 2;
@@ -50,6 +104,12 @@ public static class Generate
     /// <summary>Constant used to preserve a generated sample value.</summary>
     private const double NonZeroOffsetRatio = .001;
 
+    /// <summary>The distance from a whole number of steps that is put down to rounding.</summary>
+    private const double WholeStepTolerance = 1e-9;
+
+    /// <summary>What to do about a range with too many values.</summary>
+    private const string StepAdvice = "Use a larger step";
+
     /// <summary>Initializes the shared sample data generators in their original order.</summary>
     static Generate()
     {
@@ -65,15 +125,32 @@ public static class Generate
     public static FinancialDataGenerator Financial { get; }
 
     /// <summary>Returns evenly spaced values beginning at the supplied start value.</summary>
+    /// <returns>The generated array of values.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double[] Consecutive() =>
+        Consecutive(DefaultCount, 1, 0);
+
+    /// <summary>Returns evenly spaced values beginning at the supplied start value.</summary>
+    /// <param name="count">Number of values to generate.</param>
+    /// <returns>The generated array of values.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double[] Consecutive(int count) =>
+        Consecutive(count, 1, 0);
+
+    /// <summary>Returns evenly spaced values beginning at the supplied start value.</summary>
+    /// <param name="count">Number of values to generate.</param>
+    /// <param name="delta">Spacing added between consecutive values.</param>
+    /// <returns>The generated array of values.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double[] Consecutive(int count, double delta) =>
+        Consecutive(count, delta, 0);
+
+    /// <summary>Returns evenly spaced values beginning at the supplied start value.</summary>
     /// <param name="count">Number of values to generate.</param>
     /// <param name="delta">Spacing added between consecutive values.</param>
     /// <param name="first">First value in the generated sequence.</param>
     /// <returns>The generated array of values.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    public static double[] Consecutive(int count = 51, double delta = 1, double first = 0)
+    public static double[] Consecutive(int count, double delta, double first)
     {
         var ys = new double[count];
         for (int i = 0; i < ys.Length; i++)
@@ -82,28 +159,6 @@ public static class Generate
         }
 
         return ys;
-    }
-
-    /// <summary>Returns evenly spaced values beginning at the supplied start value.</summary>
-    /// <param name="count">Number of values to generate.</param>
-    /// <param name="start">Starting value or date/time for the generated sequence.</param>
-    /// <param name="timeSpan">Interval added between consecutive date/time values.</param>
-    /// <returns>The generated array of values.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2016",
-        Justification = "DateTime APIs remain for compatibility; DateTimeOffset would break callers and change values.")]
-    public static DateTime[] Consecutive(int count, DateTime start, TimeSpan timeSpan)
-    {
-        var dates = new DateTime[count];
-
-        for (int i = 0; i < count; i++)
-        {
-            dates[i] = start;
-            start += timeSpan;
-        }
-
-        return dates;
     }
 
     /// <summary>Returns evenly spaced values beginning at the supplied start value.</summary>
@@ -130,19 +185,31 @@ public static class Generate
     /// <param name="timeSpan">Interval added between consecutive date/time values.</param>
     /// <returns>The generated array of values.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2016",
-        Justification = "DateTime APIs remain for compatibility; DateTimeOffset would break callers and change values.")]
-    public static DateTime[] ConsecutiveDateTimes(int count, DateTime start, TimeSpan timeSpan) => Consecutive(count, start, timeSpan);
-
-    /// <summary>Returns consecutive date/time values separated by the supplied interval.</summary>
-    /// <param name="count">Number of values to generate.</param>
-    /// <param name="start">Starting value or date/time for the generated sequence.</param>
-    /// <param name="timeSpan">Interval added between consecutive date/time values.</param>
-    /// <returns>The generated array of values.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static DateTimeOffset[] ConsecutiveDateTimes(int count, DateTimeOffset start, TimeSpan timeSpan) => Consecutive(count, start, timeSpan);
+
+    /// <summary>Returns consecutive calendar days beginning at the supplied date.</summary>
+    /// <param name="count">Number of values to generate.</param>
+    /// <returns>The generated array of values.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static DateTimeOffset[] ConsecutiveDays(int count) =>
+        ConsecutiveDays(count, DefaultYear, 1, 1);
+
+    /// <summary>Returns consecutive calendar days beginning at the supplied date.</summary>
+    /// <param name="count">Number of values to generate.</param>
+    /// <param name="year">Year component of the starting date.</param>
+    /// <returns>The generated array of values.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static DateTimeOffset[] ConsecutiveDays(int count, int year) =>
+        ConsecutiveDays(count, year, 1, 1);
+
+    /// <summary>Returns consecutive calendar days beginning at the supplied date.</summary>
+    /// <param name="count">Number of values to generate.</param>
+    /// <param name="year">Year component of the starting date.</param>
+    /// <param name="month">Month component of the starting date.</param>
+    /// <returns>The generated array of values.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static DateTimeOffset[] ConsecutiveDays(int count, int year, int month) =>
+        ConsecutiveDays(count, year, month, 1);
 
     /// <summary>Returns consecutive calendar days beginning at the supplied date.</summary>
     /// <param name="count">Number of values to generate.</param>
@@ -150,30 +217,11 @@ public static class Generate
     /// <param name="month">Month component of the starting date.</param>
     /// <param name="day">Day component of the starting date.</param>
     /// <returns>The generated array of values.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2016",
-        Justification = "DateTime APIs remain for compatibility; DateTimeOffset would break callers and change values.")]
-    public static DateTime[] ConsecutiveDays(int count, int year = 2023, int month = 1, int day = 1)
+    public static DateTimeOffset[] ConsecutiveDays(int count, int year, int month, int day)
     {
-        DateTime start = new(year, month, day, 0, 0, 0, DateTimeKind.Unspecified);
+        DateTimeOffset start = new(year, month, day, 0, 0, 0, TimeSpan.Zero);
         return Consecutive(count, start, TimeSpan.FromDays(1));
     }
-
-    /// <summary>Returns consecutive calendar days beginning at the supplied date.</summary>
-    /// <param name="count">Number of values to generate.</param>
-    /// <param name="start">Starting value or date/time for the generated sequence.</param>
-    /// <returns>The generated array of values.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2016",
-        Justification = "DateTime APIs remain for compatibility; DateTimeOffset would break callers and change values.")]
-    public static DateTime[] ConsecutiveDays(int count, DateTime start) => Consecutive(count, start, TimeSpan.FromDays(1));
 
     /// <summary>Returns consecutive calendar days beginning at the supplied date.</summary>
     /// <param name="count">Number of values to generate.</param>
@@ -184,50 +232,38 @@ public static class Generate
 
     /// <summary>Returns consecutive weekdays beginning at or after the supplied date.</summary>
     /// <param name="count">Number of values to generate.</param>
+    /// <returns>The generated array of values.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static DateTimeOffset[] ConsecutiveWeekdays(int count) =>
+        ConsecutiveWeekdays(count, DefaultYear, 1, 1);
+
+    /// <summary>Returns consecutive weekdays beginning at or after the supplied date.</summary>
+    /// <param name="count">Number of values to generate.</param>
+    /// <param name="year">Year component of the starting date.</param>
+    /// <returns>The generated array of values.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static DateTimeOffset[] ConsecutiveWeekdays(int count, int year) =>
+        ConsecutiveWeekdays(count, year, 1, 1);
+
+    /// <summary>Returns consecutive weekdays beginning at or after the supplied date.</summary>
+    /// <param name="count">Number of values to generate.</param>
+    /// <param name="year">Year component of the starting date.</param>
+    /// <param name="month">Month component of the starting date.</param>
+    /// <returns>The generated array of values.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static DateTimeOffset[] ConsecutiveWeekdays(int count, int year, int month) =>
+        ConsecutiveWeekdays(count, year, month, 1);
+
+    /// <summary>Returns consecutive weekdays beginning at or after the supplied date.</summary>
+    /// <param name="count">Number of values to generate.</param>
     /// <param name="year">Year component of the starting date.</param>
     /// <param name="month">Month component of the starting date.</param>
     /// <param name="day">Day component of the starting date.</param>
     /// <returns>The generated array of values.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2016",
-        Justification = "DateTime APIs remain for compatibility; DateTimeOffset would break callers and change values.")]
-    public static DateTime[] ConsecutiveWeekdays(int count, int year = 2023, int month = 1, int day = 1)
+    public static DateTimeOffset[] ConsecutiveWeekdays(int count, int year, int month, int day)
     {
-        DateTime start = new(year, month, day, 0, 0, 0, DateTimeKind.Unspecified);
+        DateTimeOffset start = new(year, month, day, 0, 0, 0, TimeSpan.Zero);
         return ConsecutiveWeekdays(count, start);
-    }
-
-    /// <summary>Returns consecutive weekdays beginning at or after the supplied date.</summary>
-    /// <param name="count">Number of values to generate.</param>
-    /// <param name="start">Starting value or date/time for the generated sequence.</param>
-    /// <returns>The generated array of values.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2016",
-        Justification = "DateTime APIs remain for compatibility; DateTimeOffset would break callers and change values.")]
-    public static DateTime[] ConsecutiveWeekdays(int count, DateTime start)
-    {
-        var dates = new DateTime[count];
-        var step = TimeSpan.FromDays(1);
-        var i = 0;
-        while (i < count)
-        {
-            while (start.DayOfWeek == DayOfWeek.Saturday || start.DayOfWeek == DayOfWeek.Sunday)
-            {
-                start += step;
-            }
-
-            dates[i] = start;
-            i++;
-            start += step;
-        }
-
-        return dates;
     }
 
     /// <summary>Returns consecutive weekdays beginning at or after the supplied date.</summary>
@@ -237,46 +273,18 @@ public static class Generate
     public static DateTimeOffset[] ConsecutiveWeekdays(int count, DateTimeOffset start)
     {
         var dates = new DateTimeOffset[count];
-        var step = TimeSpan.FromDays(1);
-        var i = 0;
-        while (i < count)
-        {
-            while (start.DayOfWeek == DayOfWeek.Saturday || start.DayOfWeek == DayOfWeek.Sunday)
-            {
-                start += step;
-            }
-
-            dates[i] = start;
-            i++;
-            start += step;
-        }
-
+        FillWeekdays(dates, start, static date => date.DayOfWeek, static date => date + TimeSpan.FromDays(1));
         return dates;
     }
 
     /// <summary>Returns consecutive hourly date/time values.</summary>
     /// <param name="count">Number of values to generate.</param>
     /// <returns>The generated array of values.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2016",
-        Justification = "DateTime APIs remain for compatibility; DateTimeOffset would break callers and change values.")]
-    public static DateTime[] ConsecutiveHours(int count)
+    public static DateTimeOffset[] ConsecutiveHours(int count)
     {
-        var start = new DateTime(2023, 01, 01, 0, 0, 0, DateTimeKind.Unspecified);
+        var start = new DateTimeOffset(2023, 01, 01, 0, 0, 0, TimeSpan.Zero);
         return ConsecutiveHours(count, start);
     }
-
-    /// <summary>Returns consecutive hourly date/time values.</summary>
-    /// <param name="count">Number of values to generate.</param>
-    /// <param name="start">Starting value or date/time for the generated sequence.</param>
-    /// <returns>The generated array of values.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2016",
-        Justification = "DateTime APIs remain for compatibility; DateTimeOffset would break callers and change values.")]
-    public static DateTime[] ConsecutiveHours(int count, DateTime start) => Consecutive(count, start, TimeSpan.FromHours(1));
 
     /// <summary>Returns consecutive hourly date/time values.</summary>
     /// <param name="count">Number of values to generate.</param>
@@ -290,29 +298,7 @@ public static class Generate
     /// <param name="start">Starting value or date/time for the generated sequence.</param>
     /// <returns>The generated array of values.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2016",
-        Justification = "DateTime APIs remain for compatibility; DateTimeOffset would break callers and change values.")]
-    public static DateTime[] ConsecutiveQuarterHours(int count, DateTime start) => Consecutive(count, start, TimeSpan.FromMinutes(QuarterHourMinutes));
-
-    /// <summary>Returns consecutive date/time values at fifteen-minute intervals.</summary>
-    /// <param name="count">Number of values to generate.</param>
-    /// <param name="start">Starting value or date/time for the generated sequence.</param>
-    /// <returns>The generated array of values.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static DateTimeOffset[] ConsecutiveQuarterHours(int count, DateTimeOffset start) => Consecutive(count, start, TimeSpan.FromMinutes(QuarterHourMinutes));
-
-    /// <summary>Returns consecutive date/time values at one-minute intervals.</summary>
-    /// <param name="count">Number of values to generate.</param>
-    /// <param name="start">Starting value or date/time for the generated sequence.</param>
-    /// <returns>The generated array of values.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2016",
-        Justification = "DateTime APIs remain for compatibility; DateTimeOffset would break callers and change values.")]
-    public static DateTime[] ConsecutiveMinutes(int count, DateTime start) => Consecutive(count, start, TimeSpan.FromMinutes(1));
 
     /// <summary>Returns consecutive date/time values at one-minute intervals.</summary>
     /// <param name="count">Number of values to generate.</param>
@@ -326,18 +312,47 @@ public static class Generate
     /// <param name="start">Starting value or date/time for the generated sequence.</param>
     /// <returns>The generated array of values.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2016",
-        Justification = "DateTime APIs remain for compatibility; DateTimeOffset would break callers and change values.")]
-    public static DateTime[] ConsecutiveSeconds(int count, DateTime start) => Consecutive(count, start, TimeSpan.FromSeconds(1));
+    public static DateTimeOffset[] ConsecutiveSeconds(int count, DateTimeOffset start) => Consecutive(count, start, TimeSpan.FromSeconds(1));
 
-    /// <summary>Returns consecutive date/time values at one-second intervals.</summary>
-    /// <param name="count">Number of values to generate.</param>
-    /// <param name="start">Starting value or date/time for the generated sequence.</param>
+    /// <summary>Returns sampled sine-wave values with the requested amplitude, offset, and phase.</summary>
     /// <returns>The generated array of values.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static DateTimeOffset[] ConsecutiveSeconds(int count, DateTimeOffset start) => Consecutive(count, start, TimeSpan.FromSeconds(1));
+    public static double[] Sin() =>
+        Sin(DefaultCount, 1, 0, 1, 0);
+
+    /// <summary>Returns sampled sine-wave values with the requested amplitude, offset, and phase.</summary>
+    /// <param name="count">Number of values to generate.</param>
+    /// <returns>The generated array of values.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double[] Sin(int count) =>
+        Sin(count, 1, 0, 1, 0);
+
+    /// <summary>Returns sampled sine-wave values with the requested amplitude, offset, and phase.</summary>
+    /// <param name="count">Number of values to generate.</param>
+    /// <param name="mult">Amplitude or scale applied to generated values.</param>
+    /// <returns>The generated array of values.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double[] Sin(int count, double mult) =>
+        Sin(count, mult, 0, 1, 0);
+
+    /// <summary>Returns sampled sine-wave values with the requested amplitude, offset, and phase.</summary>
+    /// <param name="count">Number of values to generate.</param>
+    /// <param name="mult">Amplitude or scale applied to generated values.</param>
+    /// <param name="offset">Value added to each generated sample.</param>
+    /// <returns>The generated array of values.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double[] Sin(int count, double mult, double offset) =>
+        Sin(count, mult, offset, 1, 0);
+
+    /// <summary>Returns sampled sine-wave values with the requested amplitude, offset, and phase.</summary>
+    /// <param name="count">Number of values to generate.</param>
+    /// <param name="mult">Amplitude or scale applied to generated values.</param>
+    /// <param name="offset">Value added to each generated sample.</param>
+    /// <param name="oscillations">Number of wave cycles across the samples.</param>
+    /// <returns>The generated array of values.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double[] Sin(int count, double mult, double offset, double oscillations) =>
+        Sin(count, mult, offset, oscillations, 0);
 
     /// <summary>Returns sampled sine-wave values with the requested amplitude, offset, and phase.</summary>
     /// <param name="count">Number of values to generate.</param>
@@ -346,32 +361,31 @@ public static class Generate
     /// <param name="oscillations">Number of wave cycles across the samples.</param>
     /// <param name="phase">Horizontal phase shift expressed as a fraction of a cycle.</param>
     /// <returns>The generated array of values.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    public static double[] Sin(int count = 51, double mult = 1, double offset = 0, double oscillations = 1, double phase = 0)
-    {
-        var sinScale = TwoPiFactor * Math.PI * oscillations / GetIntervals(count);
-        var ys = new double[count];
-        for (int i = 0; i < ys.Length; i++)
-        {
-            ys[i] = (Math.Sin((i * sinScale) + (phase * Math.PI * TwoPiFactor)) * mult) + offset;
-        }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double[] Sin(int count, double mult, double offset, double oscillations, double phase) =>
+        SampleWave(count, mult, offset, oscillations, phase, Math.Sin);
 
-        return ys;
-    }
+    /// <summary>Returns samples of a logistic curve with the requested scale and steepness.</summary>
+    /// <param name="count">Number of values to generate.</param>
+    /// <returns>The generated array of values.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double[] Sigmoidal(int count) =>
+        Sigmoidal(count, 1.0, 1.0);
+
+    /// <summary>Returns samples of a logistic curve with the requested scale and steepness.</summary>
+    /// <param name="count">Number of values to generate.</param>
+    /// <param name="mult">Amplitude or scale applied to generated values.</param>
+    /// <returns>The generated array of values.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double[] Sigmoidal(int count, double mult) =>
+        Sigmoidal(count, mult, 1.0);
 
     /// <summary>Returns samples of a logistic curve with the requested scale and steepness.</summary>
     /// <param name="count">Number of values to generate.</param>
     /// <param name="mult">Amplitude or scale applied to generated values.</param>
     /// <param name="steepness">Slope applied to the logistic curve.</param>
     /// <returns>The generated array of values.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    public static double[] Sigmoidal(int count, double mult = 1.0, double steepness = 1.0)
+    public static double[] Sigmoidal(int count, double mult, double steepness)
     {
         var ys = new double[count];
 
@@ -385,47 +399,79 @@ public static class Generate
     }
 
     /// <summary>Returns sampled cosine-wave values with the requested amplitude, offset, and phase.</summary>
+    /// <returns>The generated array of values.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double[] Cos() =>
+        Cos(DefaultCount, 1, 0, 1, 0);
+
+    /// <summary>Returns sampled cosine-wave values with the requested amplitude, offset, and phase.</summary>
+    /// <param name="count">Number of values to generate.</param>
+    /// <returns>The generated array of values.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double[] Cos(int count) =>
+        Cos(count, 1, 0, 1, 0);
+
+    /// <summary>Returns sampled cosine-wave values with the requested amplitude, offset, and phase.</summary>
+    /// <param name="count">Number of values to generate.</param>
+    /// <param name="mult">Amplitude or scale applied to generated values.</param>
+    /// <returns>The generated array of values.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double[] Cos(int count, double mult) =>
+        Cos(count, mult, 0, 1, 0);
+
+    /// <summary>Returns sampled cosine-wave values with the requested amplitude, offset, and phase.</summary>
+    /// <param name="count">Number of values to generate.</param>
+    /// <param name="mult">Amplitude or scale applied to generated values.</param>
+    /// <param name="offset">Value added to each generated sample.</param>
+    /// <returns>The generated array of values.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double[] Cos(int count, double mult, double offset) =>
+        Cos(count, mult, offset, 1, 0);
+
+    /// <summary>Returns sampled cosine-wave values with the requested amplitude, offset, and phase.</summary>
+    /// <param name="count">Number of values to generate.</param>
+    /// <param name="mult">Amplitude or scale applied to generated values.</param>
+    /// <param name="offset">Value added to each generated sample.</param>
+    /// <param name="oscillations">Number of wave cycles across the samples.</param>
+    /// <returns>The generated array of values.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double[] Cos(int count, double mult, double offset, double oscillations) =>
+        Cos(count, mult, offset, oscillations, 0);
+
+    /// <summary>Returns sampled cosine-wave values with the requested amplitude, offset, and phase.</summary>
     /// <param name="count">Number of values to generate.</param>
     /// <param name="mult">Amplitude or scale applied to generated values.</param>
     /// <param name="offset">Value added to each generated sample.</param>
     /// <param name="oscillations">Number of wave cycles across the samples.</param>
     /// <param name="phase">Horizontal phase shift expressed as a fraction of a cycle.</param>
     /// <returns>The generated array of values.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    public static double[] Cos(int count = 51, double mult = 1, double offset = 0, double oscillations = 1, double phase = 0)
-    {
-        var sinScale = TwoPiFactor * Math.PI * oscillations / GetIntervals(count);
-        var ys = new double[count];
-        for (int i = 0; i < ys.Length; i++)
-        {
-            ys[i] = (Math.Cos((i * sinScale) + (phase * Math.PI * TwoPiFactor)) * mult) + offset;
-        }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double[] Cos(int count, double mult, double offset, double oscillations, double phase) =>
+        SampleWave(count, mult, offset, oscillations, phase, Math.Cos);
 
-        return ys;
-    }
-
-    /// <summary>Returns sine-wave samples with random noise added.</summary>
+    /// <summary>Returns exponentially increasing samples with signal-scaled random noise.</summary>
     /// <param name="count">Number of values to generate.</param>
-    /// <param name="magnitude">Maximum scale of the random perturbation.</param>
     /// <returns>The generated array of values.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2310",
-        Justification = "This obsolete member is retained to preserve the published public API.")]
-    [Obsolete("use Generate.Sin() then Generate.AddNoise()")]
-    public static double[] NoisySin(int count = 51, double magnitude = 1)
-    {
-        var sin = Sin(count);
-        AddNoiseInPlace(sin, magnitude);
-        return sin;
-    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double[] NoisyExponential(int count) =>
+        NoisyExponential(count, DefaultMult, DefaultNoise, DefaultTau);
+
+    /// <summary>Returns exponentially increasing samples with signal-scaled random noise.</summary>
+    /// <param name="count">Number of values to generate.</param>
+    /// <param name="mult">Amplitude or scale applied to generated values.</param>
+    /// <returns>The generated array of values.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double[] NoisyExponential(int count, double mult) =>
+        NoisyExponential(count, mult, DefaultNoise, DefaultTau);
+
+    /// <summary>Returns exponentially increasing samples with signal-scaled random noise.</summary>
+    /// <param name="count">Number of values to generate.</param>
+    /// <param name="mult">Amplitude or scale applied to generated values.</param>
+    /// <param name="noise">Magnitude of random noise relative to the signal.</param>
+    /// <returns>The generated array of values.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double[] NoisyExponential(int count, double mult, double noise) =>
+        NoisyExponential(count, mult, noise, DefaultTau);
 
     /// <summary>Returns exponentially increasing samples with signal-scaled random noise.</summary>
     /// <param name="count">Number of values to generate.</param>
@@ -433,11 +479,7 @@ public static class Generate
     /// <param name="noise">Magnitude of random noise relative to the signal.</param>
     /// <param name="tau">Rate constant controlling the exponential curve.</param>
     /// <returns>The generated array of values.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    public static double[] NoisyExponential(int count, double mult = 1000, double noise = .5, double tau = 5)
+    public static double[] NoisyExponential(int count, double mult, double noise, double tau)
     {
         var values = new double[count];
 
@@ -457,6 +499,51 @@ public static class Generate
     }
 
     /// <summary>Returns samples of a square wave with the requested duty cycle and levels.</summary>
+    /// <returns>The generated array of values.</returns>
+    /// <exception cref="ArgumentException">Thrown when <c>duty &lt; 0 || duty &gt; 1</c>.</exception>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double[] SquareWave() =>
+        SquareWave(DefaultCycles, DefaultPointsPerCycle, DefaultDuty, 0, 1);
+
+    /// <summary>Returns samples of a square wave with the requested duty cycle and levels.</summary>
+    /// <param name="cycles">Number of cycles to generate.</param>
+    /// <returns>The generated array of values.</returns>
+    /// <exception cref="ArgumentException">Thrown when <c>duty &lt; 0 || duty &gt; 1</c>.</exception>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double[] SquareWave(uint cycles) =>
+        SquareWave(cycles, DefaultPointsPerCycle, DefaultDuty, 0, 1);
+
+    /// <summary>Returns samples of a square wave with the requested duty cycle and levels.</summary>
+    /// <param name="cycles">Number of cycles to generate.</param>
+    /// <param name="pointsPerCycle">Number of samples in each cycle.</param>
+    /// <returns>The generated array of values.</returns>
+    /// <exception cref="ArgumentException">Thrown when <c>duty &lt; 0 || duty &gt; 1</c>.</exception>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double[] SquareWave(uint cycles, uint pointsPerCycle) =>
+        SquareWave(cycles, pointsPerCycle, DefaultDuty, 0, 1);
+
+    /// <summary>Returns samples of a square wave with the requested duty cycle and levels.</summary>
+    /// <param name="cycles">Number of cycles to generate.</param>
+    /// <param name="pointsPerCycle">Number of samples in each cycle.</param>
+    /// <param name="duty">Fraction of each cycle assigned to the high level.</param>
+    /// <returns>The generated array of values.</returns>
+    /// <exception cref="ArgumentException">Thrown when <c>duty &lt; 0 || duty &gt; 1</c>.</exception>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double[] SquareWave(uint cycles, uint pointsPerCycle, double duty) =>
+        SquareWave(cycles, pointsPerCycle, duty, 0, 1);
+
+    /// <summary>Returns samples of a square wave with the requested duty cycle and levels.</summary>
+    /// <param name="cycles">Number of cycles to generate.</param>
+    /// <param name="pointsPerCycle">Number of samples in each cycle.</param>
+    /// <param name="duty">Fraction of each cycle assigned to the high level.</param>
+    /// <param name="low">Value used for the low portion of the wave.</param>
+    /// <returns>The generated array of values.</returns>
+    /// <exception cref="ArgumentException">Thrown when <c>duty &lt; 0 || duty &gt; 1</c>.</exception>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double[] SquareWave(uint cycles, uint pointsPerCycle, double duty, double low) =>
+        SquareWave(cycles, pointsPerCycle, duty, low, 1);
+
+    /// <summary>Returns samples of a square wave with the requested duty cycle and levels.</summary>
     /// <param name="cycles">Number of cycles to generate.</param>
     /// <param name="pointsPerCycle">Number of samples in each cycle.</param>
     /// <param name="duty">Fraction of each cycle assigned to the high level.</param>
@@ -464,11 +551,7 @@ public static class Generate
     /// <param name="high">Value used for the high portion of the wave.</param>
     /// <returns>The generated array of values.</returns>
     /// <exception cref="ArgumentException">Thrown when <c>duty &lt; 0 || duty &gt; 1</c>.</exception>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    public static double[] SquareWave(uint cycles = 20, uint pointsPerCycle = 1_000, double duty = .5, double low = 0, double high = 1)
+    public static double[] SquareWave(uint cycles, uint pointsPerCycle, double duty, double low, double high)
     {
         if (duty < 0 || duty > 1)
         {
@@ -502,15 +585,32 @@ public static class Generate
     }
 
     /// <summary>Returns a square-wave approximation formed from odd sine harmonics.</summary>
+    /// <returns>The generated array of values.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double[] SquareWaveFromSines() =>
+        SquareWaveFromSines(DefaultPointCount, DefaultOscillations, DefaultSineCount);
+
+    /// <summary>Returns a square-wave approximation formed from odd sine harmonics.</summary>
+    /// <param name="pointCount">Number of samples in the approximation.</param>
+    /// <returns>The generated array of values.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double[] SquareWaveFromSines(int pointCount) =>
+        SquareWaveFromSines(pointCount, DefaultOscillations, DefaultSineCount);
+
+    /// <summary>Returns a square-wave approximation formed from odd sine harmonics.</summary>
+    /// <param name="pointCount">Number of samples in the approximation.</param>
+    /// <param name="oscillations">Number of wave cycles across the samples.</param>
+    /// <returns>The generated array of values.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double[] SquareWaveFromSines(int pointCount, double oscillations) =>
+        SquareWaveFromSines(pointCount, oscillations, DefaultSineCount);
+
+    /// <summary>Returns a square-wave approximation formed from odd sine harmonics.</summary>
     /// <param name="pointCount">Number of samples in the approximation.</param>
     /// <param name="oscillations">Number of wave cycles across the samples.</param>
     /// <param name="sineCount">Number of odd harmonics to include.</param>
     /// <returns>The generated array of values.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    public static double[] SquareWaveFromSines(int pointCount = 1000, double oscillations = 2, int sineCount = 5)
+    public static double[] SquareWaveFromSines(int pointCount, double oscillations, int sineCount)
     {
         var values = new double[pointCount];
         var deltaX = Math.PI * TwoPiFactor * oscillations / GetIntervals(pointCount);
@@ -562,20 +662,61 @@ public static class Generate
     public static double[] NaN(int count) => Repeating(count, double.NaN);
 
     // TODO: obsolete this
-    /// <summary>Returns values from start to stop at the requested step, including the endpoints.</summary>
+    /// <summary>Returns values from start towards stop one apart. The stop is the last value when the steps reach it.</summary>
+    /// <param name="start">The first value.</param>
+    /// <param name="stop">The value to stop at.</param>
+    /// <returns>The values.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The stop is below the start, or there are too many values.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double[] Range(double start, double stop) => Range(start, stop, 1D, null);
+
+    /// <summary>Returns values from start towards stop at the requested step. The stop is the last value when the step reaches it.</summary>
     /// <param name="start">Starting value or date/time for the generated sequence.</param>
     /// <param name="stop">Ending value for the generated sequence.</param>
     /// <param name="step">Increment between generated values.</param>
     /// <returns>The generated array of values.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    public static double[] Range(double start, double stop, double step = 1)
+    /// <exception cref="ArgumentOutOfRangeException">The step does not lead to the stop, or gives too many values.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double[] Range(double start, double stop, double step) => Range(start, stop, step, null);
+
+    /// <summary>Returns values from start towards stop at the requested step, within limits of its own.</summary>
+    /// <param name="start">The first value.</param>
+    /// <param name="stop">The value to stop at.</param>
+    /// <param name="step">The distance between values.</param>
+    /// <param name="limits">The limits, or <see langword="null"/> to follow <see cref="PlotResourceLimits.Default"/>.</param>
+    /// <returns>The values.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The step does not lead to the stop, or gives too many values.</exception>
+    public static double[] Range(double start, double stop, double step, PlotResourceLimits? limits)
     {
-        var n = (int)Math.Round((stop - start) / step) + 1;
-        return Range(start, stop, n);
+        var limit = (limits ?? PlotResourceLimits.Default).MaximumRangeValues;
+        var intervals = (stop - start) / step;
+        var nearest = Math.Round(intervals);
+        if (Math.Abs(intervals - nearest) <= WholeStepTolerance)
+        {
+            PlotResourceLimits.ThrowIfOver(nearest + 1, limit, nameof(PlotResourceLimits.MaximumRangeValues), nameof(step), StepAdvice);
+            return Range(start, stop, (int)nearest + 1);
+        }
+
+        // The step does not reach the stop, so the values keep the step and end short of it.
+        PlotResourceLimits.ThrowIfOver(Math.Floor(intervals) + 1, limit, nameof(PlotResourceLimits.MaximumRangeValues), nameof(step), StepAdvice);
+        var count = (int)Math.Floor(intervals) + 1;
+        ArgumentOutOfRangeExceptionHelper.ThrowIfNegative(count);
+        var values = new double[count];
+        for (int i = 0; i < values.Length; i++)
+        {
+            values[i] = start + (i * step);
+        }
+
+        return values;
     }
+
+    /// <summary>Returns values from start to stop at the requested step, including the endpoints.</summary>
+    /// <param name="start">Starting value or date/time for the generated sequence.</param>
+    /// <param name="stop">Ending value for the generated sequence.</param>
+    /// <returns>The generated array of values.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double[] RangeWithStep(double start, double stop) =>
+        RangeWithStep(start, stop, 1);
 
     /// <summary>Returns values from start to stop at the requested step, including the endpoints.</summary>
     /// <param name="start">Starting value or date/time for the generated sequence.</param>
@@ -583,11 +724,17 @@ public static class Generate
     /// <param name="step">Increment between generated values.</param>
     /// <returns>The generated array of values.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    public static double[] RangeWithStep(double start, double stop, double step = 1) => Range(start, stop, step);
+    public static double[] RangeWithStep(double start, double stop, double step) => Range(start, stop, step);
+
+    /// <summary>Returns values from start to stop at the requested step, within limits of its own.</summary>
+    /// <param name="start">The first value.</param>
+    /// <param name="stop">The value to stop at.</param>
+    /// <param name="step">The distance between values.</param>
+    /// <param name="limits">The limits, or <see langword="null"/> to follow <see cref="PlotResourceLimits.Default"/>.</param>
+    /// <returns>The values.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The step does not lead to the stop, or gives too many values.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double[] RangeWithStep(double start, double stop, double step, PlotResourceLimits? limits) => Range(start, stop, step, limits);
 
     /// <summary>Returns the requested number of values spanning start through stop.</summary>
     /// <param name="start">Starting value or date/time for the generated sequence.</param>
@@ -600,14 +747,27 @@ public static class Generate
     /// <summary>Returns a two-dimensional array with constant row-major spacing.</summary>
     /// <param name="rows">Number of rows to generate.</param>
     /// <param name="columns">Number of columns to generate.</param>
+    /// <returns>The generated rectangular grid value.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static RectangularGrid<double> Consecutive2D(int rows, int columns) =>
+        Consecutive2D(rows, columns, 1, 0);
+
+    /// <summary>Returns a two-dimensional array with constant row-major spacing.</summary>
+    /// <param name="rows">Number of rows to generate.</param>
+    /// <param name="columns">Number of columns to generate.</param>
+    /// <param name="spacing">Spacing between adjacent values.</param>
+    /// <returns>The generated rectangular grid value.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static RectangularGrid<double> Consecutive2D(int rows, int columns, double spacing) =>
+        Consecutive2D(rows, columns, spacing, 0);
+
+    /// <summary>Returns a two-dimensional array with constant row-major spacing.</summary>
+    /// <param name="rows">Number of rows to generate.</param>
+    /// <param name="columns">Number of columns to generate.</param>
     /// <param name="spacing">Spacing between adjacent values.</param>
     /// <param name="offset">Value added to each generated sample.</param>
     /// <returns>The generated rectangular grid value.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    public static RectangularGrid<double> Consecutive2D(int rows, int columns, double spacing = 1, double offset = 0)
+    public static RectangularGrid<double> Consecutive2D(int rows, int columns, double spacing, double offset)
     {
         var data = new RectangularGrid<double>(rows, columns);
 
@@ -627,28 +787,47 @@ public static class Generate
     /// <summary>Returns a two-dimensional sine pattern for the requested dimensions and periods.</summary>
     /// <param name="width">Number of columns or horizontal extent of the generated data.</param>
     /// <param name="height">Number of rows or vertical extent of the generated data.</param>
-    /// <param name="xPeriod">Horizontal period factor for the generated pattern.</param>
-    /// <param name="yPeriod">Vertical period factor for the generated pattern.</param>
+    /// <returns>The generated rectangular grid value.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static RectangularGrid<double> Sin2D(int width, int height) =>
+        Sin2D(width, height, DefaultXPeriod, DefaultYPeriod, DefaultMultiple);
+
+    /// <summary>Returns a two-dimensional sine pattern for the requested dimensions and periods.</summary>
+    /// <param name="width">Number of columns or horizontal extent of the generated data.</param>
+    /// <param name="height">Number of rows or vertical extent of the generated data.</param>
+    /// <param name="periodX">Horizontal period factor for the generated pattern.</param>
+    /// <returns>The generated rectangular grid value.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static RectangularGrid<double> Sin2D(int width, int height, double periodX) =>
+        Sin2D(width, height, periodX, DefaultYPeriod, DefaultMultiple);
+
+    /// <summary>Returns a two-dimensional sine pattern for the requested dimensions and periods.</summary>
+    /// <param name="width">Number of columns or horizontal extent of the generated data.</param>
+    /// <param name="height">Number of rows or vertical extent of the generated data.</param>
+    /// <param name="periodX">Horizontal period factor for the generated pattern.</param>
+    /// <param name="periodY">Vertical period factor for the generated pattern.</param>
+    /// <returns>The generated rectangular grid value.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static RectangularGrid<double> Sin2D(int width, int height, double periodX, double periodY) =>
+        Sin2D(width, height, periodX, periodY, DefaultMultiple);
+
+    /// <summary>Returns a two-dimensional sine pattern for the requested dimensions and periods.</summary>
+    /// <param name="width">Number of columns or horizontal extent of the generated data.</param>
+    /// <param name="height">Number of rows or vertical extent of the generated data.</param>
+    /// <param name="periodX">Horizontal period factor for the generated pattern.</param>
+    /// <param name="periodY">Vertical period factor for the generated pattern.</param>
     /// <param name="multiple">Intensity multiplier applied to the generated pattern.</param>
     /// <returns>The generated rectangular grid value.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "Naming",
-        "SST1305",
-        Justification = "These coordinate-prefixed parameter names are public named-argument identifiers and cannot be changed compatibly.")]
-    public static RectangularGrid<double> Sin2D(int width, int height, double xPeriod = .2, double yPeriod = .2, double multiple = 100)
+    public static RectangularGrid<double> Sin2D(int width, int height, double periodX, double periodY, double multiple)
     {
         var intensities = new RectangularGrid<double>(height, width);
 
         for (int y = 0; y < height; y++)
         {
-            var siny = Math.Cos(y * yPeriod) * multiple;
+            var siny = Math.Cos(y * periodY) * multiple;
             for (int x = 0; x < width; x++)
             {
-                var sinx = Math.Sin(x * xPeriod) * multiple;
+                var sinx = Math.Sin(x * periodX) * multiple;
                 intensities[y, x] = sinx + siny;
             }
         }
@@ -659,14 +838,27 @@ public static class Generate
     /// <summary>Returns a two-dimensional diagonal gradient spanning the supplied bounds.</summary>
     /// <param name="width">Number of columns or horizontal extent of the generated data.</param>
     /// <param name="height">Number of rows or vertical extent of the generated data.</param>
+    /// <returns>The generated rectangular grid value.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static RectangularGrid<double> Ramp2D(int width, int height) =>
+        Ramp2D(width, height, 0, 1);
+
+    /// <summary>Returns a two-dimensional diagonal gradient spanning the supplied bounds.</summary>
+    /// <param name="width">Number of columns or horizontal extent of the generated data.</param>
+    /// <param name="height">Number of rows or vertical extent of the generated data.</param>
+    /// <param name="min">Inclusive lower bound or starting value.</param>
+    /// <returns>The generated rectangular grid value.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static RectangularGrid<double> Ramp2D(int width, int height, double min) =>
+        Ramp2D(width, height, min, 1);
+
+    /// <summary>Returns a two-dimensional diagonal gradient spanning the supplied bounds.</summary>
+    /// <param name="width">Number of columns or horizontal extent of the generated data.</param>
+    /// <param name="height">Number of rows or vertical extent of the generated data.</param>
     /// <param name="min">Inclusive lower bound or starting value.</param>
     /// <param name="max">Exclusive upper bound or ending value, depending on the operation.</param>
     /// <returns>The generated rectangular grid value.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    public static RectangularGrid<double> Ramp2D(int width, int height, double min = 0, double max = 1)
+    public static RectangularGrid<double> Ramp2D(int width, int height, double min, double max)
     {
         var intensities = new RectangularGrid<double>(height, width);
 
@@ -686,15 +878,32 @@ public static class Generate
     }
 
     /// <summary>Returns rooted vectors sampled across the requested grid.</summary>
+    /// <returns>The generated array of values.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static RootedCoordinateVector[] SampleVectors() =>
+        SampleVectors(DefaultColumns, DefaultRows, 1);
+
+    /// <summary>Returns rooted vectors sampled across the requested grid.</summary>
+    /// <param name="columns">Number of columns to generate.</param>
+    /// <returns>The generated array of values.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static RootedCoordinateVector[] SampleVectors(int columns) =>
+        SampleVectors(columns, DefaultRows, 1);
+
+    /// <summary>Returns rooted vectors sampled across the requested grid.</summary>
+    /// <param name="columns">Number of columns to generate.</param>
+    /// <param name="rows">Number of rows to generate.</param>
+    /// <returns>The generated array of values.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static RootedCoordinateVector[] SampleVectors(int columns, int rows) =>
+        SampleVectors(columns, rows, 1);
+
+    /// <summary>Returns rooted vectors sampled across the requested grid.</summary>
     /// <param name="columns">Number of columns to generate.</param>
     /// <param name="rows">Number of rows to generate.</param>
     /// <param name="oscillations">Number of wave cycles across the samples.</param>
     /// <returns>The generated array of values.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    public static RootedCoordinateVector[] SampleVectors(int columns = 10, int rows = 10, double oscillations = 1)
+    public static RootedCoordinateVector[] SampleVectors(int columns, int rows, double oscillations)
     {
         var xs = Consecutive(columns);
         var ys = Consecutive(rows);
@@ -718,208 +927,65 @@ public static class Generate
         return vectors.ToArray();
     }
 
-    /// <summary>Returns a random walk beginning at the supplied offset.</summary>
-    /// <param name="count">Number of values to generate.</param>
-    /// <param name="mult">Amplitude or scale applied to generated values.</param>
-    /// <param name="offset">Value added to each generated sample.</param>
+    /// <summary>Returns a copy of the input values with random noise added.</summary>
+    /// <param name="input">Source values copied before noise is added.</param>
     /// <returns>The generated array of values.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    public static double[] RandomWalk(int count, double mult = 1, double offset = 0) => RandomData.RandomWalk(count, mult, offset);
-
-    /// <summary>Returns random values in the requested range.</summary>
-    /// <param name="count">Number of values to generate.</param>
-    /// <param name="min">Inclusive lower bound or starting value.</param>
-    /// <param name="max">Exclusive upper bound or ending value, depending on the operation.</param>
-    /// <returns>The generated array of values.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2310",
-        Justification = "This obsolete member is retained to preserve the published public API.")]
-    [Obsolete("use RandomSample()")]
-    public static double[] Random(int count, double min = 0, double max = 1) => RandomSample(count, min, max);
-
-    /// <summary>Returns random values in the requested range.</summary>
-    /// <param name="count">Number of values to generate.</param>
-    /// <param name="min">Inclusive lower bound or starting value.</param>
-    /// <param name="max">Exclusive upper bound or ending value, depending on the operation.</param>
-    /// <returns>The generated array of values.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    public static double[] RandomSample(int count, double min = 0, double max = 1)
-    {
-        ArgumentOutOfRangeExceptionHelper.ThrowIfNegative(count);
-        var values = new double[count];
-        for (int i = 0; i < count; i++)
-        {
-            values[i] = RandomData.RandomNumber(min, max);
-        }
-
-        return values;
-    }
-
-    /// <summary>Returns ascending values with random spacing.</summary>
-    /// <param name="count">Number of values to generate.</param>
-    /// <param name="minDelta">Minimum random increment between values.</param>
-    /// <param name="maxDelta">Maximum random increment between values.</param>
-    /// <returns>The generated array of values.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    public static double[] RandomAscending(int count, double minDelta = 0, double maxDelta = 1)
-    {
-        var values = RandomSample(count, minDelta, maxDelta);
-
-        for (int i = 1; i < count; i++)
-        {
-            values[i] += values[i - 1];
-        }
-
-        return values;
-    }
-
-    /// <summary>Returns values sampled from the requested normal distribution.</summary>
-    /// <param name="count">Number of values to generate.</param>
-    /// <param name="mean">Mean of the normal distribution.</param>
-    /// <param name="stdDev">Standard deviation of the normal distribution.</param>
-    /// <returns>The generated array of values.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    public static double[] RandomNormal(int count, double mean = 0, double stdDev = 1)
-    {
-        ArgumentOutOfRangeExceptionHelper.ThrowIfNegative(count);
-        var values = new double[count];
-        for (int i = 0; i < count; i++)
-        {
-            values[i] = RandomData.RandomNormalNumber(mean, stdDev);
-        }
-
-        return values;
-    }
-
-    /// <summary>Returns a random integer within the requested exclusive upper bound.</summary>
-    /// <param name="max">Exclusive upper bound or ending value, depending on the operation.</param>
-    /// <returns>The generated integer.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int RandomInteger(int max) => RandomData.RandomInteger(max);
-
-    /// <summary>Returns a random integer within the requested exclusive upper bound.</summary>
-    /// <param name="min">Inclusive lower bound or starting value.</param>
-    /// <param name="max">Exclusive upper bound or ending value, depending on the operation.</param>
-    /// <returns>The generated integer.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int RandomInteger(int min, int max) => RandomData.RandomInteger(min, max);
-
-    /// <summary>Returns random integers within the requested bounds.</summary>
-    /// <param name="count">Number of values to generate.</param>
-    /// <param name="max">Exclusive upper bound or ending value, depending on the operation.</param>
-    /// <returns>The generated array of values.</returns>
-    public static int[] RandomIntegers(int count, int max)
-    {
-        ArgumentOutOfRangeExceptionHelper.ThrowIfNegative(count);
-        var values = new int[count];
-        for (int i = 0; i < count; i++)
-        {
-            values[i] = RandomData.RandomInteger(max);
-        }
-
-        return values;
-    }
-
-    /// <summary>Returns random integers within the requested bounds.</summary>
-    /// <param name="count">Number of values to generate.</param>
-    /// <param name="min">Inclusive lower bound or starting value.</param>
-    /// <param name="max">Exclusive upper bound or ending value, depending on the operation.</param>
-    /// <returns>The generated array of values.</returns>
-    public static int[] RandomIntegers(int count, int min, int max)
-    {
-        ArgumentOutOfRangeExceptionHelper.ThrowIfNegative(count);
-        var values = new int[count];
-        for (int i = 0; i < count; i++)
-        {
-            values[i] = RandomData.RandomInteger(min, max);
-        }
-
-        return values;
-    }
-
-    /// <summary>Returns a random number within the requested bounds.</summary>
-    /// <returns>The generated numeric value.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static double RandomNumber() => RandomData.RandomNumber(0, 1);
-
-    /// <summary>Returns a random number within the requested bounds.</summary>
-    /// <param name="max">Exclusive upper bound or ending value, depending on the operation.</param>
-    /// <returns>The generated numeric value.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static double RandomNumber(double max) => RandomData.RandomNumber(0, max);
-
-    /// <summary>Returns a random number within the requested bounds.</summary>
-    /// <param name="min">Inclusive lower bound or starting value.</param>
-    /// <param name="max">Exclusive upper bound or ending value, depending on the operation.</param>
-    /// <returns>The generated numeric value.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static double RandomNumber(double min, double max) => RandomData.RandomNumber(min, max);
-
-    /// <summary>Returns a random number from the requested normal distribution.</summary>
-    /// <param name="mean">Mean of the normal distribution.</param>
-    /// <param name="stdDev">Standard deviation of the normal distribution.</param>
-    /// <returns>The generated numeric value.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    public static double RandomNormalNumber(double mean = 0, double stdDev = 1) => RandomData.RandomNormalNumber(mean, stdDev);
-
-    /// <summary>Returns random numbers within the requested bounds.</summary>
-    /// <param name="count">Number of values to generate.</param>
-    /// <param name="max">Exclusive upper bound or ending value, depending on the operation.</param>
-    /// <returns>The generated array of values.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static double[] RandomNumbers(int count, double max) => Generate.RandomSample(count, 0, max);
-
-    /// <summary>Returns random numbers within the requested bounds.</summary>
-    /// <param name="count">Number of values to generate.</param>
-    /// <param name="min">Inclusive lower bound or starting value.</param>
-    /// <param name="max">Exclusive upper bound or ending value, depending on the operation.</param>
-    /// <returns>The generated array of values.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static double[] RandomNumbers(int count, double min, double max) => Generate.RandomSample(count, min, max);
+    public static double[] AddNoise(double[] input) =>
+        AddNoise(input, 1);
 
     /// <summary>Returns a copy of the input values with random noise added.</summary>
     /// <param name="input">Source values copied before noise is added.</param>
     /// <param name="magnitude">Maximum scale of the random perturbation.</param>
     /// <returns>The generated array of values.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    public static double[] AddNoise(double[] input, double magnitude = 1) => RandomData.AddNoise(input, magnitude);
+    public static double[] AddNoise(double[] input, double magnitude) => RandomData.AddNoise(input, magnitude);
+
+    /// <summary>Adds random noise to each value in the supplied array.</summary>
+    /// <param name="values">Array modified by the operation.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void AddNoiseInPlace(double[] values) =>
+        AddNoiseInPlace(values, 1);
 
     /// <summary>Adds random noise to each value in the supplied array.</summary>
     /// <param name="values">Array modified by the operation.</param>
     /// <param name="magnitude">Maximum scale of the random perturbation.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    public static void AddNoiseInPlace(double[] values, double magnitude = 1) => RandomData.AddNoiseInPlace(values, magnitude);
+    public static void AddNoiseInPlace(double[] values, double magnitude) => RandomData.AddNoiseInPlace(values, magnitude);
+
+    /// <summary>Adds a sine wave to the supplied array and returns that same array.</summary>
+    /// <param name="values">Array modified by the operation.</param>
+    /// <returns>The same array after the sine wave has been added.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double[] AddSinInPlace(double[] values) =>
+        AddSinInPlace(values, 1, 0, 1, 0);
+
+    /// <summary>Adds a sine wave to the supplied array and returns that same array.</summary>
+    /// <param name="values">Array modified by the operation.</param>
+    /// <param name="mult">Amplitude or scale applied to generated values.</param>
+    /// <returns>The same array after the sine wave has been added.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double[] AddSinInPlace(double[] values, double mult) =>
+        AddSinInPlace(values, mult, 0, 1, 0);
+
+    /// <summary>Adds a sine wave to the supplied array and returns that same array.</summary>
+    /// <param name="values">Array modified by the operation.</param>
+    /// <param name="mult">Amplitude or scale applied to generated values.</param>
+    /// <param name="offset">Value added to each generated sample.</param>
+    /// <returns>The same array after the sine wave has been added.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double[] AddSinInPlace(double[] values, double mult, double offset) =>
+        AddSinInPlace(values, mult, offset, 1, 0);
+
+    /// <summary>Adds a sine wave to the supplied array and returns that same array.</summary>
+    /// <param name="values">Array modified by the operation.</param>
+    /// <param name="mult">Amplitude or scale applied to generated values.</param>
+    /// <param name="offset">Value added to each generated sample.</param>
+    /// <param name="oscillations">Number of wave cycles across the samples.</param>
+    /// <returns>The same array after the sine wave has been added.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double[] AddSinInPlace(double[] values, double mult, double offset, double oscillations) =>
+        AddSinInPlace(values, mult, offset, oscillations, 0);
 
     /// <summary>Adds a sine wave to the supplied array and returns that same array.</summary>
     /// <param name="values">Array modified by the operation.</param>
@@ -928,11 +994,7 @@ public static class Generate
     /// <param name="oscillations">Number of wave cycles across the samples.</param>
     /// <param name="phase">Horizontal phase shift expressed as a fraction of a cycle.</param>
     /// <returns>The same array after the sine wave has been added.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    public static double[] AddSinInPlace(double[] values, double mult = 1, double offset = 0, double oscillations = 1, double phase = 0)
+    public static double[] AddSinInPlace(double[] values, double mult, double offset, double oscillations, double phase)
     {
         var sinScale = TwoPiFactor * Math.PI * oscillations / GetIntervals(values.Length);
         for (int i = 0; i < values.Length; i++)
@@ -945,16 +1007,46 @@ public static class Generate
 
     /// <summary>Returns a copy of the supplied array with a sine wave added.</summary>
     /// <param name="values">Array modified by the operation.</param>
+    /// <returns>The generated array of values.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double[] AddSin(double[] values) =>
+        AddSin(values, 1, 0, 1, 0);
+
+    /// <summary>Returns a copy of the supplied array with a sine wave added.</summary>
+    /// <param name="values">Array modified by the operation.</param>
+    /// <param name="mult">Amplitude or scale applied to generated values.</param>
+    /// <returns>The generated array of values.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double[] AddSin(double[] values, double mult) =>
+        AddSin(values, mult, 0, 1, 0);
+
+    /// <summary>Returns a copy of the supplied array with a sine wave added.</summary>
+    /// <param name="values">Array modified by the operation.</param>
+    /// <param name="mult">Amplitude or scale applied to generated values.</param>
+    /// <param name="offset">Value added to each generated sample.</param>
+    /// <returns>The generated array of values.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double[] AddSin(double[] values, double mult, double offset) =>
+        AddSin(values, mult, offset, 1, 0);
+
+    /// <summary>Returns a copy of the supplied array with a sine wave added.</summary>
+    /// <param name="values">Array modified by the operation.</param>
+    /// <param name="mult">Amplitude or scale applied to generated values.</param>
+    /// <param name="offset">Value added to each generated sample.</param>
+    /// <param name="oscillations">Number of wave cycles across the samples.</param>
+    /// <returns>The generated array of values.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static double[] AddSin(double[] values, double mult, double offset, double oscillations) =>
+        AddSin(values, mult, offset, oscillations, 0);
+
+    /// <summary>Returns a copy of the supplied array with a sine wave added.</summary>
+    /// <param name="values">Array modified by the operation.</param>
     /// <param name="mult">Amplitude or scale applied to generated values.</param>
     /// <param name="offset">Value added to each generated sample.</param>
     /// <param name="oscillations">Number of wave cycles across the samples.</param>
     /// <param name="phase">Horizontal phase shift expressed as a fraction of a cycle.</param>
     /// <returns>The generated array of values.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    public static double[] AddSin(double[] values, double mult = 1, double offset = 0, double oscillations = 1, double phase = 0)
+    public static double[] AddSin(double[] values, double mult, double offset, double oscillations, double phase)
     {
         var values2 = new double[values.Length];
         Array.Copy(values, values2, values.Length);
@@ -962,317 +1054,46 @@ public static class Generate
         return values2;
     }
 
-    /// <summary>Returns a random uppercase English letter.</summary>
-    /// <returns>The generated char value.</returns>
-    public static char RandomChar() => (char)('A' + RandomInteger(AlphabetLength));
-
-    /// <summary>Returns a string of random uppercase English letters.</summary>
-    /// <param name="length">Number of characters to generate.</param>
-    /// <returns>The generated string value.</returns>
-    public static string RandomString(int length)
+    /// <summary>Fills an array with consecutive days, leaving out Saturdays and Sundays.</summary>
+    /// <typeparam name="T">The type of the dates.</typeparam>
+    /// <param name="dates">The array to fill.</param>
+    /// <param name="start">The first date to consider.</param>
+    /// <param name="getDay">Gets the day of the week of a date.</param>
+    /// <param name="getNext">Gets the day after a date.</param>
+    internal static void FillWeekdays<T>(T[] dates, T start, Func<T, DayOfWeek> getDay, Func<T, T> getNext)
     {
-        var chars = new char[length];
-
-        for (int i = 0; i < chars.Length; i++)
+        var i = 0;
+        while (i < dates.Length)
         {
-            chars[i] = RandomChar();
-        }
-
-        return new(chars);
-    }
-
-    /// <summary>Returns a random rectangle within the scaled coordinate range.</summary>
-    /// <param name="xMult">Scale applied to horizontal coordinates.</param>
-    /// <param name="yMult">Scale applied to vertical coordinates.</param>
-    /// <param name="width">Number of columns or horizontal extent of the generated data.</param>
-    /// <param name="height">Number of rows or vertical extent of the generated data.</param>
-    /// <returns>The generated CoordinateRect value.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "Naming",
-        "SST1305",
-        Justification = "These coordinate-prefixed parameter names are public named-argument identifiers and cannot be changed compatibly.")]
-    public static CoordinateRect RandomCoordinateRect(double xMult = 1, double yMult = 1, double width = .1, double height = .1)
-    {
-        var center = RandomCoordinates(xMult, yMult);
-        width *= RandomNumber(1, RandomScaleUpperBound);
-        height *= RandomNumber(1, RandomScaleUpperBound);
-        var x1 = center.X - (width / HalvingDivisor * xMult);
-        var x2 = center.X + (width / HalvingDivisor * xMult);
-        var y1 = center.Y - (height / HalvingDivisor * yMult);
-        var y2 = center.Y + (height / HalvingDivisor * yMult);
-        return new(x1, x2, y1, y2);
-    }
-
-    /// <summary>Returns a line between two random coordinates.</summary>
-    /// <param name="xMult">Scale applied to horizontal coordinates.</param>
-    /// <param name="yMult">Scale applied to vertical coordinates.</param>
-    /// <param name="xOffset">Offset added to horizontal coordinates.</param>
-    /// <param name="yOffset">Offset added to vertical coordinates.</param>
-    /// <returns>The generated CoordinateLine value.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "Naming",
-        "SST1305",
-        Justification = "These coordinate-prefixed parameter names are public named-argument identifiers and cannot be changed compatibly.")]
-    public static CoordinateLine RandomCoordinateLine(double xMult = 1, double yMult = 1, double xOffset = 0, double yOffset = 0)
-    {
-        var pt1 = RandomCoordinates(xMult, yMult, xOffset, yOffset);
-        var pt2 = RandomCoordinates(xMult, yMult, xOffset, yOffset);
-        return new(pt1, pt2);
-    }
-
-    /// <summary>Returns one or more randomly generated coordinates.</summary>
-    /// <param name="xMult">Scale applied to horizontal coordinates.</param>
-    /// <param name="yMult">Scale applied to vertical coordinates.</param>
-    /// <param name="xOffset">Offset added to horizontal coordinates.</param>
-    /// <param name="yOffset">Offset added to vertical coordinates.</param>
-    /// <returns>The generated Coordinates value.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "Naming",
-        "SST1305",
-        Justification = "These coordinate-prefixed parameter names are public named-argument identifiers and cannot be changed compatibly.")]
-    public static Coordinates RandomCoordinates(double xMult = 1, double yMult = 1, double xOffset = 0, double yOffset = 0)
-    {
-        var x = (RandomData.RandomNumber() * xMult) + xOffset;
-        var y = (RandomData.RandomNumber() * yMult) + yOffset;
-        return new(x, y);
-    }
-
-    /// <summary>Returns one or more randomly generated coordinates.</summary>
-    /// <param name="count">Number of values to generate.</param>
-    /// <param name="xMult">Scale applied to horizontal coordinates.</param>
-    /// <param name="yMult">Scale applied to vertical coordinates.</param>
-    /// <param name="xOffset">Offset added to horizontal coordinates.</param>
-    /// <param name="yOffset">Offset added to vertical coordinates.</param>
-    /// <returns>The generated array of values.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309",
-        Justification = "Optional defaults are established API; removing them would break source compatibility and change call-site behavior.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "Naming",
-        "SST1305",
-        Justification = "These coordinate-prefixed parameter names are public named-argument identifiers and cannot be changed compatibly.")]
-    public static Coordinates[] RandomCoordinates(int count, double xMult = 1, double yMult = 1, double xOffset = 0, double yOffset = 0)
-    {
-        var cs = new Coordinates[count];
-
-        for (int i = 0; i < count; i++)
-        {
-            cs[i] = RandomCoordinates(xMult, yMult, xOffset, yOffset);
-        }
-
-        return cs;
-    }
-
-    /// <summary>Returns a random coordinate within the supplied axis limits.</summary>
-    /// <returns>The generated Coordinates value.</returns>
-    public static Coordinates RandomLocation()
-    {
-        AxisLimits limits = new(0, 1, 0, 1);
-        return RandomLocation(limits);
-    }
-
-    /// <summary>Returns a random coordinate within the supplied axis limits.</summary>
-    /// <param name="limits">Axis limits containing the generated coordinate.</param>
-    /// <returns>The generated Coordinates value.</returns>
-    public static Coordinates RandomLocation(AxisLimits limits)
-    {
-        var x = (RandomData.RandomNumber() * limits.HorizontalSpan) + limits.Left;
-        var y = (RandomData.RandomNumber() * limits.VerticalSpan) + limits.Bottom;
-        return new(x, y);
-    }
-
-    /// <summary>Returns random coordinates within the unit range or supplied axis limits.</summary>
-    /// <param name="count">Number of values to generate.</param>
-    /// <returns>The generated array of values.</returns>
-    public static Coordinates[] RandomLocations(int count)
-    {
-        ArgumentOutOfRangeExceptionHelper.ThrowIfNegative(count);
-        var coordinates = new Coordinates[count];
-        for (int i = 0; i < count; i++)
-        {
-            coordinates[i] = RandomCoordinates();
-        }
-
-        return coordinates;
-    }
-
-    /// <summary>Returns random coordinates within the unit range or supplied axis limits.</summary>
-    /// <param name="count">Number of values to generate.</param>
-    /// <param name="limits">Axis limits containing the generated coordinate.</param>
-    /// <returns>The generated array of values.</returns>
-    public static Coordinates[] RandomLocations(int count, AxisLimits limits)
-    {
-        ArgumentOutOfRangeExceptionHelper.ThrowIfNegative(count);
-        var coordinates = new Coordinates[count];
-        for (int i = 0; i < count; i++)
-        {
-            coordinates[i] = RandomLocation(limits);
-        }
-
-        return coordinates;
-    }
-
-    /// <summary>Returns a randomly generated OHLC sample, optionally assigned to the supplied date.</summary>
-    /// <returns>The generated OHLC value.</returns>
-    public static OHLC RandomOHLC()
-    {
-        var values = RandomData.RandomOHLCs(1);
-        return values[0];
-    }
-
-    /// <summary>Returns a randomly generated OHLC sample, optionally assigned to the supplied date.</summary>
-    /// <param name="date">Date assigned to the generated sample.</param>
-    /// <returns>The generated OHLC value.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2016",
-        Justification = "DateTime APIs remain for compatibility; DateTimeOffset would break callers and change values.")]
-    public static OHLC RandomOHLC(DateTime date)
-    {
-        var ohlc = RandomOHLC();
-        ohlc.DateTime = date;
-        return ohlc;
-    }
-
-    /// <summary>Returns randomly generated OHLC samples.</summary>
-    /// <param name="count">Number of values to generate.</param>
-    /// <returns>The generated list of samples.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static List<OHLC> RandomOHLCs(int count) => RandomData.RandomOHLCs(count);
-
-    /// <summary>Returns randomly generated OHLC samples.</summary>
-    /// <param name="count">Number of values to generate.</param>
-    /// <param name="startDate">Date of the first generated sample.</param>
-    /// <returns>The generated list of samples.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2016",
-        Justification = "DateTime APIs remain for compatibility; DateTimeOffset would break callers and change values.")]
-    public static List<OHLC> RandomOHLCs(int count, DateTime startDate) => RandomData.RandomOHLCs(count, startDate);
-
-    /// <summary>Returns a box plot summary of randomly sampled values at the supplied position.</summary>
-    /// <param name="position">Horizontal position assigned to the generated box.</param>
-    /// <returns>The generated Box value.</returns>
-    public static Box RandomBox(double position)
-    {
-        const int n = 50;
-        var mean = RandomData.RandomNumber(BoxDistributionMaximum);
-        var stdDev = RandomData.RandomNumber(BoxDistributionMaximum);
-
-        var values = Generate.RandomNormal(n, mean, stdDev);
-        Array.Sort(values);
-        var min = values[0];
-        var q1 = values[n / QuartileDivisor];
-        var median = values[n / HalvingDivisor];
-        var q3 = values[UpperQuartileMultiplier * n / QuartileDivisor];
-        var max = values[n - 1];
-
-        return new Box { Position = position, WhiskerMin = min, BoxMin = q1, BoxMiddle = median, BoxMax = q3, WhiskerMax = max, };
-    }
-
-    /// <summary>Returns a randomly selected hue.</summary>
-    /// <returns>The generated Color value.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Color RandomHue() => Color.RandomHue();
-
-    /// <summary>Returns a randomly generated color, optionally limited by a channel maximum.</summary>
-    /// <returns>The generated Color value.</returns>
-    public static Color RandomColor()
-    {
-        var r = RandomData.RandomByte();
-        var g = RandomData.RandomByte();
-        var b = RandomData.RandomByte();
-        return new(r, g, b);
-    }
-
-    /// <summary>Returns a randomly generated color, optionally limited by a channel maximum.</summary>
-    /// <param name="max">Exclusive upper bound or ending value, depending on the operation.</param>
-    /// <returns>The generated Color value.</returns>
-    public static Color RandomColor(byte max)
-    {
-        var r = (byte)RandomData.RandomInteger(max);
-        var g = (byte)RandomData.RandomInteger(max);
-        var b = (byte)RandomData.RandomInteger(max);
-        return new(r, g, b);
-    }
-
-    /// <summary>Returns a randomly generated color, optionally limited by a channel maximum.</summary>
-    /// <param name="colormap">Colormap used to convert a random value to a color.</param>
-    /// <returns>The generated Color value.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Color RandomColor(IColormap colormap) => colormap.GetColor(RandomData.RandomNumber());
-
-    /// <summary>Returns colors sampled from the supplied colormap.</summary>
-    /// <param name="count">Number of values to generate.</param>
-    /// <param name="colormap">Colormap used to convert a random value to a color.</param>
-    /// <returns>The generated array of values.</returns>
-    public static Color[] RandomColors(int count, IColormap colormap)
-    {
-        var samples = RandomSample(count);
-        var colors = new Color[count];
-        for (int i = 0; i < count; i++)
-        {
-            colors[i] = colormap.GetColor(samples[i]);
-        }
-
-        return colors;
-    }
-
-    /// <summary>Returns a randomly selected marker shape.</summary>
-    /// <returns>The generated MarkerShape value.</returns>
-    public static MarkerShape RandomMarkerShape()
-    {
-        var markerShapes = GetMarkerShapes();
-
-        var i = RandomInteger(markerShapes.Length);
-        return markerShapes[i];
-    }
-
-    /// <summary>Returns a randomly selected marker shape that is not line-only.</summary>
-    /// <returns>The generated MarkerShape value.</returns>
-    public static MarkerShape RandomFilledMarkerShape()
-    {
-        var allMarkerShapes = GetMarkerShapes();
-        List<MarkerShape> filledMarkerShapes = new();
-        foreach (var markerShape in allMarkerShapes)
-        {
-            if (!markerShape.IsLineOnly())
+            while (getDay(start) is DayOfWeek.Saturday or DayOfWeek.Sunday)
             {
-                filledMarkerShapes.Add(markerShape);
+                start = getNext(start);
             }
+
+            dates[i] = start;
+            i++;
+            start = getNext(start);
         }
-
-        var markerShapes = filledMarkerShapes.ToArray();
-
-        var i = RandomInteger(markerShapes.Length);
-        return markerShapes[i];
     }
 
-    /// <summary>Returns a line between two random locations.</summary>
-    /// <returns>The generated CoordinateLine value.</returns>
-    public static CoordinateLine RandomLine() => new(RandomLocation(), RandomLocation());
-
-    /// <summary>Returns a randomly selected line pattern.</summary>
-    /// <returns>The generated LinePattern value.</returns>
-    public static LinePattern RandomLinePattern()
+    /// <summary>Samples a periodic function over evenly spaced angles.</summary>
+    /// <param name="count">Number of values to generate.</param>
+    /// <param name="mult">Amplitude applied to each value.</param>
+    /// <param name="offset">Value added to each sample.</param>
+    /// <param name="oscillations">Number of wave cycles across the samples.</param>
+    /// <param name="phase">Shift expressed as a fraction of a cycle.</param>
+    /// <param name="wave">The function of an angle in radians.</param>
+    /// <returns>The samples.</returns>
+    internal static double[] SampleWave(int count, double mult, double offset, double oscillations, double phase, Func<double, double> wave)
     {
-        var linePatterns = LinePattern.GetAllPatterns();
-        var i = RandomInteger(linePatterns.Length);
-        return linePatterns[i];
+        var angleStep = TwoPiFactor * Math.PI * oscillations / GetIntervals(count);
+        var ys = new double[count];
+        for (int i = 0; i < ys.Length; i++)
+        {
+            ys[i] = (wave((i * angleStep) + (phase * Math.PI * TwoPiFactor)) * mult) + offset;
+        }
+
+        return ys;
     }
 
     /// <summary>Returns evenly spaced values between the supplied endpoints.</summary>
@@ -1292,20 +1113,10 @@ public static class Generate
         return values;
     }
 
-    /// <summary>Returns the marker values using the overload available on each target framework.</summary>
+    /// <summary>Gets every marker shape.</summary>
     /// <returns>The values defined by <see cref="MarkerShape"/>.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "Performance",
-        "CA2263",
-        Justification = "The generic overload is unavailable on the net47 target.")]
-    private static MarkerShape[] GetMarkerShapes()
-    {
-#if NET5_0_OR_GREATER
-        return Enum.GetValues<MarkerShape>();
-#else
-        return (MarkerShape[])Enum.GetValues(typeof(MarkerShape));
-#endif
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static MarkerShape[] GetMarkerShapes() => Enum.GetValues<MarkerShape>();
 
     /// <summary>Counts the spaces between evenly spaced values.</summary>
     /// <param name="count">The number of values.</param>

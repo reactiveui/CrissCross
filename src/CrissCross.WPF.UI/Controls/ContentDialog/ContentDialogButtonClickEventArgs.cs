@@ -12,13 +12,9 @@ namespace CrissCross.WPF.UI.Controls;
 /// <param name="routedEvent">The button click event that carries these details.</param>
 /// <param name="source">The dialog that raised the event.</param>
 /// <seealso cref="RoutedEventArgs" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class ContentDialogButtonClickEventArgs(RoutedEvent routedEvent, object source) : RoutedEventArgs(routedEvent, source)
 {
     /// <summary>Gets the dialog button that raised the event: primary, secondary, or close.</summary>
     public required ContentDialogButton Button { get; init; }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

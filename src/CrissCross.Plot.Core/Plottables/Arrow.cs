@@ -64,78 +64,13 @@ public class Arrow : IPlottable, IHasArrow, IHasLegendText
     /// <summary>Gets or sets the arrowhead width.</summary>
     public float ArrowheadWidth { get => ArrowStyle.ArrowheadWidth; set => ArrowStyle.ArrowheadWidth = value; }
 
-    /// <summary>Gets or sets the obsolete label alias for <see cref="LegendText"/>.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2310:Deprecated public API",
-        Justification = "Retained as an obsolete compatibility alias for the established public API.")]
-    [Obsolete("use LegendText")]
-    public string Label { get => LegendText; set => LegendText = value; }
-
-    /// <summary>Gets or sets the obsolete arrow color.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2310:Deprecated public API",
-        Justification = "Retained as an obsolete compatibility member for the established public API.")]
-    [Obsolete("use ArrowLineColor or ArrowFillColor", true)]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public Color ArrowColor { get; set; }
-
-    /// <summary>Gets or sets the obsolete color alias.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2310:Deprecated public API",
-        Justification = "Retained as an obsolete compatibility member for the established public API.")]
-    [Obsolete("use ArrowLineColor or ArrowFillColor", true)]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public Color Color { get; set; }
-
-    /// <summary>Gets or sets the obsolete arrow offset.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2310:Deprecated public API",
-        Justification = "Retained as an obsolete compatibility member for the established public API.")]
-    [Obsolete("use ArrowOffset", true)]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public float Offset { get; set; }
-
-    /// <summary>Gets or sets the obsolete minimum arrow length.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2310:Deprecated public API",
-        Justification = "Retained as an obsolete compatibility member for the established public API.")]
-    [Obsolete("use ArrowMinimumLength", true)]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public float MinimumLength { get; set; }
-
-    /// <summary>Gets or sets the obsolete line width.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2310:Deprecated public API",
-        Justification = "Retained as an obsolete compatibility member for the established public API.")]
-    [Obsolete("use ArrowLineWidth", true)]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public float LineWidth { get; set; }
-
-    /// <summary>Gets or sets the obsolete arrow line style.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2310:Deprecated public API",
-        Justification = "Retained as an obsolete compatibility member for the established public API.")]
-    [Obsolete("use ArrowLineWidth, ArrowLineColor, or ArrowStyle.LineStyle", true)]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public LineStyle LineStyle { get => ArrowStyle.LineStyle; set => ArrowStyle.LineStyle = value; }
-
     /// <summary>Gets or sets the shape used to render the arrowhead.</summary>
     public IArrowShape ArrowShape { get; set; } = new ArrowShapes.Single();
 
     /// <summary>Gets the axis limits covering the base and tip coordinates.</summary>
     /// <returns>The minimum and maximum axis values required by the arrow.</returns>
-    public AxisLimits GetAxisLimits() => new(
-        Math.Min(Base.X, Tip.X),
-        Math.Max(Base.X, Tip.X),
-        Math.Min(Base.Y, Tip.Y),
-        Math.Max(Base.Y, Tip.Y));
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public AxisLimits GetAxisLimits() => AxisLimits.NoLimits.Expanded(Base).Expanded(Tip);
 
     /// <summary>Renders the arrow on the supplied canvas.</summary>
     /// <param name="rp">The render pack containing the canvas and paint.</param>

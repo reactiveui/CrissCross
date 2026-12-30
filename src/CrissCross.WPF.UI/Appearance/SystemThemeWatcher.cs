@@ -32,6 +32,12 @@ public static class SystemThemeWatcher
     /// <summary>The windows registered for native settings-change messages.</summary>
     private static readonly ICollection<ObservedWindow> _observedWindows = [];
 
+    /// <summary>The one hook added to and removed from watched windows.</summary>
+    private static readonly HwndSourceHook Hook = WndProc;
+
+    /// <summary>Gets the number of windows with a settings-change callback.</summary>
+    internal static int ObservedWindowCount => _observedWindows.Count;
+
     /// <summary>Watches for Windows theme changes using the Mica backdrop and Windows accent colors.</summary>
     /// <param name="window">The window to watch, or <see langword="null"/> to do nothing.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -76,17 +82,7 @@ public static class SystemThemeWatcher
             ObserveWindowWhenLoaded(window, backdrop, updateAccents, forceBackgroundReplace);
         }
 
-        if (_observedWindows.Count != 0 || ApplicationThemeManager.GetAppTheme() != ApplicationTheme.Unknown)
-        {
-            return;
-        }
-
-#if DEBUG
-        System.Diagnostics.Debug.WriteLine(
-            $"INFO | {typeof(SystemThemeWatcher)} changed the app theme on initialization.",
-            nameof(SystemThemeWatcher));
-#endif
-        ApplicationThemeManager.ApplySystemTheme(updateAccents);
+        ApplyFirstTheme(_observedWindows.Count, ApplicationThemeManager.GetAppTheme(), updateAccents);
     }
 
     /// <summary>Stops watching the window and removes its system message callback.</summary>
@@ -104,32 +100,72 @@ public static class SystemThemeWatcher
             throw new InvalidOperationException("You cannot unwatch a window that is not yet loaded.");
         }
 
-        var windowHandle = new WindowInteropHelper(window).Handle;
-        if (windowHandle == IntPtr.Zero)
-        {
-            throw new InvalidOperationException(WindowHandleUnavailableMessage);
-        }
-
-        ObservedWindow? observedWindow = null;
-        foreach (var candidate in _observedWindows)
-        {
-            if (candidate.Handle != windowHandle)
-            {
-                continue;
-            }
-
-            observedWindow = candidate;
-            break;
-        }
-
-        if (observedWindow is null)
+        if (Find(HandleOf(window)) is not { } observedWindow)
         {
             return;
         }
 
-        observedWindow.RemoveHook(WndProc);
+        observedWindow.RemoveHook(Hook);
 
         _ = _observedWindows.Remove(observedWindow);
+    }
+
+    /// <summary>Gives a newly watched window the app's theme, when the app has one.</summary>
+    /// <param name="window">The window.</param>
+    /// <param name="theme">The app's theme.</param>
+    /// <param name="backdrop">The backdrop for the window.</param>
+    internal static void ApplyKnownTheme(Window? window, ApplicationTheme theme, WindowBackdropType backdrop)
+    {
+        if (theme == ApplicationTheme.Unknown)
+        {
+            return;
+        }
+
+        WindowBackgroundManager.UpdateBackground(window, theme, backdrop);
+    }
+
+    /// <summary>Gives the app the system theme before the first window is watched, when it has no theme yet.</summary>
+    /// <param name="watched">The number of windows already watched.</param>
+    /// <param name="current">The theme the app has.</param>
+    /// <param name="updateAccents">Whether to refresh the app's accent colors.</param>
+    internal static void ApplyFirstTheme(int watched, ApplicationTheme current, bool updateAccents)
+    {
+        if (watched != 0 || current != ApplicationTheme.Unknown)
+        {
+            return;
+        }
+
+#if DEBUG
+        System.Diagnostics.Debug.WriteLine(
+            $"INFO | {typeof(SystemThemeWatcher)} changed the app theme on initialization.",
+            nameof(SystemThemeWatcher));
+#endif
+        ApplicationThemeManager.ApplySystemTheme(updateAccents);
+    }
+
+    /// <summary>Refreshes the registered window when Windows reports a settings change.</summary>
+    /// <param name="windowHandle">The native handle of the window that received the message.</param>
+    /// <param name="msg">The Windows message identifier.</param>
+    /// <param name="wordParameter">The first native message argument. The callback ignores it.</param>
+    /// <param name="longParameter">The second native message argument. The callback ignores it.</param>
+    /// <param name="handled">The message's handled flag. The callback leaves it unchanged.</param>
+    /// <returns>A zero native result.</returns>
+    internal static IntPtr WndProc(
+        IntPtr windowHandle,
+        int msg,
+        IntPtr wordParameter,
+        IntPtr longParameter,
+        ref bool handled)
+    {
+        _ = wordParameter;
+        _ = longParameter;
+
+        if (msg == (int)User32.WindowMessage.WININICHANGE)
+        {
+            UpdateObservedWindow(windowHandle);
+        }
+
+        return IntPtr.Zero;
     }
 
     /// <summary>Registers the native handle of a window that has loaded.</summary>
@@ -138,20 +174,13 @@ public static class SystemThemeWatcher
     /// <param name="updateAccents">Whether to refresh the app's accent colors on a theme change.</param>
     /// <param name="forceBackgroundReplace">The replacement preference to record with the window.</param>
     /// <exception cref="InvalidOperationException">The loaded window has no native handle.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void ObserveLoadedWindow(
         Window window,
         WindowBackdropType backdrop,
         bool updateAccents,
-        bool forceBackgroundReplace)
-    {
-        var windowHandle = new WindowInteropHelper(window).Handle;
-        if (windowHandle == IntPtr.Zero)
-        {
-            throw new InvalidOperationException(WindowHandleUnavailableMessage);
-        }
-
-        ObserveLoadedHandle(new(windowHandle, backdrop, forceBackgroundReplace, updateAccents));
-    }
+        bool forceBackgroundReplace) =>
+        ObserveLoadedHandle(new(HandleOf(window), backdrop, forceBackgroundReplace, updateAccents));
 
     /// <summary>Waits for the window's load event before registering its native handle.</summary>
     /// <param name="window">The window that has not loaded.</param>
@@ -163,22 +192,14 @@ public static class SystemThemeWatcher
         WindowBackdropType backdrop,
         bool updateAccents,
         bool forceBackgroundReplace) =>
-        window.Loaded += (_, _) =>
-        {
-            var windowHandle = new WindowInteropHelper(window).Handle;
-            if (windowHandle == IntPtr.Zero)
-            {
-                throw new InvalidOperationException(WindowHandleUnavailableMessage);
-            }
-
-            ObserveLoadedHandle(new(windowHandle, backdrop, forceBackgroundReplace, updateAccents));
-        };
+        window.Loaded += (_, _) => ObserveLoadedWindow(window, backdrop, updateAccents, forceBackgroundReplace);
 
     /// <summary>Attaches a settings-change callback and applies the known app theme to the window.</summary>
     /// <param name="observedWindow">The window source, backdrop and accent settings to register.</param>
     private static void ObserveLoadedHandle(ObservedWindow observedWindow)
     {
-        if (observedWindow.HasHook)
+        // A second hook would stay behind when the window is unwatched.
+        if (Find(observedWindow.Handle) is not null)
         {
             return;
         }
@@ -188,44 +209,10 @@ public static class SystemThemeWatcher
             $"INFO | {observedWindow.Handle} ({observedWindow.RootVisual?.Title}) registered as watched window.",
             nameof(SystemThemeWatcher));
 #endif
-        observedWindow.AddHook(WndProc);
+        observedWindow.AddHook(Hook);
         _observedWindows.Add(observedWindow);
 
-        var currentApplicationTheme = ApplicationThemeManager.GetAppTheme();
-        if (observedWindow.RootVisual is null || currentApplicationTheme == ApplicationTheme.Unknown)
-        {
-            return;
-        }
-
-        WindowBackgroundManager.UpdateBackground(
-            observedWindow.RootVisual,
-            currentApplicationTheme,
-            observedWindow.Backdrop);
-    }
-
-    /// <summary>Refreshes the registered window when Windows reports a settings change.</summary>
-    /// <param name="windowHandle">The native handle of the window that received the message.</param>
-    /// <param name="msg">The Windows message identifier.</param>
-    /// <param name="wordParameter">The first native message argument. The callback ignores it.</param>
-    /// <param name="longParameter">The second native message argument. The callback ignores it.</param>
-    /// <param name="handled">The message's handled flag. The callback leaves it unchanged.</param>
-    /// <returns>A zero native result.</returns>
-    private static IntPtr WndProc(
-        IntPtr windowHandle,
-        int msg,
-        IntPtr wordParameter,
-        IntPtr longParameter,
-        ref bool handled)
-    {
-        _ = wordParameter;
-        _ = longParameter;
-
-        if (msg == (int)User32.WM.WININICHANGE)
-        {
-            UpdateObservedWindow(windowHandle);
-        }
-
-        return IntPtr.Zero;
+        ApplyKnownTheme(observedWindow.RootVisual, ApplicationThemeManager.GetAppTheme(), observedWindow.Backdrop);
     }
 
     /// <summary>Applies the Windows theme to the app and updates the registered window's backdrop.</summary>
@@ -237,19 +224,7 @@ public static class SystemThemeWatcher
             return;
         }
 
-        ObservedWindow? observedWindow = null;
-        foreach (var candidate in _observedWindows)
-        {
-            if (candidate.Handle != windowHandle)
-            {
-                continue;
-            }
-
-            observedWindow = candidate;
-            break;
-        }
-
-        if (observedWindow is null)
+        if (Find(windowHandle) is not { } observedWindow)
         {
             return;
         }
@@ -264,14 +239,36 @@ public static class SystemThemeWatcher
             nameof(SystemThemeWatcher));
 #endif
 
-        if (observedWindow.RootVisual is null)
-        {
-            return;
-        }
-
+        // A window without a root visual is ignored there.
         WindowBackgroundManager.UpdateBackground(
             observedWindow.RootVisual,
             currentApplicationTheme,
             observedWindow.Backdrop);
+    }
+
+    /// <summary>Reads the native handle of a window.</summary>
+    /// <param name="window">The window.</param>
+    /// <returns>The handle.</returns>
+    /// <exception cref="InvalidOperationException">The window has no native handle.</exception>
+    private static IntPtr HandleOf(Window window)
+    {
+        var windowHandle = new WindowInteropHelper(window).Handle;
+        return windowHandle == IntPtr.Zero ? throw new InvalidOperationException(WindowHandleUnavailableMessage) : windowHandle;
+    }
+
+    /// <summary>Finds the watched window with a handle.</summary>
+    /// <param name="windowHandle">The handle.</param>
+    /// <returns>The watched window, or null.</returns>
+    private static ObservedWindow? Find(IntPtr windowHandle)
+    {
+        foreach (var candidate in _observedWindows)
+        {
+            if (candidate.Handle == windowHandle)
+            {
+                return candidate;
+            }
+        }
+
+        return null;
     }
 }

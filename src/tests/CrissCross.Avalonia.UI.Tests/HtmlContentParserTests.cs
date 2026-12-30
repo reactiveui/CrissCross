@@ -20,13 +20,25 @@ public sealed class HtmlContentParserTests
     /// <summary>The number of documents to read.</summary>
     private const int Iterations = 2_000;
 
-    /// <summary>Checks any document is read into pieces that follow each other, with values the editor can show.</summary>
+    /// <summary>The most rows or columns one cell may span.</summary>
+    private const int MostSpan = 1_000;
+
+    /// <summary>A second cell which starts past the widest span makes the table one column too wide.</summary>
+    private const string OneColumnTooMany =
+        "<table href=\"0\" style=\"font-size:\">x<td colspan=\"2147483647\" style=\"text-align:left,right\">x<td width=\",\" style=\"background:1em\">x";
+
+    /// <summary>
+    /// Checks a document is refused exactly when one of its tables is over a limit, and is otherwise read into pieces
+    /// that follow each other, with values the editor can show.
+    /// </summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
     public async Task AnyDocument_IsReadIntoPiecesInOrder()
     {
         await Assert.That(HtmlContentParser.Parse(null)).IsEmpty();
-        HtmlDocuments.Any.Sample(static html => IsInOrder(HtmlContentParser.Parse(html)), iter: Iterations);
+        await Assert.That(IsOverATableLimit(OneColumnTooMany)).IsTrue();
+        await Assert.That(static () => HtmlContentParser.Parse(OneColumnTooMany)).Throws<InvalidDataException>();
+        HtmlDocuments.Any.Sample(IsReadAsItsTablesAllow, iter: Iterations);
     }
 
     /// <summary>Checks an alignment is used when it is a name.</summary>
@@ -87,7 +99,7 @@ public sealed class HtmlContentParserTests
     /// <param name="expected">The markers.</param>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
-    [Arguments("<ul><li>a</li></ul>", "• ")]
+    [Arguments("<ul><li>a</li></ul>", "\u2022 ")] // bullet
     [Arguments("<ol><li>a</li><li>b</li></ol>", "1. 2. ")]
     [Arguments("<ol start='5'><li>a</li><li value='9'>b</li><li>c</li></ol>", "5. 9. 10. ")]
     [Arguments("<ol start='x'><li>a</li><div></div><li value='y'>b</li></ol>", "1. 2. ")]
@@ -177,6 +189,115 @@ public sealed class HtmlContentParserTests
     [Arguments("  ", "")]
     [Arguments("<p> a <b>b</b></p>", "a b")]
     public async Task PlainText_HasNoTags(string? html, string expected) => await Assert.That(HtmlContentParser.ToPlainText(html)).IsEqualTo(expected);
+
+    /// <summary>Reads a document, which must be refused just when the model says a table is over a limit.</summary>
+    /// <param name="html">The document.</param>
+    /// <returns>True when it was refused or read as it should be.</returns>
+    private static bool IsReadAsItsTablesAllow(string html)
+    {
+        var isOver = IsOverATableLimit(html);
+        IReadOnlyList<TextSegment> segments;
+        try
+        {
+            segments = HtmlContentParser.Parse(html);
+        }
+        catch (InvalidDataException)
+        {
+            return isOver;
+        }
+
+        return !isOver && IsInOrder(segments);
+    }
+
+    /// <summary>Lays out the cells of every table, and compares the grids with the limits.</summary>
+    /// <param name="html">The document.</param>
+    /// <returns>True when one table is too wide or has too many cells, or the cells of all of them are too many.</returns>
+    private static bool IsOverATableLimit(string html)
+    {
+        var limits = ControlResourceLimits.Default;
+        var covered = 0L;
+        var isOver = false;
+        foreach (var table in HtmlDocumentNormalizer.ParseBody(html, limits).QuerySelectorAll("table"))
+        {
+            var (rows, columns, cells) = LayOut(table);
+            covered += cells;
+            isOver |= columns > limits.MaximumTableColumns || rows * columns > limits.MaximumTableCells;
+        }
+
+        return isOver || covered > limits.MaximumDocumentTableCells;
+    }
+
+    /// <summary>Puts each cell in the first column of its row that no earlier cell covers.</summary>
+    /// <param name="table">The table.</param>
+    /// <returns>The size of its grid, and the sum of the areas of its cells.</returns>
+    private static Drawn<long, long, long> LayOut(HtmlNode table)
+    {
+        var placed = new List<Drawn<long, long, long, long>>();
+        long row = 0;
+        long rows = 0;
+        long columns = 0;
+        long cells = 0;
+        foreach (var line in table.QuerySelectorAll("tr"))
+        {
+            if (line.Closest(new(table.LocalName)) != table)
+            {
+                continue;
+            }
+
+            long column = 0;
+            foreach (var cell in line.Children)
+            {
+                if (cell.LocalName is not ("td" or "th"))
+                {
+                    continue;
+                }
+
+                while (IsCovered(placed, row, column))
+                {
+                    column++;
+                }
+
+                var tall = ReadSpan(cell, "rowspan");
+                var wide = ReadSpan(cell, "colspan");
+                placed.Add(Drawn.Of(row, column, tall, wide));
+                column += wide;
+                columns = Math.Max(columns, column);
+                rows = Math.Max(rows, row + tall);
+                cells += tall * wide;
+            }
+
+            row++;
+        }
+
+        return new(Math.Max(rows, row), columns, cells);
+    }
+
+    /// <summary>Tells whether a place in the grid belongs to a cell.</summary>
+    /// <param name="placed">The cells.</param>
+    /// <param name="row">The row.</param>
+    /// <param name="column">The column.</param>
+    /// <returns>True when a cell covers it.</returns>
+    private static bool IsCovered(List<Drawn<long, long, long, long>> placed, long row, long column)
+    {
+        foreach (var cell in placed)
+        {
+            if (row >= cell.First && row < cell.First + cell.Third && column >= cell.Second && column < cell.Second + cell.Fourth)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Reads a span, which is one when it is not a number and is held between one and the most a cell may span.</summary>
+    /// <param name="cell">The cell.</param>
+    /// <param name="name">The attribute.</param>
+    /// <returns>The span.</returns>
+    private static long ReadSpan(HtmlNode cell, string name) =>
+        int.TryParse(cell.GetAttribute(name), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var span)
+            ? Math.Clamp(span, 1, MostSpan)
+            : 1;
 
     /// <summary>Checks each piece starts where the last one ended, and has values the editor knows.</summary>
     /// <param name="segments">The pieces.</param>

@@ -27,5 +27,5 @@ public sealed partial class PagedDocumentPresenter
     /// <param name="Document">The region document.</param>
     /// <param name="Html">The field source.</param>
     /// <param name="Number">The one-based sheet number.</param>
-    private sealed record PageFieldRegion(FlowDocument Document, string Html, int Number);
+    private readonly record struct PageFieldRegion(FlowDocument Document, string Html, int Number);
 }

@@ -3,7 +3,6 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Diagnostics;
-using System.Windows;
 using ReactiveUI;
 
 namespace CrissCross.WPF.Test;
@@ -16,15 +15,8 @@ public partial class SecondWindow : IUseNavigation
     public SecondWindow()
     {
         InitializeComponent();
-        Loaded += OnLoaded;
-    }
 
-    /// <summary>Opens the first view and sets up the back button when the window first loads.</summary>
-    /// <param name="sender">The event source.</param>
-    /// <param name="e">The event data.</param>
-    private void OnLoaded(object sender, RoutedEventArgs e)
-    {
-        Loaded -= OnLoaded;
+        // Activation follows the load event, so it has to be asked for before this loads.
         _ = this.WhenActivated(d =>
         {
             this.NavigateToView(new NavigationKeyRequest<FirstViewModel>());

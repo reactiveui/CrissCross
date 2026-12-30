@@ -14,20 +14,22 @@ public class Wrapping : ILegendLayout
     /// <returns>The calculated legend layout.</returns>
     public LegendLayout GetLayout(Legend legend, LegendItem[] items, PixelSize maxSize, Paint paint)
     {
-        (PixelSize[] labelSizes, float maxLabelWidth, float maxLabelHeight, float maxMarkerSize) = MeasureItems(items, paint);
-        var maxItemWidth = Math.Max(legend.SymbolWidth, maxMarkerSize) + legend.SymbolPadding + maxLabelWidth;
-        var maxItemHeight = Math.Max(maxLabelHeight, Math.Max(legend.SymbolHeight, maxMarkerSize));
+        var sizes = MeasureItems(items, paint);
+        var maxItemWidth = Math.Max(legend.SymbolWidth, sizes.MaxMarkerSize) + legend.SymbolPadding + sizes.MaxLabelWidth;
+        var maxItemHeight = Math.Max(sizes.MaxLabelHeight, Math.Max(legend.SymbolHeight, sizes.MaxMarkerSize));
         var contractedSize = maxSize.Contracted(legend.Padding);
         PixelSize maxSizeAfterPadding = new(Math.Max(0, contractedSize.Width), Math.Max(0, contractedSize.Height));
         PixelRect maxRectAfterPadding = new(0, maxSizeAfterPadding.Width, maxSizeAfterPadding.Height, 0);
-        (PixelRect[] labelRects, PixelRect[] symbolRects) = CreateItemRectangles(
+        var rectangles = CreateItemRectangles(
             legend,
             items,
-            labelSizes,
+            sizes.LabelSizes,
             maxItemWidth,
             maxItemHeight,
             maxSizeAfterPadding,
             maxRectAfterPadding);
+        var labelRects = rectangles.LabelRects;
+        var symbolRects = rectangles.SymbolRects;
 
         float tightWidth = 0;
         float tightHeight = 0;
@@ -60,7 +62,7 @@ public class Wrapping : ILegendLayout
     /// <param name="items">The legend items to measure.</param>
     /// <param name="paint">The paint object used to measure labels.</param>
     /// <returns>The label sizes and the maximum measured dimensions.</returns>
-    private static (PixelSize[] LabelSizes, float MaxLabelWidth, float MaxLabelHeight, float MaxMarkerSize) MeasureItems(LegendItem[] items, Paint paint)
+    private static LegendItemSizes MeasureItems(LegendItem[] items, Paint paint)
     {
         var labelSizes = new PixelSize[items.Length];
         float maxLabelWidth = 0;
@@ -75,7 +77,7 @@ public class Wrapping : ILegendLayout
             maxMarkerSize = Math.Max(maxMarkerSize, items[i].MarkerStyle.Size);
         }
 
-        return (labelSizes, maxLabelWidth, maxLabelHeight, maxMarkerSize);
+        return new(labelSizes, maxLabelWidth, maxLabelHeight, maxMarkerSize);
     }
 
     /// <summary>Creates symbol and label rectangles for the supplied legend items.</summary>
@@ -87,7 +89,7 @@ public class Wrapping : ILegendLayout
     /// <param name="maxSizeAfterPadding">The available size after padding.</param>
     /// <param name="maxRectAfterPadding">The available rectangle after padding.</param>
     /// <returns>The label rectangles and symbol rectangles.</returns>
-    private static (PixelRect[] LabelRects, PixelRect[] SymbolRects) CreateItemRectangles(
+    private static LegendItemRectangles CreateItemRectangles(
         Legend legend,
         LegendItem[] items,
         PixelSize[] labelSizes,
@@ -134,6 +136,6 @@ public class Wrapping : ILegendLayout
                 : new(nextPixel.X, nextPixel.Y + maxItemHeight + legend.InterItemPadding.Bottom);
         }
 
-        return (labelRects, symbolRects);
+        return new(labelRects, symbolRects);
     }
 }

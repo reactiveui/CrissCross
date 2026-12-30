@@ -4,6 +4,7 @@
 
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 
@@ -14,7 +15,7 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Shows a compact label with an optional icon and actions to select or remove it.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 [TemplateVisualState(GroupName = "IconStates", Name = "IconAndContent")]
 [TemplateVisualState(GroupName = "IconStates", Name = "IconOnly")]
 [TemplateVisualState(GroupName = "IconStates", Name = "NoIcon")]
@@ -74,19 +75,13 @@ public partial class Chip : Control
     /// <summary>The name of the button that removes the chip.</summary>
     private const string RemoveButtonPart = "PART_RemoveButton";
 
-    /// <summary>The group that shows the chip.</summary>
-    private ChipGroup? _group;
-
-    /// <summary>The button that selects the chip.</summary>
-    private ButtonBase? _selectButton;
-
-    /// <summary>The button that removes the chip.</summary>
-    private ButtonBase? _removeButton;
+    /// <summary>The values that change.</summary>
+    private ChipState _state;
 
     /// <summary>Initializes a new instance of the <see cref="Chip"/> class.</summary>
     public Chip()
     {
-        DefaultStyleKey = typeof(Chip);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(Chip));
         Loaded += static (sender, _) => ((Chip)sender).JoinGroup();
         Unloaded += UnloadedEvents.Create<Chip>(static element => element.LeaveGroup());
     }
@@ -96,31 +91,19 @@ public partial class Chip : Control
     /// <param name="group">The command of the group.</param>
     /// <param name="mode">How many chips the group lets users select.</param>
     /// <returns>The command of the chip, or that of a group with selectable chips.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static ICommand? GetSelectCommand(ICommand? own, ICommand? group, ChipGroupSelectionMode mode) =>
-        own ?? (mode == ChipGroupSelectionMode.None ? null : group);
-
-    /// <summary>Uses the commands of the group for the actions without a command of their own.</summary>
-    internal void UpdateCommands()
-    {
-        if (_selectButton is not null)
-        {
-            _selectButton.Command = GetSelectCommand(SelectCommand, _group?.SelectChipCommand, _group?.SelectionMode ?? ChipGroupSelectionMode.None);
-        }
-
-        if (_removeButton is null)
-        {
-            return;
-        }
-
-        _removeButton.Command = RemoveCommand ?? _group?.RemoveChipCommand;
-    }
+        ChipCommands.Select(own, group, mode);
 
     /// <inheritdoc />
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        _selectButton = GetTemplateChild(SelectButtonPart) as ButtonBase;
-        _removeButton = GetTemplateChild(RemoveButtonPart) as ButtonBase;
+        _state = _state with
+        {
+            SelectButton = GetTemplateChild(SelectButtonPart) as ButtonBase,
+            RemoveButton = GetTemplateChild(RemoveButtonPart) as ButtonBase,
+        };
         UpdateCommands();
         UpdateStates();
     }
@@ -144,6 +127,22 @@ public partial class Chip : Control
         chip.SetValue(RemoveCommandProperty, model.RemoveCommand);
     }
 
+    /// <summary>Uses the commands of the group for the actions without a command of their own.</summary>
+    private void UpdateCommands()
+    {
+        if (_state.SelectButton is not null)
+        {
+            _state.SelectButton.Command = GetSelectCommand(SelectCommand, _state.Group?.SelectChipCommand, _state.Group?.SelectionMode ?? ChipGroupSelectionMode.None);
+        }
+
+        if (_state.RemoveButton is null)
+        {
+            return;
+        }
+
+        _state.RemoveButton.Command = ChipCommands.Remove(RemoveCommand, _state.Group?.RemoveChipCommand);
+    }
+
     /// <summary>Finds the group that shows the chip.</summary>
     private void JoinGroup()
     {
@@ -155,7 +154,7 @@ public partial class Chip : Control
                 continue;
             }
 
-            _group = group;
+            _state = _state with { Group = group };
             group.CommandsChanged += OnGroupCommandsChanged;
             break;
         }
@@ -166,13 +165,13 @@ public partial class Chip : Control
     /// <summary>Stops using the commands of the group.</summary>
     private void LeaveGroup()
     {
-        if (_group is null)
+        if (_state.Group is null)
         {
             return;
         }
 
-        _group.CommandsChanged -= OnGroupCommandsChanged;
-        _group = null;
+        _state.Group.CommandsChanged -= OnGroupCommandsChanged;
+        _state = _state with { Group = null };
     }
 
     /// <summary>Uses the new commands of the group.</summary>

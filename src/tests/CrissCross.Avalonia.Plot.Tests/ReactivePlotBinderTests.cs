@@ -124,11 +124,7 @@ public sealed partial class ReactivePlotBinderTests
     public async Task SignalTicksAdapter_EmitsAppendUpdateWithTicksXAxisKind()
     {
         var ticks = Observable.Return(
-            (
-                Name: (string?)MotorSeriesName,
-                Value: (IList<double>?)[FirstSampleValue, SecondSampleValue],
-                DateTime: (IList<double>)[FirstTickValue, SecondTickValue],
-                Axis: MotorAxisIndex));
+            new PlotSeriesPoints((string?)MotorSeriesName, (IList<double>)[FirstTickValue, SecondTickValue], (IList<double>?)[FirstSampleValue, SecondSampleValue], MotorAxisIndex));
         var source = ReactivePlotSource.FromSignalTicks(ticks);
 
         var update = await source.Updates.FirstAsync();
@@ -149,11 +145,7 @@ public sealed partial class ReactivePlotBinderTests
     public async Task SignalPointsAdapter_EmitsAppendUpdateWithNumericXAxisKind()
     {
         var points = Observable.Return(
-            (
-                Name: (string?)MotorSeriesName,
-                Value: (IList<double>?)[FirstSampleValue, SecondSampleValue],
-                X: (IList<double>)[FirstNumericXValue, SecondNumericXValue],
-                Axis: MotorAxisIndex));
+            new PlotSeriesPoints((string?)MotorSeriesName, (IList<double>)[FirstNumericXValue, SecondNumericXValue], (IList<double>?)[FirstSampleValue, SecondSampleValue], MotorAxisIndex));
         var source = ReactivePlotSource.FromSignalPoints(points);
 
         var update = await source.Updates.FirstAsync();
@@ -174,23 +166,15 @@ public sealed partial class ReactivePlotBinderTests
     [Test]
     public async Task SignalXyAdapter_SupportsObservableReplaceUpdates()
     {
-        var snapshots = new Signal<(string? Name, IList<double>? Y, IList<double> X, int Axis)>();
+        var snapshots = new Signal<PlotSeriesPoints>();
         var source = ReactivePlotSource.FromSignalXyPoints(snapshots);
         List<ReactivePlotUpdate> updates = [];
 
         using var subscription = source.Updates.Subscribe(updates.Add);
         snapshots.OnNext(
-            (
-                "Vector",
-                [FirstSampleValue, SecondSampleValue],
-                [FirstNumericXValue, SecondNumericXValue],
-                SecondaryAxisIndex));
+            new("Vector", [FirstNumericXValue, SecondNumericXValue], [FirstSampleValue, SecondSampleValue], SecondaryAxisIndex));
         snapshots.OnNext(
-            (
-                "Vector",
-                [ThirdSampleValue, FourthSampleValue],
-                [ThirdNumericXValue, FourthNumericXValue],
-                SecondaryAxisIndex));
+            new("Vector", [ThirdNumericXValue, FourthNumericXValue], [ThirdSampleValue, FourthSampleValue], SecondaryAxisIndex));
 
         await Assert.That(updates).Count().IsEqualTo(ExpectedPairItemCount);
         await Assert.That(updates.TrueForAll(static x => x.PlotType == PlotType.SignalXY)).IsTrue();
@@ -205,11 +189,7 @@ public sealed partial class ReactivePlotBinderTests
         var factory = new RecordingReactivePlotAdapterFactory();
         var binder = new ReactivePlotBinder(factory);
         var scatter = Observable.Return(
-            (
-                Name: (string?)"Scatter",
-                X: (IList<double>?)[FirstSampleValue],
-                Y: (IList<double>)[FirstSampleValue, SecondSampleValue],
-                Axis: DefaultAxisIndex));
+            new PlotSeriesPoints((string?)"Scatter", (IList<double>?)[FirstSampleValue], (IList<double>)[FirstSampleValue, SecondSampleValue], DefaultAxisIndex));
         var source = ReactivePlotSource.FromScatterPoints(scatter);
         List<Exception> errors = [];
 

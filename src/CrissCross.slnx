@@ -9,11 +9,15 @@
   </Configurations>
   <Folder Name="/Benchmarks/">
     <Project Path="benchmarks/CrissCross.Avalonia.Benchmarks/CrissCross.Avalonia.Benchmarks.csproj" />
+    <Project Path="benchmarks/CrissCross.Avalonia.Plot.Benchmarks/CrissCross.Avalonia.Plot.Benchmarks.csproj" />
+    <Project Path="benchmarks/CrissCross.Avalonia.UI.Benchmarks/CrissCross.Avalonia.UI.Benchmarks.csproj" />
     <Project Path="benchmarks/CrissCross.Core.Benchmarks/CrissCross.Core.Benchmarks.csproj" />
-    <Project Path="benchmarks/CrissCross.MAUI.Benchmarks/CrissCross.MAUI.Benchmarks.csproj" />
+    <Project Path="benchmarks/CrissCross.Maui.Benchmarks/CrissCross.Maui.Benchmarks.csproj" />
     <Project Path="benchmarks/CrissCross.Plot.Benchmarks/CrissCross.Plot.Benchmarks.csproj" />
     <Project Path="benchmarks/CrissCross.WinForms.Benchmarks/CrissCross.WinForms.Benchmarks.csproj" />
     <Project Path="benchmarks/CrissCross.WPF.Benchmarks/CrissCross.WPF.Benchmarks.csproj" />
+    <Project Path="benchmarks/CrissCross.WinUI.Benchmarks/CrissCross.WinUI.Benchmarks.csproj" />
+    <Project Path="benchmarks/CrissCross.WinUI.UI.Benchmarks/CrissCross.WinUI.UI.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/Examples/">
     <Project Path="examples/CrissCross.Avalonia.Plot.Example/CrissCross.Avalonia.Plot.Example.csproj" />
@@ -41,7 +45,7 @@
     <Project Path="examples/CrissCross.Maui.Plot.Example/CrissCross.Maui.Plot.Example.csproj">
       <Deploy Solution="*|Any CPU" />
     </Project>
-    <Project Path="examples/CrissCross.MAUI.Test/CrissCross.MAUI.Example.csproj">
+    <Project Path="examples/CrissCross.Maui.Test/CrissCross.Maui.Example.csproj">
       <Deploy />
     </Project>
     <Project Path="examples/CrissCross.Maui.UI.Gallery/CrissCross.Maui.UI.Gallery.csproj">
@@ -71,6 +75,7 @@
     <Project Path="CrissCross.Avalonia.Plot/CrissCross.Avalonia.Plot.csproj" />
     <Project Path="CrissCross.Maui.Plot/CrissCross.Maui.Plot.csproj" />
     <Project Path="CrissCross.Plot.Core/CrissCross.Plot.Core.csproj" />
+    <Project Path="CrissCross.WinUI.Plot/CrissCross.WinUI.Plot.csproj" />
     <Project Path="CrissCross.WPF.Plot/CrissCross.WPF.Plot.csproj" />
   </Folder>
   <Folder Name="/Plot/Shared/">
@@ -81,11 +86,12 @@
     <Project Path="CrissCross.Avalonia.Reactive/CrissCross.Avalonia.Reactive.csproj" />
     <Project Path="CrissCross.Avalonia.UI.Reactive/CrissCross.Avalonia.UI.Reactive.csproj" />
     <Project Path="CrissCross.Maui.Plot.Reactive/CrissCross.Maui.Plot.Reactive.csproj" />
-    <Project Path="CrissCross.MAUI.Reactive/CrissCross.MAUI.Reactive.csproj" />
+    <Project Path="CrissCross.Maui.Reactive/CrissCross.Maui.Reactive.csproj" />
     <Project Path="CrissCross.Maui.UI.Reactive/CrissCross.Maui.UI.Reactive.csproj" />
     <Project Path="CrissCross.Reactive/CrissCross.Reactive.csproj" />
     <Project Path="CrissCross.WinForms.Reactive/CrissCross.WinForms.Reactive.csproj" />
     <Project Path="CrissCross.WinUI.Reactive/CrissCross.WinUI.Reactive.csproj" />
+    <Project Path="CrissCross.WinUI.Plot.Reactive/CrissCross.WinUI.Plot.Reactive.csproj" />
     <Project Path="CrissCross.WinUI.UI.Reactive/CrissCross.WinUI.UI.Reactive.csproj" />
     <Project Path="CrissCross.WPF.Plot.Reactive/CrissCross.WPF.Plot.Reactive.csproj" />
     <Project Path="CrissCross.WPF.Reactive/CrissCross.WPF.Reactive.csproj" />
@@ -94,27 +100,73 @@
   </Folder>
   <Folder Name="/Tests/">
     <Project Path="tests/CrissCross.Avalonia.Plot.Reactive.Tests/CrissCross.Avalonia.Plot.Reactive.Tests.csproj" />
+    <Project Path="tests/CrissCross.Avalonia.Plot.Reactive.Serial.Tests/CrissCross.Avalonia.Plot.Reactive.Serial.Tests.csproj" />
     <Project Path="tests/CrissCross.Avalonia.Plot.Tests/CrissCross.Avalonia.Plot.Tests.csproj" />
+    <Project Path="tests/CrissCross.Avalonia.Plot.Serial.Tests/CrissCross.Avalonia.Plot.Serial.Tests.csproj" />
+    <Project Path="tests/CrissCross.Avalonia.Reactive.Tests/CrissCross.Avalonia.Reactive.Tests.csproj" />
+    <Project Path="tests/CrissCross.Avalonia.Reactive.Serial.Tests/CrissCross.Avalonia.Reactive.Serial.Tests.csproj" />
+    <Project Path="tests/CrissCross.Avalonia.Tests/CrissCross.Avalonia.Tests.csproj" />
+    <Project Path="tests/CrissCross.Avalonia.Serial.Tests/CrissCross.Avalonia.Serial.Tests.csproj" />
     <Project Path="tests/CrissCross.Avalonia.UI.Reactive.Tests/CrissCross.Avalonia.UI.Reactive.Tests.csproj" />
+    <Project Path="tests/CrissCross.Avalonia.UI.Reactive.Serial.Tests/CrissCross.Avalonia.UI.Reactive.Serial.Tests.csproj" />
     <Project Path="tests/CrissCross.Avalonia.UI.Tests/CrissCross.Avalonia.UI.Tests.csproj" />
+    <Project Path="tests/CrissCross.Avalonia.UI.Serial.Tests/CrissCross.Avalonia.UI.Serial.Tests.csproj" />
     <Project Path="tests/CrissCross.Maui.Plot.Reactive.Tests/CrissCross.Maui.Plot.Reactive.Tests.csproj" />
+    <Project Path="tests/CrissCross.Maui.Plot.Reactive.Serial.Tests/CrissCross.Maui.Plot.Reactive.Serial.Tests.csproj" />
     <Project Path="tests/CrissCross.Maui.Plot.Tests/CrissCross.Maui.Plot.Tests.csproj" />
-    <Project Path="tests/CrissCross.NavigationView.Tests/CrissCross.NavigationView.Tests.csproj" />
+    <Project Path="tests/CrissCross.Maui.Plot.Serial.Tests/CrissCross.Maui.Plot.Serial.Tests.csproj" />
+    <Project Path="tests/CrissCross.Maui.Reactive.Tests/CrissCross.Maui.Reactive.Tests.csproj" />
+    <Project Path="tests/CrissCross.Maui.Reactive.Serial.Tests/CrissCross.Maui.Reactive.Serial.Tests.csproj" />
+    <Project Path="tests/CrissCross.Maui.Tests/CrissCross.Maui.Tests.csproj" />
+    <Project Path="tests/CrissCross.Maui.Serial.Tests/CrissCross.Maui.Serial.Tests.csproj" />
+    <Project Path="tests/CrissCross.Maui.UI.Reactive.Tests/CrissCross.Maui.UI.Reactive.Tests.csproj" />
+    <Project Path="tests/CrissCross.Maui.UI.Reactive.Serial.Tests/CrissCross.Maui.UI.Reactive.Serial.Tests.csproj" />
+    <Project Path="tests/CrissCross.Maui.UI.Tests/CrissCross.Maui.UI.Tests.csproj" />
+    <Project Path="tests/CrissCross.Maui.UI.Serial.Tests/CrissCross.Maui.UI.Serial.Tests.csproj" />
     <Project Path="tests/CrissCross.Plot.Core.Tests/CrissCross.Plot.Core.Tests.csproj" />
+    <Project Path="tests/CrissCross.Plot.Core.Serial.Tests/CrissCross.Plot.Core.Serial.Tests.csproj" />
     <Project Path="tests/CrissCross.Reactive.Tests/CrissCross.Reactive.Tests.csproj" />
+    <Project Path="tests/CrissCross.Reactive.Serial.Tests/CrissCross.Reactive.Serial.Tests.csproj" />
+    <Project Path="tests/CrissCross.SourceGenerators.Tests/CrissCross.SourceGenerators.Tests.csproj" />
     <Project Path="tests/CrissCross.Tests/CrissCross.Tests.csproj" />
+    <Project Path="tests/CrissCross.Serial.Tests/CrissCross.Serial.Tests.csproj" />
+    <Project Path="tests/CrissCross.WinForms.Reactive.Tests/CrissCross.WinForms.Reactive.Tests.csproj" />
+    <Project Path="tests/CrissCross.WinForms.Reactive.Serial.Tests/CrissCross.WinForms.Reactive.Serial.Tests.csproj" />
+    <Project Path="tests/CrissCross.WinForms.Tests/CrissCross.WinForms.Tests.csproj" />
+    <Project Path="tests/CrissCross.WinForms.Serial.Tests/CrissCross.WinForms.Serial.Tests.csproj" />
     <Project Path="tests/CrissCross.WinUI.Reactive.Tests/CrissCross.WinUI.Reactive.Tests.csproj" />
+    <Project Path="tests/CrissCross.WinUI.Reactive.Serial.Tests/CrissCross.WinUI.Reactive.Serial.Tests.csproj" />
     <Project Path="tests/CrissCross.WinUI.Tests/CrissCross.WinUI.Tests.csproj" />
+    <Project Path="tests/CrissCross.WinUI.Serial.Tests/CrissCross.WinUI.Serial.Tests.csproj" />
+    <Project Path="tests/CrissCross.WinUI.Plot.Reactive.Tests/CrissCross.WinUI.Plot.Reactive.Tests.csproj" />
+    <Project Path="tests/CrissCross.WinUI.Plot.Tests/CrissCross.WinUI.Plot.Tests.csproj" />
+    <Project Path="tests/CrissCross.WinUI.UI.Reactive.Serial.Tests/CrissCross.WinUI.UI.Reactive.Serial.Tests.csproj" />
     <Project Path="tests/CrissCross.WinUI.UI.Reactive.Tests/CrissCross.WinUI.UI.Reactive.Tests.csproj" />
+    <Project Path="tests/CrissCross.WinUI.UI.Serial.Tests/CrissCross.WinUI.UI.Serial.Tests.csproj" />
     <Project Path="tests/CrissCross.WinUI.UI.Tests/CrissCross.WinUI.UI.Tests.csproj" />
     <Project Path="tests/CrissCross.WPF.Plot.Reactive.Tests/CrissCross.WPF.Plot.Reactive.Tests.csproj" />
+    <Project Path="tests/CrissCross.WPF.Plot.Reactive.Serial.Tests/CrissCross.WPF.Plot.Reactive.Serial.Tests.csproj" />
     <Project Path="tests/CrissCross.WPF.Plot.Tests/CrissCross.WPF.Plot.Tests.csproj" />
+    <Project Path="tests/CrissCross.WPF.Plot.Serial.Tests/CrissCross.WPF.Plot.Serial.Tests.csproj" />
+    <Project Path="tests/CrissCross.WPF.Reactive.Tests/CrissCross.WPF.Reactive.Tests.csproj" />
+    <Project Path="tests/CrissCross.WPF.Reactive.Serial.Tests/CrissCross.WPF.Reactive.Serial.Tests.csproj" />
+    <Project Path="tests/CrissCross.WPF.Tests/CrissCross.WPF.Tests.csproj" />
+    <Project Path="tests/CrissCross.WPF.Examples.Serial.Tests/CrissCross.WPF.Examples.Serial.Tests.csproj" />
+    <Project Path="tests/CrissCross.WPF.Serial.Tests/CrissCross.WPF.Serial.Tests.csproj" />
     <Project Path="tests/CrissCross.WPF.UI.Gallery.Tests/CrissCross.WPF.UI.Gallery.Tests.csproj" />
+    <Project Path="tests/CrissCross.WPF.UI.Gallery.Serial.Tests/CrissCross.WPF.UI.Gallery.Serial.Tests.csproj" />
+    <Project Path="tests/CrissCross.WPF.UI.Reactive.Serial.Tests/CrissCross.WPF.UI.Reactive.Serial.Tests.csproj" />
+    <Project Path="tests/CrissCross.WPF.UI.Reactive.Tests/CrissCross.WPF.UI.Reactive.Tests.csproj" />
+    <Project Path="tests/CrissCross.WPF.UI.Serial.Tests/CrissCross.WPF.UI.Serial.Tests.csproj" />
+    <Project Path="tests/CrissCross.WPF.UI.SymbolGenerator.Tests/CrissCross.WPF.UI.SymbolGenerator.Tests.csproj" />
+    <Project Path="tests/CrissCross.WPF.UI.Tests/CrissCross.WPF.UI.Tests.csproj" />
+    <Project Path="tests/CrissCross.WPF.WebView2.Reactive.Tests/CrissCross.WPF.WebView2.Reactive.Tests.csproj" />
+    <Project Path="tests/CrissCross.WPF.WebView2.Tests/CrissCross.WPF.WebView2.Tests.csproj" />
   </Folder>
   <Project Path="CrissCross.Avalonia.UI/CrissCross.Avalonia.UI.csproj" />
   <Project Path="CrissCross.Avalonia/CrissCross.Avalonia.csproj" />
   <Project Path="CrissCross.Maui.UI/CrissCross.Maui.UI.csproj" />
-  <Project Path="CrissCross.MAUI/CrissCross.MAUI.csproj" />
+  <Project Path="CrissCross.Maui/CrissCross.Maui.csproj" />
   <Project Path="CrissCross.WinForms/CrissCross.WinForms.csproj" />
   <Project Path="CrissCross.WinUI.UI/CrissCross.WinUI.UI.csproj" />
   <Project Path="CrissCross.WinUI/CrissCross.WinUI.csproj" />

@@ -13,7 +13,7 @@ namespace CrissCross.WinUI.UI.Controls;
 /// <summary>Draws a border, a background, or both, around one child element.</summary>
 /// <seealso cref="Microsoft.UI.Xaml.Controls.Border" />
 [ContentProperty(Name = nameof(Child))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public partial class Border : Microsoft.UI.Xaml.Controls.Grid
 {
     /// <summary>Identifies the <see cref="Child"/> dependency property.</summary>
@@ -29,10 +29,6 @@ public partial class Border : Microsoft.UI.Xaml.Controls.Grid
         get => (UIElement?)GetValue(ChildProperty);
         set => SetValue(ChildProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <summary>Puts the new child in the place of the old one.</summary>
     /// <param name="oldChild">The element to take out.</param>

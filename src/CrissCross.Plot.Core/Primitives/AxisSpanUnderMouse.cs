@@ -10,7 +10,7 @@ namespace CrissCross.Plot;
 public class AxisSpanUnderMouse
 {
     /// <summary>Gets or sets the axis span under the pointer.</summary>
-    public required Plottables.AxisSpan Span { get; set; }
+    public required IAxisSpan Span { get; set; }
 
     /// <summary>Gets or sets the pointer position when the interaction began.</summary>
     public required Coordinates MouseStart { get; set; }

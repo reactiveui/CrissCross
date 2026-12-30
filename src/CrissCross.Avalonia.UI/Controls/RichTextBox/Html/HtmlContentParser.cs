@@ -8,9 +8,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
-using AngleSharp.Dom;
-using AngleSharp.Html.Dom;
-using AngleSharp.Html.Parser;
 using Avalonia.Layout;
 using Avalonia.Media;
 using AvaloniaHorizontalAlignment = Avalonia.Layout.HorizontalAlignment;
@@ -30,36 +27,32 @@ internal static class HtmlContentParser
     /// <summary>Maximum supported cell span.</summary>
     private const int MaximumCellSpan = 1000;
 
-    /// <summary>The number of parts in a style declaration: the property name and its value.</summary>
-    private const int StyleDeclarationTokenCount = 2;
-
     /// <summary>Name of the HTML style attribute.</summary>
     private const string StyleAttributeName = "style";
-
-    /// <summary>The parser used for synchronous document parsing.</summary>
-    private static readonly HtmlParser Parser = new();
 
     /// <summary>The characters that make enumeration text a number or a list.</summary>
     private static readonly SearchValues<char> NotInNames = SearchValues.Create("0123456789,");
 
     /// <summary>Parses HTML into text, image, break and table segments with their formatting.</summary>
     /// <param name="html">The HTML to parse. May be <see langword="null"/>.</param>
-    /// <returns>The segments in document order. The list is empty when <paramref name="html"/> is <see langword="null"/>, empty or white space.</returns>
-    internal static IReadOnlyList<TextSegment> Parse(string? html)
+    /// <returns>The segments in document order. The list is empty when <paramref name="html"/> is <see langword="null"/> or empty.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static IReadOnlyList<TextSegment> Parse(string? html) => Parse(html, ControlResourceLimits.Default);
+
+    /// <summary>Parses HTML into segments within the limits.</summary>
+    /// <param name="html">The HTML to parse. May be <see langword="null"/>.</param>
+    /// <param name="limits">The limits.</param>
+    /// <returns>The segments in document order.</returns>
+    /// <exception cref="InvalidDataException">The document is over a limit.</exception>
+    internal static IReadOnlyList<TextSegment> Parse(string? html, ControlResourceLimits limits)
     {
-        if (string.IsNullOrWhiteSpace(html))
+        if (string.IsNullOrEmpty(html))
         {
             return [];
         }
 
-        var document = Parser.ParseDocument(HtmlDocumentNormalizer.Normalize(html));
-        var container = document.Body ?? document.DocumentElement;
-        if (container is null)
-        {
-            return [];
-        }
-
-        var writer = new SegmentWriter();
+        var container = HtmlDocumentNormalizer.ParseBody(html, limits);
+        var writer = new SegmentWriter(new(limits));
         var rootContext = FormattingContext.Default.WithElement(container);
         foreach (var node in container.ChildNodes)
         {
@@ -72,78 +65,111 @@ internal static class HtmlContentParser
     /// <summary>Gets the text content of HTML without its tags. Leading and trailing white space is removed.</summary>
     /// <param name="html">The HTML to read. May be <see langword="null"/>.</param>
     /// <returns>The text of the document body, or an empty string when there is none.</returns>
-    internal static string ToPlainText(string? html)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static string ToPlainText(string? html) => ToPlainText(html, ControlResourceLimits.Default);
+
+    /// <summary>Gets the text content of HTML within the limits.</summary>
+    /// <param name="html">The HTML to read. May be <see langword="null"/>.</param>
+    /// <param name="limits">The limits.</param>
+    /// <returns>The text of the document body, or an empty string when there is none.</returns>
+    /// <exception cref="InvalidDataException">The elements are nested more deeply than the editor accepts.</exception>
+    internal static string ToPlainText(string? html, ControlResourceLimits limits)
     {
         if (string.IsNullOrWhiteSpace(html))
         {
             return string.Empty;
         }
 
-        var document = Parser.ParseDocument(html);
-        return (document.Body ?? document.DocumentElement)?.TextContent?.Trim() ?? string.Empty;
+        HtmlNesting.Check(html, limits);
+        return HtmlDocumentParser.Parse(html).Body!.TextContent.Trim();
+    }
+
+    /// <summary>Determines whether a style starts a page.</summary>
+    /// <param name="style">The style attribute.</param>
+    /// <returns><see langword="true"/> when it has a page break before its element.</returns>
+    internal static bool HasPageBreakBefore(string? style)
+    {
+        var rest = style.AsSpan();
+        while (CssDeclaration.TryRead(ref rest, out var declaration))
+        {
+            var (name, value) = declaration;
+            if ((name.Equals("break-before", StringComparison.OrdinalIgnoreCase) && value.Equals("page", StringComparison.OrdinalIgnoreCase))
+                || (name.Equals("page-break-before", StringComparison.OrdinalIgnoreCase) && value.Equals("always", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Gets the visible marker for a list item.</summary>
     /// <param name="element">The list item.</param>
     /// <returns>The ordered number or bullet prefix.</returns>
-    internal static string GetListPrefix(IElement element)
+    internal static string GetListPrefix(HtmlNode element)
+    {
+        var prefixes = new Dictionary<HtmlNode, string>();
+        return GetListPrefix(element, prefixes);
+    }
+
+    /// <summary>Gets the visible marker for a list item, numbering all the items of its list the first time.</summary>
+    /// <param name="element">The list item.</param>
+    /// <param name="prefixes">The markers already found.</param>
+    /// <returns>The ordered number or bullet prefix.</returns>
+    internal static string GetListPrefix(HtmlNode element, Dictionary<HtmlNode, string> prefixes)
     {
         var parent = element.ParentElement;
         if (parent?.TagName != "OL")
         {
-            return "• ";
+            return "\u2022 "; // bullet
+        }
+
+        if (prefixes.TryGetValue(element, out var known))
+        {
+            return known;
         }
 
         long number = int.TryParse(parent.GetAttribute("start"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var start) ? start : 1;
         foreach (var sibling in parent.Children)
         {
-            if (sibling.TagName == "LI" && int.TryParse(sibling.GetAttribute("value"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var explicitNumber))
-            {
-                number = explicitNumber;
-            }
-
-            if (sibling == element)
-            {
-                break;
-            }
-
-            if (sibling.TagName == "LI")
-            {
-                number++;
-            }
+            // Another kind of child takes the number that the next item would have, and does not use it up.
+            var isItem = sibling.TagName == "LI";
+            number = isItem && int.TryParse(sibling.GetAttribute("value"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var explicitNumber) ? explicitNumber : number;
+            prefixes[sibling] = $"{number.ToString(CultureInfo.InvariantCulture)}. ";
+            number += isItem ? 1 : 0;
         }
 
-        return $"{number.ToString(CultureInfo.InvariantCulture)}. ";
+        return prefixes[element];
     }
 
     /// <summary>Writes the segments for one document node and its children. Comments are skipped.</summary>
     /// <param name="node">The node to write.</param>
     /// <param name="context">The inherited formatting.</param>
     /// <param name="writer">The segment destination.</param>
-    private static void ProcessNode(INode node, in FormattingContext context, SegmentWriter writer)
+    private static void ProcessNode(HtmlNode node, in FormattingContext context, SegmentWriter writer)
     {
-        if (node is IComment)
+        if (node is { IsComment: true })
         {
             return;
         }
 
-        if (node is IText textNode)
+        if (node is { IsText: true } textNode)
         {
             writer.AppendText(textNode.Data, context);
             return;
         }
 
-        if (node is IHtmlBreakRowElement)
+        if (node is { IsHtmlElement: true, Tag: HtmlTag.Br })
         {
-            AppendBreak((IElement)node, writer);
+            AppendBreak(node, writer);
 
             return;
         }
 
-        if (node is IHtmlImageElement imageElement)
+        if (node is { IsHtmlElement: true, Tag: HtmlTag.Img } imageElement)
         {
             var imageAlignmentContext = context.WithImageAlignment(ParseAlignment(imageElement));
-            var imageSource = imageElement.GetAttribute("src") ?? imageElement.Source ?? string.Empty;
+            var imageSource = imageElement.GetAttribute("src") ?? string.Empty;
             writer.AppendImage(
                 imageSource,
                 imageAlignmentContext.ImageAlignment,
@@ -153,23 +179,17 @@ internal static class HtmlContentParser
             return;
         }
 
-        if (node is not IElement element)
+        // Any other node is a comment or a processing instruction, which draws nothing.
+        if (node is { IsElement: true } element)
         {
-            foreach (var child in node.ChildNodes)
-            {
-                ProcessNode(child, context, writer);
-            }
-
-            return;
+            ProcessElement(element, context, writer);
         }
-
-        ProcessElement(element, context, writer);
     }
 
     /// <summary>Writes a line or page break.</summary>
     /// <param name="element">The break element.</param>
     /// <param name="writer">The destination.</param>
-    private static void AppendBreak(IElement element, SegmentWriter writer)
+    private static void AppendBreak(HtmlNode element, SegmentWriter writer)
     {
         if (IsPageBreakElement(element))
         {
@@ -185,7 +205,7 @@ internal static class HtmlContentParser
     /// <param name="element">The element to render.</param>
     /// <param name="context">The inherited formatting.</param>
     /// <param name="writer">The segment destination.</param>
-    private static void ProcessElement(IElement element, in FormattingContext context, SegmentWriter writer)
+    private static void ProcessElement(HtmlNode element, in FormattingContext context, SegmentWriter writer)
     {
         if (IsNonRenderedElement(element))
         {
@@ -205,9 +225,9 @@ internal static class HtmlContentParser
             return;
         }
 
-        if (element is IHtmlListItemElement)
+        if (element is { IsHtmlElement: true, Tag: HtmlTag.Li })
         {
-            writer.AppendListMarker(GetListPrefix(element));
+            writer.AppendListMarker(GetListPrefix(element, writer.Document.ListPrefixes));
         }
 
         foreach (var child in element.ChildNodes)
@@ -227,7 +247,7 @@ internal static class HtmlContentParser
     /// <summary>Writes an explicit page boundary following a block.</summary>
     /// <param name="element">The block element.</param>
     /// <param name="writer">The destination.</param>
-    private static void AppendFollowingPageBoundary(IElement element, SegmentWriter writer)
+    private static void AppendFollowingPageBoundary(HtmlNode element, SegmentWriter writer)
     {
         if (!HasPageBreakAfter(element))
         {
@@ -240,18 +260,27 @@ internal static class HtmlContentParser
     /// <summary>Identifies elements outside the rendered body.</summary>
     /// <param name="element">The source element.</param>
     /// <returns>Whether the element should be skipped.</returns>
-    private static bool IsNonRenderedElement(IElement element) => element.TagName is "SCRIPT" or "STYLE" or "HEAD" or "TITLE" or "TEMPLATE";
+    private static bool IsNonRenderedElement(HtmlNode element) => element.TagName is "SCRIPT" or "STYLE" or "HEAD" or "TITLE" or "TEMPLATE" or "IFRAME";
 
     /// <summary>Parses table cells into a positioned grid and a document projection.</summary>
     /// <param name="element">The table element.</param>
     /// <param name="context">The inherited table formatting.</param>
     /// <param name="writer">The document destination.</param>
-    private static void AppendTable(IElement element, in FormattingContext context, SegmentWriter writer)
+    private static void AppendTable(HtmlNode element, in FormattingContext context, SegmentWriter writer)
     {
-        var state = new TableWriterState();
-        foreach (var row in element.QuerySelectorAll("tr"))
+        // The captions are drawn above the cells, each as its own paragraph.
+        foreach (var child in element.Children)
         {
-            if (row.Closest("table") == element)
+            if (child.TagName == "CAPTION")
+            {
+                AppendCaption(child, context, writer);
+            }
+        }
+
+        var state = new TableWriterState(writer.Document);
+        foreach (var row in element.FindAll(new HtmlMatch("tr")))
+        {
+            if (row.Closest(new("table")) == element)
             {
                 AppendTableRow(row, context, state);
             }
@@ -263,15 +292,31 @@ internal static class HtmlContentParser
             rowCount = Math.Max(rowCount, cell.Row + cell.RowSpan);
         }
 
+        HtmlTableLimits.Check(rowCount, state.ColumnCount, writer.Document.Limits);
         var table = new RichTextTable { Cells = state.Cells, RowCount = rowCount, ColumnCount = state.ColumnCount, Width = ParseLengthAttribute(element, WidthAttributeName) };
         writer.AppendTable(table, state.Text.ToString());
+    }
+
+    /// <summary>Writes the caption of a table as a paragraph.</summary>
+    /// <param name="caption">The caption element.</param>
+    /// <param name="context">The inherited table formatting.</param>
+    /// <param name="writer">The document destination.</param>
+    private static void AppendCaption(HtmlNode caption, in FormattingContext context, SegmentWriter writer)
+    {
+        var captionContext = context.WithElement(caption);
+        foreach (var child in caption.ChildNodes)
+        {
+            ProcessNode(child, captionContext, writer);
+        }
+
+        writer.AppendParagraphBreak(captionContext.ParagraphAlignment);
     }
 
     /// <summary>Parses one table row while accounting for earlier row spans.</summary>
     /// <param name="row">The row element.</param>
     /// <param name="context">The inherited formatting.</param>
     /// <param name="state">The table writer state.</param>
-    private static void AppendTableRow(IElement row, in FormattingContext context, TableWriterState state)
+    private static void AppendTableRow(HtmlNode row, in FormattingContext context, TableWriterState state)
     {
         var columnIndex = 0;
         var firstCell = true;
@@ -282,7 +327,7 @@ internal static class HtmlContentParser
                 continue;
             }
 
-            while (state.Occupied.Contains((state.RowCount, columnIndex)))
+            while (state.Occupied.Contains(new(state.RowCount, columnIndex)))
             {
                 columnIndex++;
             }
@@ -295,6 +340,7 @@ internal static class HtmlContentParser
             firstCell = false;
             var model = CreateTableCell(cell, context.WithElement(row), state, columnIndex);
             state.Cells.Add(model);
+            state.Document.Reserve(model);
             ReserveCell(model, state.Occupied);
             columnIndex += model.ColumnSpan;
             state.ColumnCount = Math.Max(state.ColumnCount, columnIndex);
@@ -310,7 +356,7 @@ internal static class HtmlContentParser
     /// <param name="state">The table state.</param>
     /// <param name="column">The grid column.</param>
     /// <returns>The positioned cell.</returns>
-    private static RichTextTableCell CreateTableCell(IElement cell, in FormattingContext context, TableWriterState state, int column)
+    private static RichTextTableCell CreateTableCell(HtmlNode cell, in FormattingContext context, TableWriterState state, int column)
     {
         var cellContext = context.WithElement(cell);
         if (cell.TagName == "TH")
@@ -318,7 +364,7 @@ internal static class HtmlContentParser
             cellContext = cellContext with { Bold = true };
         }
 
-        var cellWriter = new SegmentWriter();
+        var cellWriter = new SegmentWriter(state.Document);
         foreach (var child in cell.ChildNodes)
         {
             ProcessNode(child, cellContext, cellWriter);
@@ -361,13 +407,13 @@ internal static class HtmlContentParser
     /// <summary>Reserves all grid positions occupied by a spanning cell.</summary>
     /// <param name="cell">The positioned cell.</param>
     /// <param name="occupied">The occupied grid positions.</param>
-    private static void ReserveCell(RichTextTableCell cell, HashSet<(int Row, int Column)> occupied)
+    private static void ReserveCell(RichTextTableCell cell, HashSet<TableGridPosition> occupied)
     {
         for (var row = 0; row < cell.RowSpan; row++)
         {
             for (var column = 0; column < cell.ColumnSpan; column++)
             {
-                _ = occupied.Add((cell.Row + row, cell.Column + column));
+                _ = occupied.Add(new(cell.Row + row, cell.Column + column));
             }
         }
     }
@@ -376,7 +422,7 @@ internal static class HtmlContentParser
     /// <param name="element">The cell element.</param>
     /// <param name="attribute">The span attribute.</param>
     /// <returns>The supported span.</returns>
-    private static int ParseSpan(IElement element, string attribute) =>
+    private static int ParseSpan(HtmlNode element, string attribute) =>
         int.TryParse(element.GetAttribute(attribute), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
             ? Math.Clamp(value, 1, MaximumCellSpan)
             : 1;
@@ -384,26 +430,16 @@ internal static class HtmlContentParser
     /// <summary>Detects explicit page breaks in exported HTML.</summary>
     /// <param name="element">The break element.</param>
     /// <returns>Whether the element represents a page break.</returns>
-    private static bool IsPageBreakElement(IElement element)
-    {
-        foreach (var style in ParseStyles(element.GetAttribute(StyleAttributeName)))
-        {
-            if ((style.Name.Equals("break-before", StringComparison.OrdinalIgnoreCase) && style.Value.Equals("page", StringComparison.OrdinalIgnoreCase))
-                || (style.Name.Equals("page-break-before", StringComparison.OrdinalIgnoreCase) && style.Value.Equals("always", StringComparison.OrdinalIgnoreCase)))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsPageBreakElement(HtmlNode element) => HasPageBreakBefore(element.GetAttribute(StyleAttributeName));
 
     /// <summary>Detects an explicit page boundary following a block.</summary>
     /// <param name="element">The block element.</param>
     /// <returns>Whether a page should follow the block.</returns>
-    private static bool HasPageBreakAfter(IElement element)
+    private static bool HasPageBreakAfter(HtmlNode element)
     {
-        foreach (var style in ParseStyles(element.GetAttribute(StyleAttributeName)))
+        var rest = element.GetAttribute(StyleAttributeName).AsSpan();
+        while (CssDeclaration.TryRead(ref rest, out var style))
         {
             if ((style.Name.Equals("break-after", StringComparison.OrdinalIgnoreCase) && style.Value.Equals("page", StringComparison.OrdinalIgnoreCase))
                 || (style.Name.Equals("page-break-after", StringComparison.OrdinalIgnoreCase) && style.Value.Equals("always", StringComparison.OrdinalIgnoreCase)))
@@ -418,14 +454,15 @@ internal static class HtmlContentParser
     /// <summary>Reads the horizontal alignment of an element from its align attribute, then from its text alignment style.</summary>
     /// <param name="element">The element to read.</param>
     /// <returns>The alignment, or left when neither gives a recognized value.</returns>
-    private static AvaloniaHorizontalAlignment ParseAlignment(IElement element)
+    private static AvaloniaHorizontalAlignment ParseAlignment(HtmlNode element)
     {
         if (TryParseName(element.GetAttribute("align"), out AvaloniaHorizontalAlignment alignment))
         {
             return alignment;
         }
 
-        foreach (var declaration in ParseStyles(element.GetAttribute(StyleAttributeName)))
+        var rest = element.GetAttribute(StyleAttributeName).AsSpan();
+        while (CssDeclaration.TryRead(ref rest, out var declaration))
         {
             if (
                 declaration.Name.Equals("text-align", StringComparison.OrdinalIgnoreCase)
@@ -451,10 +488,11 @@ internal static class HtmlContentParser
     /// <param name="element">The element to read.</param>
     /// <param name="attributeName">The attribute and style property name, such as <c>width</c>.</param>
     /// <returns>The length, or <see langword="null"/> when it is missing, a percentage or cannot be read.</returns>
-    private static double? ParseLengthAttribute(IElement element, string attributeName)
+    private static double? ParseLengthAttribute(HtmlNode element, string attributeName)
     {
         var attributeValue = element.GetAttribute(attributeName);
-        foreach (var declaration in ParseStyles(element.GetAttribute(StyleAttributeName)))
+        var rest = element.GetAttribute(StyleAttributeName).AsSpan();
+        while (CssDeclaration.TryRead(ref rest, out var declaration))
         {
             if (declaration.Name.Equals(attributeName, StringComparison.OrdinalIgnoreCase))
             {
@@ -470,31 +508,10 @@ internal static class HtmlContentParser
     /// <summary>Determines whether an element ends with a paragraph break.</summary>
     /// <param name="element">The element to test.</param>
     /// <returns><see langword="true"/> for a paragraph, division, list item or heading element.</returns>
-    private static bool IsParagraphElement(IElement element)
+    private static bool IsParagraphElement(HtmlNode element)
     {
-        var tag = element.TagName?.ToUpperInvariant();
+        var tag = element.TagName.ToUpperInvariant();
         return tag is "P" or "DIV" or "LI" or "H1" or "H2" or "H3" or "H4" or "H5" or "H6";
-    }
-
-    /// <summary>Splits a style attribute into property names and values.</summary>
-    /// <param name="declaration">The style attribute text. May be <see langword="null"/>.</param>
-    /// <returns>The pairs in source order. Parts without a colon are skipped.</returns>
-    private static IEnumerable<(string Name, string Value)> ParseStyles(string? declaration)
-    {
-        if (string.IsNullOrWhiteSpace(declaration))
-        {
-            yield break;
-        }
-
-        foreach (
-            var part in declaration.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            var tokens = part.Split(':', StyleDeclarationTokenCount, StringSplitOptions.TrimEntries);
-            if (tokens.Length == StyleDeclarationTokenCount)
-            {
-                yield return (tokens[0], tokens[1]);
-            }
-        }
     }
 
     /// <summary>The formatting that child content inherits from its parent elements.</summary>
@@ -555,13 +572,14 @@ internal static class HtmlContentParser
         /// <summary>Adds the formatting of an element: first its tag, then any heading format, then its style attribute.</summary>
         /// <param name="element">The element to apply.</param>
         /// <returns>The new formatting. This value does not change.</returns>
-        internal FormattingContext WithElement(IElement element)
+        internal FormattingContext WithElement(HtmlNode element)
         {
-            var tagName = element.TagName?.ToUpperInvariant();
+            var tagName = element.TagName.ToUpperInvariant();
             var result = ApplyTag(in this, element, tagName);
             result = ApplyHeading(in result, tagName);
 
-            foreach (var style in ParseStyles(element.GetAttribute(StyleAttributeName)))
+            var rest = element.GetAttribute(StyleAttributeName).AsSpan();
+            while (CssDeclaration.TryRead(ref rest, out var style))
             {
                 result = ApplyStyle(in result, style);
             }
@@ -583,7 +601,7 @@ internal static class HtmlContentParser
         /// <param name="element">The element.</param>
         /// <param name="tagName">The normalized tag name.</param>
         /// <returns>The updated context.</returns>
-        private static FormattingContext ApplyTag(in FormattingContext context, IElement element, string? tagName) =>
+        private static FormattingContext ApplyTag(in FormattingContext context, HtmlNode element, string? tagName) =>
             tagName switch
             {
                 "B" or "STRONG" => context with { Bold = true },
@@ -606,7 +624,7 @@ internal static class HtmlContentParser
         /// <param name="context">The inherited formatting.</param>
         /// <param name="element">The font element.</param>
         /// <returns>The updated formatting.</returns>
-        private static FormattingContext ApplyFontTag(in FormattingContext context, IElement element) => context with
+        private static FormattingContext ApplyFontTag(in FormattingContext context, HtmlNode element) => context with
         {
             FontFamily = ParseFontFamily(element.GetAttribute("face")) ?? context.FontFamily,
             Foreground = TryParseColor(element.GetAttribute("color"), out var color) ? color : context.Foreground,
@@ -623,7 +641,7 @@ internal static class HtmlContentParser
         /// <param name="context">The current context.</param>
         /// <param name="style">The style declaration.</param>
         /// <returns>The updated context.</returns>
-        private static FormattingContext ApplyStyle(in FormattingContext context, (string Name, string Value) style) =>
+        private static FormattingContext ApplyStyle(in FormattingContext context, CssDeclaration style) =>
             style.Name.ToLowerInvariant() switch
             {
                 "font-weight" => context with
@@ -658,7 +676,7 @@ internal static class HtmlContentParser
         /// <summary>Reads the paragraph alignment of an element from its align attribute. Its style is applied later, and wins.</summary>
         /// <param name="element">The element to read.</param>
         /// <returns>The alignment, or <see langword="null"/> when the attribute is missing or not a recognized name.</returns>
-        private static TextAlignment? ParseParagraphAlignment(IElement element) =>
+        private static TextAlignment? ParseParagraphAlignment(HtmlNode element) =>
             TryParseName<TextAlignment>(element.GetAttribute("align"), out var alignment) ? alignment : null;
 
         /// <summary>Reads a font family.</summary>
@@ -736,14 +754,41 @@ internal static class HtmlContentParser
         }
     }
 
-    /// <summary>Collects a table's positioned cells and text projection.</summary>
-    private sealed class TableWriterState
+    /// <summary>What is counted and remembered over a whole document.</summary>
+    /// <param name="limits">The limits of this operation.</param>
+    private sealed class DocumentState(ControlResourceLimits limits)
     {
+        /// <summary>The grid cells that the cells read so far cover.</summary>
+        private readonly HtmlTableLimits.Total _reserved = new(limits);
+
+        /// <summary>Gets the limits of this operation.</summary>
+        internal ControlResourceLimits Limits => limits;
+
+        /// <summary>Gets the prefix of each item of the ordered lists seen so far.</summary>
+        internal Dictionary<HtmlNode, string> ListPrefixes { get; } = [];
+
+        /// <summary>Counts the grid cells of a table cell, before they are marked as taken.</summary>
+        /// <param name="cell">The cell.</param>
+        /// <exception cref="InvalidDataException">The table, or all the tables together, cover too many grid cells.</exception>
+        internal void Reserve(RichTextTableCell cell)
+        {
+            HtmlTableLimits.Check((long)cell.Row + cell.RowSpan, (long)cell.Column + cell.ColumnSpan, limits);
+            _reserved.Add((long)cell.RowSpan * cell.ColumnSpan);
+        }
+    }
+
+    /// <summary>Collects a table's positioned cells and text projection.</summary>
+    /// <param name="document">What is counted over the whole document.</param>
+    private sealed class TableWriterState(DocumentState document)
+    {
+        /// <summary>Gets what is counted over the whole document.</summary>
+        internal DocumentState Document => document;
+
         /// <summary>Gets the source ordered cells.</summary>
         internal List<RichTextTableCell> Cells { get; } = [];
 
         /// <summary>Gets the occupied grid positions.</summary>
-        internal HashSet<(int Row, int Column)> Occupied { get; } = [];
+        internal HashSet<TableGridPosition> Occupied { get; } = [];
 
         /// <summary>Gets the document text destination.</summary>
         internal StringBuilder Text { get; } = new();
@@ -756,7 +801,8 @@ internal static class HtmlContentParser
     }
 
     /// <summary>Builds the list of segments and tracks the position of each one in the document.</summary>
-    private sealed class SegmentWriter
+    /// <param name="document">What is counted over the whole document.</param>
+    private sealed class SegmentWriter(DocumentState document)
     {
         /// <summary>The segments written so far, in document order.</summary>
         private readonly List<TextSegment> _segments = new();
@@ -764,16 +810,15 @@ internal static class HtmlContentParser
         /// <summary>The document position at which the next segment starts.</summary>
         private int _offset;
 
+        /// <summary>Gets what is counted over the whole document.</summary>
+        internal DocumentState Document => document;
+
         /// <summary>Appends formatted text. A <see langword="null"/> or empty value adds nothing.</summary>
         /// <param name="text">The text to append.</param>
         /// <param name="context">The formatting of the text.</param>
-        internal void AppendText(string? text, in FormattingContext context)
+        internal void AppendText(string text, in FormattingContext context)
         {
-            if (string.IsNullOrEmpty(text))
-            {
-                return;
-            }
-
+            // A parser makes no empty text node.
             var segment = new TextSegment(text, _offset)
             {
                 IsBold = context.Bold,

@@ -9,13 +9,32 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>A link that looks like a normal button.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class Anchor : HyperlinkButton
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
+[Microsoft.UI.Xaml.Data.Bindable]
+public partial class Anchor : Microsoft.UI.Xaml.Controls.Button
 {
-    /// <summary>Initializes a new instance of the <see cref="Anchor"/> class.</summary>
-    public Anchor() => DefaultStyleKey = typeof(Anchor);
+    /// <summary>Property for <see cref="NavigateUri"/>.</summary>
+    public static readonly DependencyProperty NavigateUriProperty = DependencyProperty.Register(
+        nameof(NavigateUri),
+        typeof(string),
+        typeof(Anchor),
+        new(string.Empty));
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <summary>Initializes a new instance of the <see cref="Anchor"/> class.</summary>
+    public Anchor()
+    {
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(Anchor));
+        Click += (_, _) => OnClick();
+    }
+
+    /// <summary>Gets or sets the address the link opens.</summary>
+    public string NavigateUri
+    {
+        get => (GetValue(NavigateUriProperty) as string) ?? string.Empty;
+        set => SetValue(NavigateUriProperty, value);
+    }
+
+    /// <summary>Opens the address.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    protected virtual void OnClick() => HyperlinkNavigation.Open(NavigateUri);
 }

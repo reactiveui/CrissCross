@@ -12,7 +12,7 @@ namespace CrissCross.WPF.UI.Controls;
 /// <param name="routedEvent">The routed <c>Navigating</c> event identifier.</param>
 /// <param name="source">The object that raised the event.</param>
 /// <seealso cref="RoutedEventArgs" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class NavigatingCancelEventArgs(RoutedEvent routedEvent, object source) : RoutedEventArgs(routedEvent, source)
 {
     /// <summary>Gets the page that will be opened if the request is not cancelled.</summary>
@@ -21,8 +21,4 @@ public class NavigatingCancelEventArgs(RoutedEvent routedEvent, object source) :
     /// <summary>Gets or sets a value indicating whether the handler cancels the request.</summary>
     /// <value>True to keep the current page; otherwise, false.</value>
     public bool Cancel { get; set; }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

@@ -20,16 +20,11 @@ internal static class WrapMetrics
     /// <param name="availableWidth">The length of a row, which can be infinite.</param>
     /// <param name="itemWidth">The length of one item along the row.</param>
     /// <param name="itemCount">The number of all items.</param>
-    /// <returns>At least one item.</returns>
-    internal static int GetItemsPerRow(double availableWidth, double itemWidth, int itemCount)
-    {
-        if (double.IsInfinity(availableWidth))
-        {
-            return Math.Max(1, itemCount);
-        }
-
-        return itemWidth > 0D ? Math.Max(1, (int)Math.Floor(availableWidth / itemWidth)) : 1;
-    }
+    /// <returns>At least one item. A row of items without a length holds one.</returns>
+    internal static int GetItemsPerRow(double availableWidth, double itemWidth, int itemCount) =>
+        itemWidth > 0D || double.IsInfinity(availableWidth)
+            ? Math.Max(1, WrapRows.ItemsPerRow(availableWidth, itemWidth, itemCount))
+            : 1;
 
     /// <summary>Gets the number of rows that hold all items.</summary>
     /// <param name="itemCount">The number of all items.</param>
@@ -37,30 +32,6 @@ internal static class WrapMetrics
     /// <returns>The number of rows.</returns>
     internal static int GetRowCount(int itemCount, int itemsPerRow) =>
         itemsPerRow > 0 ? (int)Math.Ceiling((double)itemCount / itemsPerRow) : 0;
-
-    /// <summary>Distributes the unused space of a row.</summary>
-    /// <param name="mode">How the space is distributed.</param>
-    /// <param name="rowWidth">The length of the row.</param>
-    /// <param name="itemWidth">The length of one item along the row.</param>
-    /// <param name="itemsPerRow">The number of items in one row.</param>
-    /// <returns>The space between two items, and the space before the first item.</returns>
-    internal static (double Inner, double Outer) GetSpacing(SpacingMode mode, double rowWidth, double itemWidth, int itemsPerRow)
-    {
-        if (itemsPerRow <= 0 || double.IsInfinity(rowWidth))
-        {
-            return default;
-        }
-
-        var unused = Math.Max(0D, rowWidth - (itemWidth * itemsPerRow));
-        var uniform = unused / (itemsPerRow + 1);
-        return mode switch
-        {
-            SpacingMode.Uniform => (uniform, uniform),
-            SpacingMode.BetweenItemsOnly => (unused / Math.Max(itemsPerRow - 1, 1), 0D),
-            SpacingMode.StartAndEndOnly => (0D, unused / OuterEdgeCount),
-            _ => default,
-        };
-    }
 
     /// <summary>Gets the length of an item that fills its share of the row.</summary>
     /// <param name="rowWidth">The length of the row.</param>
@@ -125,15 +96,6 @@ internal static class WrapMetrics
             ? both / viewport
             : both / Math.Max(1, itemsPerRow) * itemHeight / viewport;
     }
-
-    /// <summary>Limits a scroll offset to the content.</summary>
-    /// <param name="offset">The requested offset.</param>
-    /// <param name="viewport">The visible length.</param>
-    /// <param name="extent">The length of the content.</param>
-    /// <returns>An offset between zero and the last position.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static double CoerceOffset(double offset, double viewport, double extent) =>
-        Math.Clamp(offset, 0D, Math.Max(0D, extent - viewport));
 
     /// <summary>Gets the distance to scroll so that an element becomes visible.</summary>
     /// <param name="position">The start of the element.</param>

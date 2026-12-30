@@ -45,6 +45,13 @@ public partial class ViewModelRoutedViewHost : ContentControl, IResolvedViewMode
         typeof(ViewModelRoutedViewHost),
         new(true, static (host, _) => ((ViewModelRoutedViewHost)host).Engine.PublishBackState()));
 
+    /// <summary>Identifies the <see cref="MaximumHistoryDepth"/> dependency property.</summary>
+    public static readonly DependencyProperty MaximumHistoryDepthProperty = DependencyProperty.Register(
+        nameof(MaximumHistoryDepth),
+        typeof(int?),
+        typeof(ViewModelRoutedViewHost),
+        new(null, static (host, args) => ((ViewModelRoutedViewHost)host).Engine.MaximumHistoryDepth = (int?)args.NewValue));
+
     /// <summary>Identifies the <see cref="NavigationTransitions"/> dependency property.</summary>
     public static readonly DependencyProperty NavigationTransitionsProperty = DependencyProperty.Register(
         nameof(NavigationTransitions),
@@ -52,11 +59,8 @@ public partial class ViewModelRoutedViewHost : ContentControl, IResolvedViewMode
         typeof(ViewModelRoutedViewHost),
         new(null));
 
-    /// <summary>Explains the limitations of dynamic ReactiveUI lookup.</summary>
-    private const string RuntimeLookupMessage = "Runtime view lookup may require members removed by trimming or native AOT.";
-
-    /// <summary>Indicates whether the host has released its resources.</summary>
-    private bool _disposed;
+    /// <summary>Whether the host has released its resources.</summary>
+    private RoutedHostState _state;
 
     /// <summary>Initializes a new instance of the <see cref="ViewModelRoutedViewHost"/> class.</summary>
     public ViewModelRoutedViewHost()
@@ -96,6 +100,15 @@ public partial class ViewModelRoutedViewHost : ContentControl, IResolvedViewMode
         set => SetValue(NavigateBackIsEnabledProperty, value);
     }
 
+    /// <summary>Gets or sets the most entries this host keeps in its history, the one on screen included.</summary>
+    /// <value>The limit, or null, the default, to follow <see cref="RoutedNavigationEngine.DefaultMaximumHistoryDepth"/>.
+    /// Zero or less keeps every entry. A new limit applies from the next navigation.</value>
+    public int? MaximumHistoryDepth
+    {
+        get => (int?)GetValue(MaximumHistoryDepthProperty);
+        set => SetValue(MaximumHistoryDepthProperty, value);
+    }
+
     /// <summary>Gets the observable list of view model types in the route history.</summary>
     /// <remarks>Use the host navigation and history methods to update the journal.</remarks>
     public ObservableCollection<Type?> NavigationStack => Engine.NavigationStack;
@@ -104,10 +117,18 @@ public partial class ViewModelRoutedViewHost : ContentControl, IResolvedViewMode
     public TransitionCollection? NavigationTransitions => (TransitionCollection?)GetValue(NavigationTransitionsProperty);
 
     /// <inheritdoc/>
-    public bool RequiresSetup => !_disposed;
+    public bool RequiresSetup => !_state.IsDisposed;
 
     /// <inheritdoc/>
     bool IRoutedNavigationSurface.HasContent => Content is not null;
+
+    /// <inheritdoc/>
+    string IViewModelRoutedViewHost.Name
+    {
+        // A lookup by name reads every registered host, and WinUI forbids reading one that lives on another UI thread.
+        get => DispatcherQueue.HasThreadAccess ? Name : string.Empty;
+        set => Name = value;
+    }
 
     /// <summary>Gets the engine that runs navigation for this host.</summary>
     private RoutedNavigationEngine Engine => field ??= new(this, this);
@@ -115,7 +136,7 @@ public partial class ViewModelRoutedViewHost : ContentControl, IResolvedViewMode
     /// <inheritdoc/>
     public void Setup()
     {
-        ObjectDisposedExceptionHelper.ThrowIf(_disposed, this);
+        ObjectDisposedExceptionHelper.ThrowIf(_state.IsDisposed, this);
         ArgumentExceptionHelper.ThrowIfNullOrWhiteSpace(HostName);
         Engine.Setup(observeOnMainThread: false);
     }
@@ -123,12 +144,12 @@ public partial class ViewModelRoutedViewHost : ContentControl, IResolvedViewMode
     /// <inheritdoc/>
     void IRoutedNavigationSurface.Show(IViewFor view, NavigationType navigationType)
     {
-        ContentTransitions = Attribute.IsDefined(view.GetType(), typeof(DisableAnimationAttribute)) ? null : NavigationTransitions;
+        ContentTransitions = view is INavigationAnimationPreference { AnimatesNavigation: false } ? null : NavigationTransitions;
         Content = view;
     }
 
     /// <inheritdoc/>
-    void IRoutedNavigationSurface.UpdateBackState(bool hasPreviousEntry) => CanNavigateBack = NavigateBackIsEnabled == true && hasPreviousEntry;
+    void IRoutedNavigationSurface.UpdateBackState(bool hasPreviousEntry) => CanNavigateBack = CanGoBack(NavigateBackIsEnabled, hasPreviousEntry);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -152,8 +173,6 @@ public partial class ViewModelRoutedViewHost : ContentControl, IResolvedViewMode
         where TViewModel : class, IRxObject => NavigateTyped(viewModel, contract, parameter, resetHistory: false);
 
     /// <inheritdoc/>
-    [RequiresDynamicCode(RuntimeLookupMessage)]
-    [RequiresUnreferencedCode(RuntimeLookupMessage)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Navigate(IRxObject viewModel, string? contract, object? parameter) =>
         NavigateUntyped(viewModel, contract, parameter, resetHistory: false);
@@ -168,8 +187,6 @@ public partial class ViewModelRoutedViewHost : ContentControl, IResolvedViewMode
         where TViewModel : class, IRxObject => NavigateTyped(viewModel, contract, parameter, resetHistory: true);
 
     /// <inheritdoc/>
-    [RequiresDynamicCode(RuntimeLookupMessage)]
-    [RequiresUnreferencedCode(RuntimeLookupMessage)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void NavigateAndReset(IRxObject viewModel, string? contract, object? parameter) =>
         NavigateUntyped(viewModel, contract, parameter, resetHistory: true);
@@ -183,14 +200,45 @@ public partial class ViewModelRoutedViewHost : ContentControl, IResolvedViewMode
     public IRxObject? NavigateBack(object? parameter = null) => Engine.NavigateBack(parameter);
 
     /// <inheritdoc/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Refresh() => Engine.Refresh();
+    /// <remarks>Called from another thread, it runs later on the host's own thread.</remarks>
+    public void Refresh()
+    {
+        // A back navigation refreshes every registered host, and another window can run on another UI thread.
+        if (!DispatcherQueue.HasThreadAccess)
+        {
+            // Queue the engine, not this control: CsWinRT fails to convert a delegate that targets a WinRT object.
+            _ = DispatcherQueue.TryEnqueue(Engine.Refresh);
+            return;
+        }
+
+        Engine.Refresh();
+    }
 
     /// <summary>Unregisters the host and releases the navigation journal and subscriptions.</summary>
     public void Dispose()
     {
         Dispose(disposing: true);
         GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Determines whether the host offers back navigation.</summary>
+    /// <param name="navigateBackIsEnabled">Whether back navigation is permitted. Null does not permit it.</param>
+    /// <param name="hasPreviousEntry">Whether the history holds an earlier entry.</param>
+    /// <returns><see langword="true"/> if the host can navigate back.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool CanGoBack(bool? navigateBackIsEnabled, bool hasPreviousEntry) => navigateBackIsEnabled == true && hasPreviousEntry;
+
+    /// <summary>Rejects a resolved view that WinUI cannot display.</summary>
+    /// <param name="view">The resolved view, or null when none was found.</param>
+    /// <exception cref="ArgumentException">The resolved view is not a WinUI element.</exception>
+    internal static void ThrowIfNotElement(IViewFor? view)
+    {
+        if (view is null or UIElement)
+        {
+            return;
+        }
+
+        throw new ArgumentException("The resolved view must be a WinUI UIElement.", nameof(view));
     }
 
     /// <summary>Disconnects the route without disposing the visible view or its history.</summary>
@@ -201,12 +249,12 @@ public partial class ViewModelRoutedViewHost : ContentControl, IResolvedViewMode
     /// <param name="disposing">Whether managed resources should be disposed.</param>
     protected virtual void Dispose(bool disposing)
     {
-        if (!disposing || _disposed)
+        if (!disposing || _state.IsDisposed)
         {
             return;
         }
 
-        _disposed = true;
+        _state = _state with { IsDisposed = true };
         Engine.Dispose();
         NavigationStack.Clear();
         Content = null;
@@ -222,7 +270,7 @@ public partial class ViewModelRoutedViewHost : ContentControl, IResolvedViewMode
         where TViewModel : class, IRxObject
     {
         ArgumentExceptionHelper.ThrowIfNull(viewModel);
-        NavigateCore(viewModel, ViewLocator?.ResolveView(viewModel, contract), parameter, resetHistory);
+        NavigateCore(viewModel, HostViewResolver.Resolve(ViewLocator, viewModel, contract), parameter, resetHistory);
     }
 
     /// <summary>Resolves a view using the runtime type of a supplied view model.</summary>
@@ -230,12 +278,10 @@ public partial class ViewModelRoutedViewHost : ContentControl, IResolvedViewMode
     /// <param name="contract">The registered view contract.</param>
     /// <param name="parameter">The route parameter.</param>
     /// <param name="resetHistory">Whether to replace the history on success.</param>
-    [RequiresDynamicCode(RuntimeLookupMessage)]
-    [RequiresUnreferencedCode(RuntimeLookupMessage)]
     private void NavigateUntyped(IRxObject viewModel, string? contract, object? parameter, bool resetHistory)
     {
         ArgumentExceptionHelper.ThrowIfNull(viewModel);
-        NavigateCore(viewModel, ViewLocator?.ResolveViewUnsafe(viewModel, contract), parameter, resetHistory);
+        NavigateCore(viewModel, HostViewResolver.ResolveRuntime(ViewLocator, viewModel, contract), parameter, resetHistory);
     }
 
     /// <summary>Starts a request that already contains a resolved WinUI view.</summary>
@@ -255,11 +301,7 @@ public partial class ViewModelRoutedViewHost : ContentControl, IResolvedViewMode
     /// <exception cref="ArgumentException">The resolved view is not a WinUI element.</exception>
     private void NavigateCore(IRxObject viewModel, IViewFor? view, object? parameter, bool resetHistory)
     {
-        if (view is not (null or UIElement))
-        {
-            throw new ArgumentException("The resolved view must be a WinUI UIElement.", nameof(view));
-        }
-
+        ThrowIfNotElement(view);
         Engine.Navigate(viewModel, view, parameter, resetHistory);
     }
 }

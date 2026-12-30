@@ -30,7 +30,7 @@ namespace CrissCross.WPF.UI.Markup;
 /// </example>
 [ContentProperty(nameof(Symbol))]
 [MarkupExtensionReturnType(typeof(SymbolIcon))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class SymbolIconExtension : MarkupExtension
 {
     /// <summary>Initializes a new instance of the <see cref="SymbolIconExtension"/> class.</summary>
@@ -69,10 +69,6 @@ public class SymbolIconExtension : MarkupExtension
     /// The size of the font.
     /// </value>
     public double FontSize { get; set; }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <summary>When implemented in a derived class, returns an object that is provided as the value of the target
     /// property for this markup extension.</summary>

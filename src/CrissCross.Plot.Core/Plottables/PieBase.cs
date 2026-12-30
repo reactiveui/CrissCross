@@ -3,33 +3,21 @@
 // See the LICENSE file in the project root for full license information.
 namespace CrissCross.Plot.Plottables;
 
-/// <summary>Provides shared behavior for pie and donut plots.</summary>
+/// <summary>A base for a pie style plot of your own: supply the limits and the drawing.</summary>
 [System.Diagnostics.DebuggerDisplay("PieBase: {Axes}")]
-public abstract class PieBase : IPlottable, IManagesAxisLimits, IHasLine
+public abstract class PieBase : IPie
 {
-    /// <summary>Gets or sets the axes used to render and measure this plot.</summary>
+    /// <inheritdoc/>
     public IAxes Axes { get; set; } = new Axes();
 
-    /// <summary>Gets or sets whether this plot is visible.</summary>
+    /// <inheritdoc/>
     public bool IsVisible { get; set; } = true;
 
-    /// <summary>Gets or sets the rotation applied to the slices.</summary>
-    public Angle Rotation { get; set; } = Angle.FromDegrees(Constants.DefaultRotationDegrees);
+    /// <inheritdoc/>
+    public Angle Rotation { get; set; } = Angle.FromDegrees(PieRules.DefaultRotationDegrees);
 
-    /// <summary>Gets the legend items for the slices.</summary>
-    public IEnumerable<LegendItem> LegendItems
-    {
-        get
-        {
-            List<LegendItem> items = [with(capacity: Slices.Count)];
-            foreach (var slice in Slices)
-            {
-                items.Add(new LegendItem { LabelText = slice.LegendText, FillStyle = slice.Fill });
-            }
-
-            return items;
-        }
-    }
+    /// <inheritdoc/>
+    public IEnumerable<LegendItem> LegendItems => PieRules.GetLegendItems(Slices);
 
     /// <summary>Gets or sets the line color.</summary>
     public Color LineColor { get => LineStyle.Color; set => LineStyle.Color = value; }
@@ -37,53 +25,31 @@ public abstract class PieBase : IPlottable, IManagesAxisLimits, IHasLine
     /// <summary>Gets or sets the line pattern.</summary>
     public LinePattern LinePattern { get => LineStyle.Pattern; set => LineStyle.Pattern = value; }
 
-    /// <summary>Gets or sets the line style.</summary>
+    /// <inheritdoc/>
     public LineStyle LineStyle { get; set; } = new() { Width = 1 };
 
     /// <summary>Gets or sets the line width.</summary>
     public float LineWidth { get => LineStyle.Width; set => LineStyle.Width = value; }
 
-    /// <summary>Gets or sets the padding around the plot.</summary>
+    /// <inheritdoc/>
     public double Padding { get; set; } = 0.2;
 
-    /// <summary>Gets or sets the distance of slice labels from the center.</summary>
+    /// <inheritdoc/>
     public double SliceLabelDistance { get; set; } = 1.2;
 
-    /// <summary>Gets or sets the slices displayed by this plot.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2305", Justification = "Retained settable collection property for source and binary compatibility.")]
-    public IList<PieSlice> Slices { get; set; } = [];
+    /// <inheritdoc/>
+    public IList<PieSlice> Slices { get; } = [];
 
-    /// <summary>Gets or sets whether axis limits are adjusted to keep circles round.</summary>
+    /// <inheritdoc/>
     public bool ManageAxisLimits { get; set; } = true;
 
-    /// <summary>Adds a square-axis rule to the plot when one is not already configured.</summary>
-    /// <param name="plot">The plot whose axis rules are updated.</param>
-    public virtual void UpdateAxisLimits(Plot plot)
-    {
-        foreach (var rule in plot.Axes.Rules)
-        {
-            if (rule is AxisRules.SquareZoomOut)
-            {
-                return;
-            }
-        }
+    /// <inheritdoc/>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public virtual void UpdateAxisLimits(Plot plot) => SquareAxisRules.Add(plot, Axes);
 
-        AxisRules.SquareZoomOut squareRule = new(Axes.XAxis, Axes.YAxis);
-        plot.Axes.Rules.Add(squareRule);
-    }
-
-    /// <summary>Gets the axis limits occupied by this plot.</summary>
-    /// <returns>The axis limits for this plot.</returns>
+    /// <inheritdoc/>
     public abstract AxisLimits GetAxisLimits();
 
-    /// <summary>Renders this plot.</summary>
-    /// <param name="rp">The render context.</param>
+    /// <inheritdoc/>
     public abstract void Render(RenderPack rp);
-
-    /// <summary>Contains constants used by pie plots.</summary>
-    internal static class Constants
-    {
-        /// <summary>The default rotation that places the first slice at the top.</summary>
-        internal const double DefaultRotationDegrees = -90;
-    }
 }

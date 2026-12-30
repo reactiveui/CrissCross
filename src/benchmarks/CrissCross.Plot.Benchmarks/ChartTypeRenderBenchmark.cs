@@ -40,16 +40,16 @@ public class ChartTypeRenderBenchmark : IDisposable
     private static readonly double[] Ys = Generate.Sin(PointCount);
 
     /// <summary>The upper edge of a band around the series.</summary>
-    private static readonly double[] Upper = Generate.Sin(PointCount, offset: BandSize);
+    private static readonly double[] Upper = Generate.Sin(PointCount, 1, BandSize);
 
     /// <summary>The lower edge of a band around the series.</summary>
-    private static readonly double[] Lower = Generate.Sin(PointCount, offset: -BandSize);
+    private static readonly double[] Lower = Generate.Sin(PointCount, 1, -BandSize);
 
     /// <summary>The size of each error bar.</summary>
     private static readonly double[] Errors = Generate.Repeating(PointCount, BandSize);
 
     /// <summary>The size of each slice, gauge and spoke.</summary>
-    private static readonly double[] Slices = Generate.Consecutive(SliceCount, first: 1);
+    private static readonly double[] Slices = Generate.Consecutive(SliceCount, 1, 1);
 
     /// <summary>Adds each type of chart to a plot.</summary>
     private static readonly Dictionary<string, Action<PlotFigure>> Builders = new(StringComparer.Ordinal)

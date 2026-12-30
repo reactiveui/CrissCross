@@ -9,26 +9,18 @@ namespace CrissCross.WPF.UI;
 #endif
 
 /// <summary>Groups HSL color components.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public sealed class HslColorComponents
+/// <param name="hue">The hue component.</param>
+/// <param name="saturation">The saturation component.</param>
+/// <param name="lightness">The lightness component.</param>
+[DebuggerDisplay("{ToString(),nq}")]
+public sealed class HslColorComponents(double hue, double saturation, double lightness)
 {
-    /// <summary>Initializes a new instance of the <see cref="HslColorComponents"/> class.</summary>
-    /// <param name="hue">The hue component.</param>
-    /// <param name="saturation">The saturation component.</param>
-    /// <param name="lightness">The lightness component.</param>
-    public HslColorComponents(double hue, double saturation, double lightness) =>
-        (Hue, Saturation, Lightness) = (hue, saturation, lightness);
-
     /// <summary>Gets the hue component.</summary>
-    public double Hue { get; }
+    public double Hue { get; } = hue;
 
     /// <summary>Gets the saturation component.</summary>
-    public double Saturation { get; }
+    public double Saturation { get; } = saturation;
 
     /// <summary>Gets the lightness component.</summary>
-    public double Lightness { get; }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    public double Lightness { get; } = lightness;
 }

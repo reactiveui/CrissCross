@@ -11,26 +11,22 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>A check box in the style of this library. It takes less space when it has no content.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public partial class CheckBox : Microsoft.UI.Xaml.Controls.CheckBox
 {
     /// <summary>The minimum width without content.</summary>
     private const double EmptyMinWidth = 30D;
 
-    /// <summary>Whether this class set the minimum width.</summary>
-    private bool _isNarrow;
+    /// <summary>The values that change.</summary>
+    private CheckBoxState _state;
 
     /// <summary>Initializes a new instance of the <see cref="CheckBox"/> class.</summary>
     public CheckBox()
     {
-        DefaultStyleKey = typeof(CheckBox);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(CheckBox));
         ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.Hand);
         UpdateMinWidth();
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <inheritdoc />
     protected override void OnContentChanged(object oldContent, object newContent)
@@ -43,23 +39,23 @@ public partial class CheckBox : Microsoft.UI.Xaml.Controls.CheckBox
     private void UpdateMinWidth()
     {
         var isEmpty = Content is null or "";
-        if (isEmpty == _isNarrow)
+        if (isEmpty == _state.IsNarrow)
         {
             return;
         }
 
         if (isEmpty && ReadLocalValue(MinWidthProperty) == DependencyProperty.UnsetValue)
         {
-            _isNarrow = true;
+            _state = _state with { IsNarrow = true };
             MinWidth = EmptyMinWidth;
             return;
         }
 
-        if (_isNarrow && DoubleComparison.AreClose(MinWidth, EmptyMinWidth))
+        if (_state.IsNarrow && DoubleComparison.AreClose(MinWidth, EmptyMinWidth))
         {
             ClearValue(MinWidthProperty);
         }
 
-        _isNarrow = false;
+        _state = _state with { IsNarrow = false };
     }
 }

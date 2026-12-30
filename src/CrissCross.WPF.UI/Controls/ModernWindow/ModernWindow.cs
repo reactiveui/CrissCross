@@ -8,13 +8,26 @@ using System.Threading;
 using System.Windows.Input;
 using System.Windows.Media.Animation;
 #if REACTIVELIST_REACTIVE
+using CrissCross.Reactive.WPF;
 using CrissCross.Reactive.WPF.UI.Controls;
 #else
+using CrissCross.WPF;
 using CrissCross.WPF.UI.Controls;
 #endif
 using ReactiveUI.Hosting.Extensions.Wpf;
 #if !REACTIVE_SHIM
 using ReactiveUI;
+#endif
+#if REACTIVELIST_REACTIVE
+using CrissCross.Reactive;
+#else
+using CrissCross;
+#endif
+
+#if REACTIVE_SHIM
+using static ReactiveUI.Reactive.TransitioningContentControl;
+#else
+using static ReactiveUI.TransitioningContentControl;
 #endif
 
 #if REACTIVE_SHIM
@@ -32,8 +45,8 @@ namespace CrissCross.WPF.UI;
 #endif
 
 /// <summary>Represents a Modern UI styled window.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public class ModernWindow : NavigationWindow, IWpfShell, IListenForMessages, ICanShowMessages, IHaveAppBar, IDisposable
+[DebuggerDisplay("{ToString(),nq}")]
+public class ModernWindow : System.Windows.Window, IModernWindowHost
 {
     /// <summary>The application bar enabled property.</summary>
     public static readonly DependencyProperty AppBarEnabledProperty = DependencyProperty.Register(
@@ -184,44 +197,34 @@ public class ModernWindow : NavigationWindow, IWpfShell, IListenForMessages, ICa
         typeof(ModernWindow),
         new(null));
 
-    /// <summary>Publishes the most recent status text for active work.</summary>
-    private readonly StringReplaySignal _busyStatusTextSubject = new(1);
+    /// <summary>Property for <see cref="NavigateBackIsEnabled"/>.</summary>
+    public static readonly DependencyProperty NavigateBackIsEnabledProperty =
+        NavigationWindow.NavigateBackIsEnabledProperty.AddOwner(typeof(ModernWindow));
 
-    /// <summary>Publishes whether the busy indicator should be visible.</summary>
-    private readonly VisibilityReplaySignal _busyVisibilitySubject = new(1);
+    /// <summary>Property for <see cref="NavigationFrame"/>.</summary>
+    public static readonly DependencyProperty NavigationFrameProperty =
+        NavigationWindow.NavigationFrameProperty.AddOwner(typeof(ModernWindow));
 
-    /// <summary>Owns the window's subscriptions and status signals.</summary>
+    /// <summary>Property for <see cref="Transition"/>.</summary>
+    public static readonly DependencyProperty TransitionProperty =
+        NavigationWindow.TransitionProperty.AddOwner(typeof(ModernWindow));
+
+    /// <summary>The busy calls of the window.</summary>
+    private readonly ModernWindowBusy _busy = ModernWindows.NewBusy();
+
+    /// <summary>What disposing releases.</summary>
     private readonly CompositeDisposable _cleanUp = [];
 
-    /// <summary>The grid in the template that hosts the app bar.</summary>
-    private Grid? _appBar;
+    /// <summary>The route name of the navigation frame.</summary>
+    private NavigationHostNameState _hostName;
 
-    /// <summary>Tracks whether the app bar is open so show and hide requests do not repeat the animation.</summary>
-    private bool _appBarVisible;
-
-    /// <summary>The optional background animation from the window border's resources.</summary>
-    private Storyboard? _backgroundAnimation;
-
-    /// <summary>The storyboard that hides the app bar.</summary>
-    private Storyboard? _hide;
-
-    /// <summary>Prevents pointer events inside the app bar from toggling it.</summary>
-    private bool _mouseIsOverAppBar;
-
-    /// <summary>The storyboard that reveals the app bar.</summary>
-    private Storyboard? _show;
-
-    /// <summary>Prevents cleanup from running more than once.</summary>
+    /// <summary>Set to 1 once disposed.</summary>
     private int _disposedValue;
 
     /// <summary>Initializes a new instance of the <see cref="ModernWindow"/> class.</summary>
     public ModernWindow()
     {
-        _cleanUp.Add(_busyVisibilitySubject);
-        _cleanUp.Add(_busyStatusTextSubject);
-
         DefaultStyleKey = typeof(ModernWindow);
-
         NavBar = [];
         StatusBar = [];
         AppBarLeft = [];
@@ -231,17 +234,15 @@ public class ModernWindow : NavigationWindow, IWpfShell, IListenForMessages, ICa
         SetCurrentValue(MainMenuProperty, new ObservableCollection<FrameworkElement>());
 
         // associate window commands with this instance
-        _ = CommandBindings.Add(new(SystemCommands.CloseWindowCommand, OnCloseWindow));
+        _ = CommandBindings.Add(new(SystemCommands.CloseWindowCommand, ModernWindows.OnCloseWindow));
+        CanExecuteRoutedEventHandler canResize = ModernWindows.OnCanResizeWindow;
+        _ = CommandBindings.Add(new(SystemCommands.MaximizeWindowCommand, ModernWindows.OnMaximizeWindow, canResize));
         _ = CommandBindings.Add(
-            new(SystemCommands.MaximizeWindowCommand, OnMaximizeWindow, OnCanResizeWindow));
+            new(SystemCommands.MinimizeWindowCommand, ModernWindows.OnMinimizeWindow, ModernWindows.OnCanMinimizeWindow));
         _ = CommandBindings.Add(
-            new(SystemCommands.MinimizeWindowCommand, OnMinimizeWindow, OnCanMinimizeWindow));
-        _ = CommandBindings.Add(
-            new(SystemCommands.RestoreWindowCommand, OnRestoreWindow, OnCanResizeWindow));
-
-        // listen for theme changes
-        PreviewMouseDown += ModernWindow_PreviewMouseDown;
-        PreviewKeyDown += ModernWindow_PreviewKeyDown;
+            new(SystemCommands.RestoreWindowCommand, ModernWindows.OnRestoreWindow, canResize));
+        PreviewMouseDown += ModernWindows.OnPreviewMouseDown;
+        PreviewKeyDown += ModernWindows.OnPreviewKeyDown;
     }
 
     /// <summary>Gets or sets the browse back.</summary>
@@ -269,7 +270,7 @@ public class ModernWindow : NavigationWindow, IWpfShell, IListenForMessages, ICa
                 return;
             }
 
-            HideAppBar();
+            ModernWindows.HideAppBar(this);
         }
     }
 
@@ -309,10 +310,6 @@ public class ModernWindow : NavigationWindow, IWpfShell, IListenForMessages, ICa
         get => GetValue(BackgroundContentProperty);
         set => SetValue(BackgroundContentProperty, value);
     }
-
-    /// <summary>Gets active work by name, with the status text for each item.</summary>
-    /// <value>The busy calls.</value>
-    public Dictionary<string, string> BusyCalls { get; } = [];
 
     /// <summary>Gets or sets the content of the foreground.</summary>
     /// <value>The content of the foreground.</value>
@@ -480,257 +477,129 @@ public class ModernWindow : NavigationWindow, IWpfShell, IListenForMessages, ICa
         set => SetValue(TitleMarginProperty, value);
     }
 
-    /// <summary>Gets a value indicating whether this instance is disposed.</summary>
-    /// <value>
-    ///   <c>true</c> if this instance is disposed; otherwise, <c>false</c>.
-    /// </value>
+    /// <inheritdoc />
+    public IObservable<bool?> CanNavigateBack => NavigationFrame?.CanNavigateBackObservable ?? Observable.Return<bool?>(false);
+
+    /// <summary>Gets or sets the route name of the navigation frame. The window name is used when none is set.</summary>
+    public string? HostName
+    {
+        get => _hostName.Name ?? Name;
+        set
+        {
+            _hostName = new(string.IsNullOrWhiteSpace(value) ? null : value, false);
+            if (NavigationFrame is null)
+            {
+                return;
+            }
+
+            NavigationWindowHosting.Register(this, NavigationFrame, ref _hostName);
+        }
+    }
+
+    /// <summary>Gets or sets whether back navigation is enabled.</summary>
+    public bool? NavigateBackIsEnabled
+    {
+        get => (bool?)GetValue(NavigateBackIsEnabledProperty);
+        set => SetValue(NavigateBackIsEnabledProperty, value);
+    }
+
+    /// <summary>Gets the frame the window navigates in, once the template has one.</summary>
+    public ViewModelRoutedViewHost NavigationFrame
+    {
+        get => (ViewModelRoutedViewHost)GetValue(NavigationFrameProperty);
+        private set => SetValue(NavigationFrameProperty, value);
+    }
+
+    /// <summary>Gets or sets the transition between pages.</summary>
+    public TransitionType Transition
+    {
+        get => (TransitionType)GetValue(TransitionProperty);
+        set => SetValue(TransitionProperty, value);
+    }
+
+    /// <summary>Gets the calls that are keeping the window busy, with their messages.</summary>
+    public Dictionary<string, string> BusyCalls => _busy.Calls;
+
+    /// <summary>Gets a value indicating whether the window has been disposed.</summary>
     public bool IsDisposed => _cleanUp.IsDisposed;
 
-    /// <summary>Gets the window name used to route message requests to this owner.</summary>
+    /// <inheritdoc />
+    ModernWindowBusy IModernWindowHost.Busy => _busy;
+
+    /// <inheritdoc />
+    ModernWindowState IModernWindowHost.ShellState { get; set; }
+
+    /// <inheritdoc />
+    bool IModernWindowHost.AppBarIsSticky
+    {
+        get => AppBarIsSticky;
+        set => AppBarIsSticky = value;
+    }
+
+    /// <inheritdoc />
     string ICanShowMessages.Owner => Name;
 
-    /// <summary>Gets a stream that reports the busy status text.</summary>
-    /// <value>The selected active item's message, or an empty string when no work is active.</value>
-    protected IObservable<string> BusyStatusText => _busyStatusTextSubject.Publish().RefCount();
+    /// <inheritdoc />
+    string? ISetNavigation.Name => HostName;
 
-    /// <summary>Gets a stream that reports when the busy indicator should appear.</summary>
-    /// <value>The indicator is visible while any item is active and collapses when none remain.</value>
-    protected IObservable<Visibility> BusyVisibility => _busyVisibilitySubject.Publish().RefCount();
+    /// <inheritdoc />
+    string? IUseNavigation.Name => HostName;
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <inheritdoc />
+    string? INavigationHostWindow.Name => HostName;
 
-    /// <summary>Lets derived windows respond to a theme change.</summary>
-    /// <param name="theme">The name of the newly selected theme.</param>
-    public virtual void ThemeChanged(string theme) { }
+    /// <summary>Gets the status text of the latest busy call.</summary>
+    protected IObservable<string> BusyStatusText => _busy.Status.Publish().RefCount();
 
-    /// <summary>
-    /// When overridden in a derived class, is invoked whenever application code or internal
-    /// processes call System.Windows.FrameworkElement.ApplyTemplate().
-    /// </summary>
+    /// <summary>Gets whether the busy indicator should be visible.</summary>
+    protected IObservable<Visibility> BusyVisibility => _busy.Visibility.Publish().RefCount();
+
+    /// <summary>Runs when the theme changes.</summary>
+    /// <param name="theme">The name of the theme.</param>
+    public virtual void ThemeChanged(string theme)
+    {
+    }
+
+    /// <inheritdoc />
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
 
-        // retrieve BackgroundAnimation storyboard
-        if (GetTemplateChild("WindowBorder") is Border border)
+        // A template may leave out the frame; the window then has nowhere to navigate and carries on.
+        if (NavigationWindowHosting.FindFrame(this) is { } frame)
         {
-            _backgroundAnimation = border.Resources["BackgroundAnimation"] as Storyboard;
-
-            _backgroundAnimation?.Begin();
+            NavigationFrame = frame;
+            NavigationWindowHosting.Register(this, frame, ref _hostName);
         }
 
-        BrowseBack = ReactiveCommand.Create<IRxObject?>(this.NavigateBack, this.CanNavigateBack());
-        var backButton = (AppBarButton)Template.FindName("BackButton", this);
-        if (backButton is not null)
-        {
-            backButton.Command = BrowseBack;
-        }
-
-        _appBar = (Grid)Template.FindName("BottomAppBar", this);
-        if (_appBar is not null)
-        {
-            _hide = _appBar.Resources["Hide"] as Storyboard;
-            _show = _appBar.Resources["Show"] as Storyboard;
-            _appBar.MouseEnter += AppBar_MouseEnter;
-            _appBar.MouseLeave += AppBar_MouseLeave;
-        }
-
-        HideAppBar();
-
-        // Set up magic functions
-        this.AppBarIsStickyListener(() => AppBarIsSticky, isSticky => AppBarIsSticky = isSticky);
-        this.ShowAppBarListener(ShowAppBar);
-        this.HideAppBarListener(HideAppBar);
-        this.AppBarLeftListener(() => AppBarLeft);
-        this.AppBarRightListener(() => AppBarRight);
-        this.NavBarLeftListener(() => NavBarLeft);
-        this.NavBarListener(() => NavBar);
-        this.MainMenuListener(GetMainMenu);
-        this.ListenForBusy(IsBusy);
+        ModernWindows.ApplyTemplate(this);
     }
 
-    /// <summary>Releases the window's subscriptions and busy status signals.</summary>
+    /// <summary>Releases the resources of the window.</summary>
     public void Dispose()
     {
-        // Do not change this code. Put cleanup code in 'Dispose(bool disposing)' method
         Dispose(disposing: true);
         GC.SuppressFinalize(this);
     }
 
-    /// <summary>Releases the busy status signals and their subscriptions once.</summary>
-    /// <param name="disposing">True to release the managed resources. False skips managed cleanup.</param>
-    protected virtual void Dispose(bool disposing)
-    {
-        if (Interlocked.Exchange(ref _disposedValue, 1) != 0)
-        {
-            return;
-        }
+    /// <summary>Records that a call started or finished.</summary>
+    /// <param name="call">The name of the call.</param>
+    /// <param name="busy">Whether it is running.</param>
+    /// <param name="message">What to show while it runs.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal void IsBusy(string call, bool busy, string message = "") => ModernWindows.Report(_busy, call, busy, message);
 
-        if (!disposing)
-        {
-            return;
-        }
-
-        _busyStatusTextSubject?.Dispose();
-        _busyVisibilitySubject?.Dispose();
-        _cleanUp.Dispose();
-    }
-
-    /// <summary>Hides the application bar.</summary>
-    private void HideAppBar()
-    {
-        if (_hide is null || !_appBarVisible)
-        {
-            return;
-        }
-
-        _hide.Begin();
-        _appBarVisible = false;
-    }
-
-    /// <summary>Gets the main menu collection for listener registration.</summary>
-    /// <returns>The main menu collection.</returns>
+    /// <summary>Releases the resources of the window.</summary>
+    /// <param name="disposing">Whether managed resources are released.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private ObservableCollection<FrameworkElement> GetMainMenu() => MainMenu;
+    protected virtual void Dispose(bool disposing) =>
+        ModernWindows.Release(ref _disposedValue, disposing, _busy, _cleanUp);
 
-    /// <summary>Updates the active work list and publishes the status of the busy indicator.</summary>
-    /// <param name="call">The name that identifies the work.</param>
-    /// <param name="busy">True when work begins. False when it ends.</param>
-    /// <param name="message">The status text to store for new work. The default is empty.</param>
-    private void IsBusy(string call, bool busy, string message = "")
+    /// <inheritdoc />
+    protected override void OnClosed(EventArgs e)
     {
-        if (busy && !BusyCalls.ContainsKey(call))
-        {
-            BusyCalls.Add(call, message);
-        }
-        else
-        {
-            _ = BusyCalls.Remove(call);
-        }
-
-        if (BusyCalls.Count == 0)
-        {
-            _busyVisibilitySubject.OnNext(Visibility.Collapsed);
-            _busyStatusTextSubject.OnNext(string.Empty);
-        }
-        else
-        {
-            string? latestCall = null;
-            foreach (var activeCall in BusyCalls.Keys)
-            {
-                latestCall = activeCall;
-            }
-
-            _busyVisibilitySubject.OnNext(Visibility.Visible);
-            _busyStatusTextSubject.OnNext(latestCall is null ? string.Empty : BusyCalls[latestCall]);
-        }
+        this.StopAppBarListeners();
+        NavigationFrame?.Dispose();
+        base.OnClosed(e);
     }
-
-    /// <summary>Shows the app bar if it is enabled and its show animation is available.</summary>
-    /// <param name="isSticky">True to keep the bar open when the user clicks outside it. The default is false.</param>
-    private void ShowAppBar(bool isSticky = false)
-    {
-        if (!AppBarEnabled)
-        {
-            HideAppBar();
-            return;
-        }
-
-        AppBarIsSticky = isSticky;
-        if (_show is null || _appBarVisible)
-        {
-            return;
-        }
-
-        _show.Begin();
-        _appBarVisible = true;
-    }
-
-    /// <summary>Marks the pointer as inside the app bar so clicks there do not toggle it.</summary>
-    /// <param name="sender">The app bar that the pointer entered.</param>
-    /// <param name="e">The pointer event data. The handler only records entry.</param>
-    private void AppBar_MouseEnter(object sender, MouseEventArgs e) => _mouseIsOverAppBar = true;
-
-    /// <summary>Marks the pointer as outside the app bar.</summary>
-    /// <param name="sender">The app bar that the pointer left.</param>
-    /// <param name="e">The pointer event data. The handler only records departure.</param>
-    private void AppBar_MouseLeave(object sender, MouseEventArgs e) => _mouseIsOverAppBar = false;
-
-    /// <summary>Uses Windows+Z to reveal the app bar or hide an open bar that is not pinned.</summary>
-    /// <param name="sender">The window that received the key press.</param>
-    /// <param name="e">The key event data that identifies the pressed key.</param>
-    private void ModernWindow_PreviewKeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Z || (!Keyboard.IsKeyDown(Key.LWin) && !Keyboard.IsKeyDown(Key.RWin)))
-        {
-            return;
-        }
-
-        if (!_appBarVisible)
-        {
-            ShowAppBar();
-        }
-        else if (_appBarVisible && !AppBarIsSticky)
-        {
-            HideAppBar();
-        }
-    }
-
-    /// <summary>Opens the app bar on a right click outside it. Other outside clicks hide it unless pinned.</summary>
-    /// <param name="sender">The window that received the mouse press.</param>
-    /// <param name="e">The press data that identifies the changed button.</param>
-    private void ModernWindow_PreviewMouseDown(object sender, MouseButtonEventArgs e)
-    {
-        if (_mouseIsOverAppBar)
-        {
-            return;
-        }
-
-        if (!_appBarVisible && e.ButtonState == MouseButtonState.Pressed && e.ChangedButton == MouseButton.Right)
-        {
-            ShowAppBar();
-        }
-        else if (_appBarVisible && e.ChangedButton != MouseButton.Right && !AppBarIsSticky)
-        {
-            HideAppBar();
-        }
-    }
-
-    /// <summary>Allows the minimize command unless the resize mode disallows all resizing.</summary>
-    /// <param name="sender">The source of the command availability check.</param>
-    /// <param name="e">The event data that receives the availability decision.</param>
-    private void OnCanMinimizeWindow(object sender, CanExecuteRoutedEventArgs e) =>
-        e.CanExecute = ResizeMode != ResizeMode.NoResize;
-
-    /// <summary>Allows the resize command only in a resize mode that permits resizing.</summary>
-    /// <param name="sender">The source of the command availability check.</param>
-    /// <param name="e">The event data that receives the availability decision.</param>
-    private void OnCanResizeWindow(object sender, CanExecuteRoutedEventArgs e) =>
-        e.CanExecute = ResizeMode == ResizeMode.CanResize || ResizeMode == ResizeMode.CanResizeWithGrip;
-
-    /// <summary>Asks Windows to close this window.</summary>
-    /// <param name="target">The routed command target. The handler acts on this window.</param>
-    /// <param name="e">The command event data, which the handler does not read.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void OnCloseWindow(object target, ExecutedRoutedEventArgs e) => SystemCommands.CloseWindow(this);
-
-    /// <summary>Asks Windows to maximize this window.</summary>
-    /// <param name="target">The routed command target. The handler acts on this window.</param>
-    /// <param name="e">The command event data, which the handler does not read.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void OnMaximizeWindow(object target, ExecutedRoutedEventArgs e) => SystemCommands.MaximizeWindow(this);
-
-    /// <summary>Asks Windows to minimize this window.</summary>
-    /// <param name="target">The routed command target. The handler acts on this window.</param>
-    /// <param name="e">The command event data, which the handler does not read.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void OnMinimizeWindow(object target, ExecutedRoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
-
-    /// <summary>Asks Windows to restore this window to its normal state.</summary>
-    /// <param name="target">The routed command target. The handler acts on this window.</param>
-    /// <param name="e">The command event data, which the handler does not read.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void OnRestoreWindow(object target, ExecutedRoutedEventArgs e) => SystemCommands.RestoreWindow(this);
 }

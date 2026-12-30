@@ -31,7 +31,8 @@ internal static partial class DocxDocumentConverter
             }
         }
 
-        return paragraph.Parent ?? paragraph;
+        // A paragraph is read as the child of another element.
+        return paragraph.Parent!;
     }
 
     /// <summary>Indexes complete, uniquely paired ranges within one story.</summary>
@@ -43,7 +44,7 @@ internal static partial class DocxDocumentConverter
         foreach (var element in story.Descendants())
         {
             var key = AnnotationRangeKey(element);
-            if (key is null || element.Parent?.Name != Word + "p")
+            if (key is null || element.Parent!.Name != Word + "p")
             {
                 continue;
             }
@@ -120,26 +121,16 @@ internal static partial class DocxDocumentConverter
         return true;
     }
 
-    /// <summary>Restores the active ranges at the start of a paragraph.</summary>
+    /// <summary>Gets the ranges of the story that holds a paragraph, indexing the story the first time.</summary>
     /// <param name="paragraph">The paragraph.</param>
-    /// <param name="complete">The complete boundaries.</param>
-    /// <returns>The active starts.</returns>
-    private static Dictionary<string, XElement> FindActiveAnnotationRanges(
-        XElement paragraph,
-        HashSet<XElement> complete)
+    /// <param name="parts">The package.</param>
+    /// <returns>The ranges.</returns>
+    private static AnnotationStory GetAnnotationStory(XElement paragraph, Dictionary<string, byte[]> parts)
     {
-        Dictionary<string, XElement> active = [with(StringComparer.Ordinal)];
-        foreach (var element in FindAnnotationStory(paragraph).Descendants())
-        {
-            if (ReferenceEquals(element, paragraph))
-            {
-                break;
-            }
-
-            _ = UpdateAnnotationRange(element, complete, active);
-        }
-
-        return active;
+        var story = FindAnnotationStory(paragraph);
+        ref var ranges = ref CollectionsMarshal.GetValueRefOrAddDefault(((DocxPackage)parts).Stories, story, out _);
+        ranges ??= new([.. story.Descendants()], FindCompleteAnnotationRanges(story), LimitsOf(parts).MaximumInlineNestingDepth);
+        return ranges;
     }
 
     /// <summary>Writes balanced wrappers for the active range starts.</summary>
@@ -175,5 +166,41 @@ internal static partial class DocxDocumentConverter
         }
 
         return closing;
+    }
+
+    /// <summary>The ranges of one story, followed forward as its paragraphs are read.</summary>
+    /// <param name="elements">The elements of the story in document order.</param>
+    /// <param name="complete">The boundaries of complete ranges.</param>
+    /// <param name="maximumOpen">The most ranges that may be open at once.</param>
+    private sealed class AnnotationStory(XElement[] elements, HashSet<XElement> complete, int maximumOpen)
+    {
+        /// <summary>The ranges open before the next element.</summary>
+        private readonly Dictionary<string, XElement> _active = [with(StringComparer.Ordinal)];
+
+        /// <summary>The position of the next element to follow.</summary>
+        private int _next;
+
+        /// <summary>Gets the boundaries of complete ranges.</summary>
+        internal HashSet<XElement> Complete => complete;
+
+        /// <summary>Gets the ranges open at the start of a paragraph. Paragraphs are asked for in document order.</summary>
+        /// <param name="paragraph">The paragraph, which is in the story.</param>
+        /// <returns>A copy of the open ranges.</returns>
+        /// <exception cref="InvalidDataException">More ranges are open than are accepted.</exception>
+        internal Dictionary<string, XElement> ActiveAt(XElement paragraph)
+        {
+            while (!ReferenceEquals(elements[_next], paragraph))
+            {
+                _ = UpdateAnnotationRange(elements[_next], complete, _active);
+                _next++;
+            }
+
+            if (_active.Count > maximumOpen)
+            {
+                throw new InvalidDataException("The DOCX document has more comments and bookmarks open at once than the editor accepts.");
+            }
+
+            return new(_active, StringComparer.Ordinal);
+        }
     }
 }

@@ -127,7 +127,10 @@ public partial class RichTextBox
     }
 
     /// <summary>Runs the clear formatting command.</summary>
-    /// <remarks>With a selection, it clears formatting from the whole document. With no selection, it clears the formatting for text typed next.</remarks>
+    /// <remarks>
+    /// With a selection, it clears the character formatting of the selected text. Links, images, tables and paragraph settings stay.
+    /// With no selection, it clears the formatting for text typed next.
+    /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void ClearFormatting() => ClearFormattingCommand.Execute(null);
 
@@ -139,8 +142,10 @@ public partial class RichTextBox
     {
         ArgumentExceptionHelper.ThrowIfNull(text);
         var encoded = HtmlClipboardUtilities.EncodePlainText(text);
+        var previous = Document.Text;
         Document.AppendText(encoded);
         SyncTextFromDocument();
+        RaiseTextChangedIfDifferent(previous);
     }
 
     /// <summary>Appends HTML content to the end of the document. It is not added to the undo history.</summary>
@@ -150,14 +155,20 @@ public partial class RichTextBox
     public void AppendHtml(string html)
     {
         ArgumentExceptionHelper.ThrowIfNull(html);
+        var previous = Document.Text;
         Document.AppendText(html);
         SyncTextFromDocument();
+        RaiseTextChangedIfDifferent(previous);
     }
 
     /// <summary>Replaces the current content with HTML and clears the undo history.</summary>
     /// <param name="html">The HTML content. May be <see langword="null"/>.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void SetHtml(string? html) => SetHtmlCore(html, resetUndo: true);
+    public void SetHtml(string? html)
+    {
+        var previous = Document.Text;
+        SetHtmlCore(html, resetUndo: true);
+        RaiseTextChangedIfDifferent(previous);
+    }
 
     /// <summary>Replaces the current content with plain text and clears the undo history.</summary>
     /// <param name="text">The plain text content. <see langword="null"/> gives empty content.</param>
@@ -207,7 +218,7 @@ public partial class RichTextBox
         Document.Replace(start, length, html);
         SyncTextFromDocument();
 
-        var insertedLength = HtmlTextProjection.Create(html).Length;
+        var insertedLength = HtmlTextProjection.Create(html, Limits).Length;
         var newCaret = Math.Clamp(start + insertedLength, 0, Document.Length);
         SetSelectionIndexes(newCaret, newCaret, newCaret);
         ApplySelectionToTextBox();

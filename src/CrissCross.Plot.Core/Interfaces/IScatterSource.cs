@@ -21,16 +21,14 @@ public interface IScatterSource
     /// <param name="renderInfo">The render details used to calculate pixel distances.</param>
     /// <param name="maxDistance">The maximum distance in pixels.</param>
     /// <returns>The nearest point, or <see cref="DataPoint.None"/> when it exceeds the maximum distance.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The existing optional parameter is retained for compatibility with callers.")]
-    DataPoint GetNearest(Coordinates location, RenderDetails renderInfo, float maxDistance = 15);
+    DataPoint GetNearest(Coordinates location, RenderDetails renderInfo, float maxDistance);
 
     /// <summary>Gets the point nearest a horizontal coordinate using pixel scaling from a prior render.</summary>
     /// <param name="location">The coordinate whose horizontal component is searched.</param>
     /// <param name="renderInfo">The render details used to calculate pixel distances.</param>
     /// <param name="maxDistance">The maximum distance in pixels.</param>
     /// <returns>The nearest point, or <see cref="DataPoint.None"/> when it exceeds the maximum distance.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The existing optional parameter is retained for compatibility with callers.")]
-    DataPoint GetNearestX(Coordinates location, RenderDetails renderInfo, float maxDistance = 15);
+    DataPoint GetNearestX(Coordinates location, RenderDetails renderInfo, float maxDistance);
 
     /// <summary>Gets the horizontal coordinate limits of the data.</summary>
     /// <returns>The horizontal limits.</returns>

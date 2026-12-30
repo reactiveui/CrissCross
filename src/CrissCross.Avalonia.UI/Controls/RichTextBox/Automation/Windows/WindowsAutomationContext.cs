@@ -14,6 +14,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AvaloniaWindow = Avalonia.Controls.Window;
@@ -28,8 +29,6 @@ namespace CrissCross.Avalonia.UI.Controls.Automation.Windows;
 /// Owns the native Windows UI Automation tree for one window. UI Automation is the Windows interface that screen readers and test tools use.
 /// </summary>
 [SupportedOSPlatform("windows")]
-[RequiresDynamicCode("Native UI Automation uses runtime COM callable wrappers.")]
-[RequiresUnreferencedCode("Native COM callable wrappers require provider metadata.")]
 internal sealed class WindowsAutomationContext : IDisposable
 {
     /// <summary>The native focus-changed event identifier.</summary>
@@ -71,11 +70,14 @@ internal sealed class WindowsAutomationContext : IDisposable
         Win32Properties.AddWndProcHookCallback(window, _hook);
     }
 
+    /// <summary>Gets the calls this registration makes into Windows.</summary>
+    internal WindowsAutomationCalls Calls { get; init; } = new();
+
     /// <summary>Gets the root provider.</summary>
     internal WindowsAutomationNode RootNode { get; }
 
     /// <summary>Gets the native handle of the window, or 0 if the window has none.</summary>
-    internal nint Handle => _window.TryGetPlatformHandle()?.Handle ?? 0;
+    internal nint Handle => ReadHandle(_window.TryGetPlatformHandle());
 
     /// <summary>Gets a value indicating whether this registration has been released.</summary>
     internal bool IsDisposed => Volatile.Read(ref _disposed) != 0;
@@ -83,6 +85,45 @@ internal sealed class WindowsAutomationContext : IDisposable
     /// <summary>Releases native hooks and managed peer event subscriptions.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Dispose() => Dispatcher.UIThread.Invoke(Release);
+
+    /// <summary>Gets the native handle a platform handle holds.</summary>
+    /// <param name="handle">The platform handle, if the window has one.</param>
+    /// <returns>The handle, or 0.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static nint ReadHandle(IPlatformHandle? handle) => handle?.Handle ?? 0;
+
+    /// <summary>Gets the control with the focus.</summary>
+    /// <param name="manager">The focus manager, if there is one.</param>
+    /// <returns>The control, or <see langword="null"/> when no control has the focus.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Control? FocusedControl(IFocusManager? manager) => manager?.GetFocusedElement() as Control;
+
+    /// <summary>
+    /// Determines whether a window message asks for the root provider and can be answered. A window that has gained a native
+    /// control host is released and reported instead, so Avalonia's own automation takes over.
+    /// </summary>
+    /// <param name="context">The registration.</param>
+    /// <param name="message">The message identifier.</param>
+    /// <param name="longParameter">The second message parameter.</param>
+    /// <returns><see langword="true"/> when the root provider answers the message.</returns>
+    internal static bool TryAcceptRootRequest(WindowsAutomationContext context, uint message, nint longParameter)
+    {
+        const uint GetObjectMessage = 0x003D;
+        const int UiaRootObjectId = -25;
+        if (context.IsDisposed || message != GetObjectMessage || unchecked((int)longParameter) != UiaRootObjectId)
+        {
+            return false;
+        }
+
+        if (!HasNativeHosts(context._window))
+        {
+            return true;
+        }
+
+        context.Release();
+        RichTextWindowsAutomation.ReportUnavailable(context._window);
+        return false;
+    }
 
     /// <summary>Gets the provider for a peer, and creates it on the first request. Later calls return the same provider. Call this on the UI thread.</summary>
     /// <param name="peer">The managed automation peer.</param>
@@ -102,6 +143,24 @@ internal sealed class WindowsAutomationContext : IDisposable
         node = new(this, peer);
         node.Attach();
         return node;
+    }
+
+    /// <summary>Supplies the provider in response to a native UI Automation request.</summary>
+    /// <param name="windowHandle">The HWND.</param>
+    /// <param name="message">The message identifier.</param>
+    /// <param name="wordParameter">The first message parameter.</param>
+    /// <param name="longParameter">The second message parameter.</param>
+    /// <param name="handled">Whether the framework should skip processing.</param>
+    /// <returns>The native UI Automation message result.</returns>
+    internal nint OnWindowMessage(nint windowHandle, uint message, nint wordParameter, nint longParameter, ref bool handled)
+    {
+        if (!TryAcceptRootRequest(this, message, longParameter))
+        {
+            return 0;
+        }
+
+        handled = true;
+        return Calls.ReturnProvider(windowHandle, wordParameter, longParameter, RootNode);
     }
 
     /// <summary>Executes a provider operation on the UI thread.</summary>
@@ -162,7 +221,7 @@ internal sealed class WindowsAutomationContext : IDisposable
 
     /// <summary>Finds the focused managed control's automation provider.</summary>
     /// <returns>The focused provider, if any.</returns>
-    internal WindowsAutomationNode? GetFocus() => _window.FocusManager?.GetFocusedElement() is Control control
+    internal WindowsAutomationNode? GetFocus() => FocusedControl(_window.FocusManager) is { } control
         ? Node(ControlAutomationPeer.CreatePeerForElement(control))
         : null;
 
@@ -223,12 +282,8 @@ internal sealed class WindowsAutomationContext : IDisposable
             pending.Push(child);
         }
 
-        if (visual is not ILogical logical)
-        {
-            return;
-        }
-
-        foreach (var child in logical.GetLogicalChildren())
+        // Every visual is also in the logical tree.
+        foreach (var child in ((ILogical)visual).GetLogicalChildren())
         {
             if (child is not Visual childVisual)
             {
@@ -251,38 +306,12 @@ internal sealed class WindowsAutomationContext : IDisposable
             var child = Node(children[index]);
             if (!child.Peer.IsOffscreen() && child.Peer.GetBoundingRectangle().Contains(point))
             {
-                return FindPeer(child, point) ?? child;
+                // The child holds the point, so the search inside it finds at least the child.
+                return FindPeer(child, point);
             }
         }
 
         return node.Peer.GetBoundingRectangle().Contains(point) ? node : null;
-    }
-
-    /// <summary>Supplies the provider in response to a native UI Automation request.</summary>
-    /// <param name="windowHandle">The HWND.</param>
-    /// <param name="message">The message identifier.</param>
-    /// <param name="wordParameter">The first message parameter.</param>
-    /// <param name="longParameter">The second message parameter.</param>
-    /// <param name="handled">Whether the framework should skip processing.</param>
-    /// <returns>The native UI Automation message result.</returns>
-    private nint OnWindowMessage(nint windowHandle, uint message, nint wordParameter, nint longParameter, ref bool handled)
-    {
-        const uint GetObjectMessage = 0x003D;
-        const int UiaRootObjectId = -25;
-        if (Volatile.Read(ref _disposed) != 0 || message != GetObjectMessage || unchecked((int)longParameter) != UiaRootObjectId)
-        {
-            return 0;
-        }
-
-        if (HasNativeHosts(_window))
-        {
-            Release();
-            RichTextWindowsAutomation.ReportUnavailable(_window);
-            return 0;
-        }
-
-        handled = true;
-        return WindowsAutomationNative.ReturnProvider(windowHandle, wordParameter, longParameter, RootNode);
     }
 
     /// <summary>Releases hooks when the window closes.</summary>
@@ -301,7 +330,7 @@ internal sealed class WindowsAutomationContext : IDisposable
             return;
         }
 
-        WindowsAutomationNative.RaiseEvent(focused, FocusChangedEventId);
+        Calls.RaiseEvent(focused, FocusChangedEventId);
     }
 
     /// <summary>Releases registration resources on the UI thread.</summary>

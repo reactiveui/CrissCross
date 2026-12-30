@@ -2,11 +2,13 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+#if !NET
 namespace System;
 
 /// <summary>Represents a range with a start and an end index. It supports the C# range syntax on .NET Framework.</summary>
 /// <param name="Start">The first index in the range.</param>
 /// <param name="End">The index just past the range.</param>
+[ExcludeFromCodeCoverage]
 internal readonly record struct Range(Index Start, Index End)
 {
     /// <summary>Gets a range over the whole collection.</summary>
@@ -22,3 +24,4 @@ internal readonly record struct Range(Index Start, Index End)
     /// <returns>The range.</returns>
     internal static Range EndAt(Index end) => new(Index.Start, end);
 }
+#endif

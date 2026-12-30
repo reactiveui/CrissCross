@@ -5,95 +5,45 @@ using System.Runtime.CompilerServices;
 
 namespace CrissCross.Plot.DataSources;
 
-/// <summary>Provides a fast signal source backed by double-precision Y values.</summary>
+/// <summary>Evenly spaced samples of doubles with cached block ranges.</summary>
 [System.Diagnostics.DebuggerDisplay("FastSignalSourceDouble: {Length}")]
-public class FastSignalSourceDouble : SignalSourceBase, ISignalSource, IDataSource
+public partial class FastSignalSourceDouble : ISampledSignalSource
 {
-    /// <summary>The signal values indexed by this source.</summary>
+    /// <summary>How many samples one cached block holds unless a caller says otherwise.</summary>
+    private const int DefaultCachePeriod = 1000;
+
+    /// <summary>The samples.</summary>
     private readonly IReadOnlyList<double> _ys;
 
-    /// <summary>The cache used to retrieve signal extrema efficiently.</summary>
+    /// <summary>The range of each block of samples.</summary>
     private readonly MinMaxCache _minMaxCache;
 
-    /// <summary>Initializes a new instance of the <see cref="FastSignalSourceDouble"/> class using regularly spaced double-precision Y values.</summary>
-    /// <param name="ys">The signal values.</param>
-    /// <param name="period">The horizontal coordinate distance between values.</param>
-    /// <param name="cachePeriod">The number of values grouped into each min/max cache entry.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2309",
-        Justification = "The optional cache size is retained to preserve the established source and binary API.")]
-    public FastSignalSourceDouble(IReadOnlyList<double> ys, double period, int cachePeriod = 1000)
+    /// <summary>Initializes a new instance of the <see cref="FastSignalSourceDouble"/> class.</summary>
+    /// <param name="ys">The samples.</param>
+    /// <param name="period">The distance between samples.</param>
+    public FastSignalSourceDouble(IReadOnlyList<double> ys, double period)
+        : this(ys, period, DefaultCachePeriod)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="FastSignalSourceDouble"/> class.</summary>
+    /// <param name="ys">The samples.</param>
+    /// <param name="period">The distance between samples.</param>
+    /// <param name="cachePeriod">How many samples one cached block holds.</param>
+    public FastSignalSourceDouble(IReadOnlyList<double> ys, double period, int cachePeriod)
     {
         _ys = ys;
         Period = period;
         _minMaxCache = new(_ys, cachePeriod);
     }
 
-    /// <summary>Gets the number of signal values.</summary>
-    public override int Length => _ys.Count;
+    /// <inheritdoc/>
+    public double Period { get; set; }
 
-    bool IDataSource.PreferCoordinates => false;
+    /// <summary>Gets the number of samples.</summary>
+    public virtual int Length => _ys.Count;
 
-    /// <summary>Gets all signal values.</summary>
-    /// <returns>The underlying read-only signal values.</returns>
+    /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public IReadOnlyList<double> GetYs() => _ys;
-
-    /// <summary>Enumerates signal values within the specified index range.</summary>
-    /// <param name="index1">The first index, inclusive.</param>
-    /// <param name="index2">The last index, inclusive.</param>
-    /// <returns>The values in the requested range.</returns>
-    public IEnumerable<double> GetYs(int index1, int index2)
-    {
-        index1 = Math.Max(index1, MinRenderIndex);
-        index2 = Math.Min(index2, MaxRenderIndex);
-        for (int i = index1; i <= index2; i++)
-        {
-            yield return _ys[i];
-        }
-    }
-
-    /// <summary>Gets the signal value at the specified index.</summary>
-    /// <param name="index">The signal index.</param>
-    /// <returns>The signal value.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public double GetY(int index) => _ys[index];
-
-    /// <summary>Gets the minimum and maximum signal values in an index range.</summary>
-    /// <param name="firstIndex">The first index, inclusive.</param>
-    /// <param name="lastIndex">The last index, inclusive.</param>
-    /// <returns>The minimum and maximum values in the range.</returns>
-    public override SignalRangeY GetLimitsY(int firstIndex, int lastIndex) => _minMaxCache.GetMinMax(firstIndex, lastIndex + 1);
-
-    /// <summary>Gets the signal range represented by a horizontal pixel column.</summary>
-    /// <param name="axes">The axes used to transform coordinates and pixels.</param>
-    /// <param name="xPixelIndex">The horizontal pixel index within the data rectangle.</param>
-    /// <returns>The pixel column and its vertical signal bounds.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST1305",
-        Justification = "The parameter name matches the implemented interface contract.")]
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public PixelColumn GetPixelColumn(IAxes axes, int xPixelIndex) => CreatePixelColumn(this, axes, xPixelIndex);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    int IDataSource.GetXClosestIndex(Coordinates mouseLocation) => GetIndex(mouseLocation.X, true);
-
-    Coordinates IDataSource.GetCoordinate(int index) => new(index * Period, _ys[index]);
-
-    Coordinates IDataSource.GetCoordinateScaled(int index) => new((index * Period) + XOffset, DataSourceUtilities.ScaleXY(_ys[index], YScale, YOffset));
-
-    double IDataSource.GetX(int index) => index * Period;
-
-    double IDataSource.GetXScaled(int index) => (index * Period) + XOffset;
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    double IDataSource.GetY(int index) => GetY(index);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    double IDataSource.GetYScaled(int index) => DataSourceUtilities.ScaleXY(_ys[index], YScale, YOffset);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    bool IDataSource.IsSorted() => true;
+    public AxisLimits GetLimits() => SignalSources.GetLimits(this);
 }

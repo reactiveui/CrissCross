@@ -1,0 +1,46 @@
+// Copyright (c) ReactiveUI and Contributors. All rights reserved.
+// ReactiveUI and Contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Runtime.CompilerServices;
+using CsCheck;
+
+#if REACTIVE_SHIM
+using Base = CrissCross.Reactive.WinUI.UI.Controls.BBCodeBlock;
+
+namespace CrissCross.Reactive.WinUI.UI.Tests;
+#else
+using Base = CrissCross.WinUI.UI.Controls.BBCodeBlock;
+
+namespace CrissCross.WinUI.UI.Tests;
+#endif
+
+/// <summary>Checks the protected members of <c>BBCodeBlock</c> that the framework calls.</summary>
+public sealed partial class BBCodeBlockPropertyTests
+{
+    /// <summary>MeasureOverride answers every finite size with a finite size that is not negative, as the layout system requires.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task MeasureOverride_GivesAFiniteSize() =>
+        await Assert.That(await UiProperty.Sample(
+                            static () => new Probe(),
+                            Gen.Select(
+                                Gen.Int[0, 800],
+                                Gen.Int[0, 800],
+                                static (firstNumber, secondNumber) => new WidthAndHeight(firstNumber, secondNumber)),
+                            static (probe, input) =>
+                    {
+                        var size = probe.Measured(new(input.Width, input.Height));
+                        return double.IsFinite(size.Width) && double.IsFinite(size.Height) && size.Width >= 0 && size.Height >= 0;
+                    })).IsTrue();
+
+    /// <summary>Reaches the members that the framework calls.</summary>
+    private sealed partial class Probe : Base
+    {
+    /// <summary>Runs the measure pass.</summary>
+    /// <param name="size">The size offered.</param>
+    /// <returns>The size answered.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Windows.Foundation.Size Measured(Windows.Foundation.Size size) => MeasureOverride(size);
+    }
+}

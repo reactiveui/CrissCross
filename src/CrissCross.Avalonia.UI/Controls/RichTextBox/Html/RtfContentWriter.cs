@@ -3,8 +3,6 @@
 // See the LICENSE file in the project root for full license information.
 using System.Globalization;
 using System.Text;
-using AngleSharp.Dom;
-using AngleSharp.Html.Parser;
 using Avalonia.Media;
 
 #if REACTIVELIST_REACTIVE
@@ -14,7 +12,8 @@ namespace CrissCross.Avalonia.UI.Controls;
 #endif
 
 /// <summary>Writes scoped RTF from the rich editor's HTML document representation.</summary>
-internal sealed partial class RtfContentWriter
+/// <param name="limits">The limits of this operation.</param>
+internal sealed partial class RtfContentWriter(ControlResourceLimits limits)
 {
     /// <summary>The number of points in one CSS pixel.</summary>
     private const double PointsPerPixel = 0.75;
@@ -58,18 +57,18 @@ internal sealed partial class RtfContentWriter
     /// <summary>The generated document body.</summary>
     private readonly StringBuilder _body = new();
 
+    /// <summary>The grid cells of the tables written so far.</summary>
+    private readonly HtmlTableLimits.Total _tableCells = new(limits);
+
+    /// <summary>The marker of each item of the ordered lists written so far.</summary>
+    private readonly Dictionary<HtmlNode, string> _listPrefixes = [];
+
     /// <summary>Converts an HTML document to RTF.</summary>
     /// <param name = "html">The source document.</param>
     /// <returns>The generated RTF document.</returns>
     internal string Write(string html)
     {
-        var document = new HtmlParser().ParseDocument(HtmlDocumentNormalizer.Normalize(html));
-        var container = document.Body ?? document.DocumentElement;
-        if (container is not null)
-        {
-            WriteChildren(container, false);
-        }
-
+        WriteChildren(HtmlDocumentNormalizer.ParseBody(html, limits), false);
         var rtf = new StringBuilder("{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1{\\fonttbl");
         WriteFontTable(rtf);
         _ = rtf.Append("}{\\colortbl;");
@@ -94,7 +93,7 @@ internal sealed partial class RtfContentWriter
                 '\r' => string.Empty,
                 '\n' => "\\line ",
                 '\t' => "\\tab ",
-                < ' ' or > '~' => $"\\u{unchecked((short)character)}?",
+                < ' ' or > '~' => string.Create(CultureInfo.InvariantCulture, $"\\u{unchecked((short)character)}?"),
                 _ => character.ToString(),
             };
             _ = output.Append(escaped);
@@ -104,7 +103,7 @@ internal sealed partial class RtfContentWriter
     /// <summary>Reads inline CSS declarations.</summary>
     /// <param name = "element">The source element.</param>
     /// <returns>The declarations indexed by property name. Values are in lower case, except for font names.</returns>
-    private static Dictionary<string, string> ReadStyles(IElement element)
+    private static Dictionary<string, string> ReadStyles(HtmlNode element)
     {
         var styles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var declaration in (element.GetAttribute("style") ?? string.Empty).Split(';', StringSplitOptions.RemoveEmptyEntries))
@@ -167,15 +166,15 @@ internal sealed partial class RtfContentWriter
     /// <summary>Writes an HTML node.</summary>
     /// <param name = "node">The source node.</param>
     /// <param name = "inTable">Whether the node is inside a table cell.</param>
-    private void WriteNode(INode node, bool inTable)
+    private void WriteNode(HtmlNode node, bool inTable)
     {
-        if (node is IText text)
+        if (node is { IsText: true } text)
         {
             Escape(_body, text.Data);
             return;
         }
 
-        if (node is not IElement element || element.LocalName is "script" or "style" or "head")
+        if (node is not { IsElement: true } element || element.LocalName is "script" or "style" or "head")
         {
             return;
         }
@@ -213,7 +212,7 @@ internal sealed partial class RtfContentWriter
     /// <param name = "pageBefore">Whether a page break was written.</param>
     /// <returns>Whether the element was handled.</returns>
     /// <exception cref="NotSupportedException">Thrown when <c>IsUnsupported(element.LocalName)</c>.</exception>
-    private bool WriteSpecialElement(IElement element, bool inTable, bool pageBefore)
+    private bool WriteSpecialElement(HtmlNode element, bool inTable, bool pageBefore)
     {
         if (IsUnsupported(element.LocalName))
         {
@@ -248,7 +247,7 @@ internal sealed partial class RtfContentWriter
     /// <param name = "element">The source element.</param>
     /// <param name = "styles">The inline declarations.</param>
     /// <param name = "inTable">Whether the element is inside a cell.</param>
-    private void WriteElement(IElement element, Dictionary<string, string> styles, bool inTable)
+    private void WriteElement(HtmlNode element, Dictionary<string, string> styles, bool inTable)
     {
         var block = IsBlock(element.LocalName);
         _ = _body.Append('{');
@@ -277,7 +276,7 @@ internal sealed partial class RtfContentWriter
             _ = _body.Append("}}");
         }
 
-        if (block && (element.LocalName == "p" || element.ChildNodes.Length > 0))
+        if (block && (element.LocalName == "p" || element.ChildNodes.Count > 0))
         {
             _ = _body.Append("\\par ");
         }
@@ -287,9 +286,9 @@ internal sealed partial class RtfContentWriter
 
     /// <summary>Writes the number or bullet of a list item.</summary>
     /// <param name = "item">The list item.</param>
-    private void WriteListMarker(IElement item)
+    private void WriteListMarker(HtmlNode item)
     {
-        var marker = item.ParentElement?.LocalName == "ol" ? HtmlContentParser.GetListPrefix(item).TrimEnd() : "\\bullet";
+        var marker = item.ParentElement!.LocalName == "ol" ? HtmlContentParser.GetListPrefix(item, _listPrefixes).TrimEnd() : "\\bullet";
         _ = _body.Append(marker).Append("\\tab ");
     }
 
@@ -321,7 +320,7 @@ internal sealed partial class RtfContentWriter
     /// <summary>Writes the children of a node.</summary>
     /// <param name = "node">The parent node.</param>
     /// <param name = "inTable">Whether the children are inside a cell.</param>
-    private void WriteChildren(INode node, bool inTable)
+    private void WriteChildren(HtmlNode node, bool inTable)
     {
         foreach (var child in node.ChildNodes)
         {
@@ -332,7 +331,7 @@ internal sealed partial class RtfContentWriter
     /// <summary>Writes inline character formatting.</summary>
     /// <param name = "element">The source element.</param>
     /// <param name = "styles">The inline declarations.</param>
-    private void WriteFormatting(IElement element, Dictionary<string, string> styles)
+    private void WriteFormatting(HtmlNode element, Dictionary<string, string> styles)
     {
         WriteTagFormatting(element.LocalName);
         WriteStyleFormatting(styles);
@@ -472,7 +471,7 @@ internal sealed partial class RtfContentWriter
     /// <param name = "element">The source image.</param>
     /// <returns>Whether the element was handled.</returns>
     /// <exception cref="NotSupportedException">Thrown when <c>(!png &amp;&amp; !jpeg) || comma &lt; 0</c>.</exception>
-    private bool WriteImage(IElement element)
+    private bool WriteImage(HtmlNode element)
     {
         var source = element.GetAttribute("src") ?? string.Empty;
         var comma = source.IndexOf(',');

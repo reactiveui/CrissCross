@@ -16,7 +16,7 @@ namespace CrissCross.WPF.UI.Controls;
 /// &lt;/ui:Badge&gt;
 /// </code>
 /// </example>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class Badge : System.Windows.Controls.ContentControl, IAppearanceControl
 {
     /// <summary>Property for <see cref="Appearance"/>.</summary>
@@ -32,8 +32,4 @@ public class Badge : System.Windows.Controls.ContentControl, IAppearanceControl
         get => (ControlAppearance)GetValue(AppearanceProperty);
         set => SetValue(AppearanceProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

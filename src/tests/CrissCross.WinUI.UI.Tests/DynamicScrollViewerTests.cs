@@ -13,7 +13,7 @@ namespace CrissCross.WinUI.UI.Tests;
 #endif
 
 /// <summary>Checks when a <see cref="DynamicScrollViewer"/> reports scrolling.</summary>
-public sealed class DynamicScrollViewerTests
+public sealed partial class DynamicScrollViewerTests
 {
     /// <summary>A delay from 10 seconds becomes one second, and a negative delay is skipped.</summary>
     /// <param name="timeout">The requested delay.</param>

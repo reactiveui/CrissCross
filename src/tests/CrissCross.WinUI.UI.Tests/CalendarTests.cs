@@ -16,7 +16,7 @@ namespace CrissCross.WinUI.UI.Tests;
 #endif
 
 /// <summary>Checks the date rules of <see cref="Calendar"/>.</summary>
-public sealed class CalendarTests
+public sealed partial class CalendarTests
 {
     /// <summary>Both types name the same day.</summary>
     /// <param name="day">The day.</param>
@@ -100,13 +100,10 @@ public sealed class CalendarTests
     [Arguments("2024-07-15T12:00:00+00:00", 0)]
     public async Task SelectedDate_ShowsInsideTheRange(string date, int count)
     {
-        var (selected, shown) = await WinUiThread.Run(() =>
-        {
-            var calendar = new Calendar();
-            calendar.SetRange(Parse("2024-05-10T12:00:00+00:00"), Parse("2024-05-20T12:00:00+00:00"));
-            calendar.SelectedDate = Parse(date);
-            return (calendar.SelectedDate, calendar.SelectedDates.Count);
-        });
+        var calendar = new Calendar();
+        calendar.SetRange(Parse("2024-05-10T12:00:00+00:00"), Parse("2024-05-20T12:00:00+00:00"));
+        calendar.SelectedDate = Parse(date);
+        var (selected, shown) = new SelectedDateAndCount(calendar.SelectedDate, calendar.SelectedDates.Count);
 
         await Assert.That(selected).IsEqualTo(Parse(date));
         await Assert.That(shown).IsEqualTo(count);

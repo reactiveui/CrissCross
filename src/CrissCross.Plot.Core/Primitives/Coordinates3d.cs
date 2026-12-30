@@ -10,7 +10,7 @@ namespace CrissCross.Plot;
 /// <param name="y">The Y coordinate.</param>
 /// <param name="z">The Z coordinate.</param>
 [System.Diagnostics.DebuggerDisplay("Coordinates3d: {X}")]
-public struct Coordinates3d(double x, double y, double z) : IEquatable<Coordinates3d>
+public readonly struct Coordinates3d(double x, double y, double z) : IEquatable<Coordinates3d>
 {
     /// <summary>Gets a coordinate whose values are all NaN.</summary>
     public static Coordinates3d NaN => new(double.NaN, double.NaN, double.NaN);
@@ -22,13 +22,13 @@ public struct Coordinates3d(double x, double y, double z) : IEquatable<Coordinat
     public static Coordinates3d Infinity => new(double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity);
 
     /// <summary>Gets or sets the X coordinate.</summary>
-    public double X { get; set; } = x;
+    public double X { get; init; } = x;
 
     /// <summary>Gets or sets the Y coordinate.</summary>
-    public double Y { get; set; } = y;
+    public double Y { get; init; } = y;
 
     /// <summary>Gets or sets the Z coordinate.</summary>
-    public double Z { get; set; } = z;
+    public double Z { get; init; } = z;
 
     /// <summary>Gets whether all three coordinates are finite real values.</summary>
     public bool AreReal => NumericConversion.IsReal(X) && NumericConversion.IsReal(Y) && NumericConversion.IsReal(Z);
@@ -49,7 +49,7 @@ public struct Coordinates3d(double x, double y, double z) : IEquatable<Coordinat
     /// <summary>Gets the squared Euclidean distance to another coordinate.</summary>
     /// <param name="pt">The coordinate to measure to.</param>
     /// <returns>The squared distance.</returns>
-    public readonly double DistanceSquared(Coordinates3d pt)
+    public double DistanceSquared(Coordinates3d pt)
     {
         var deltaX = Math.Abs(X - pt.X);
         var deltaY = Math.Abs(Y - pt.Y);
@@ -61,36 +61,34 @@ public struct Coordinates3d(double x, double y, double z) : IEquatable<Coordinat
     /// <param name="pt">The coordinate to measure to.</param>
     /// <returns>The distance.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly double Distance(Coordinates3d pt) => Math.Sqrt(DistanceSquared(pt));
+    public double Distance(Coordinates3d pt) => Math.Sqrt(DistanceSquared(pt));
 
     /// <summary>Formats this coordinate as text.</summary>
     /// <returns>A textual representation of the coordinate.</returns>
-    public override readonly string ToString() => $"Coordinates {{ X = {X}, Y = {Y}, Z = {Z} }}";
+    public override string ToString() => $"Coordinates {{ X = {X}, Y = {Y}, Z = {Z} }}";
 
     /// <summary>Determines whether this coordinate equals another coordinate.</summary>
     /// <param name="other">The coordinate to compare.</param>
     /// <returns><see langword="true"/> when all coordinates are equal.</returns>
-    public readonly bool Equals(Coordinates3d other) => Equals(X, other.X) && Equals(Y, other.Y) && Equals(Z, other.Z);
+    public bool Equals(Coordinates3d other) => Equals(X, other.X) && Equals(Y, other.Y) && Equals(Z, other.Z);
 
     /// <summary>Determines whether this coordinate equals the specified object.</summary>
     /// <param name="obj">The object to compare.</param>
     /// <returns><see langword="true"/> when the object is an equal coordinate.</returns>
-    public override readonly bool Equals(object? obj) => obj is Coordinates3d other && Equals(other);
+    public override bool Equals(object? obj) => obj is Coordinates3d other && Equals(other);
 
     /// <summary>Gets a hash code for this coordinate.</summary>
     /// <returns>A hash code based on all three values.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("RoslynCommonAnalyzers", "SST1482", Justification = "The mutable coordinate properties are retained for public API compatibility.")]
-    public override readonly int GetHashCode() => X.GetHashCode() ^ Y.GetHashCode() ^ Z.GetHashCode();
+    public override int GetHashCode() => X.GetHashCode() ^ Y.GetHashCode() ^ Z.GetHashCode();
 
     /// <summary>Creates a translated copy of this coordinate.</summary>
-    /// <param name="dX">The X translation.</param>
-    /// <param name="dY">The Y translation.</param>
-    /// <param name="dZ">The Z translation.</param>
+    /// <param name="deltaX">The X translation.</param>
+    /// <param name="deltaY">The Y translation.</param>
+    /// <param name="deltaZ">The Z translation.</param>
     /// <returns>The translated coordinate.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("RoslynCommonAnalyzers", "SST1305", Justification = "Parameter names are retained for named-argument compatibility.")]
-    public readonly Coordinates3d WithDelta(double dX, double dY, double dZ) => new(X + dX, Y + dY, Z + dZ);
+    public Coordinates3d WithDelta(double deltaX, double deltaY, double deltaZ) => new(X + deltaX, Y + deltaY, Z + deltaZ);
 
     /// <summary>Gets the X and Y coordinates as a two-dimensional coordinate.</summary>
     /// <returns>The two-dimensional coordinate.</returns>
-    public readonly Coordinates Coordinates2d() => new(X, Y);
+    public Coordinates Coordinates2d() => new(X, Y);
 }

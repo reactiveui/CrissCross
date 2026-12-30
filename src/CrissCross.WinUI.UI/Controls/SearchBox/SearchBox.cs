@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Windows.Input;
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
@@ -14,9 +15,10 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>A search input with buttons to clear and submit the text, and a line for the state of the search.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 [TemplatePart(Name = PartTextBox, Type = typeof(Microsoft.UI.Xaml.Controls.TextBox))]
 [TemplatePart(Name = PartClearButton, Type = typeof(Microsoft.UI.Xaml.Controls.Button))]
+[Microsoft.UI.Xaml.Data.Bindable]
 public partial class SearchBox : Control
 {
     /// <summary>Identifies the <see cref="Text"/> dependency property.</summary>
@@ -67,14 +69,11 @@ public partial class SearchBox : Control
     /// <summary>The template part that clears the text.</summary>
     private const string PartClearButton = "PART_ClearButton";
 
-    /// <summary>The template part that edits the text.</summary>
-    private Microsoft.UI.Xaml.Controls.TextBox? _textBox;
-
-    /// <summary>The template part that clears the text.</summary>
-    private Microsoft.UI.Xaml.Controls.Button? _clearButton;
+    /// <summary>The values that change.</summary>
+    private SearchBoxState _state;
 
     /// <summary>Initializes a new instance of the <see cref="SearchBox"/> class.</summary>
-    public SearchBox() => DefaultStyleKey = typeof(SearchBox);
+    public SearchBox() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(SearchBox));
 
     /// <summary>Gets or sets the current raw search text.</summary>
     public string? Text
@@ -118,65 +117,63 @@ public partial class SearchBox : Control
         set => SetValue(ClearCommandProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <summary>Submits the text for the Enter key.</summary>
+    /// <param name="box">The search box.</param>
+    /// <param name="key">The pressed key.</param>
+    /// <returns>Whether the key was used.</returns>
+    internal static bool HandleKey(SearchBox box, VirtualKey key)
+    {
+        if (key != VirtualKey.Enter)
+        {
+            return false;
+        }
+
+        Run(box.SearchCommand, box.Text);
+        return true;
+    }
 
     /// <inheritdoc />
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        if (_textBox is not null)
+        if (_state.TextBox is not null)
         {
-            _textBox.KeyDown -= OnTextBoxKeyDown;
+            _state.TextBox.KeyDown -= OnTextBoxKeyDown;
         }
 
-        if (_clearButton is not null)
+        if (_state.ClearButton is not null)
         {
-            _clearButton.Click -= OnClearButtonClick;
+            _state.ClearButton.Click -= OnClearButtonClick;
         }
 
-        _textBox = GetTemplateChild(PartTextBox) as Microsoft.UI.Xaml.Controls.TextBox;
-        _clearButton = GetTemplateChild(PartClearButton) as Microsoft.UI.Xaml.Controls.Button;
-        if (_textBox is not null)
+        _state = _state with
         {
-            _textBox.KeyDown += OnTextBoxKeyDown;
+            TextBox = GetTemplateChild(PartTextBox) as Microsoft.UI.Xaml.Controls.TextBox,
+            ClearButton = GetTemplateChild(PartClearButton) as Microsoft.UI.Xaml.Controls.Button,
+        };
+        if (_state.TextBox is not null)
+        {
+            _state.TextBox.KeyDown += OnTextBoxKeyDown;
         }
 
-        if (_clearButton is null)
+        if (_state.ClearButton is null)
         {
             return;
         }
 
-        _clearButton.Click += OnClearButtonClick;
+        _state.ClearButton.Click += OnClearButtonClick;
     }
 
     /// <summary>Runs a command if it can run.</summary>
     /// <param name="command">The command.</param>
     /// <param name="parameter">The parameter of the command.</param>
-    private static void Run(ICommand? command, object? parameter)
-    {
-        if (command?.CanExecute(parameter) != true)
-        {
-            return;
-        }
-
-        command.Execute(parameter);
-    }
+    private static void Run(ICommand? command, object? parameter) => _ = CommandExecution.TryExecute(command, parameter);
 
     /// <summary>Submits the text when the user presses Enter.</summary>
     /// <param name="sender">The input.</param>
     /// <param name="e">The event data.</param>
-    private void OnTextBoxKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        if (e.Key != VirtualKey.Enter)
-        {
-            return;
-        }
-
-        e.Handled = true;
-        Run(SearchCommand, Text);
-    }
+    [ExcludeFromCodeCoverage]
+    private void OnTextBoxKeyDown(object sender, KeyRoutedEventArgs e) => e.Handled |= HandleKey(this, e.Key);
 
     /// <summary>Clears the text, then tells the owner.</summary>
     /// <param name="sender">The button.</param>
@@ -185,6 +182,6 @@ public partial class SearchBox : Control
     {
         Text = string.Empty;
         Run(ClearCommand, null);
-        _ = _textBox?.Focus(FocusState.Programmatic);
+        _ = _state.TextBox?.Focus(FocusState.Programmatic);
     }
 }

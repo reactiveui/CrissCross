@@ -10,8 +10,42 @@ namespace CrissCross.Maui.UI.Controls;
 
 /// <summary>Represents the AsyncCommandButton type.</summary>
 [System.Diagnostics.DebuggerDisplay("AsyncCommandButton: {CancelCommand}")]
-public class AsyncCommandButton : CommandButton
+public partial class AsyncCommandButton : Button, ICommandStateButton
 {
+    /// <summary>Bindable property for <see cref="State"/>.</summary>
+    public static readonly BindableProperty StateProperty = BindableProperty.Create(
+        nameof(State),
+        typeof(CommandButtonState),
+        typeof(AsyncCommandButton),
+        CommandButtonState.Idle);
+
+    /// <summary>Bindable property for <see cref="IsExecuting"/>.</summary>
+    public static readonly BindableProperty IsExecutingProperty = BindableProperty.Create(
+        nameof(IsExecuting),
+        typeof(bool),
+        typeof(AsyncCommandButton),
+        false,
+        propertyChanged: CommandStateButtonOperations.IsExecutingChanged);
+
+    /// <summary>Bindable property for <see cref="Progress"/>.</summary>
+    public static readonly BindableProperty ProgressProperty = BindableProperty.Create(
+        nameof(Progress),
+        typeof(double?),
+        typeof(AsyncCommandButton));
+
+    /// <summary>Bindable property for <see cref="ExecutingText"/>.</summary>
+    public static readonly BindableProperty ExecutingTextProperty = BindableProperty.Create(
+        nameof(ExecutingText),
+        typeof(string),
+        typeof(AsyncCommandButton),
+        "Working...");
+
+    /// <summary>Bindable property for <see cref="ErrorText"/>.</summary>
+    public static readonly BindableProperty ErrorTextProperty = BindableProperty.Create(
+        nameof(ErrorText),
+        typeof(string),
+        typeof(AsyncCommandButton));
+
     /// <summary>Bindable property for <see cref="CancelCommand"/>.</summary>
     public static readonly BindableProperty CancelCommandProperty = BindableProperty.Create(
         nameof(CancelCommand),

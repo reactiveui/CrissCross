@@ -9,26 +9,18 @@ namespace CrissCross.WPF.UI;
 #endif
 
 /// <summary>Groups HSV color components.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public sealed class HsvColorComponents
+/// <param name="hue">The hue component.</param>
+/// <param name="saturation">The saturation component.</param>
+/// <param name="value">The value component.</param>
+[DebuggerDisplay("{ToString(),nq}")]
+public sealed class HsvColorComponents(double hue, double saturation, double value)
 {
-    /// <summary>Initializes a new instance of the <see cref="HsvColorComponents"/> class.</summary>
-    /// <param name="hue">The hue component.</param>
-    /// <param name="saturation">The saturation component.</param>
-    /// <param name="value">The value component.</param>
-    public HsvColorComponents(double hue, double saturation, double value) =>
-        (Hue, Saturation, Value) = (hue, saturation, value);
-
     /// <summary>Gets the hue component.</summary>
-    public double Hue { get; }
+    public double Hue { get; } = hue;
 
     /// <summary>Gets the saturation component.</summary>
-    public double Saturation { get; }
+    public double Saturation { get; } = saturation;
 
     /// <summary>Gets the value component.</summary>
-    public double Value { get; }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    public double Value { get; } = value;
 }

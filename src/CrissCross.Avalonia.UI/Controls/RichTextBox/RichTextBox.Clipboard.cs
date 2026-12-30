@@ -115,31 +115,21 @@ public partial class RichTextBox
             return false;
         }
 
-        var textPayload = RichTextHelpers.NormalizeClipboardText(text);
-        if (string.IsNullOrWhiteSpace(textPayload))
+        var limits = Limits;
+        var textPayload = string.Empty;
+        if (!TryEdit(() => textPayload = RichTextHelpers.NormalizeClipboardText(text, limits)) || string.IsNullOrWhiteSpace(textPayload))
         {
             return false;
         }
 
         if (textPayload.StartsWith("{\\rtf", StringComparison.Ordinal))
         {
-            if (RtfDocumentConverter.TryToHtml(textPayload) is not { } html)
-            {
-                return false;
-            }
-
-            ReplaceSelectionWithHtml(html);
-        }
-        else if (RichTextHelpers.LooksLikeHtml(textPayload))
-        {
-            ReplaceSelectionWithHtml(textPayload);
-        }
-        else
-        {
-            ReplaceSelection(textPayload);
+            return RtfDocumentConverter.TryToHtml(textPayload, limits) is { } html && TryEdit(() => PasteHtml(html));
         }
 
-        return true;
+        return TryEdit(RichTextHelpers.LooksLikeHtml(textPayload)
+            ? () => PasteHtml(textPayload)
+            : () => ReplaceSelection(textPayload));
     }
 
     /// <summary>Inserts a dropped image when drag and drop and image drop are enabled and the control can be edited.</summary>
@@ -191,7 +181,7 @@ public partial class RichTextBox
         ArgumentExceptionHelper.ThrowIfNull(stream);
         if (format == RichTextDataFormat.Docx)
         {
-            var package = DocxDocumentConverter.ToDocx(GetDocxExportHtml());
+            var package = DocxDocumentConverter.ToDocx(GetDocxExportHtml(), Limits);
             stream.Write(package, 0, package.Length);
             return;
         }
@@ -202,7 +192,7 @@ public partial class RichTextBox
             RichTextDataFormat.PlainText => PlainText,
             RichTextDataFormat.Html => Html,
             RichTextDataFormat.Markdown => Markdown,
-            RichTextDataFormat.Rtf => RtfDocumentConverter.ToRtf(Html),
+            RichTextDataFormat.Rtf => RtfDocumentConverter.ToRtf(Html, Limits),
             _ => Html,
         };
         var bytes = encoding.GetBytes(content);
@@ -247,7 +237,7 @@ public partial class RichTextBox
         ArgumentExceptionHelper.ThrowIfNull(stream);
         if (format == RichTextDataFormat.Docx)
         {
-            SetHtml(DocxDocumentConverter.ToHtml(stream));
+            SetHtml(DocxDocumentConverter.ToHtml(stream, Limits));
             return;
         }
 
@@ -264,7 +254,7 @@ public partial class RichTextBox
         }
         else if (format == RichTextDataFormat.Rtf)
         {
-            SetHtml(RtfDocumentConverter.ToHtml(content));
+            SetHtml(RtfDocumentConverter.ToHtml(content, Limits));
         }
         else
         {
@@ -280,13 +270,13 @@ public partial class RichTextBox
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static Task<string?> TryCreateDroppedImageSourceAsync(IStorageFile file) =>
-        RichTextHelpers.TryCreateImageSourceAsync(file);
+        RichTextHelpers.TryCreateImageSourceAsync(file, ControlResourceLimits.Default.MaximumImageBytes);
 
     /// <inheritdoc/>
     protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
     {
         base.OnApplyTemplate(e);
-        _pagedInputMethodClient?.Cancel();
+        InputClient.Cancel();
 
         if (e is null)
         {
@@ -348,8 +338,10 @@ public partial class RichTextBox
             DragDrop.SetAllowDrop(_formattedPresenter, IsDragDropEnabled && !IsReadOnlyInternal);
         }
 
-        // Initialize document
-        Document.SetText(Text);
+        ApplyResourceLimits();
+
+        // Initialize document. A document over a limit that has since been lowered stays as it was.
+        _ = TryEdit(() => Document.SetText(Text));
         ClampSelectionToDocument();
         UpdateFormattedPresenter();
         UpdateDisplayMode();
@@ -358,9 +350,14 @@ public partial class RichTextBox
     /// <inheritdoc/>
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
+        // The base method refuses a null change.
         base.OnPropertyChanged(change);
+        if (change.Property == ResourceLimitsProperty)
+        {
+            ApplyResourceLimits();
+        }
 
-        if (change is null || Volatile.Read(ref _isUpdating) != 0)
+        if (Volatile.Read(ref _isUpdating) != 0)
         {
             return;
         }

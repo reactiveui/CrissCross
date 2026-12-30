@@ -9,10 +9,19 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Represents NavigationVMTop.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public class NavigationVMTop : NavigationVMBase
+[DebuggerDisplay("{ToString(),nq}")]
+public partial class NavigationVMTop : System.Windows.Controls.Control, INavigationList
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <summary>The items source property.</summary>
+    public static readonly DependencyProperty ItemsSourceProperty = NavigationVMBase.ItemsSourceProperty.AddOwner(
+        typeof(NavigationVMTop),
+        NavigationFiltering.ItemsSourceMetadata());
+
+    /// <summary>The is expanded property.</summary>
+    public static readonly DependencyProperty IsExpandedProperty = NavigationVMBase.IsExpandedProperty.AddOwner(typeof(NavigationVMTop));
+
+    /// <summary>The filter property.</summary>
+    public static readonly DependencyProperty FilterProperty = NavigationVMBase.FilterProperty.AddOwner(
+        typeof(NavigationVMTop),
+        NavigationFiltering.FilterMetadata());
 }

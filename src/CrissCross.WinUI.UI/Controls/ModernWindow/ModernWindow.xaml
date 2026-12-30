@@ -4,11 +4,14 @@
   xmlns:controls="using:CrissCross.WinUI.UI.Controls"
   xmlns:ui="using:CrissCross.WinUI.UI"
 >
-  <Style
-    x:Key="DefaultModernWindowStyle"
-    BasedOn="{StaticResource DefaultWindowStyle}"
-    TargetType="ui:ModernWindowChrome"
-  >
+  <Style x:Key="DefaultModernWindowStyle" TargetType="ui:ModernWindowChrome">
+    <Setter Property="Foreground" Value="{ThemeResource WindowForeground}" />
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="IsTabStop" Value="False" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    <Setter Property="UseLayoutRounding" Value="True" />
+
     <Setter Property="Background" Value="{ThemeResource ApplicationBackgroundBrush}" />
     <Setter Property="BorderBrush" Value="{ThemeResource WindowFrameBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />

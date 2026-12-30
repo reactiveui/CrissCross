@@ -19,9 +19,14 @@ namespace CrissCross.WPF.UI.Controls;
 /// <para>In order to work properly all items must have the same size.</para>
 /// <para>Based on <see href="https://github.com/sbaeumlisberger/VirtualizingWrapPanel"/>.</para>
 /// </summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public class VirtualizingGridView : ListView
+[DebuggerDisplay("{ToString(),nq}")]
+public partial class VirtualizingGridView : System.Windows.Controls.ListView, IColumnViewListHost
 {
+    /// <summary>Property for <see cref="ViewState"/>.</summary>
+    public static readonly DependencyProperty ViewStateProperty = ListView.ViewStateProperty.AddOwner(
+        typeof(VirtualizingGridView),
+        new FrameworkPropertyMetadata(ListViewViewState.Default, OnViewStateChanged));
+
     /// <summary>Property for <see cref="Orientation"/>.</summary>
     public static readonly DependencyProperty OrientationProperty = DependencyProperty.Register(
         nameof(Orientation),
@@ -42,6 +47,16 @@ public class VirtualizingGridView : ListView
         typeof(bool),
         typeof(VirtualizingGridView),
         new(false));
+
+    /// <summary>Set to 1 once disposed.</summary>
+    private int _disposed;
+
+    /// <summary>Initializes static members of the <see cref="VirtualizingGridView"/> class.</summary>
+    static VirtualizingGridView() =>
+        DefaultStyleKeyProperty.OverrideMetadata(typeof(VirtualizingGridView), new FrameworkPropertyMetadata(typeof(ListView)));
+
+    /// <summary>Initializes a new instance of the <see cref="VirtualizingGridView"/> class.</summary>
+    public VirtualizingGridView() => Loaded += ColumnViewLists.StartOnce;
 
     /// <summary>Gets or sets a value that specifies the orientation in which items are arranged.</summary>
     public Orientation Orientation
@@ -69,9 +84,8 @@ public class VirtualizingGridView : ListView
         set => SetValue(StretchItemsProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <inheritdoc />
+    SerialDisposable IColumnViewListHost.Unloading { get; } = new();
 
     /// <summary>Raises the <see cref="E:Initialized" /> event.</summary>
     /// <param name="e">The <see cref="EventArgs"/> instance containing the event data.</param>
@@ -102,4 +116,11 @@ public class VirtualizingGridView : ListView
 
         ItemsPanel = new(factory);
     }
+
+    /// <summary>Passes a view state change to the list.</summary>
+    /// <param name="d">The list.</param>
+    /// <param name="e">The change.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static void OnViewStateChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
+        ((VirtualizingGridView)d).OnViewStateChanged(e);
 }

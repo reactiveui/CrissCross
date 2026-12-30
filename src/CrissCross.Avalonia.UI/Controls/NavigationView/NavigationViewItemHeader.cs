@@ -17,11 +17,11 @@ public class NavigationViewItemHeader : TemplatedControl
 {
     /// <summary>Property for <see cref="Text"/>.</summary>
     public static readonly StyledProperty<string?> TextProperty =
-        AvaloniaProperty.Register<NavigationViewItemHeader, string?>(nameof(Text));
+        AvaloniaProperty.Register<NavigationViewItemHeader, string?>(nameof(Text), string.Empty);
 
     /// <summary>Property for <see cref="Icon"/>.</summary>
-    public static readonly StyledProperty<IconElement?> IconProperty =
-        AvaloniaProperty.Register<NavigationViewItemHeader, IconElement?>(nameof(Icon));
+    public static readonly StyledProperty<IIconElement?> IconProperty =
+        AvaloniaProperty.Register<NavigationViewItemHeader, IIconElement?>(nameof(Icon));
 
     /// <summary>Gets or sets the text.</summary>
     public string? Text
@@ -31,7 +31,7 @@ public class NavigationViewItemHeader : TemplatedControl
     }
 
     /// <summary>Gets or sets the icon.</summary>
-    public IconElement? Icon
+    public IIconElement? Icon
     {
         get => GetValue(IconProperty);
         set => SetValue(IconProperty, value);

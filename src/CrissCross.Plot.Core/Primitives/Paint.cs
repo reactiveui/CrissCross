@@ -56,12 +56,6 @@ public sealed class Paint : IDisposable
     /// <summary>Gets or sets the underlying Skia font instance.</summary>
     public SKFont SKFont { get; set; } = new(SKTypeface.Default);
 
-    /// <summary>Gets or sets the obsolete Skia color.</summary>
-    [Obsolete("use Color instead of SKColor", true)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2310", Justification = "The obsolete public property is retained for source and binary compatibility.")]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public SKColor SKColor { get => SKPaint.Color; set => SKPaint.Color = value; }
-
     /// <summary>Gets or sets the Skia text alignment.</summary>
     public SKTextAlign SKTextAlign { get; set; }
 
@@ -120,9 +114,9 @@ public sealed class Paint : IDisposable
 
     /// <summary>Gets the line height and metrics for this font.</summary>
     /// <returns>The line height and font metrics.</returns>
-    public (float LineHeight, SKFontMetrics Metrics) GetFontMetrics()
+    public TextLineMetrics GetFontMetrics()
     {
         var lineHeight = SKFont.GetFontMetrics(out SKFontMetrics metrics);
-        return (lineHeight, metrics);
+        return new(lineHeight, metrics);
     }
 }

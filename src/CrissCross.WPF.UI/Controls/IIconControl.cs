@@ -12,5 +12,5 @@ namespace CrissCross.WPF.UI.Controls;
 public interface IIconControl
 {
     /// <summary>Gets or sets displayed <see cref="IconElement"/>.</summary>
-    IconElement? Icon { get; set; }
+    IIconElement? Icon { get; set; }
 }

@@ -97,7 +97,7 @@ public partial class NavigationView
 
     /// <summary>Property for <see cref="CompactPaneLength"/>.</summary>
     public static readonly StyledProperty<double> CompactPaneLengthProperty =
-        AvaloniaProperty.Register<NavigationView, double>(nameof(CompactPaneLength), 48.0);
+        AvaloniaProperty.Register<NavigationView, double>(nameof(CompactPaneLength), CrissCross.ControlRules.ControlDefaults.CompactPaneLength);
 
     /// <summary>Property for <see cref="PaneHeader"/>.</summary>
     public static readonly StyledProperty<object?> PaneHeaderProperty = AvaloniaProperty.Register<
@@ -431,8 +431,8 @@ public partial class NavigationView
     public INavigationViewItem? SelectedItem { get; protected set; }
 
     /// <inheritdoc/>
-    public bool CanGoBack => NavigationJournal.CanGoBack(_journal, _currentIndexInJournal);
+    public bool CanGoBack => NavigationJournal.CanGoBack(_journal, _state.JournalIndex);
 
     /// <inheritdoc/>
-    public bool CanGoForward => NavigationJournal.CanGoForward(_journal, _currentIndexInJournal);
+    public bool CanGoForward => NavigationJournal.CanGoForward(_journal, _state.JournalIndex);
 }

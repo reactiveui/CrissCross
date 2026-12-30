@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -14,11 +15,9 @@ namespace CrissCross.Avalonia.UI.Controls;
 
 /// <summary>Reads scoped RTF groups into the editor's HTML representation.</summary>
 /// <param name = "source">The source input.</param>
-internal sealed class RtfContentParser(string source)
+/// <param name = "limits">The limits of this operation.</param>
+internal sealed class RtfContentParser(string source, ControlResourceLimits limits)
 {
-    /// <summary>Stores the MaximumGroupDepth conversion state.</summary>
-    private const int MaximumGroupDepth = 128;
-
     /// <summary>Stores the HexByteLength conversion state.</summary>
     private const int HexByteLength = 2;
 
@@ -30,9 +29,6 @@ internal sealed class RtfContentParser(string source)
 
     /// <summary>Stores the AnsiExtensionEnd conversion state.</summary>
     private const int AnsiExtensionEnd = 160;
-
-    /// <summary>Stores the DefaultFontSize conversion state.</summary>
-    private const int DefaultFontSize = 24;
 
     /// <summary>Stores the HalfPointsPerPoint conversion state.</summary>
     private const double HalfPointsPerPoint = 2D;
@@ -78,7 +74,7 @@ internal sealed class RtfContentParser(string source)
     private readonly StringBuilder _paragraph = new();
 
     /// <summary>Buffers native table structures and cell definitions.</summary>
-    private readonly RtfTableReader _tables = new();
+    private readonly RtfTableReader _tables = new(limits.MaximumRtfTableDepth);
 
     /// <summary>Stores the offset conversion state.</summary>
     private int _offset;
@@ -105,7 +101,7 @@ internal sealed class RtfContentParser(string source)
     private char? _highSurrogate;
 
     /// <summary>The formatting attached to a pending surrogate pair.</summary>
-    private Formatting _surrogateFormatting = new();
+    private RtfCharacterFormatting _surrogateFormatting = new();
 
     /// <summary>Gets the current cell or document output buffer.</summary>
     private StringBuilder Output => _tables.Output(_output);
@@ -128,7 +124,7 @@ internal sealed class RtfContentParser(string source)
 
         ReadTables(root);
         _tables.Colors.AddRange(_colors);
-        Render(root, new Formatting { Font = _defaultFont });
+        Render(root, new RtfCharacterFormatting { Font = _defaultFont });
         if (_highSurrogate is not null)
         {
             throw new FormatException("The RTF document ends with an incomplete Unicode surrogate pair.");
@@ -143,7 +139,7 @@ internal sealed class RtfContentParser(string source)
     /// <param name = "token">The token input.</param>
     /// <param name = "formatting">The formatting input.</param>
     /// <returns>The conversion result.</returns>
-    private static Formatting ApplyDecorations(Token token, Formatting formatting)
+    private static RtfCharacterFormatting ApplyDecorations(Token token, in RtfCharacterFormatting formatting)
     {
         var enabled = token.Number != 0;
         return token.Word switch
@@ -240,7 +236,7 @@ internal sealed class RtfContentParser(string source)
     /// <summary>Adds inline character decoration to the generated CSS.</summary>
     /// <param name = "style">The style input.</param>
     /// <param name = "formatting">The formatting input.</param>
-    private static void AppendDecorations(StringBuilder style, Formatting formatting)
+    private static void AppendDecorations(StringBuilder style, in RtfCharacterFormatting formatting)
     {
         if (formatting.Bold)
         {
@@ -326,17 +322,12 @@ internal sealed class RtfContentParser(string source)
     /// <summary>Reads one balanced group, rejecting truncated or deeply nested input.</summary>
     /// <param name = "depth">The depth input.</param>
     /// <returns>The conversion result.</returns>
-    /// <exception cref="FormatException">Thrown when <c>depth &gt; MaximumGroupDepth</c>.</exception>
+    /// <exception cref="FormatException">The group is nested more deeply than the limit, or than the thread can walk.</exception>
     private List<Token> ReadGroup(int depth)
     {
-        if (depth > MaximumGroupDepth)
+        if (depth > limits.MaximumRtfNestingDepth || (DepthGuard.IsStep(depth) && !DepthGuard.CanReach(depth)))
         {
             throw new FormatException("RTF group nesting exceeds the supported depth.");
-        }
-
-        if (_offset >= source.Length || source[_offset] != '{')
-        {
-            throw new FormatException("An RTF group was expected.");
         }
 
         _offset++;
@@ -553,6 +544,7 @@ internal sealed class RtfContentParser(string source)
 
     /// <summary>Indexes the name of one font. Tokens without a font number are ignored.</summary>
     /// <param name = "tokens">The tokens of the font.</param>
+    /// <exception cref="FormatException">The font name is too long, or there are too many fonts.</exception>
     private void ReadFont(List<Token> tokens)
     {
         if (tokens.Find(static t => t.Word == "f") is not { } number)
@@ -560,7 +552,14 @@ internal sealed class RtfContentParser(string source)
             return;
         }
 
-        _fonts[number.Number ?? 0] = ReadDestinationText(tokens).Trim().TrimEnd(';');
+        var name = ReadDestinationText(tokens).Trim().TrimEnd(';');
+        var identifier = number.Number ?? 0;
+        if (name.Length > limits.MaximumFontNameLength || (_fonts.Count >= limits.MaximumFonts && !_fonts.ContainsKey(identifier)))
+        {
+            throw new FormatException("The RTF font table is larger than the editor accepts.");
+        }
+
+        _fonts[identifier] = name;
     }
 
     /// <summary>Reads automatic and explicit colors in table order.</summary>
@@ -592,20 +591,21 @@ internal sealed class RtfContentParser(string source)
     /// <summary>Renders a scoped group while keeping parent character formatting intact.</summary>
     /// <param name = "tokens">The tokens input.</param>
     /// <param name = "formatting">The formatting input.</param>
-    private void Render(List<Token> tokens, Formatting formatting)
+    private void Render(List<Token> tokens, in RtfCharacterFormatting formatting)
     {
         if (RenderDestination(tokens, formatting))
         {
             return;
         }
 
+        var current = formatting;
         foreach (var token in tokens)
         {
             if (token.Children is { } children)
             {
                 var paragraphDepth = _paragraphDepth;
                 var tableParagraph = _tableParagraph;
-                Render(children, formatting);
+                Render(children, current);
                 _paragraphDepth = paragraphDepth;
                 _tableParagraph = tableParagraph;
                 continue;
@@ -615,7 +615,7 @@ internal sealed class RtfContentParser(string source)
             {
                 var skip = Math.Min(_fallback, text.Length);
                 _fallback -= skip;
-                AppendText(text[skip..], formatting);
+                AppendText(text[skip..], current);
                 continue;
             }
 
@@ -625,8 +625,8 @@ internal sealed class RtfContentParser(string source)
                 continue;
             }
 
-            formatting = ApplyFormatting(token, formatting);
-            RenderControl(token, formatting);
+            current = ApplyFormatting(token, current);
+            RenderControl(token, current);
         }
     }
 
@@ -635,7 +635,7 @@ internal sealed class RtfContentParser(string source)
     /// <param name = "formatting">The formatting input.</param>
     /// <returns>The conversion result.</returns>
     /// <exception cref="NotSupportedException">Thrown when <c>UnsupportedDestinations.Contains(destination)</c>.</exception>
-    private bool RenderDestination(List<Token> tokens, Formatting formatting)
+    private bool RenderDestination(List<Token> tokens, in RtfCharacterFormatting formatting)
     {
         var destination = Destination(tokens);
         if (destination == "nonesttables")
@@ -677,7 +677,7 @@ internal sealed class RtfContentParser(string source)
     /// <param name = "tokens">The tokens input.</param>
     /// <param name = "formatting">The formatting input.</param>
     /// <exception cref="NotSupportedException">Thrown when <c>!field.StartsWith(HyperlinkInstruction, StringComparison.OrdinalIgnoreCase)</c>.</exception>
-    private void AppendField(List<Token> tokens, Formatting formatting)
+    private void AppendField(List<Token> tokens, in RtfCharacterFormatting formatting)
     {
         var instruction = tokens.Find(static t => t.Children is { } c && Destination(c) == "fldinst")?.Children;
         var result = tokens.Find(static t => t.Children is { } c && Destination(c) == "fldrslt")?.Children;
@@ -707,7 +707,7 @@ internal sealed class RtfContentParser(string source)
     /// <param name = "token">The token input.</param>
     /// <param name = "formatting">The formatting input.</param>
     /// <returns>The conversion result.</returns>
-    private Formatting ApplyFormatting(Token token, Formatting formatting) => token.Word switch
+    private RtfCharacterFormatting ApplyFormatting(Token token, in RtfCharacterFormatting formatting) => token.Word switch
     {
         "uc" => formatting with
         {
@@ -719,7 +719,7 @@ internal sealed class RtfContentParser(string source)
         },
         "fs" => formatting with
         {
-            Size = token.Number ?? DefaultFontSize
+            Size = token.Number ?? RtfCharacterFormatting.DefaultSize
         },
         "cf" => formatting with
         {
@@ -729,14 +729,14 @@ internal sealed class RtfContentParser(string source)
         {
             Background = token.Number ?? 0
         },
-        "plain" => new Formatting { Font = _defaultFont, UnicodeSkip = formatting.UnicodeSkip },
+        "plain" => new RtfCharacterFormatting { Font = _defaultFont, UnicodeSkip = formatting.UnicodeSkip },
         _ => ApplyDecorations(token, formatting),
     };
 
     /// <summary>Appends visible controls or applies document structure.</summary>
     /// <param name = "token">The token input.</param>
     /// <param name = "formatting">The formatting input.</param>
-    private void RenderControl(Token token, Formatting formatting)
+    private void RenderControl(Token token, in RtfCharacterFormatting formatting)
     {
         if (SpecialCharacters.TryGetValue(token.Word ?? string.Empty, out var character))
         {
@@ -776,7 +776,7 @@ internal sealed class RtfContentParser(string source)
     /// <param name = "token">The Unicode token.</param>
     /// <param name = "formatting">The character formatting.</param>
     /// <exception cref="FormatException">Thrown when <c>_highSurrogate is not null</c>.</exception>
-    private void AppendUnicode(Token token, Formatting formatting)
+    private void AppendUnicode(Token token, in RtfCharacterFormatting formatting)
     {
         var character = (char)(token.Number ?? 0);
         if (char.IsHighSurrogate(character))
@@ -801,7 +801,7 @@ internal sealed class RtfContentParser(string source)
     /// <param name="character">The decoded UTF-16 character.</param>
     /// <param name="formatting">The character formatting.</param>
     /// <exception cref="FormatException">Thrown when <c>!char.IsLowSurrogate(character)</c>.</exception>
-    private void AppendUnicodeCharacter(char character, Formatting formatting)
+    private void AppendUnicodeCharacter(char character, in RtfCharacterFormatting formatting)
     {
         if (_highSurrogate is { } high)
         {
@@ -912,6 +912,12 @@ internal sealed class RtfContentParser(string source)
     /// <returns>A recognized paragraph reset result.</returns>
     private bool ResetTableParagraph()
     {
+        // Text already read inside a nested table belongs to its cell, which would be closed if it waited for the next paragraph.
+        if (_paragraphDepth > 1)
+        {
+            FlushParagraph();
+        }
+
         _tableParagraph = false;
         _paragraphDepth = 1;
         return true;
@@ -932,7 +938,7 @@ internal sealed class RtfContentParser(string source)
     /// <param name = "text">The text input.</param>
     /// <param name = "formatting">The formatting input.</param>
     /// <exception cref="FormatException">Thrown when <c>_highSurrogate is not null</c>.</exception>
-    private void AppendText(string text, Formatting formatting)
+    private void AppendText(string text, in RtfCharacterFormatting formatting)
     {
         if (text.Length == 0)
         {
@@ -957,7 +963,7 @@ internal sealed class RtfContentParser(string source)
     /// <summary>Builds the CSS for one character formatting scope.</summary>
     /// <param name = "formatting">The formatting input.</param>
     /// <returns>The conversion result.</returns>
-    private StringBuilder GetTextStyle(Formatting formatting)
+    private StringBuilder GetTextStyle(in RtfCharacterFormatting formatting)
     {
         var style = new StringBuilder();
         if (_fonts.TryGetValue(formatting.Font, out var font))
@@ -1149,39 +1155,5 @@ internal sealed class RtfContentParser(string source)
 
         /// <summary>Gets the Children formatting value.</summary>
         internal List<Token>? Children { get; init; }
-    }
-
-    /// <summary>Captures character formatting inherited by nested RTF groups.</summary>
-    private sealed record Formatting
-    {
-        /// <summary>Gets the Font formatting value.</summary>
-        internal int Font { get; init; }
-
-        /// <summary>Gets the Size formatting value.</summary>
-        internal int Size { get; init; } = DefaultFontSize;
-
-        /// <summary>Gets the Color formatting value.</summary>
-        internal int Color { get; init; }
-
-        /// <summary>Gets the Background formatting value.</summary>
-        internal int Background { get; init; }
-
-        /// <summary>Gets the UnicodeSkip formatting value.</summary>
-        internal int UnicodeSkip { get; init; } = 1;
-
-        /// <summary>Gets the Bold formatting value.</summary>
-        internal bool Bold { get; init; }
-
-        /// <summary>Gets the Italic formatting value.</summary>
-        internal bool Italic { get; init; }
-
-        /// <summary>Gets the Underline formatting value.</summary>
-        internal bool Underline { get; init; }
-
-        /// <summary>Gets the Strike formatting value.</summary>
-        internal bool Strike { get; init; }
-
-        /// <summary>Gets the Baseline formatting value.</summary>
-        internal string Baseline { get; init; } = string.Empty;
     }
 }

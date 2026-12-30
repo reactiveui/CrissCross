@@ -6,19 +6,18 @@ namespace CrissCross.Plot.Plottables;
 /// <summary>Plots x/y values with optional positive and negative error ranges.</summary>
 /// <param name="xs">The x-coordinate values.</param>
 /// <param name="ys">The y-coordinate values.</param>
-/// <param name="xErrorsPositive">The positive x errors, if supplied.</param>
-/// <param name="xErrorsNegative">The negative x errors, if supplied.</param>
-/// <param name="yErrorsPositive">The positive y errors, if supplied.</param>
-/// <param name="yErrorsNegative">The negative y errors, if supplied.</param>
+/// <param name="positiveErrorsX">The positive x errors, if supplied.</param>
+/// <param name="negativeErrorsX">The negative x errors, if supplied.</param>
+/// <param name="positiveErrorsY">The positive y errors, if supplied.</param>
+/// <param name="negativeErrorsY">The negative y errors, if supplied.</param>
 [System.Diagnostics.DebuggerDisplay("ErrorBar: {IsVisible}")]
-[System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1305", Justification = "Parameter names are retained for existing named-argument callers.")]
 public class ErrorBar(
     IReadOnlyList<double> xs,
     IReadOnlyList<double> ys,
-    IReadOnlyList<double>? xErrorsPositive,
-    IReadOnlyList<double>? xErrorsNegative,
-    IReadOnlyList<double>? yErrorsPositive,
-    IReadOnlyList<double>? yErrorsNegative) : IPlottable, IHasLine, IHasLegendText
+    IReadOnlyList<double>? positiveErrorsX,
+    IReadOnlyList<double>? negativeErrorsX,
+    IReadOnlyList<double>? positiveErrorsY,
+    IReadOnlyList<double>? negativeErrorsY) : IPlottable, IHasLine, IHasLegendText
 {
     /// <summary>The tolerance for treating negligible error ranges as zero-width.</summary>
     private const double ErrorValueTolerance = 1e-12;
@@ -36,16 +35,16 @@ public class ErrorBar(
     public IReadOnlyList<double> Ys { get; set; } = ys;
 
     /// <summary>Gets or sets the positive x-error values.</summary>
-    public IReadOnlyList<double>? XErrorPositive { get; set; } = xErrorsPositive;
+    public IReadOnlyList<double>? XErrorPositive { get; set; } = positiveErrorsX;
 
     /// <summary>Gets or sets the negative x-error values.</summary>
-    public IReadOnlyList<double>? XErrorNegative { get; set; } = xErrorsNegative;
+    public IReadOnlyList<double>? XErrorNegative { get; set; } = negativeErrorsX;
 
     /// <summary>Gets or sets the positive y-error values.</summary>
-    public IReadOnlyList<double>? YErrorPositive { get; set; } = yErrorsPositive;
+    public IReadOnlyList<double>? YErrorPositive { get; set; } = positiveErrorsY;
 
     /// <summary>Gets or sets the negative y-error values.</summary>
-    public IReadOnlyList<double>? YErrorNegative { get; set; } = yErrorsNegative;
+    public IReadOnlyList<double>? YErrorNegative { get; set; } = negativeErrorsY;
 
     /// <summary>Gets or sets the line style used to render error bars.</summary>
     public LineStyle LineStyle { get; set; } = new() { Width = 1 };
@@ -72,11 +71,6 @@ public class ErrorBar(
     /// <summary>Gets the legend items for this error bar.</summary>
     public IEnumerable<LegendItem> LegendItems => LegendItem.Single(this, LegendText, LineStyle);
 
-    /// <summary>Gets or sets the legacy legend label.</summary>
-    [Obsolete("use LegendText")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2310", Justification = "Retained obsolete alias for source compatibility.")]
-    public string Label { get => LegendText; set => LegendText = value; }
-
     /// <summary>Gets or sets the text shown for this error bar in the legend.</summary>
     public string LegendText { get; set; } = string.Empty;
 
@@ -93,10 +87,10 @@ public class ErrorBar(
             var minimumY = YErrorNegative is null ? Ys[i] : Ys[i] - YErrorNegative[i];
             var maximumY = YErrorPositive is null ? Ys[i] : Ys[i] + YErrorPositive[i];
 
-            limits.ExpandX(minimumX);
-            limits.ExpandX(maximumX);
-            limits.ExpandY(minimumY);
-            limits.ExpandY(maximumY);
+            limits = limits.IncludingX(minimumX);
+            limits = limits.IncludingX(maximumX);
+            limits = limits.IncludingY(minimumY);
+            limits = limits.IncludingY(maximumY);
         }
 
         return limits.AxisLimits;

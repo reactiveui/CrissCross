@@ -11,13 +11,9 @@ namespace CrissCross.WinUI.UI.Controls.Gauges.Converters;
 #endif
 
 /// <summary>Boolean To Visibility Converter.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public sealed partial class BoolToVisibilityConverter : IValueConverter
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Converts the specified value.</summary>
     /// <param name="value">The value.</param>
     /// <param name="targetType">Type of the target.</param>

@@ -24,6 +24,11 @@ internal static class WindowPlacement
     /// <returns>The number of physical pixels in one effective pixel.</returns>
     internal static double GetScale(uint dpi) => dpi == 0 ? 1 : dpi / DefaultDpi;
 
+    /// <summary>Gets the display scale of the root that shows an element.</summary>
+    /// <param name="root">The root, or null for an element that is not shown.</param>
+    /// <returns>The number of physical pixels in one effective pixel.</returns>
+    internal static double GetRootScale(XamlRoot? root) => root?.RasterizationScale ?? 1;
+
     /// <summary>Converts a length to physical pixels.</summary>
     /// <param name="length">The length in effective pixels.</param>
     /// <param name="scale">The display scale.</param>

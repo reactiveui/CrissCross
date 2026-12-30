@@ -47,7 +47,7 @@ public class FinancialDataGenerator(int? seed = null)
     /// <returns>The generated values.</returns>
     public OHLC[] OHLCsByMinute(int count)
     {
-        DateTime start = new(2024, 9, 24, 9, 30, 0, DateTimeKind.Unspecified);
+        DateTimeOffset start = new(2024, 9, 24, 9, 30, 0, TimeSpan.Zero);
         var delta = TimeSpan.FromMinutes(1);
         var dates = Generate.Consecutive(count, start, delta);
         var ohlcs = RandomWalk(count);

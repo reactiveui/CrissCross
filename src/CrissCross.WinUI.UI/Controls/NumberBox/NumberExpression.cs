@@ -20,11 +20,8 @@ internal ref struct NumberExpression
     /// <summary>The culture that sets the separators.</summary>
     private readonly CultureInfo _culture;
 
-    /// <summary>The position of the next character.</summary>
-    private int _position;
-
-    /// <summary>The current nesting depth.</summary>
-    private int _depth;
+    /// <summary>How far the reader has got.</summary>
+    private NumberExpressionState _state;
 
     /// <summary>Initializes a new instance of the <see cref="NumberExpression"/> struct.</summary>
     /// <param name="text">The text to read.</param>
@@ -33,8 +30,6 @@ internal ref struct NumberExpression
     {
         _text = text;
         _culture = culture;
-        _position = 0;
-        _depth = 0;
     }
 
     /// <summary>Calculates an expression with the operators +, -, *, / and ^, and parentheses.</summary>
@@ -55,7 +50,7 @@ internal ref struct NumberExpression
         }
 
         _ = expression.Peek();
-        return expression._position == expression._text.Length && double.IsFinite(result) ? result : null;
+        return expression._state.Position == expression._text.Length && double.IsFinite(result) ? result : null;
     }
 
     /// <summary>Reads terms with plus or minus between them.</summary>
@@ -112,14 +107,14 @@ internal ref struct NumberExpression
     private bool TryReadFactor(out double result)
     {
         result = 0D;
-        _depth++;
-        if (_depth > MaximumDepth)
+        _state = _state with { Depth = _state.Depth + 1 };
+        if (_state.Depth > MaximumDepth)
         {
             return false;
         }
 
         var isValid = Peek() is '+' or '-' ? TryReadSigned(out result) : TryReadPower(out result);
-        _depth--;
+        _state = _state with { Depth = _state.Depth - 1 };
         return isValid;
     }
 
@@ -153,7 +148,7 @@ internal ref struct NumberExpression
             return true;
         }
 
-        _position++;
+        _state = _state with { Position = _state.Position + 1 };
         if (!TryReadFactor(out var power))
         {
             return false;
@@ -173,13 +168,13 @@ internal ref struct NumberExpression
             return TryReadNumber(out result);
         }
 
-        _position++;
+        _state = _state with { Position = _state.Position + 1 };
         if (!TryReadSum(out result) || Peek() != ')')
         {
             return false;
         }
 
-        _position++;
+        _state = _state with { Position = _state.Position + 1 };
         return true;
     }
 
@@ -190,16 +185,16 @@ internal ref struct NumberExpression
     {
         _ = Peek();
         var separator = _culture.NumberFormat.NumberDecimalSeparator;
-        var start = _position;
-        while (_position < _text.Length)
+        var start = _state.Position;
+        while (_state.Position < _text.Length)
         {
-            if (char.IsAsciiDigit(_text[_position]))
+            if (char.IsAsciiDigit(_text[_state.Position]))
             {
-                _position++;
+                _state = _state with { Position = _state.Position + 1 };
             }
-            else if (_text[_position..].StartsWith(separator, StringComparison.Ordinal))
+            else if (_text[_state.Position..].StartsWith(separator, StringComparison.Ordinal))
             {
-                _position += separator.Length;
+                _state = _state with { Position = _state.Position + separator.Length };
             }
             else
             {
@@ -207,15 +202,15 @@ internal ref struct NumberExpression
             }
         }
 
-        return double.TryParse(_text[start.._position], NumberStyles.AllowDecimalPoint, _culture, out result);
+        return double.TryParse(_text[start.._state.Position], NumberStyles.AllowDecimalPoint, _culture, out result);
     }
 
     /// <summary>Reads the current character.</summary>
     /// <returns>The character.</returns>
     private char ReadSign()
     {
-        var sign = _text[_position];
-        _position++;
+        var sign = _text[_state.Position];
+        _state = _state with { Position = _state.Position + 1 };
         return sign;
     }
 
@@ -223,11 +218,11 @@ internal ref struct NumberExpression
     /// <returns>The character, or a null character at the end of the text.</returns>
     private char Peek()
     {
-        while (_position < _text.Length && char.IsWhiteSpace(_text[_position]))
+        while (_state.Position < _text.Length && char.IsWhiteSpace(_text[_state.Position]))
         {
-            _position++;
+            _state = _state with { Position = _state.Position + 1 };
         }
 
-        return _position < _text.Length ? _text[_position] : '\0';
+        return _state.Position < _text.Length ? _text[_state.Position] : '\0';
     }
 }

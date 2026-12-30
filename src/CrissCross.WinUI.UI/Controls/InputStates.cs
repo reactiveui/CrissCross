@@ -26,6 +26,12 @@ internal static class InputStates
     /// <summary>The state while the control is disabled.</summary>
     internal const string Disabled = "Disabled";
 
+    /// <summary>Gets the name of the state for whether a control is enabled.</summary>
+    /// <param name="isEnabled">True if the control is enabled.</param>
+    /// <param name="enabledState">The name the template gives the enabled state.</param>
+    /// <returns>The enabled state, or <see cref="Disabled"/>.</returns>
+    internal static string GetEnabledState(bool isEnabled, string enabledState) => isEnabled ? enabledState : Disabled;
+
     /// <summary>Gets the name of the state to show.</summary>
     /// <param name="isEnabled">True if the control is enabled.</param>
     /// <param name="isFocused">True if the input has the focus.</param>

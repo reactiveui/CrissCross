@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -14,7 +15,7 @@ namespace CrissCross.WinUI.UI;
 #endif
 
 /// <summary>Lets the user pick saturation and either value or lightness from a two-dimensional color gradient.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 [TemplatePart(Name = PartImage, Type = typeof(Microsoft.UI.Xaml.Controls.Image))]
 [TemplatePart(Name = PartSurface, Type = typeof(FrameworkElement))]
 [TemplatePart(Name = PartHeadOffset, Type = typeof(TranslateTransform))]
@@ -71,23 +72,11 @@ public sealed partial class SquareSlider : Control, INotifyPropertyChanged
     /// <summary>The template part that moves the marker.</summary>
     private const string PartHeadOffset = "PART_HeadOffset";
 
-    /// <summary>The width and the height of the gradient bitmap in pixels.</summary>
-    private const int GradientBitmapDimension = 32;
-
     /// <summary>The distance from the edge of the marker to its center.</summary>
     private const double HeadRadius = 7D;
 
-    /// <summary>The template part that shows the colors.</summary>
-    private Microsoft.UI.Xaml.Controls.Image? _image;
-
-    /// <summary>The template part that takes the pointer input.</summary>
-    private FrameworkElement? _surface;
-
-    /// <summary>The template part that moves the marker.</summary>
-    private TranslateTransform? _headOffset;
-
-    /// <summary>True while the user drags the marker.</summary>
-    private bool _isDragging;
+    /// <summary>The values that change.</summary>
+    private SquareSliderState _state;
 
     /// <summary>Initializes a new instance of the <see cref="SquareSlider"/> class.</summary>
     public SquareSlider()
@@ -96,37 +85,6 @@ public sealed partial class SquareSlider : Control, INotifyPropertyChanged
         GradientBitmap = new(GradientBitmapDimension, GradientBitmapDimension);
         SizeChanged += static (sender, _) => ((SquareSlider)sender).UpdateHead();
         RecalculateGradient();
-    }
-
-    /// <summary>Occurs when the bitmap or either selection range changes.</summary>
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    /// <summary>Gets or sets the fixed hue of the gradient in degrees, from 0 up to but not including 360.</summary>
-    public double Hue
-    {
-        get => (double)GetValue(HueProperty);
-        set => SetValue(HueProperty, value);
-    }
-
-    /// <summary>Gets or sets the selected saturation, from zero at the left to <see cref="RangeX"/> at the right.</summary>
-    public double HeadX
-    {
-        get => (double)GetValue(HeadXProperty);
-        set => SetValue(HeadXProperty, value);
-    }
-
-    /// <summary>Gets or sets the selected value or lightness, from zero at the bottom to <see cref="RangeY"/> at the top.</summary>
-    public double HeadY
-    {
-        get => (double)GetValue(HeadYProperty);
-        set => SetValue(HeadYProperty, value);
-    }
-
-    /// <summary>Gets or sets whether the vertical axis shows value (HSV, the default) or lightness (HSL).</summary>
-    public PickerType PickerType
-    {
-        get => (PickerType)GetValue(PickerTypeProperty);
-        set => SetValue(PickerTypeProperty, value);
     }
 
     /// <summary>Gets or sets the horizontal selection value at full saturation.</summary>
@@ -156,32 +114,53 @@ public sealed partial class SquareSlider : Control, INotifyPropertyChanged
         }
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <summary>Starts a drag, if the pointer was captured, and selects the color at the pointer.</summary>
+    /// <param name="slider">The slider.</param>
+    /// <param name="isCaptured">Whether the pointer was captured.</param>
+    /// <param name="position">Where the pointer is on the slider.</param>
+    /// <returns>Always <see langword="true"/>, as the press is used up.</returns>
+    internal static bool Press(SquareSlider slider, bool isCaptured, Windows.Foundation.Point position)
+    {
+        slider._state = slider._state with { IsDragging = isCaptured };
+        SquareSliderPointer.Select(slider, position);
+        return true;
+    }
+
+    /// <summary>Stops a drag.</summary>
+    /// <param name="slider">The slider.</param>
+    internal static void EndDrag(SquareSlider slider) => slider._state = slider._state with { IsDragging = false };
+
+    /// <summary>Gets a value indicating whether a drag selects colors.</summary>
+    /// <param name="slider">The slider.</param>
+    /// <returns><see langword="true"/> while the pointer drags.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool IsDragging(SquareSlider slider) => slider._state.IsDragging;
 
     /// <inheritdoc />
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        if (_surface is not null)
+        if (_state.Surface is not null)
         {
-            _surface.PointerPressed -= OnSurfacePointerPressed;
-            _surface.PointerMoved -= OnSurfacePointerMoved;
-            _surface.PointerReleased -= OnSurfacePointerReleased;
-            _surface.PointerCaptureLost -= OnSurfacePointerCaptureLost;
+            _state.Surface.PointerPressed -= OnSurfacePointerPressed;
+            _state.Surface.PointerMoved -= OnSurfacePointerMoved;
+            _state.Surface.PointerReleased -= OnSurfacePointerReleased;
+            _state.Surface.PointerCaptureLost -= OnSurfacePointerCaptureLost;
         }
 
-        _isDragging = false;
-        _image = GetTemplateChild(PartImage) as Microsoft.UI.Xaml.Controls.Image;
-        _surface = GetTemplateChild(PartSurface) as FrameworkElement;
-        _headOffset = GetTemplateChild(PartHeadOffset) as TranslateTransform;
-        if (_surface is not null)
+        _state = _state with
         {
-            _surface.PointerPressed += OnSurfacePointerPressed;
-            _surface.PointerMoved += OnSurfacePointerMoved;
-            _surface.PointerReleased += OnSurfacePointerReleased;
-            _surface.PointerCaptureLost += OnSurfacePointerCaptureLost;
+            IsDragging = false,
+            Image = GetTemplateChild(PartImage) as Microsoft.UI.Xaml.Controls.Image,
+            Surface = GetTemplateChild(PartSurface) as FrameworkElement,
+            HeadOffset = GetTemplateChild(PartHeadOffset) as TranslateTransform,
+        };
+        if (_state.Surface is not null)
+        {
+            _state.Surface.PointerPressed += OnSurfacePointerPressed;
+            _state.Surface.PointerMoved += OnSurfacePointerMoved;
+            _state.Surface.PointerReleased += OnSurfacePointerReleased;
+            _state.Surface.PointerCaptureLost += OnSurfacePointerCaptureLost;
         }
 
         ShowBitmap();
@@ -199,12 +178,12 @@ public sealed partial class SquareSlider : Control, INotifyPropertyChanged
     /// <summary>Shows the bitmap in the template.</summary>
     private void ShowBitmap()
     {
-        if (_image is null)
+        if (_state.Image is null)
         {
             return;
         }
 
-        _image.Source = GradientBitmap;
+        _state.Image.Source = GradientBitmap;
     }
 
     /// <summary>Draws the colors of the current hue in the bitmap.</summary>
@@ -222,58 +201,43 @@ public sealed partial class SquareSlider : Control, INotifyPropertyChanged
     /// <summary>Puts the marker at the selected coordinates.</summary>
     private void UpdateHead()
     {
-        if (_headOffset is null)
+        if (_state.HeadOffset is null)
         {
             return;
         }
 
-        _headOffset.X = SquareGradient.GetOffset(HeadX, RangeX, ActualWidth) - HeadRadius;
-        _headOffset.Y = ActualHeight - SquareGradient.GetOffset(HeadY, RangeY, ActualHeight) - HeadRadius;
+        _state.HeadOffset.X = SquareGradient.GetOffset(HeadX, RangeX, ActualWidth) - HeadRadius;
+        _state.HeadOffset.Y = ActualHeight - SquareGradient.GetOffset(HeadY, RangeY, ActualHeight) - HeadRadius;
     }
 
     /// <summary>Captures the pointer and selects the color at the pointer.</summary>
     /// <param name="sender">The part that takes the pointer input.</param>
     /// <param name="e">The event data.</param>
-    private void OnSurfacePointerPressed(object sender, PointerRoutedEventArgs e)
-    {
-        _isDragging = ((UIElement)sender).CapturePointer(e.Pointer);
-        SelectColor(e.GetCurrentPoint(this).Position);
-        e.Handled = true;
-    }
+    [ExcludeFromCodeCoverage]
+    private void OnSurfacePointerPressed(object sender, PointerRoutedEventArgs e) =>
+        e.Handled |= Press(this, ((UIElement)sender).CapturePointer(e.Pointer), e.GetCurrentPoint(this).Position);
 
     /// <summary>Selects the color at the pointer while the user drags.</summary>
     /// <param name="sender">The part that takes the pointer input.</param>
     /// <param name="e">The event data.</param>
-    private void OnSurfacePointerMoved(object sender, PointerRoutedEventArgs e)
-    {
-        if (!_isDragging)
-        {
-            return;
-        }
-
-        SelectColor(e.GetCurrentPoint(this).Position);
-        e.Handled = true;
-    }
+    [ExcludeFromCodeCoverage]
+    private void OnSurfacePointerMoved(object sender, PointerRoutedEventArgs e) =>
+        e.Handled |= SquareSliderPointer.Move(this, _state.IsDragging, e.GetCurrentPoint(this).Position);
 
     /// <summary>Stops the drag.</summary>
     /// <param name="sender">The part that takes the pointer input.</param>
     /// <param name="e">The event data.</param>
+    [ExcludeFromCodeCoverage]
     private void OnSurfacePointerReleased(object sender, PointerRoutedEventArgs e)
     {
-        _isDragging = false;
+        EndDrag(this);
         ((UIElement)sender).ReleasePointerCapture(e.Pointer);
     }
 
     /// <summary>Stops the drag when another element takes the pointer.</summary>
     /// <param name="sender">The part that takes the pointer input.</param>
     /// <param name="e">The event data.</param>
-    private void OnSurfacePointerCaptureLost(object sender, PointerRoutedEventArgs e) => _isDragging = false;
-
-    /// <summary>Clamps the pointer to the square and scales its position to both selection ranges.</summary>
-    /// <param name="position">The pointer position relative to the control.</param>
-    private void SelectColor(Point position)
-    {
-        HeadX = SquareGradient.GetCoordinate(position.X, ActualWidth, RangeX);
-        HeadY = SquareGradient.GetCoordinate(ActualHeight - position.Y, ActualHeight, RangeY);
-    }
+    [ExcludeFromCodeCoverage]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnSurfacePointerCaptureLost(object sender, PointerRoutedEventArgs e) => EndDrag(this);
 }

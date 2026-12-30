@@ -5,6 +5,7 @@
 using System.Windows.Controls;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using Path = System.Windows.Shapes.Path;
 
 #if REACTIVELIST_REACTIVE
@@ -14,23 +15,26 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Contains CircularGauge template behavior and value handling.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public sealed partial class CircularGauge
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Locates the dial parts, draws the scale and range, and optionally resets the pointer.</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
 
         // Get reference to known elements on the control template
-        _rootGrid = GetTemplateChild("LayoutRoot") as Grid;
-        _pointer = GetTemplateChild(Pointer) as Path;
-        _pointerCap = GetTemplateChild("PointerCap") as Ellipse;
-        _lightIndicator = GetTemplateChild("RangeIndicatorLight") as Ellipse;
+        var rootGrid = GetTemplateChild("LayoutRoot") as System.Windows.Controls.Grid;
+        var pointer = GetTemplateChild(Pointer) as Path;
+        var pointerCap = GetTemplateChild("PointerCap") as Ellipse;
+        var lightIndicator = GetTemplateChild("RangeIndicatorLight") as Ellipse;
+        _state = _state with { RootGrid = rootGrid, Pointer = pointer, PointerCap = pointerCap, LightIndicator = lightIndicator };
+
+        // A template without the dial parts has nothing to draw on.
+        if (_state.RootGrid is null || _state.Pointer is null || _state.PointerCap is null)
+        {
+            return;
+        }
 
         // Draw scale and range indicator
         DrawScale();
@@ -38,8 +42,8 @@ public sealed partial class CircularGauge
 
         // Set Z index of pointer and pointer cap to a really high number so that it stays on top
         // of the scale and the range indicator
-        Panel.SetZIndex(_pointer, PointerZIndex);
-        Panel.SetZIndex(_pointerCap, PointerCapZIndex);
+        Panel.SetZIndex(_state.Pointer, PointerZIndex);
+        Panel.SetZIndex(_state.PointerCap, PointerCapZIndex);
 
         // Reset Pointer
         if (!ResetPointerOnStartUp)
@@ -54,33 +58,16 @@ public sealed partial class CircularGauge
     /// <param name="e">The property change data. The new value must be a double.</param>
     public void OnValueChanged(DependencyPropertyChangedEventArgs e)
     {
-        // Validate and set the new value
-        var newValue = (double)e.NewValue;
-
-        if (newValue > MaxValue)
-        {
-            newValue = MaxValue;
-        }
-        else if (newValue < MinValue)
-        {
-            newValue = MinValue;
-        }
-
-        if (_pointer is null)
+        if (_state.Pointer is null)
         {
             return;
         }
 
-        var newcurrRealworldunit = ((newValue - MinValue) / (MaxValue - MinValue)) * ScaleSweepAngle;
-
-        if (newcurrRealworldunit.Equals(double.NaN))
-        {
-            newcurrRealworldunit = 0;
-        }
+        var newcurrRealworldunit = GaugeGeometry.GetSweepOffset((double)e.NewValue, MinValue, MaxValue, ScaleSweepAngle);
 
         // Animate the pointer from the old value to the new value
-        AnimatePointer(ScaleStartAngle + _oldcurrRealworldunit, ScaleStartAngle + newcurrRealworldunit);
-        _oldcurrRealworldunit = newcurrRealworldunit;
+        AnimatePointer(ScaleStartAngle + _state.OldcurrRealworldunit, ScaleStartAngle + newcurrRealworldunit);
+        _state = _state with { OldcurrRealworldunit = newcurrRealworldunit };
     }
 
     /// <summary>Replaces the scale ticks and labels using the current dial settings.</summary>
@@ -92,12 +79,12 @@ public sealed partial class CircularGauge
             {
                 if (item is TextBlock textBlock)
                 {
-                    _rootGrid?.Children.Remove(textBlock);
+                    _state.RootGrid?.Children.Remove(textBlock);
                 }
 
                 if (item is Rectangle element)
                 {
-                    _rootGrid?.Children.Remove(element);
+                    _state.RootGrid?.Children.Remove(element);
                 }
             }
 
@@ -115,19 +102,19 @@ public sealed partial class CircularGauge
     {
         try
         {
-            if (_rangeIndicator1 is not null && _rootGrid is not null)
+            if (_state.RangeIndicator1 is not null && _state.RootGrid is not null)
             {
-                _rootGrid.Children.Remove(_rangeIndicator1);
+                _state.RootGrid.Children.Remove(_state.RangeIndicator1);
             }
 
-            if (_rangeIndicator2 is not null && _rootGrid is not null)
+            if (_state.RangeIndicator2 is not null && _state.RootGrid is not null)
             {
-                _rootGrid.Children.Remove(_rangeIndicator2);
+                _state.RootGrid.Children.Remove(_state.RangeIndicator2);
             }
 
-            if (_rangeIndicator3 is not null && _rootGrid is not null)
+            if (_state.RangeIndicator3 is not null && _state.RootGrid is not null)
             {
-                _rootGrid.Children.Remove(_rangeIndicator3);
+                _state.RootGrid.Children.Remove(_state.RangeIndicator3);
             }
 
             DrawRangeIndicator();
@@ -138,44 +125,77 @@ public sealed partial class CircularGauge
         }
     }
 
+    /// <summary>Turns a pointer whose transform is a group that begins with a rotation.</summary>
+    /// <param name="pointer">The pointer to turn.</param>
+    /// <param name="angle">The angle to set, in degrees.</param>
+    internal static void TurnPointer(UIElement pointer, double angle)
+    {
+        if (
+            pointer.RenderTransform is not TransformGroup transformGroup
+            || transformGroup.Children[0] is not RotateTransform rotateTransform)
+        {
+            return;
+        }
+
+        // A template can share a frozen transform between its gauges, which cannot be written to.
+        if (rotateTransform.IsFrozen)
+        {
+            transformGroup = transformGroup.Clone();
+            pointer.RenderTransform = transformGroup;
+            rotateTransform = (RotateTransform)transformGroup.Children[0];
+        }
+
+        rotateTransform.Angle = angle;
+    }
+
+    /// <summary>Colors the range light, when the template has one.</summary>
+    /// <param name="light">The light, or <see langword="null"/> for a template without one.</param>
+    /// <param name="color">The brush for the active range.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void PaintLight(Ellipse? light, Brush color) => light?.Fill = GetRangeIndicatorGradEffect(color);
+
+    /// <summary>Creates the diagonal fill for the range indicator light.</summary>
+    /// <param name="gradientColor">The brush for the active range.</param>
+    /// <returns>
+    /// A gradient with a light gray highlight for a solid brush, or a transparent gradient for the transparent brush.
+    /// Any other brush fills the light as it is.
+    /// </returns>
+    internal static Brush GetRangeIndicatorGradEffect(Brush gradientColor)
+    {
+        if (gradientColor is not SolidColorBrush solid)
+        {
+            return gradientColor;
+        }
+
+        var gradient = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(1, 1) };
+
+        var color1 = new GradientStop { Offset = RangeGradientStartOffset, Color = Equals(gradientColor, Brushes.Transparent) ? Colors.Transparent : Colors.LightGray, };
+        gradient.GradientStops.Add(color1);
+        gradient.GradientStops.Add(new GradientStop { Color = solid.Color, Offset = RangeGradientMiddleOffset });
+        gradient.GradientStops.Add(new GradientStop { Color = solid.Color, Offset = RangeGradientEndOffset });
+        return gradient;
+    }
+
     /// <summary>Redraws the dial and updates the pointer when the scale limits or division counts change.</summary>
     /// <param name="d">The gauge whose scale setting changed.</param>
     /// <param name="e">The property change data.</param>
     private static void AMajorValueHasChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         _ = e;
-        if (d is not CircularGauge gauge)
-        {
-            return;
-        }
+        var gauge = (CircularGauge)d;
 
         gauge.RefreshDialRange();
         gauge.RefreshRangeIndicator();
         lock (gauge._lockObject)
         {
-            var g = gauge.Value;
-            gauge.AnimatePointer(gauge.ScaleStartAngle + gauge._oldcurrRealworldunit, gauge.ScaleStartAngle);
-            gauge._oldcurrRealworldunit = gauge.ScaleStartAngle;
+            gauge.AnimatePointer(gauge.ScaleStartAngle + gauge._state.OldcurrRealworldunit, gauge.ScaleStartAngle);
 
-            gauge.Value = gauge.MinValue;
-            gauge.Value = g;
+            // The pointer position is kept relative to the start angle, so the start of the scale is zero.
+            gauge._state = gauge._state with { OldcurrRealworldunit = 0 };
+
+            // The reading itself is left alone: writing it here would replace a binding.
+            gauge.OnValueChanged(new(ValueProperty, gauge.MinValue, gauge.Value));
         }
-    }
-
-    /// <summary>Creates the diagonal fill for the range indicator light.</summary>
-    /// <param name="gradientColor">The solid brush for the active range.</param>
-    /// <returns>A gradient with a light gray highlight, or a transparent gradient for the transparent brush.</returns>
-    private static LinearGradientBrush GetRangeIndicatorGradEffect(Brush gradientColor)
-    {
-        var gradient = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(1, 1) };
-
-        var color1 = new GradientStop { Offset = RangeGradientStartOffset, Color = Equals(gradientColor, Brushes.Transparent) ? Colors.Transparent : Colors.LightGray, };
-        gradient.GradientStops.Add(color1);
-        gradient.GradientStops.Add(
-            new GradientStop { Color = ((SolidColorBrush)gradientColor).Color, Offset = RangeGradientMiddleOffset });
-        gradient.GradientStops.Add(
-            new GradientStop { Color = ((SolidColorBrush)gradientColor).Color, Offset = RangeGradientEndOffset });
-        return gradient;
     }
 
     /// <summary>Starts or stops checking for a reading that has stopped changing.</summary>
@@ -185,70 +205,23 @@ public sealed partial class CircularGauge
         DependencyObject d,
         DependencyPropertyChangedEventArgs e)
     {
-        var gauge = d as CircularGauge;
-        if ((bool)e.NewValue)
+        var gauge = (CircularGauge)d;
+        if ((bool)e.NewValue && gauge.IsLoaded)
         {
-            // Start checking
-            _ = gauge!.DetectectingThread();
-        }
-        else
-        {
-            // Stop checking
-            gauge?._detectValuesChanging = false;
-        }
-    }
-
-    /// <summary>Limits the upper bound to the valid range and redraws the segments.</summary>
-    /// <param name="d">The gauge whose optimal range end changed.</param>
-    /// <param name="e">The property change data containing the requested upper bound.</param>
-    private static void OnOptimalRangeEndValuePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        // Get access to the instance of CircularGaugeConrol whose property value changed
-        if (d is not CircularGauge gauge)
-        {
+            gauge.StartDetection();
             return;
         }
 
-        if ((double)e.NewValue > gauge.MaxValue)
-        {
-            gauge.OptimalRangeEndValue = gauge.MaxValue;
-        }
-
-        if ((double)e.NewValue < gauge.OptimalRangeStartValue)
-        {
-            gauge.OptimalRangeEndValue = Math.Min(gauge.OptimalRangeStartValue, gauge.MaxValue);
-        }
-
-        gauge.RefreshRangeIndicator();
+        gauge.StopDetection();
     }
 
-    /// <summary>Limits the lower bound to the valid range and redraws the segments.</summary>
-    /// <param name="d">The gauge whose optimal range start changed.</param>
-    /// <param name="e">The property change data containing the requested lower bound.</param>
-    private static void OnOptimalRangeStartValuePropertyChanged(
-        DependencyObject d,
-        DependencyPropertyChangedEventArgs e)
+    /// <summary>Redraws the segments when either end of the optimal range changes. The values are left as they were set.</summary>
+    /// <param name="d">The gauge whose optimal range changed.</param>
+    /// <param name="e">The property change data.</param>
+    private static void OnOptimalRangePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        // Get access to the instance of CircularGaugeConrol whose property value changed
-        if (d is not CircularGauge gauge)
-        {
-            return;
-        }
-
-        if ((double)e.NewValue < gauge.MinValue)
-        {
-            gauge.OptimalRangeStartValue = gauge.MinValue;
-        }
-        else if ((double)e.NewValue > gauge.OptimalRangeEndValue)
-        {
-            gauge.OptimalRangeStartValue = gauge.OptimalRangeEndValue;
-        }
-        else
-        {
-            gauge.OptimalRangeStartValue = (double)e.NewValue;
-        }
-
-        gauge.RefreshRangeIndicator();
+        _ = e;
+        ((CircularGauge)d).RefreshRangeIndicator();
     }
 
     /// <summary>Records a reading change for detection and updates the pointer.</summary>
@@ -257,14 +230,11 @@ public sealed partial class CircularGauge
     private static void OnValuePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         // Get access to the instance of CircularGauge whose property value changed
-        if (d is not CircularGauge gauge)
-        {
-            return;
-        }
+        var gauge = (CircularGauge)d;
 
         lock (gauge._lockObject)
         {
-            gauge._valueChanged = true;
+            gauge._state = gauge._state with { ValueChanged = true };
             gauge.OnValueChanged(e);
         }
     }
@@ -275,12 +245,7 @@ public sealed partial class CircularGauge
     private static void ScalePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         _ = e;
-        if (d is not CircularGauge gauge)
-        {
-            return;
-        }
-
-        gauge.RefreshDialRange();
+        ((CircularGauge)d).RefreshDialRange();
     }
 
     /// <summary>Rotates the pointer using a duration proportional to the angle change.</summary>
@@ -288,7 +253,7 @@ public sealed partial class CircularGauge
     /// <param name="newValueAngle">The target angle in degrees.</param>
     private void AnimatePointer(double oldValueAngle, double newValueAngle)
     {
-        if (_pointer is null || DoubleComparison.AreClose(newValueAngle, oldValueAngle))
+        if (_state.Pointer is null || DoubleComparison.AreClose(newValueAngle, oldValueAngle))
         {
             return;
         }
@@ -298,38 +263,58 @@ public sealed partial class CircularGauge
         var sb = new Storyboard();
         sb.Completed += Sb_Completed;
         sb.Children.Add(da);
-        Storyboard.SetTarget(da, _pointer);
+        Storyboard.SetTarget(da, _state.Pointer);
         Storyboard.SetTargetProperty(
             da,
             new("(Path.RenderTransform).(TransformGroup.Children)[0].(RotateTransform.Angle)"));
         sb.Begin();
     }
 
-    /// <summary>Checks for reading changes every half second and shows an error after the wait expires.</summary>
-    /// <returns>A task that normally ends when detection is turned off.</returns>
-    private async Task DetectectingThread()
+    /// <summary>Starts checking for a reading that stops changing, unless a check is already running.</summary>
+    /// <remarks>Only a loaded gauge is checked, because a running timer keeps its gauge alive.</remarks>
+    private void StartDetection()
     {
-        _detectValuesChanging = true;
-        var count = 0;
-        while (_detectValuesChanging)
+        if (_state.DetectionTimer is not null)
         {
-            if (_valueChanged)
-            {
-                count = 0;
-                _valueChanged = false;
-                ShowError = Visibility.Collapsed;
-            }
-            else
-            {
-                count++;
-                if (count >= DetectionTimeOut * DetectionPollsPerTimeoutUnit)
-                {
-                    count = 0;
-                    ShowError = Visibility.Visible;
-                }
-            }
-
-            await Task.Delay(DetectionPollIntervalMilliseconds).ConfigureAwait(false);
+            return;
         }
+
+        var timer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher) { Interval = TimeSpan.FromMilliseconds(DetectionPollIntervalMilliseconds) };
+        _state = _state with { UnchangedPolls = 0, DetectionTimer = timer };
+        timer.Tick += OnDetectionTick;
+        timer.Start();
+        CheckReading();
+    }
+
+    /// <summary>Stops the check and lets go of its timer.</summary>
+    private void StopDetection()
+    {
+        if (_state.DetectionTimer is null)
+        {
+            return;
+        }
+
+        _state.DetectionTimer.Stop();
+        _state.DetectionTimer.Tick -= OnDetectionTick;
+        _state = _state with { DetectionTimer = null };
+    }
+
+    /// <summary>Checks the reading each time the timer fires.</summary>
+    /// <param name="sender">The timer.</param>
+    /// <param name="e">The event data.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnDetectionTick(object? sender, EventArgs e) => CheckReading();
+
+    /// <summary>Hides the error when the reading has changed, and shows it once the wait has passed without a change.</summary>
+    private void CheckReading()
+    {
+        var check = GaugeGeometry.CheckReading(_state.ValueChanged, _state.UnchangedPolls, DetectionTimeOut);
+        _state = _state with { UnchangedPolls = check.UnchangedChecks, ValueChanged = false };
+        if (check.IsError is not { } isError)
+        {
+            return;
+        }
+
+        ShowError = isError ? Visibility.Visible : Visibility.Collapsed;
     }
 }

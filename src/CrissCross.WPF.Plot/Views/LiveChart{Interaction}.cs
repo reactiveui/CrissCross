@@ -2,13 +2,10 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using CrissCross.Plot;
-using CrissCross.Plot.Plottables;
-using PlotColor = CrissCross.Plot.Color;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.Plot;
@@ -16,107 +13,29 @@ namespace CrissCross.Reactive.WPF.Plot;
 namespace CrissCross.WPF.Plot;
 #endif
 
-/// <summary>The mouse and axis handling of the live chart control.</summary>
+/// <summary>How the live chart control turns WPF mouse events into the pointer rules of <see cref="ChartPointerRules"/>.</summary>
 public partial class LiveChart
 {
-    /// <summary>Chooses a date and time X axis or a numeric X axis for the reactive sources.</summary>
-    /// <param name="sources">The sources to inspect. The date and time axis is used only if all declared axis kinds are the same date kind.</param>
-    private void ConfigureReactivePlotXAxis(IEnumerable<IReactivePlotSource> sources)
-    {
-        HashSet<PlotXAxisKind> axisKinds = [];
-        foreach (var source in sources)
-        {
-            if (source is ReactivePlotSource { XAxisKind: { } axisKind })
-            {
-                _ = axisKinds.Add(axisKind);
-            }
-        }
+    /// <summary>Checks whether a press adds a coordinate marker, which Ctrl plus the left button does.</summary>
+    /// <param name="leftButton">The state of the left mouse button.</param>
+    /// <param name="modifiers">The modifier keys that are down.</param>
+    /// <returns><see langword="true"/> if the press adds a marker; otherwise it may start a drag.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal static bool AddsCoordinateMarker(MouseButtonState leftButton, ModifierKeys modifiers) =>
+        leftButton == MouseButtonState.Pressed && (modifiers & ModifierKeys.Control) == ModifierKeys.Control;
 
-        if (
-            axisKinds.Count == 1
-            && (axisKinds.Contains(PlotXAxisKind.OADate) || axisKinds.Contains(PlotXAxisKind.Ticks)))
+    /// <summary>Updates the coordinate tooltip, then moves a dragged axis line or updates the mouse cursor.</summary>
+    /// <param name="position">The pointer position in plot pixels.</param>
+    private void MovePointer(Pixel position)
+    {
+        ViewModel!.WpfPlot1vm!.SetCurrentValue(FrameworkElement.ToolTipProperty, ChartPointerRules.HoverText(ViewModel, position));
+        if (DraggedPlottable is null)
         {
-            ViewModel!.CreateAxisWithTimeStamp();
+            Mouse.OverrideCursor = ChartPointerRules.DragCursor(ViewModel.GetLineUnderMouse(position.X, position.Y)).GetCursor();
             return;
         }
 
-        ViewModel!.CreateAxisWithPoints();
-    }
-
-    /// <summary>Adds a coordinate marker on Ctrl plus left button; otherwise, starts to drag an axis line under the pointer.</summary>
-    /// <param name="sender">The chart grid.</param>
-    /// <param name="e">The mouse state and position.</param>
-    private void MainChartGrid_MouseDown(object sender, MouseEventArgs e)
-    {
-        if (
-            e.LeftButton == MouseButtonState.Pressed
-            && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
-        {
-            AddCoordinateMarker(e);
-            return;
-        }
-
-        BeginAxisLineDrag(e);
-    }
-
-    /// <summary>Turns on automatic scaling after the plot locks, if it is off.</summary>
-    private void EnsureAutoScaleAfterLock()
-    {
-        if (_autoScaled)
-        {
-            return;
-        }
-
-        _needAutoScale = true;
-        ExecuteManAutoScale();
-    }
-
-    /// <summary>Adds a coordinate marker at the current mouse position.</summary>
-    /// <param name="e">The mouse event arguments.</param>
-    private void AddCoordinateMarker(MouseEventArgs e)
-    {
-        var (adjustedX, adjustedY) = GetAdjustedMousePosition(e);
-        Pixel mousePixel = new(adjustedX, adjustedY);
-        var mouseLocation = ViewModel!.WpfPlot1vm!.Plot.GetCoordinates(
-            mousePixel,
-            ViewModel!.XAxis1,
-            ViewModel.YAxisList[0]);
-        var horizontalCoordinate = mouseLocation.X;
-        var verticalCoordinate = mouseLocation.Y;
-        if (ViewModel.IsXAxisDateTime && !AxisDates.IsSupported(horizontalCoordinate))
-        {
-            return;
-        }
-
-        var text = ViewModel.IsXAxisDateTime
-            ? $"X : {AxisDates.ToText(horizontalCoordinate, "T")}\nY : {verticalCoordinate:F2}"
-            : $"X : {horizontalCoordinate:F2}\nY : {verticalCoordinate:F2}";
-
-        var marker = ViewModel.WpfPlot1vm.Plot.Add.Marker(mouseLocation);
-        var markerText = ViewModel.WpfPlot1vm.Plot.Add.Text(text, mouseLocation);
-        markerText.OffsetX = CoordinateMarkerTextOffset;
-        markerText.OffsetY = -CoordinateMarkerTextOffset;
-        markerText!.LabelFontColor = PlotColor.FromColor(System.Drawing.Color.FromName("White"));
-        marker.Axes.XAxis = ViewModel!.WpfPlot1vm!.Plot.Axes.Bottom;
-        marker.Axes.YAxis = ViewModel.YAxisList[0];
-        markerText.Axes.XAxis = ViewModel!.WpfPlot1vm!.Plot.Axes.Bottom;
-        markerText.Axes.YAxis = ViewModel.YAxisList[0];
-        ViewModel.LabelCollection.Add((marker, markerText));
-    }
-
-    /// <summary>Begins dragging an axis line when one is under the mouse pointer.</summary>
-    /// <param name="e">The mouse event arguments.</param>
-    private void BeginAxisLineDrag(MouseEventArgs e)
-    {
-        var (adjustedX, adjustedY) = GetAdjustedMousePosition(e);
-        var lineUnderMouse = ViewModel?.GetLineUnderMouse((float)adjustedX, (float)adjustedY);
-        if (lineUnderMouse is null)
-        {
-            return;
-        }
-
-        _plottableBeingDragged = lineUnderMouse;
-        ViewModel!.WpfPlot1vm!.UserInputProcessor.Disable();
+        ChartPointerRules.Drag(ViewModel, DraggedPlottable, position);
     }
 
     /// <summary>Ends an axis line drag, restores mouse input if the plot is unlocked and redraws the plot.</summary>
@@ -124,111 +43,31 @@ public partial class LiveChart
     /// <param name="e">The mouse state and position.</param>
     private void MainChartGrid_MouseUp(object sender, MouseEventArgs e)
     {
-        _plottableBeingDragged = null;
-        if (!_locked)
-        {
-            ViewModel!.WpfPlot1vm!.UserInputProcessor.Enable();
-        }
-
-        ViewModel!.WpfPlot1vm!.Refresh();
+        DraggedPlottable = null;
+        ChartPointerRules.Release(ViewModel!, _locked);
     }
 
-    /// <summary>Updates the coordinate tooltip, then moves a dragged axis line or updates the mouse cursor.</summary>
+    /// <summary>Adds a coordinate marker on Ctrl plus left button; otherwise, starts to drag an axis line under the pointer.</summary>
     /// <param name="sender">The chart grid.</param>
     /// <param name="e">The mouse state and position.</param>
-    private void MainChartGrid_MouseMove(object sender, MouseEventArgs e)
-    {
-        var (adjustedX, adjustedY) = GetAdjustedMousePosition(e);
-        UpdateHoverTooltip(adjustedX, adjustedY);
-        var rect = ViewModel!.WpfPlot1vm!.Plot.GetCoordinateRect(
-            (float)adjustedX,
-            (float)adjustedY,
-            radius: 5,
-            ViewModel!.XAxis1,
-            ViewModel.YAxisList[0]);
-        if (_plottableBeingDragged is null)
-        {
-            UpdateMouseCursor(adjustedX, adjustedY);
-            return;
-        }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private void MainChartGrid_MouseDown(object sender, MouseEventArgs e) =>
+        DraggedPlottable = ChartPointerRules.Press(ViewModel, GetAdjustedMousePosition(e), AddsCoordinateMarker(e.LeftButton, Keyboard.Modifiers))
+            ?? DraggedPlottable;
 
-        if (_plottableBeingDragged is HorizontalLine horizontalLine)
-        {
-            horizontalLine.Y = rect.VerticalCenter;
-            horizontalLine.Text = $"{horizontalLine.Y:0.00}";
-        }
-        else if (_plottableBeingDragged is VerticalLine verticalLine)
-        {
-            if (ViewModel.IsXAxisDateTime && !AxisDates.IsSupported(rect.HorizontalCenter))
-            {
-                return;
-            }
-
-            verticalLine.X = rect.HorizontalCenter;
-            verticalLine.Text = ViewModel.IsXAxisDateTime
-                ? AxisDates.ToText(verticalLine.X, "T")
-                : $"{verticalLine.X:0.00}";
-        }
-
-        ViewModel!.WpfPlot1vm!.Refresh();
-    }
-
-    /// <summary>Updates the tooltip with the plot coordinates under the pointer.</summary>
-    /// <param name="adjustedX">The pointer X position in plot pixels.</param>
-    /// <param name="adjustedY">The pointer Y position in plot pixels.</param>
-    private void UpdateHoverTooltip(double adjustedX, double adjustedY)
-    {
-        Pixel mousePixel = new(adjustedX, adjustedY);
-        var coordinates = ViewModel!.WpfPlot1vm!.Plot.GetCoordinates(
-            mousePixel,
-            ViewModel.XAxis1,
-            ViewModel.YAxisList[0]);
-        if (ViewModel.IsXAxisDateTime && !AxisDates.IsSupported(coordinates.X))
-        {
-            ViewModel.WpfPlot1vm.SetCurrentValue(FrameworkElement.ToolTipProperty, null);
-            return;
-        }
-
-        var horizontalText = ViewModel.IsXAxisDateTime
-            ? AxisDates.ToText(coordinates.X, "G")
-            : coordinates.X.ToString("F3", CultureInfo.CurrentCulture);
-        var tooltip = $"X: {horizontalText}{Environment.NewLine}Y: {coordinates.Y:F3}";
-        ViewModel.WpfPlot1vm.SetCurrentValue(FrameworkElement.ToolTipProperty, tooltip);
-    }
+    /// <summary>Follows the pointer over the chart.</summary>
+    /// <param name="sender">The chart grid.</param>
+    /// <param name="e">The mouse state and position.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private void MainChartGrid_MouseMove(object sender, MouseEventArgs e) => MovePointer(GetAdjustedMousePosition(e));
 
     /// <summary>Gets the DPI-adjusted mouse position.</summary>
     /// <param name="e">The mouse event arguments.</param>
     /// <returns>The adjusted position.</returns>
-    private (double X, double Y) GetAdjustedMousePosition(MouseEventArgs e)
+    private Pixel GetAdjustedMousePosition(MouseEventArgs e)
     {
         var position = e.GetPosition(MainChartGrid);
         var dpiInfo = VisualTreeHelper.GetDpi(MainChartGrid);
-        return (position.X * dpiInfo.DpiScaleX, position.Y * dpiInfo.DpiScaleY);
-    }
-
-    /// <summary>Updates the mouse cursor for the line under the pointer.</summary>
-    /// <param name="adjustedX">The adjusted X coordinate.</param>
-    /// <param name="adjustedY">The adjusted Y coordinate.</param>
-    private void UpdateMouseCursor(double adjustedX, double adjustedY)
-    {
-        var lineUnderMouse = ViewModel!.GetLineUnderMouse((float)adjustedX, (float)adjustedY);
-        if (lineUnderMouse is null)
-        {
-            Mouse.OverrideCursor = Cursors.Arrow;
-            return;
-        }
-
-        if (lineUnderMouse.IsDraggable && lineUnderMouse is VerticalLine)
-        {
-            Mouse.OverrideCursor = Cursors.SizeWE;
-            return;
-        }
-
-        if (!lineUnderMouse.IsDraggable || lineUnderMouse is not HorizontalLine)
-        {
-            return;
-        }
-
-        Mouse.OverrideCursor = Cursors.SizeNS;
+        return new(position.X * dpiInfo.DpiScaleX, position.Y * dpiInfo.DpiScaleY);
     }
 }

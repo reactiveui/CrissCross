@@ -12,7 +12,7 @@ using Microsoft.CodeAnalysis.Text;
 namespace CrissCross.SourceGenerators;
 
 /// <summary>Registers direct accessors for types whose members carry the settings tracker's attributes.</summary>
-/// <remarks>It writes nothing for a type it cannot fully describe, and the tracker then reads that type by reflection.</remarks>
+/// <remarks>It writes nothing for a type it cannot fully describe. The tracker then uses the accessors of the closest base type that has them.</remarks>
 [Generator(LanguageNames.CSharp)]
 public sealed class TrackedTypeGenerator : IIncrementalGenerator
 {
@@ -43,7 +43,13 @@ public sealed class TrackedTypeGenerator : IIncrementalGenerator
                     .Where(static file => file is not null)
                     .WithTrackingName(ModelStep);
 
-                context.RegisterSourceOutput(files, static (output, file) => output.AddSource(file!.HintName, SourceText.From(file.Source, Encoding.UTF8)));
+                context.RegisterSourceOutput(
+                    files,
+                    static (output, found) =>
+                    {
+                        var file = found.GetValueOrDefault();
+                        output.AddSource(file.HintName, SourceText.From(file.Source, Encoding.UTF8));
+                    });
             }
         }
     }

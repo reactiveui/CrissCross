@@ -11,17 +11,13 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>A radio button in the style of this library.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public partial class RadioButton : Microsoft.UI.Xaml.Controls.RadioButton
 {
     /// <summary>Initializes a new instance of the <see cref="RadioButton"/> class.</summary>
     public RadioButton()
     {
-        DefaultStyleKey = typeof(RadioButton);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(RadioButton));
         ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.Hand);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

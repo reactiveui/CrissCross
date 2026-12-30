@@ -3,7 +3,15 @@
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:controls="using:CrissCross.WinUI.UI.Controls"
 >
-  <Style x:Key="DefaultAccessTextStyle" BasedOn="{StaticResource DefaultUiTextBlockStyle}" TargetType="controls:AccessText">
+  <Style x:Key="DefaultAccessTextStyle" TargetType="controls:AccessText">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="IsTabStop" Value="False" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    <Setter Property="Template" Value="{StaticResource DefaultUiTextBlockTemplate}" />
     <Setter Property="FontSize" Value="14" />
   </Style>
 

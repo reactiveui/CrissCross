@@ -5,6 +5,7 @@
 using System.Drawing;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
@@ -12,15 +13,20 @@ namespace CrissCross.Reactive.WPF.UI.Controls;
 namespace CrissCross.WPF.UI.Controls;
 #endif
 
-/// <summary>Shows a five-star rating and lets the user choose it with the pointer or arrow keys.</summary>
+/// <summary>Shows a star rating and lets the user choose it with the pointer or arrow keys.</summary>
+/// <remarks>
+/// A template with a <c>PART_StarsPanel</c> panel gets <see cref="MaxRating"/> stars. A template with the numbered
+/// <c>PART_Star1</c> to <c>PART_Star5</c> parts shows at most those five.
+/// </remarks>
 [ToolboxItem(true)]
 [ToolboxBitmap(typeof(RatingControl), "RatingControl.bmp")]
+[TemplatePart(Name = "PART_StarsPanel", Type = typeof(System.Windows.Controls.Panel))]
 [TemplatePart(Name = "PART_Star1", Type = typeof(SymbolIcon))]
 [TemplatePart(Name = "PART_Star2", Type = typeof(SymbolIcon))]
 [TemplatePart(Name = "PART_Star3", Type = typeof(SymbolIcon))]
 [TemplatePart(Name = "PART_Star4", Type = typeof(SymbolIcon))]
 [TemplatePart(Name = "PART_Star5", Type = typeof(SymbolIcon))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class RatingControl : System.Windows.Controls.ContentControl
 {
     /// <summary>Property for <see cref="Value"/>.</summary>
@@ -28,14 +34,14 @@ public class RatingControl : System.Windows.Controls.ContentControl
         nameof(Value),
         typeof(double),
         typeof(RatingControl),
-        new(0.0D, OnValuePropertyChanged));
+        new(0.0D, OnValuePropertyChanged, CoerceValueToStars));
 
     /// <summary>Property for <see cref="MaxRating"/>.</summary>
     public static readonly DependencyProperty MaxRatingProperty = DependencyProperty.Register(
         nameof(MaxRating),
         typeof(int),
         typeof(RatingControl),
-        new(StarCount));
+        new(DefaultStarCount, OnMaxRatingPropertyChanged, static (_, baseValue) => RatingScale.StarCount((int)baseValue)));
 
     /// <summary>Property for <see cref="HalfStarEnabled"/>.</summary>
     public static readonly DependencyProperty HalfStarEnabledProperty = DependencyProperty.Register(
@@ -51,44 +57,11 @@ public class RatingControl : System.Windows.Controls.ContentControl
         typeof(EventHandler<RoutedEventArgs>),
         typeof(RatingControl));
 
-    /// <summary>Provides the number of stars displayed by the control.</summary>
-    private const int StarCount = 5;
-
-    /// <summary>Provides the number of selectable rating units per star.</summary>
-    private const int RatingUnitsPerStar = 2;
-
-    /// <summary>Provides the half-star rating increment.</summary>
-    private const double HalfStarValue = 0.5D;
-
-    /// <summary>Provides the percentage scale used for pointer offsets.</summary>
-    private const int PercentageScale = 100;
-
-    /// <summary>Provides the percentage represented by one selectable rating unit.</summary>
-    private const int PercentagePerRatingUnit = PercentageScale / (StarCount * RatingUnitsPerStar);
-
-    /// <summary>Provides the first star index.</summary>
-    private const int FirstStarIndex = 0;
-
-    /// <summary>Provides the second star index.</summary>
-    private const int SecondStarIndex = 1;
-
-    /// <summary>Provides the third star index.</summary>
-    private const int ThirdStarIndex = 2;
-
-    /// <summary>Provides the fourth star index.</summary>
-    private const int FourthStarIndex = 3;
-
-    /// <summary>Provides the fifth star index.</summary>
-    private const int FifthStarIndex = 4;
-
-    /// <summary>The fixed upper limit used by input and rendering.</summary>
-    private const double MaxValue = StarCount;
+    /// <summary>Provides the number of stars a new control shows.</summary>
+    private const int DefaultStarCount = 5;
 
     /// <summary>The lower limit, which represents no selected stars.</summary>
     private const double MinValue = 0.0D;
-
-    /// <summary>The percentage points added to the pointer offset before it is rounded to a rating unit.</summary>
-    private const int OffsetTolerance = 8;
 
     /// <summary>The symbol used for empty and fully filled stars.</summary>
     private const SymbolRegular StarSymbol = SymbolRegular.Star28;
@@ -96,20 +69,14 @@ public class RatingControl : System.Windows.Controls.ContentControl
     /// <summary>The symbol used for a half-filled star.</summary>
     private const SymbolRegular StarHalfSymbol = SymbolRegular.StarHalf28;
 
-    /// <summary>The first star from the current template.</summary>
-    private SymbolIcon? _symbolIconStarOne;
+    /// <summary>The numbered stars of the current template. A missing part leaves a null entry.</summary>
+    private readonly SymbolIcon?[] _numberedStars = new SymbolIcon?[DefaultStarCount];
 
-    /// <summary>The second star from the current template.</summary>
-    private SymbolIcon? _symbolIconStarTwo;
+    /// <summary>The stars the control created in the current template's panel.</summary>
+    private readonly List<SymbolIcon> _panelStars = [];
 
-    /// <summary>The third star from the current template.</summary>
-    private SymbolIcon? _symbolIconStarThree;
-
-    /// <summary>The fourth star from the current template.</summary>
-    private SymbolIcon? _symbolIconStarFour;
-
-    /// <summary>The fifth star from the current template.</summary>
-    private SymbolIcon? _symbolIconStarFive;
+    /// <summary>The values that change while the instance is in use.</summary>
+    private RatingControlState _state;
 
     /// <summary>Occurs when the rating changes to a different value.</summary>
     public event EventHandler<RoutedEventArgs> ValueChanged
@@ -131,14 +98,14 @@ public class RatingControl : System.Windows.Controls.ContentControl
         Filled = 2,
     }
 
-    /// <summary>Gets or sets the rating. The control clamps it to the range from zero to five.</summary>
+    /// <summary>Gets or sets the rating. The control clamps it to the range from zero to <see cref="MaxRating"/>.</summary>
     public double Value
     {
         get => (double)GetValue(ValueProperty);
         set => SetValue(ValueProperty, value);
     }
 
-    /// <summary>Gets or sets the configured maximum rating. The current input handling still uses the fixed five-star limit.</summary>
+    /// <summary>Gets or sets the number of stars, which is also the highest rating. It is at least one.</summary>
     public int MaxRating
     {
         get => (int)GetValue(MaxRatingProperty);
@@ -152,61 +119,62 @@ public class RatingControl : System.Windows.Controls.ContentControl
         set => SetValue(HalfStarEnabledProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Is called when Template is changed.</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
 
-        if (GetTemplateChild("PART_Star1") is SymbolIcon starOne)
+        var starsPanel = GetTemplateChild("PART_StarsPanel") as System.Windows.Controls.Panel;
+        _state = _state with { StarsPanel = starsPanel };
+        for (var index = 0; index < _numberedStars.Length; index++)
         {
-            _symbolIconStarOne = starOne;
+            _numberedStars[index] = GetTemplateChild($"PART_Star{index + 1}") as SymbolIcon;
         }
 
-        if (GetTemplateChild("PART_Star2") is SymbolIcon starTwo)
-        {
-            _symbolIconStarTwo = starTwo;
-        }
-
-        if (GetTemplateChild("PART_Star3") is SymbolIcon starThree)
-        {
-            _symbolIconStarThree = starThree;
-        }
-
-        if (GetTemplateChild("PART_Star4") is SymbolIcon starFour)
-        {
-            _symbolIconStarFour = starFour;
-        }
-
-        if (GetTemplateChild("PART_Star5") is SymbolIcon starFive)
-        {
-            _symbolIconStarFive = starFive;
-        }
-
-        UpdateStarsFromValue();
+        BuildStars();
     }
+
+    /// <summary>Previews the stars under a pointer that moves with the left button up, without committing a rating.</summary>
+    /// <param name="control">The rating control.</param>
+    /// <param name="leftButton">The state of the left button.</param>
+    /// <param name="offsetPercentage">The pointer offset as a percentage of the control width.</param>
+    internal static void Hover(RatingControl control, MouseButtonState leftButton, double offsetPercentage)
+    {
+        if (leftButton == MouseButtonState.Pressed)
+        {
+            return;
+        }
+
+        control.SetStarsPresence(RatingUnits(offsetPercentage, control.MaxRating, control.HalfStarEnabled));
+    }
+
+    /// <summary>Commits the rating under a pointer whose left button is down.</summary>
+    /// <param name="control">The rating control.</param>
+    /// <param name="leftButton">The state of the left button.</param>
+    /// <param name="offsetPercentage">The click offset as a percentage of the control width.</param>
+    internal static void Press(RatingControl control, MouseButtonState leftButton, double offsetPercentage)
+    {
+        if (leftButton != MouseButtonState.Pressed)
+        {
+            return;
+        }
+
+        control.Value = RatingUnits(offsetPercentage, control.MaxRating, control.HalfStarEnabled) / (double)RatingScale.UnitsPerStar;
+    }
+
+    /// <summary>Converts a position across the control into selectable rating units.</summary>
+    /// <param name="offsetPercentage">The horizontal position as a percentage of the width.</param>
+    /// <param name="maxRating">The number of stars.</param>
+    /// <param name="halfStars">Whether half stars can be picked.</param>
+    /// <returns>The count in half-star units, from zero to two for each star.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static int RatingUnits(double offsetPercentage, int maxRating, bool halfStars) =>
+        RatingScale.Units(offsetPercentage, maxRating, halfStars);
 
     /// <summary>Is called when <see cref="Value" /> changes.</summary>
     /// <param name="oldValue">The prior rating used to decide whether to raise the change event.</param>
     protected virtual void OnValueChanged(double oldValue)
     {
-        if (Value > MaxValue)
-        {
-            Value = MaxValue;
-
-            return;
-        }
-
-        if (Value < MinValue)
-        {
-            Value = MinValue;
-
-            return;
-        }
-
         if (!DoubleComparison.AreClose(Value, oldValue))
         {
             RaiseEvent(new(ValueChangedEvent));
@@ -234,15 +202,7 @@ public class RatingControl : System.Windows.Controls.ContentControl
             return;
         }
 
-        var currentPossition = e.GetPosition(this);
-        var mouseOffset = currentPossition.X * PercentageScale / ActualWidth;
-
-        if (e.LeftButton == MouseButtonState.Pressed)
-        {
-            return;
-        }
-
-        UpdateStarsOnMousePreview(mouseOffset);
+        Hover(this, e.LeftButton, RatingScale.Percentage(e.GetPosition(this).X, ActualWidth));
     }
 
     /// <summary>Is called when mouse is cliked down.</summary>
@@ -256,15 +216,7 @@ public class RatingControl : System.Windows.Controls.ContentControl
             return;
         }
 
-        var currentPossition = e.GetPosition(this);
-        var mouseOffset = currentPossition.X * PercentageScale / ActualWidth;
-
-        if (e.LeftButton != MouseButtonState.Pressed)
-        {
-            return;
-        }
-
-        UpdateStarsOnMouseClick(mouseOffset);
+        Press(this, e.LeftButton, RatingScale.Percentage(e.GetPosition(this).X, ActualWidth));
     }
 
     /// <summary>Is called after lifting a keyboard key.</summary>
@@ -277,115 +229,117 @@ public class RatingControl : System.Windows.Controls.ContentControl
             return;
         }
 
-        if ((e.Key == Key.Right || e.Key == Key.Up) && Value < MaxValue)
+        var direction = e.Key switch
         {
-            Value += HalfStarEnabled ? HalfStarValue : 1;
-        }
+            Key.Right or Key.Up => 1,
+            Key.Left or Key.Down => -1,
+            _ => 0,
+        };
+        var next = RatingScale.Step(Value, direction, MaxRating, HalfStarEnabled);
 
-        if ((e.Key != Key.Left && e.Key != Key.Down) || Value <= MinValue)
+        // A key that cannot move the rating writes nothing, so a one-way binding on the value survives it.
+        if (DoubleComparison.AreClose(next, Value))
         {
             return;
         }
 
-        Value -= HalfStarEnabled ? HalfStarValue : 1;
+        Value = next;
     }
 
     /// <summary>Passes the prior rating to the control so it can validate the new one and refresh its stars.</summary>
     /// <param name="d">The rating control whose value changed.</param>
     /// <param name="e">The old and new property values.</param>
-    private static void OnValuePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void OnValuePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
+        ((RatingControl)d).OnValueChanged((double)e.OldValue);
+
+    /// <summary>Keeps the rating between no stars and all the stars.</summary>
+    /// <param name="d">The rating control.</param>
+    /// <param name="baseValue">The requested rating.</param>
+    /// <returns>The rating to use.</returns>
+    private static object CoerceValueToStars(DependencyObject d, object baseValue)
     {
-        if (d is not RatingControl ratingControl)
+        var value = (double)baseValue;
+        var limited = RatingScale.Limit(value, ((RatingControl)d).MaxRating);
+        return value >= MinValue && value <= limited ? baseValue : limited;
+    }
+
+    /// <summary>Updates the glyph and fill of one template star, if present.</summary>
+    /// <param name="star">The star.</param>
+    /// <param name="starValue">The requested empty, half-filled or filled state.</param>
+    private static void UpdateStar(SymbolIcon? star, StarValue starValue)
+    {
+        if (star is null)
         {
             return;
         }
 
-        ratingControl.OnValueChanged((double)e.OldValue);
+        star.Filled = starValue == StarValue.Filled;
+        star.Symbol = starValue == StarValue.HalfFilled ? StarHalfSymbol : StarSymbol;
     }
 
-    /// <summary>Previews the stars under the pointer without committing a rating.</summary>
-    /// <param name="offsetPercentage">The pointer offset as a percentage of the control width.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void UpdateStarsOnMousePreview(double offsetPercentage) =>
-        SetStarsPresence(ExtractValueFromOffset(offsetPercentage));
-
-    /// <summary>Commits the rating represented by the clicked position.</summary>
-    /// <param name="offsetPercentage">The click offset as a percentage of the control width.</param>
-    private void UpdateStarsOnMouseClick(double offsetPercentage)
+    /// <summary>Applies a new number of stars to the rating and the template.</summary>
+    /// <param name="d">The rating control.</param>
+    /// <param name="e">The old and new property values.</param>
+    private static void OnMaxRatingPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        var currentValue = ExtractValueFromOffset(offsetPercentage);
+        var control = (RatingControl)d;
+        control.CoerceValue(ValueProperty);
+        control.BuildStars();
+    }
 
-        Value = currentValue / (double)RatingUnitsPerStar;
+    /// <summary>Fills the template's panel with stars, or hides the numbered stars past the maximum.</summary>
+    private void BuildStars()
+    {
+        var count = MaxRating;
+        _panelStars.Clear();
+        if (_state.StarsPanel is null)
+        {
+            for (var index = 0; index < _numberedStars.Length; index++)
+            {
+                _numberedStars[index]?.Visibility = index < count ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
+        else
+        {
+            _state.StarsPanel.Children.Clear();
+            for (var index = 0; index < count; index++)
+            {
+                SymbolIcon star = new() { Symbol = StarSymbol };
+                _ = star.SetBinding(SymbolIcon.FontSizeProperty, new System.Windows.Data.Binding(nameof(FontSize)) { Source = this });
+                _ = star.SetBinding(SymbolIcon.ForegroundProperty, new System.Windows.Data.Binding(nameof(Foreground)) { Source = this });
+                _panelStars.Add(star);
+                _ = _state.StarsPanel.Children.Add(star);
+            }
+        }
+
+        UpdateStarsFromValue();
     }
 
     /// <summary>Shows the committed rating instead of the current pointer preview.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void UpdateStarsFromValue() => SetStarsPresence(ExtractValueFromOffset(Value * PercentageScale / MaxValue));
+    private void UpdateStarsFromValue() =>
+        SetStarsPresence(RatingUnits(RatingScale.Percentage(Value, MaxRating), MaxRating, HalfStarEnabled));
 
     /// <summary>Fills the stars up to the given count of half-star units.</summary>
-    /// <param name="index">The number of half-star units to show.</param>
-    private void SetStarsPresence(int index)
+    /// <param name="units">The number of half-star units to show.</param>
+    private void SetStarsPresence(int units)
     {
-        for (var starIndex = FirstStarIndex; starIndex < StarCount; starIndex++)
+        var count = _state.StarsPanel is null ? _numberedStars.Length : _panelStars.Count;
+        for (var starIndex = 0; starIndex < count; starIndex++)
         {
-            var filledThreshold = (starIndex + 1) * RatingUnitsPerStar;
+            var filledThreshold = (starIndex + 1) * RatingScale.UnitsPerStar;
             var starValue = StarValue.Empty;
-            if (index >= filledThreshold)
+            if (units >= filledThreshold)
             {
                 starValue = StarValue.Filled;
             }
-            else if (index == filledThreshold - 1)
+            else if (units == filledThreshold - 1)
             {
                 starValue = StarValue.HalfFilled;
             }
 
-            UpdateStar(starIndex, starValue);
+            UpdateStar(_state.StarsPanel is null ? _numberedStars[starIndex] : _panelStars[starIndex], starValue);
         }
-    }
-
-    /// <summary>Updates the glyph and fill of one template star, if present.</summary>
-    /// <param name="starIndex">The zero-based position of the star.</param>
-    /// <param name="starValue">The requested empty, half-filled or filled state.</param>
-    private void UpdateStar(int starIndex, StarValue starValue)
-    {
-        var selectedIcon = starIndex switch
-        {
-            SecondStarIndex => _symbolIconStarTwo,
-            ThirdStarIndex => _symbolIconStarThree,
-            FourthStarIndex => _symbolIconStarFour,
-            FifthStarIndex => _symbolIconStarFive,
-            _ => _symbolIconStarOne,
-        };
-
-        if (selectedIcon is null)
-        {
-            return;
-        }
-
-        selectedIcon.Filled = starValue == StarValue.Filled;
-        selectedIcon.Symbol = starValue == StarValue.HalfFilled ? StarHalfSymbol : StarSymbol;
-    }
-
-    /// <summary>Converts a position across the control into selectable rating units.</summary>
-    /// <param name="offset">The horizontal position as a percentage of the width.</param>
-    /// <returns>The count in half-star units. With half stars disabled, the result represents whole stars only.</returns>
-    private int ExtractValueFromOffset(double offset)
-    {
-        var starValue = (int)(offset + OffsetTolerance) / PercentagePerRatingUnit;
-
-        if (!HalfStarEnabled)
-        {
-            if (starValue < RatingUnitsPerStar)
-            {
-                return 0;
-            }
-
-            if (starValue % RatingUnitsPerStar != 0)
-            {
-                starValue++;
-            }
-        }
-
-        return starValue;
     }
 }

@@ -20,7 +20,13 @@ internal static class TestWindow
     /// <summary>The longest wait for an element to load.</summary>
     private static readonly TimeSpan LoadTimeout = TimeSpan.FromSeconds(10);
 
-    /// <summary>The native window shared by the serialized UI tests.</summary>
+    /// <summary>
+    /// The longest wait for the window to load or to draw a frame. The first window of a test run starts the
+    /// compositor, which takes far longer on a busy machine than any later frame.
+    /// </summary>
+    private static readonly TimeSpan FrameTimeout = TimeSpan.FromMinutes(2);
+
+    /// <summary>The window that shows every element. A closed native window leaves state behind that later tests trip over.</summary>
     private static Window? _window;
 
     /// <summary>Shows an element, waits until it has loaded, and then runs a check.</summary>
@@ -29,7 +35,7 @@ internal static class TestWindow
     /// <returns>The completion of the check.</returns>
     internal static async Task Show(FrameworkElement element, Func<Task> check)
     {
-        var window = _window ??= new();
+        var window = _window ??= new Window();
         var host = new Microsoft.UI.Xaml.Controls.Grid { Width = HostSize, Height = HostSize };
         var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         host.Loaded += (_, _) => _ = loaded.TrySetResult();
@@ -40,7 +46,7 @@ internal static class TestWindow
         window.Activate();
         try
         {
-            await loaded.Task.WaitAsync(LoadTimeout);
+            await loaded.Task.WaitAsync(FrameTimeout);
             host.UpdateLayout();
             await WaitForFrame();
             await check();
@@ -48,20 +54,19 @@ internal static class TestWindow
         }
         finally
         {
+            // Popups close while their root is still live. A popup left open would outlive its content.
             try
             {
-                if (host.XamlRoot is { } root)
-                {
-                    await ClosePopups(root);
-                }
+                await ClosePopups(host.XamlRoot);
             }
             finally
             {
                 host.Children.Clear();
-
-                // Keep the native window alive while WinUI releases the detached input and popup surfaces.
                 window.Content = null;
             }
+
+            // Unloaded arrives after the tree changed, and releases what the element registered.
+            await WaitForFrame();
         }
     }
 
@@ -123,25 +128,25 @@ internal static class TestWindow
         return true;
     }
 
-    /// <summary>Closes open popups while they still have a live root and waits for WinUI to remove them.</summary>
-    /// <param name="root">The test content's XAML root.</param>
-    /// <returns>The completion of popup teardown.</returns>
-    /// <exception cref="InvalidOperationException">A popup remained open after dismissal.</exception>
-    private static async Task ClosePopups(XamlRoot root)
+    /// <summary>Closes the open popups of a window, the newest first.</summary>
+    /// <param name="root">The root of the window content, or null when it never loaded.</param>
+    /// <returns>The completion of the closing.</returns>
+    /// <exception cref="InvalidOperationException">A popup stayed open.</exception>
+    private static async Task ClosePopups(XamlRoot? root)
     {
-        if (!await WaitUntil(() =>
+        if (root is null)
         {
-            var popups = VisualTreeHelper.GetOpenPopupsForXamlRoot(root);
-            if (popups.Count == 0)
-            {
-                return true;
-            }
+            return;
+        }
 
-            popups[^1].IsOpen = false;
-            return false;
-        }))
+        while (VisualTreeHelper.GetOpenPopupsForXamlRoot(root) is { Count: > 0 } popups)
         {
-            throw new InvalidOperationException("A popup remained open when the test content was removed.");
+            var count = popups.Count;
+            popups[count - 1].IsOpen = false;
+            if (!await WaitUntil(() => VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Count < count))
+            {
+                throw new InvalidOperationException("A popup stayed open after the test.");
+            }
         }
     }
 
@@ -165,7 +170,7 @@ internal static class TestWindow
         CompositionTarget.Rendering += onRendering;
         try
         {
-            await drawn.Task.WaitAsync(LoadTimeout);
+            await drawn.Task.WaitAsync(FrameTimeout);
         }
         finally
         {

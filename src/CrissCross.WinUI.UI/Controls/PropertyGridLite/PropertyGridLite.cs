@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Windows.Input;
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 
 #if REACTIVELIST_REACTIVE
@@ -11,8 +13,9 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Represents a descriptor-driven property inspector surface.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 [TemplatePart(Name = CategoriesPart, Type = typeof(ItemsControl))]
+[WinRT.GeneratedBindableCustomProperty([nameof(CommitCommand), nameof(ResetCommand)], [])]
 public partial class PropertyGridLite : Control
 {
     /// <summary>Property for <see cref="InspectorState"/>.</summary>
@@ -32,13 +35,13 @@ public partial class PropertyGridLite : Control
     /// <summary>The name of the list of categories.</summary>
     private const string CategoriesPart = "PART_Categories";
 
-    /// <summary>The list of categories.</summary>
-    private ItemsControl? _categories;
+    /// <summary>The values that change.</summary>
+    private PropertyGridLiteState _state;
 
     /// <summary>Initializes a new instance of the <see cref="PropertyGridLite"/> class.</summary>
     public PropertyGridLite()
     {
-        DefaultStyleKey = typeof(PropertyGridLite);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(PropertyGridLite));
         _commitCommand = new(CommitChanges, () => InspectorState is { CanCommit: true });
         _resetCommand = new(ResetChanges, () => InspectorState is { CanReset: true });
     }
@@ -47,7 +50,7 @@ public partial class PropertyGridLite : Control
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        _categories = GetTemplateChild(CategoriesPart) as ItemsControl;
+        _state = _state with { Categories = GetTemplateChild(CategoriesPart) as ItemsControl };
         UpdateVisibleProperties();
     }
 
@@ -55,18 +58,17 @@ public partial class PropertyGridLite : Control
     private void OnInspectorStateChanged()
     {
         UpdateVisibleProperties();
-        _commitCommand.RaiseCanExecuteChanged();
-        _resetCommand.RaiseCanExecuteChanged();
+        StateCommand.RaiseAll(_commitCommand, _resetCommand);
     }
 
     /// <summary>Shows the properties that match the search text. Without search text, the filter of the state applies.</summary>
     private void UpdateVisibleProperties()
     {
-        if (_categories is null)
+        if (_state.Categories is null)
         {
             return;
         }
 
-        _categories.ItemsSource = string.IsNullOrWhiteSpace(SearchText) ? InspectorState?.Categories : CreateVisibleState().Categories;
+        _state.Categories.ItemsSource = ItemList.Create(string.IsNullOrWhiteSpace(SearchText) ? InspectorState?.Categories : CreateVisibleState().Categories);
     }
 }

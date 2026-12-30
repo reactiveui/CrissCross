@@ -11,11 +11,8 @@ public class MouseDragPan(MouseButton button) : IUserActionResponse
     /// <summary>The minimum pointer movement required to begin panning.</summary>
     private const double MinimumDragDistance = 5;
 
-    /// <summary>The pointer position where the drag began.</summary>
-    private Pixel _mouseDownPixel = Pixel.NaN;
-
-    /// <summary>The axis limits captured when the drag began.</summary>
-    private MultiAxisLimits? _rememberedLimits;
+    /// <summary>What changes as this is used.</summary>
+    private AxisDragState _state = new(Pixel.NaN, null);
 
     /// <summary>Gets which mouse button to watch for click-drag events.</summary>
     public MouseButton MouseButton { get; } = button;
@@ -37,11 +34,7 @@ public class MouseDragPan(MouseButton button) : IUserActionResponse
 
     /// <summary>Resets the active drag state.</summary>
     /// <param name="plotControl">The plot control whose input state is reset.</param>
-    public void ResetState(IPlotControl plotControl)
-    {
-        _rememberedLimits = null;
-        _mouseDownPixel = Pixel.NaN;
-    }
+    public void ResetState(IPlotControl plotControl) => _state = new(Pixel.NaN, null);
 
     /// <summary>Processes mouse actions for a drag-pan interaction.</summary>
     /// <param name="plotControl">The plot control receiving the action.</param>
@@ -60,12 +53,12 @@ public class MouseDragPan(MouseButton button) : IUserActionResponse
         if (userActions is IMouseButtonAction mouseUpAction
             && mouseUpAction.Button == MouseButton
             && !mouseUpAction.IsPressed
-            && _rememberedLimits is { } rememberedLimits)
+            && _state.Remembered is { } rememberedLimits)
         {
             return EndDrag(mouseUpAction, rememberedLimits, keys);
         }
 
-        return userActions is IMouseAction mouseAction && _rememberedLimits is { } currentLimits
+        return userActions is IMouseAction mouseAction && _state.Remembered is { } currentLimits
             ? ContinueDrag(mouseAction, currentLimits, keys)
             : ResponseInfo.NoActionRequired;
     }
@@ -79,8 +72,7 @@ public class MouseDragPan(MouseButton button) : IUserActionResponse
         var plot = plotControl.GetPlotAtPixel(mouseDownAction.Pixel);
         if (plot is not null)
         {
-            _rememberedLimits = new(plot);
-            _mouseDownPixel = mouseDownAction.Pixel;
+            _state = _state with { Remembered = new(plot), MouseDown = mouseDownAction.Pixel };
         }
 
         return ResponseInfo.NoActionRequired;
@@ -95,8 +87,8 @@ public class MouseDragPan(MouseButton button) : IUserActionResponse
     {
         rememberedLimits.Recall();
         var plot = rememberedLimits.Plot;
-        _rememberedLimits = null;
-        ApplyToPlot(plot, _mouseDownPixel, mouseUpAction.Pixel, keys);
+        _state = _state with { Remembered = null };
+        ApplyToPlot(plot, _state.MouseDown, mouseUpAction.Pixel, keys);
         return ResponseInfo.Refresh;
     }
 
@@ -107,8 +99,8 @@ public class MouseDragPan(MouseButton button) : IUserActionResponse
     /// <returns>The response for the in-progress drag.</returns>
     private ResponseInfo ContinueDrag(IMouseAction mouseAction, MultiAxisLimits rememberedLimits, KeyboardState keys)
     {
-        double horizontalDragDistance = Math.Abs(mouseAction.Pixel.X - _mouseDownPixel.X);
-        double verticalDragDistance = Math.Abs(mouseAction.Pixel.Y - _mouseDownPixel.Y);
+        double horizontalDragDistance = Math.Abs(mouseAction.Pixel.X - _state.MouseDown.X);
+        double verticalDragDistance = Math.Abs(mouseAction.Pixel.Y - _state.MouseDown.Y);
         var maximumDragDistance = Math.Max(horizontalDragDistance, verticalDragDistance);
         if (maximumDragDistance < MinimumDragDistance)
         {
@@ -116,7 +108,7 @@ public class MouseDragPan(MouseButton button) : IUserActionResponse
         }
 
         rememberedLimits.Recall();
-        ApplyToPlot(rememberedLimits.Plot, _mouseDownPixel, mouseAction.Pixel, keys);
+        ApplyToPlot(rememberedLimits.Plot, _state.MouseDown, mouseAction.Pixel, keys);
         return new() { RefreshNeeded = true, IsPrimary = true };
     }
 
@@ -129,12 +121,12 @@ public class MouseDragPan(MouseButton button) : IUserActionResponse
     {
         if (LockX || keys.IsPressed(KeysThatLockX))
         {
-            endPixel.X = startPixel.X;
+            endPixel = endPixel with { X = startPixel.X };
         }
 
         if (LockY || keys.IsPressed(KeysThatLockY))
         {
-            endPixel.Y = startPixel.Y;
+            endPixel = endPixel with { Y = startPixel.Y };
         }
 
         MouseAxisManipulation.DragPan(plot, startPixel, endPixel, ChangeOpposingAxesTogether);

@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsWindowsOnlyTestProject>true</IsWindowsOnlyTestProject>
+    <TargetFrameworks>$(CrissCrossWindowsTargets)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- These tests change state that the whole process shares, so only one runs at a time. -->
+    <AssemblyAttribute Include="TUnit.Core.NotInParallelAttribute" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\CrissCross.WinForms.Tests\ByTypeOverload.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinForms.Tests\RecordingViewModel.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinForms.Tests\FirstViewModel.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinForms.Tests\FormStep.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinForms.Tests\HostOperation.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinForms.Tests\HostPage.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinForms.Tests\HostStep.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinForms.Tests\Route.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinForms.Tests\SecondViewModel.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinForms.Tests\StaThread.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinForms.Tests\TestGenerators.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinForms.Tests\TestLocator.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinForms.Tests\TestPages.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinForms.Tests\TestView.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinForms.Tests\UnresolvableViewModel.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinForms.Tests\WinFormsTestExecutor.cs" Link="Helpers\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\CrissCross.WinForms\CrissCross.WinForms.csproj" />
+    <Using Include="ReactiveUI.Binding" />
+    <Using Include="TUnit.Core" />
+    <Using Include="TUnit.Assertions" />
+    <Using Include="TUnit.Assertions.Extensions" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\Drawn\*.cs" LinkBase="Drawn" />
+    <Compile Include="..\Shared\Generators\*.cs" LinkBase="Generators" />
+  </ItemGroup>
+  <ItemGroup>
+    <AssemblyAttribute Include="TUnit.Core.Executors.TestExecutorAttribute&lt;CrissCross.WinForms.Tests.WinFormsTestExecutor&gt;" />
+  </ItemGroup>
+
+</Project>

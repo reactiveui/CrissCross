@@ -17,7 +17,7 @@ namespace CrissCross.Avalonia.UI.Controls;
 /// like Windows Mica backdrop are not available cross-platform.
 /// </remarks>
 [System.Diagnostics.DebuggerDisplay("FluentWindow: {ExtendsContentIntoTitleBar}")]
-public class FluentWindow : Window
+public class FluentWindow : global::Avalonia.Controls.Window, IFluentWindow
 {
     /// <summary>Property for <see cref="ExtendsContentIntoTitleBar"/>.</summary>
     public static readonly StyledProperty<bool> ExtendsContentIntoTitleBarProperty =
@@ -26,11 +26,7 @@ public class FluentWindow : Window
             false);
 
     /// <summary>Initializes a new instance of the <see cref="FluentWindow"/> class.</summary>
-    public FluentWindow()
-    {
-        // Configure window for Fluent design appearance
-        TransparencyLevelHint = [ WindowTransparencyLevel.Mica, WindowTransparencyLevel.AcrylicBlur];
-    }
+    public FluentWindow() => TransparencyLevelHint = FluentWindowOperations.Backdrop();
 
     /// <summary>Gets or sets a value indicating whether the content extends into the title bar area.</summary>
     public bool ExtendsContentIntoTitleBar
@@ -38,6 +34,9 @@ public class FluentWindow : Window
         get => GetValue(ExtendsContentIntoTitleBarProperty);
         set => SetValue(ExtendsContentIntoTitleBarProperty, value);
     }
+
+    /// <inheritdoc />
+    protected override Type StyleKeyOverride => GetType();
 
     /// <inheritdoc/>
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -51,7 +50,6 @@ public class FluentWindow : Window
             return;
         }
 
-        ExtendClientAreaToDecorationsHint = (bool)change.NewValue!;
-        ExtendClientAreaTitleBarHeightHint = (bool)change.NewValue! ? -1 : 0;
+        FluentWindowOperations.ApplyExtendedClientArea(this, change.GetNewValue<bool>());
     }
 }

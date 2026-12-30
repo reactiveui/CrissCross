@@ -70,7 +70,7 @@ public sealed class ControlCatalogPageViewModel : RxObject
         new("ProcessValueIndicator", IndustrialExample, "Compact operator readout for process value, range, quality, and alarm state."),
         new("PropertyGridLite", CatalogExample, "Property inspection host for supplied property rows."),
         new("ScrollBar", CatalogExample, "Scroll infrastructure hosted by a scroll viewer."),
-        new("ScrollViewer", CatalogExample, "Hosts the catalog’s vertically scrollable content."),
+        new("ScrollViewer", CatalogExample, "Hosts the catalog\u2019s vertically scrollable content."), // right single quote
         new("StatusBar", CatalogExample, "Standalone status content layout."),
         new("TabControl", CatalogExample, "Tabbed content host example."),
         new("TabView", CatalogExample, "Fluent tabbed content host example."),

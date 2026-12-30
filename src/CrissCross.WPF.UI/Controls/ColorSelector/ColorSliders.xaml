@@ -1,4 +1,4 @@
-﻿<local:PickerControlBase
+﻿<UserControl
   x:Class="CrissCross.WPF.UI.ColorSliders"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -15,7 +15,7 @@
   d:DesignWidth="300"
   mc:Ignorable="d"
 >
-  <local:PickerControlBase.Resources>
+  <UserControl.Resources>
     <ResourceDictionary>
       <conv:RangeConstrainedDoubleToDoubleConverter x:Key="HueChannelConverter" Max="359" Min="0" />
       <conv:RangeConstrainedDoubleToDoubleConverter x:Key="HundredChannelConverter" Max="100" Min="0" />
@@ -24,7 +24,7 @@
         <ResourceDictionary Source="Styles/ColorSliderStyle.xaml" />
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>
-  </local:PickerControlBase.Resources>
+  </UserControl.Resources>
   <TabControl>
     <TabControl.Resources>
       <Style TargetType="TabPanel">
@@ -470,4 +470,4 @@
       </Grid>
     </TabItem>
   </TabControl>
-</local:PickerControlBase>
+</UserControl>

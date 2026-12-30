@@ -6,15 +6,32 @@ namespace CrissCross.Plot.DataSources;
 /// <summary>Provides OHLC data from an array.</summary>
 /// <param name="prices">The array of OHLC values.</param>
 [System.Diagnostics.DebuggerDisplay("OHLCSourceArray: {Count}")]
-public class OHLCSourceArray(OHLC[] prices) : OHLCSourceBase
+public class OHLCSourceArray(OHLC[] prices) : IOHLCSource
 {
     /// <summary>The array of OHLC values used by this data source.</summary>
     private readonly OHLC[] _prices = prices;
 
-    /// <summary>Gets the number of OHLC values in the source.</summary>
-    public override int Count => _prices.Length;
+    /// <inheritdoc/>
+    public virtual int Count => _prices.Length;
 
     /// <summary>Gets the OHLC values in this source.</summary>
     /// <returns>The underlying array of OHLC values.</returns>
-    public override IReadOnlyList<OHLC> GetOHLCs() => _prices;
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public virtual IReadOnlyList<OHLC> GetOHLCs() => _prices;
+
+    /// <inheritdoc/>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public AxisLimits GetLimits() => OHLCSources.GetLimits(GetOHLCs());
+
+    /// <inheritdoc/>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public CoordinateRange GetLimitsX() => OHLCSources.GetLimitsX(GetOHLCs());
+
+    /// <inheritdoc/>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public CoordinateRange GetLimitsY() => OHLCSources.GetLimitsY(GetOHLCs());
+
+    /// <inheritdoc/>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public CoordinateRange GetPriceRange(int index1, int index2) => OHLCSources.GetPriceRange(GetOHLCs(), index1, index2);
 }

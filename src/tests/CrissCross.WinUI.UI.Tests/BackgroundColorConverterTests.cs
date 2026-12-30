@@ -24,13 +24,10 @@ public sealed class BackgroundColorConverterTests
     public async Task Convert_AddsAGradientToASolidBrush()
     {
         var color = Color.FromArgb(byte.MaxValue, 1, 0, 0);
-        var (edge, isKept) = await WinUiThread.Run(() =>
-        {
-            var converter = new BackgroundColorConverter();
-            var gradient = (RadialGradientBrush)converter.Convert(new SolidColorBrush(color), typeof(Brush), string.Empty, string.Empty);
-            var kept = converter.Convert(gradient, typeof(Brush), string.Empty, string.Empty);
-            return (gradient.GradientStops.MaxBy(static stop => stop.Offset)!.Color, ReferenceEquals(gradient, kept));
-        });
+        var converter = new BackgroundColorConverter();
+        var gradient = (RadialGradientBrush)converter.Convert(new SolidColorBrush(color), typeof(Brush), string.Empty, string.Empty);
+        var kept = converter.Convert(gradient, typeof(Brush), string.Empty, string.Empty);
+        var (edge, isKept) = new EdgeColorAndReuse(gradient.GradientStops.MaxBy(static stop => stop.Offset)!.Color, ReferenceEquals(gradient, kept));
 
         await Assert.That(edge).IsEqualTo(color);
         await Assert.That(isKept).IsTrue();

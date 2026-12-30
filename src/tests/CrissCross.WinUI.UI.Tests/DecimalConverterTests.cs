@@ -56,6 +56,7 @@ public sealed class DecimalConverterTests
     /// <param name="decimals">The expected number of decimal places.</param>
     /// <returns>The completion of the test.</returns>
     [Test]
+    [Cultures]
     [Arguments(2, 2)]
     [Arguments("3", 3)]
     [Arguments("two", 0)]
@@ -68,6 +69,7 @@ public sealed class DecimalConverterTests
     /// <param name="value">The value.</param>
     /// <returns>The completion of the test.</returns>
     [Test]
+    [Cultures]
     [Arguments("text")]
     [Arguments(null)]
     public async Task Convert_ShowsZeroForOtherValues(object? value) =>

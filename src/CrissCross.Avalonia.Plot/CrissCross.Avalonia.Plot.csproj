@@ -6,8 +6,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Using Include="CrissCross.Avalonia.Plot.AvaPlot" Alias="PlotHost" />
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Skia" />
+    <!-- Avalonia.Skia asks for an older native SkiaSharp than the plotting engine loads, so apps need this one. -->
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" />
     <PackageReference Include="ReactiveUI.SourceGenerators" PrivateAssets="all" />
     <PackageReference Include="ReactiveUI.Binding" />
     <PackageReference Include="ReactiveList" />
@@ -20,6 +23,20 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="CrissCross.Avalonia.Plot.Tests" />
+    <InternalsVisibleTo Include="CrissCross.Avalonia.Plot.Serial.Tests" />
+    <InternalsVisibleTo Include="CrissCross.Avalonia.Plot.Benchmarks" />
+    <AssemblyAttribute Include="System.Runtime.InteropServices.ComVisibleAttribute">
+      <_Parameter1>true</_Parameter1>
+      <_Parameter1_IsLiteral>true</_Parameter1_IsLiteral>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="Avalonia.Metadata.XmlnsDefinitionAttribute">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.ui</_Parameter1>
+      <_Parameter2>CrissCross.Avalonia.Plot</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="Avalonia.Metadata.XmlnsPrefixAttribute">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.ui</_Parameter1>
+      <_Parameter2>ccui</_Parameter2>
+    </AssemblyAttribute>
   </ItemGroup>
   <Import Project="..\CrissCross.Plot.Shared\CrissCross.Plot.Shared.projitems" Label="Shared" />
 </Project>

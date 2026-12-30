@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using Avalonia.Data;
 using Avalonia.Data.Converters;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Converters;
@@ -13,14 +14,15 @@ namespace CrissCross.Reactive.Avalonia.UI.Converters;
 namespace CrissCross.Avalonia.UI.Converters;
 #endif
 
-/// <summary>Converts a string to asterisks for password display.</summary>
+/// <summary>Converts a value to asterisks, one for each character of its text, for password display.</summary>
 public class TextToAsteriskConverter : IValueConverter
 {
     /// <summary>Gets the default instance of this converter.</summary>
     public static TextToAsteriskConverter Instance { get; } = new();
 
     /// <inheritdoc/>
-    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value is string text ? new string('�', text.Length) : string.Empty;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => TextBoxRules.Mask(value);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

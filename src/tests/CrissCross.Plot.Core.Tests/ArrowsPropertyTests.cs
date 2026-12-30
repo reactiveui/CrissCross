@@ -39,15 +39,17 @@ public sealed class ArrowsPropertyTests
     public async Task Arrow_IsTheSameShapeInEveryDirection()
     {
         var parts = Gen.Int[-Maximum, Maximum];
-        var inputs = Gen.Select(parts, parts, parts, parts, Gen.Enum<ArrowAnchor>(), Gen.OneOf(Gen.Const(float.PositiveInfinity), Gen.Int[1, Maximum / FirstSide].Select(static width => (float)width)))
-            .Where(static input => input.Item3 != 0 || input.Item4 != 0);
+        var widths = Gen.OneOf(Gen.Const(float.PositiveInfinity), Gen.Int[1, Maximum / FirstSide].Select(static width => (float)width));
+        var inputs = Gen.Select(parts, parts, parts, parts, Gen.Enum<ArrowAnchor>(), widths, Drawn.Of)
+            .Where(static input => input.Third != 0 || input.Fourth != 0);
         var checks = PropertyCheck.Holds(inputs, static input =>
         {
             var (x, y, across, down, anchor, width) = input;
             var vector = new Vector2(across, down);
             using var path = Arrows.GetPath([new(new(x, y), vector)], new() { Anchor = anchor }, width);
             var points = Array.ConvertAll(path.Points, static point => new Vector2(point.X, point.Y));
-            var (tail, tip) = (points[0], points[1]);
+            var tail = points[0];
+            var tip = points[1];
             var held = anchor switch
             {
                 ArrowAnchor.Tail => tail,

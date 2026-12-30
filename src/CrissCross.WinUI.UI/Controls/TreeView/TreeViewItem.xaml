@@ -105,7 +105,7 @@
             >
               <Grid
                 x:Name="MultiSelectGrid"
-                Padding="{Binding TreeViewItemTemplateSettings.Indentation, RelativeSource={RelativeSource TemplatedParent}}"
+                Padding="{Binding Path=TreeViewItemTemplateSettings.Indentation, RelativeSource={RelativeSource TemplatedParent}}"
                 CornerRadius="{TemplateBinding CornerRadius}"
               >
                 <Grid.ColumnDefinitions>
@@ -144,7 +144,7 @@
                       AutomationProperties.AccessibilityView="Raw"
                       FontSize="12"
                       Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
-                      Text="{Binding TreeViewItemTemplateSettings.DragItemsCount, RelativeSource={RelativeSource TemplatedParent}}"
+                      Text="{Binding Path=TreeViewItemTemplateSettings.DragItemsCount, RelativeSource={RelativeSource TemplatedParent}}"
                     />
                   </Border>
                 </Grid>
@@ -165,7 +165,7 @@
                     Foreground="{TemplateBinding GlyphBrush}"
                     IsHitTestVisible="False"
                     Text="{TemplateBinding CollapsedGlyph}"
-                    Visibility="{Binding TreeViewItemTemplateSettings.CollapsedGlyphVisibility, RelativeSource={RelativeSource TemplatedParent}}"
+                    Visibility="{Binding Path=TreeViewItemTemplateSettings.CollapsedGlyphVisibility, RelativeSource={RelativeSource TemplatedParent}}"
                   />
                   <TextBlock
                     x:Name="ExpandedGlyph"
@@ -177,7 +177,7 @@
                     Foreground="{TemplateBinding GlyphBrush}"
                     IsHitTestVisible="False"
                     Text="{TemplateBinding ExpandedGlyph}"
-                    Visibility="{Binding TreeViewItemTemplateSettings.ExpandedGlyphVisibility, RelativeSource={RelativeSource TemplatedParent}}"
+                    Visibility="{Binding Path=TreeViewItemTemplateSettings.ExpandedGlyphVisibility, RelativeSource={RelativeSource TemplatedParent}}"
                   />
                 </Grid>
                 <ContentPresenter
@@ -229,7 +229,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="controls:TreeViewItem">
-          <Grid Background="{TemplateBinding Background}">
+          <Grid x:DataType="controls:TreeViewItem" Background="{TemplateBinding Background}">
             <VisualStateManager.VisualStateGroups>
               <VisualStateGroup x:Name="CommonStates">
                 <VisualState x:Name="Normal" />

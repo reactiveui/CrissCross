@@ -1,4 +1,4 @@
-﻿<ResourceDictionary
+<ResourceDictionary
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:controls="clr-namespace:CrissCross.WPF.UI.Controls"
@@ -11,8 +11,8 @@
   <converter:ToUpperConverter x:Key="ToUpperConverter" />
   <converter:NullToVisibilityConverter x:Key="NullToVisibilityConverter" />
 
-  <Style TargetType="{x:Type rxNav:ModernWindow}">
-    <Setter Property="BackgroundContent" Value="{DynamicResource WindowBackgroundContent}" />
+  <Style x:Key="{ComponentResourceKey TypeInTargetAssembly={x:Type rxNav:ModernWindow}, ResourceId=ModernWindowStyle}" TargetType="{x:Type Window}">
+    <Setter Property="rxNav:ModernWindow.BackgroundContent" Value="{DynamicResource WindowBackgroundContent}" />
     <Setter Property="FontFamily" Value="{DynamicResource DefaultFontFamily}" />
     <!--<Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />-->
     <Setter Property="FontWeight" Value="Normal" />
@@ -27,8 +27,8 @@
     <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
     <Setter Property="Template">
       <Setter.Value>
-        <ControlTemplate TargetType="{x:Type rxNav:ModernWindow}">
-          <Border
+        <ControlTemplate TargetType="{x:Type Window}">
+          <controls:Border
             x:Name="WindowBorder"
             Margin="{Binding Source={x:Static SystemParameters.WindowNonClientFrameThickness}}"
           >
@@ -48,7 +48,7 @@
 
             <Grid>
               <!--  window background content  -->
-              <ContentControl Grid.RowSpan="5" Content="{TemplateBinding BackgroundContent}" />
+              <ContentControl Grid.RowSpan="5" Content="{TemplateBinding rxNav:ModernWindow.BackgroundContent}" />
 
               <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
                 <AdornerDecorator>
@@ -85,7 +85,7 @@
                       <ItemsControl
                         Grid.Row="0"
                         Grid.ColumnSpan="3"
-                        ItemsSource="{TemplateBinding StatusBar}"
+                        ItemsSource="{TemplateBinding rxNav:ModernWindow.StatusBar}"
                         WindowChrome.IsHitTestVisibleInChrome="False"
                       >
                         <ItemsControl.ItemsPanel>
@@ -104,7 +104,7 @@
                         HorizontalAlignment="Right"
                         VerticalAlignment="Top"
                         Background="{DynamicResource SystemAccentColorBrush}"
-                        DataContext="{TemplateBinding LogoData}"
+                        DataContext="{TemplateBinding rxNav:ModernWindow.LogoData}"
                         Visibility="{Binding Converter={StaticResource NullToVisibilityConverter}, ConverterParameter=inverse}"
                       >
                         <Grid>
@@ -117,7 +117,7 @@
                             Fill="White"
                             Stretch="Fill"
                           />
-                          <Image Source="{TemplateBinding Logo}" />
+                          <Image Source="{TemplateBinding rxNav:ModernWindow.Logo}" />
                         </Grid>
                       </Border>
 
@@ -130,7 +130,7 @@
                       VerticalAlignment="Top"
                       Background="{x:Null}"
                       Orientation="Horizontal"
-                      Visibility="{TemplateBinding NavBarVisible}"
+                      Visibility="{TemplateBinding rxNav:ModernWindow.NavBarVisible}"
                     >
                       <!--  back button Start  -->
                       <controls:AppBarButton
@@ -142,18 +142,18 @@
                         IconHeight="25"
                         IconWidth="25"
                         ToolTip="back"
-                        Visibility="{TemplateBinding NavBarBackButtonVisible}"
+                        Visibility="{TemplateBinding rxNav:ModernWindow.NavBarBackButtonVisible}"
                         WindowChrome.IsHitTestVisibleInChrome="True"
                       />
                       <!--  back button End  -->
                       <!--  Title Logo Start  -->
-                      <Grid VerticalAlignment="Top" Visibility="{TemplateBinding NavBarLogoVisible}">
-                        <Image Height="40" Source="{TemplateBinding TitleLogo}" />
+                      <Grid VerticalAlignment="Top" Visibility="{TemplateBinding rxNav:ModernWindow.NavBarLogoVisible}">
+                        <Image Height="40" Source="{TemplateBinding rxNav:ModernWindow.TitleLogo}" />
                         <Path
                           Height="40"
                           HorizontalAlignment="Center"
                           VerticalAlignment="Center"
-                          Data="{TemplateBinding TitleLogoData}"
+                          Data="{TemplateBinding rxNav:ModernWindow.TitleLogoData}"
                           Fill="{TemplateBinding Foreground}"
                           RenderTransformOrigin="0.5,0.5"
                           Stretch="Uniform"
@@ -171,16 +171,16 @@
                       <!--  Title Logo End  -->
                       <!--  Main Title Begin  -->
                       <controls:BBCodeBlock
-                        Margin="{TemplateBinding TitleMargin}"
+                        Margin="{TemplateBinding rxNav:ModernWindow.TitleMargin}"
                         VerticalAlignment="Top"
-                        BBCode="{TemplateBinding MainTitle}"
-                        FontFamily="{TemplateBinding MainTitleFont}"
+                        BBCode="{TemplateBinding rxNav:ModernWindow.MainTitle}"
+                        FontFamily="{TemplateBinding rxNav:ModernWindow.MainTitleFont}"
                         FontSize="30"
                       />
                       <!--  Main Title End  -->
                       <!--  Nav Bar Begin  -->
                       <StackPanel HorizontalAlignment="Left" VerticalAlignment="Center" Orientation="Horizontal">
-                        <ItemsControl ItemsSource="{TemplateBinding NavBar}">
+                        <ItemsControl ItemsSource="{TemplateBinding rxNav:ModernWindow.NavBar}">
                           <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                               <StackPanel rxNav:MarginSetter.Margin="5,0" Orientation="Horizontal" />
@@ -197,12 +197,12 @@
                       MinHeight="43"
                       Margin="0,0,0,0"
                       Background="{DynamicResource SystemAccentColorBrush}"
-                      Visibility="{TemplateBinding MainMenuVisible}"
+                      Visibility="{TemplateBinding rxNav:ModernWindow.MainMenuVisible}"
                     >
                       <ItemsControl
                         Margin="36,0,16,0"
                         HorizontalContentAlignment="Center"
-                        ItemsSource="{TemplateBinding MainMenu}"
+                        ItemsSource="{TemplateBinding rxNav:ModernWindow.MainMenu}"
                       />
                     </Grid>
                     <!--  main menu End  -->
@@ -213,7 +213,7 @@
                           <ColumnDefinition Width="Auto" />
                           <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <ItemsControl ItemsSource="{TemplateBinding NavBarLeft}" />
+                        <ItemsControl ItemsSource="{TemplateBinding rxNav:ModernWindow.NavBarLeft}" />
                         <!--  CONTENT FRAME START  -->
                         <rxNavWpf:ViewModelRoutedViewHost
                           x:Name="NavigationFrame"
@@ -222,16 +222,16 @@
                           HorizontalAlignment="Stretch"
                           VerticalAlignment="Stretch"
                           HostName="{TemplateBinding Name}"
-                          NavigateBackIsEnabled="{TemplateBinding NavigateBackIsEnabled}"
-                          Transition="{TemplateBinding Transition}"
+                          NavigateBackIsEnabled="{TemplateBinding rxNav:ModernWindow.NavigateBackIsEnabled}"
+                          Transition="{TemplateBinding rxNav:ModernWindow.Transition}"
                         />
                         <!--  CONTENT FRAME END  -->
                       </Grid>
                       <!--  LEFT NAV BAR END  -->
                       <!--  window foreground content  -->
-                      <ItemsControl Grid.RowSpan="5" ItemsSource="{TemplateBinding ForegroundContent}" />
+                      <ItemsControl Grid.RowSpan="5" ItemsSource="{TemplateBinding rxNav:ModernWindow.ForegroundContent}" />
                       <!--  APP BAR START  -->
-                      <Grid
+                      <controls:Grid
                         x:Name="BottomAppBar"
                         Height="0"
                         HorizontalAlignment="Stretch"
@@ -270,7 +270,7 @@
                           <ItemsControl
                             x:Name="AppBarIC"
                             HorizontalAlignment="Left"
-                            ItemsSource="{TemplateBinding AppBarLeft}"
+                            ItemsSource="{TemplateBinding rxNav:ModernWindow.AppBarLeft}"
                           >
                             <ItemsControl.ItemsPanel>
                               <ItemsPanelTemplate>
@@ -287,7 +287,7 @@
                           <ItemsControl
                             Grid.Column="1"
                             HorizontalAlignment="Right"
-                            ItemsSource="{TemplateBinding AppBarRight}"
+                            ItemsSource="{TemplateBinding rxNav:ModernWindow.AppBarRight}"
                           >
                             <ItemsControl.ItemsPanel>
                               <ItemsPanelTemplate>
@@ -303,7 +303,7 @@
                             </ItemsControl.ItemsPanel>
                           </ItemsControl>
                         </Grid>
-                      </Grid>
+                      </controls:Grid>
                       <!--  APP BAR END  -->
                       <!--  Message Start  -->
                       <mb:MessageBoxAsync />
@@ -334,7 +334,7 @@
                 Visibility="{Binding IsActive, RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type Window}}, Converter={StaticResource BoolToVisibilityConverter}}"
               />
             </Grid>
-          </Border>
+          </controls:Border>
 
           <ControlTemplate.Triggers>
             <MultiTrigger>
@@ -360,4 +360,6 @@
       </Setter.Value>
     </Setter>
   </Style>
+
+  <Style BasedOn="{StaticResource {ComponentResourceKey TypeInTargetAssembly={x:Type rxNav:ModernWindow}, ResourceId=ModernWindowStyle}}" TargetType="{x:Type rxNav:ModernWindow}" />
 </ResourceDictionary>

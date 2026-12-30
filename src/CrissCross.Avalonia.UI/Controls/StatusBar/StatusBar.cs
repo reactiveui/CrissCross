@@ -11,7 +11,7 @@ namespace CrissCross.Avalonia.UI.Controls;
 #endif
 
 /// <summary>Represents a horizontal bar at the bottom of a window that displays status information.</summary>
-public class StatusBar : StackPanel
+public class StatusBar : global::Avalonia.Controls.StackPanel
 {
     /// <summary>Initializes a new instance of the <see cref="StatusBar"/> class.</summary>
     public StatusBar()

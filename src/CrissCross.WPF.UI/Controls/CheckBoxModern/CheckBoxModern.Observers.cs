@@ -50,30 +50,30 @@ public partial class CheckBoxModern
             _isChecked.OnNext(new(false, Checked));
         }
 
-        await EnableChange(IsEnabled);
+        // Subscribed before the first state is applied, which may wait: a change during that wait still counts.
+        // A box is loaded again each time it comes back into view, so what the last load subscribed is dropped first.
+        IsEnabledChanged -= OnIsEnabledChanged;
         IsEnabledChanged += OnIsEnabledChanged;
-        if (Command is null)
-        {
-            return;
-        }
+        _state.CommandSubscription?.Dispose();
+        _state = _state with { CommandSubscription = Command is { } command ? ObserveCommand(command) : null };
 
-        if (!Command.CanExecute(null))
-        {
-            await EnableChange(false);
-        }
+        await EnableChange(IsEnabled && Command?.CanExecute(null) != false);
+    }
 
-        _ = EventSignal
+    /// <summary>Follows a command's answer on whether it can run.</summary>
+    /// <param name="command">The command.</param>
+    /// <returns>The subscription.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private IDisposable ObserveCommand(ICommand command) => EventSignal
             .From<EventHandler, EventArgs>(
                 static handler => handler.Invoke,
-                handler => Command.CanExecuteChanged += handler,
-                handler => Command.CanExecuteChanged -= handler)
+                handler => command.CanExecuteChanged += handler,
+                handler => command.CanExecuteChanged -= handler)
             .Subscribe(ignored =>
             {
                 _ = ignored;
-                _ = EnableChange(IsEnabled && Command.CanExecute(null));
-            })
-            .DisposeWith(_disposables);
-    }
+                _ = EnableChange(IsEnabled && command.CanExecute(null));
+            });
 
     /// <summary>Updates the enabled animation after the WPF enabled state changes.</summary>
     /// <param name="sender">The event sender.</param>

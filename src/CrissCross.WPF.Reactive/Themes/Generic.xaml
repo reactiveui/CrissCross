@@ -19,4 +19,25 @@
       </Setter.Value>
     </Setter>
   </Style>
+
+  <!-- The same template for windows that host a frame without deriving from NavigationWindow. -->
+  <Style
+    x:Key="{ComponentResourceKey TypeInTargetAssembly=local:NavigationWindow, ResourceId=NavigationWindowStyle}"
+    TargetType="Window"
+  >
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Window">
+          <local:ViewModelRoutedViewHost
+            x:Name="NavigationFrame"
+            HorizontalAlignment="Stretch"
+            VerticalAlignment="Stretch"
+            HostName="{TemplateBinding Name}"
+            NavigateBackIsEnabled="{TemplateBinding local:NavigationWindow.NavigateBackIsEnabled}"
+            Transition="{TemplateBinding local:NavigationWindow.Transition}"
+          />
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
 </ResourceDictionary>

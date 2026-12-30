@@ -39,10 +39,10 @@ namespace CrissCross.Plot.Triangulation;
 public readonly record struct Triangle3D(int Index, IEnumerable<Coordinates3d> Points)
 {
     /// <summary>Gets the minimum Z coordinate.</summary>
-    public double MinZ => GetZRange().Min;
+    public double MinZ => GetZRange().Value1;
 
     /// <summary>Gets the maximum Z coordinate.</summary>
-    public double MaxZ => GetZRange().Max;
+    public double MaxZ => GetZRange().Value2;
 
     /// <summary>Gets the closed 2D coordinate path.</summary>
     public CoordinatePath Path => CoordinatePath.Closed(GetPoints2d());
@@ -69,7 +69,7 @@ public readonly record struct Triangle3D(int Index, IEnumerable<Coordinates3d> P
     /// <summary>Calculates the minimum and maximum Z values for the triangle points.</summary>
     /// <returns>The minimum and maximum Z coordinates.</returns>
     /// <exception cref="InvalidOperationException">Thrown when <c>!points.MoveNext()</c>.</exception>
-    private (double Min, double Max) GetZRange()
+    private CoordinateRange GetZRange()
     {
         using var points = Points.GetEnumerator();
         if (!points.MoveNext())
@@ -85,6 +85,6 @@ public readonly record struct Triangle3D(int Index, IEnumerable<Coordinates3d> P
             max = Math.Max(max, points.Current.Z);
         }
 
-        return (min, max);
+        return new(min, max);
     }
 }

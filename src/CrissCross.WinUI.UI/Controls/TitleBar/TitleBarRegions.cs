@@ -24,29 +24,8 @@ internal sealed class TitleBarRegions
     /// <summary>The areas that receive ordinary input.</summary>
     private readonly List<RectInt32> _interactive = [];
 
-    /// <summary>The areas that receive ordinary input as Windows knows them.</summary>
-    private RectInt32[] _appliedInteractive = [];
-
-    /// <summary>The other areas as Windows knows them.</summary>
-    private (RectInt32 Maximize, RectInt32 Icon, RectInt32 Caption) _applied;
-
-    /// <summary>The area of the maximize button.</summary>
-    private RectInt32 _maximize;
-
-    /// <summary>The area of the icon.</summary>
-    private RectInt32 _icon;
-
-    /// <summary>The maximize button.</summary>
-    private TitleBarButton? _maximizeButton;
-
-    /// <summary>The frame of the window.</summary>
-    private AppWindow? _window;
-
-    /// <summary>Receives the areas and reports the pointer in them.</summary>
-    private InputNonClientPointerSource? _source;
-
-    /// <summary>Whether the window was maximized when the maximize button went down, or null when it is not down.</summary>
-    private bool? _wasMaximized;
+    /// <summary>The values that change.</summary>
+    private TitleBarRegionsState _state = new() { AppliedInteractive = [] };
 
     /// <summary>Initializes a new instance of the <see cref="TitleBarRegions"/> class.</summary>
     /// <param name="owner">The title bar.</param>
@@ -62,41 +41,40 @@ internal sealed class TitleBarRegions
     internal void Attach(AppWindow window)
     {
         Detach();
-        _window = window;
-        _source = InputNonClientPointerSource.GetForWindowId(window.Id);
-        _source.PointerEntered += OnPointerEntered;
-        _source.PointerExited += OnPointerExited;
-        _source.PointerPressed += OnPointerPressed;
-        _source.PointerReleased += OnPointerReleased;
+        _state = _state with { Window = window };
+        var source = InputNonClientPointerSource.GetForWindowId(window.Id);
+        _state = _state with { Source = source };
+        _state.Source.PointerEntered += OnPointerEntered;
+        _state.Source.PointerExited += OnPointerExited;
+        _state.Source.PointerPressed += OnPointerPressed;
+        _state.Source.PointerReleased += OnPointerReleased;
         window.Destroying += OnWindowDestroying;
     }
 
     /// <summary>Stops listening. The areas are set again by the next <see cref="Attach"/>.</summary>
     internal void Detach()
     {
-        if (_source is null)
+        if (_state.Source is null)
         {
             return;
         }
 
-        _source.PointerEntered -= OnPointerEntered;
-        _source.PointerExited -= OnPointerExited;
-        _source.PointerPressed -= OnPointerPressed;
-        _source.PointerReleased -= OnPointerReleased;
-        _source = null;
-        _window?.Destroying -= OnWindowDestroying;
-        _window = null;
-        _appliedInteractive = [];
-        _applied = default;
-        _wasMaximized = null;
+        _state.Source.PointerEntered -= OnPointerEntered;
+        _state.Source.PointerExited -= OnPointerExited;
+        _state.Source.PointerPressed -= OnPointerPressed;
+        _state.Source.PointerReleased -= OnPointerReleased;
+        _state = _state with { Source = null };
+
+        // Attach sets the window before the source, so there is one here.
+        _state.Window!.Destroying -= OnWindowDestroying;
+        _state = _state with { Window = null, AppliedInteractive = [], Applied = default, WasMaximized = null };
     }
 
     /// <summary>Starts a new set of areas.</summary>
     internal void Begin()
     {
         _interactive.Clear();
-        _maximize = default;
-        _icon = default;
+        _state = _state with { Maximize = default, Icon = default };
     }
 
     /// <summary>Lets an element receive ordinary input.</summary>
@@ -116,44 +94,50 @@ internal sealed class TitleBarRegions
     /// <param name="button">The button, if the template has it.</param>
     internal void SetMaximize(TitleBarButton? button)
     {
-        _maximizeButton = button;
-        _maximize = GetArea(button);
+        _state = _state with { MaximizeButton = button };
+        var area = GetArea(button);
+        _state = _state with { Maximize = area };
     }
 
-    /// <summary>Makes Windows treat an element as the window icon, which opens the system menu.</summary>
-    /// <param name="element">The element, or null for no icon.</param>
-    internal void SetIcon(FrameworkElement? element) => _icon = GetArea(element);
+    /// <summary>Sets the element that acts as the window icon.</summary>
+    /// <param name="element">The icon element, or null for none.</param>
+    internal void SetIcon(FrameworkElement? element)
+    {
+        var area = GetArea(element);
+        _state = _state with { Icon = area };
+    }
 
     /// <summary>Sends the areas to Windows if they changed.</summary>
     /// <param name="setsCaption">Whether to make the whole title bar move the window too.</param>
     internal void Commit(bool setsCaption)
     {
-        if (_source is null)
+        if (_state.Source is null)
         {
             return;
         }
 
-        if (!_interactive.SequenceEqual(_appliedInteractive))
+        if (!_interactive.SequenceEqual(_state.AppliedInteractive))
         {
-            _appliedInteractive = [.. _interactive];
-            _source.SetRegionRects(NonClientRegionKind.Passthrough, _appliedInteractive);
+            _state = _state with { AppliedInteractive = [.. _interactive] };
+            _state.Source.SetRegionRects(NonClientRegionKind.Passthrough, _state.AppliedInteractive);
         }
 
-        var areas = (_maximize, _icon, setsCaption ? GetArea(_owner) : default);
-        if (areas == _applied)
+        var caption = setsCaption ? GetArea(_owner) : default;
+        CaptionAreas areas = new(_state.Maximize, _state.Icon, caption);
+        if (areas == _state.Applied)
         {
             return;
         }
 
-        _applied = areas;
-        SetRegion(_source, NonClientRegionKind.Maximize, areas._maximize);
-        SetRegion(_source, NonClientRegionKind.Icon, areas._icon);
+        _state = _state with { Applied = areas };
+        SetRegion(_state.Source, NonClientRegionKind.Maximize, areas.Maximize);
+        SetRegion(_state.Source, NonClientRegionKind.Icon, areas.Icon);
         if (!setsCaption)
         {
             return;
         }
 
-        SetRegion(_source, NonClientRegionKind.Caption, areas.Item3);
+        SetRegion(_state.Source, NonClientRegionKind.Caption, areas.Caption);
     }
 
     /// <summary>Sets or clears one area.</summary>
@@ -192,50 +176,37 @@ internal sealed class TitleBarRegions
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private void OnWindowDestroying(AppWindow sender, object args) => Detach();
 
-    /// <summary>Shows the hover colors when the pointer is over the maximize area.</summary>
-    /// <param name="sender">The source of the event.</param>
-    /// <param name="args">The area under the pointer.</param>
-    private void OnPointerEntered(InputNonClientPointerSource sender, NonClientPointerEventArgs args)
-    {
-        if (args.RegionKind != NonClientRegionKind.Maximize)
-        {
-            return;
-        }
+    /// <summary>Forwards the pointer entering a region.</summary>
+    /// <param name="sender">The pointer source.</param>
+    /// <param name="args">The event data.</param>
+    [ExcludeFromCodeCoverage]
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private void OnPointerEntered(InputNonClientPointerSource sender, NonClientPointerEventArgs args) =>
+        TitleBarPointer.Entered(in _state, args.RegionKind);
 
-        _maximizeButton?.Hover();
-    }
+    /// <summary>Forwards the pointer leaving a region.</summary>
+    /// <param name="sender">The pointer source.</param>
+    /// <param name="args">The event data.</param>
+    [ExcludeFromCodeCoverage]
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private void OnPointerExited(InputNonClientPointerSource sender, NonClientPointerEventArgs args) =>
+        _state = TitleBarPointer.Exited(in _state, args.RegionKind);
 
-    /// <summary>Shows the normal colors when the pointer leaves the maximize area.</summary>
-    /// <param name="sender">The source of the event.</param>
-    /// <param name="args">The area that the pointer left.</param>
-    private void OnPointerExited(InputNonClientPointerSource sender, NonClientPointerEventArgs args)
-    {
-        if (args.RegionKind != NonClientRegionKind.Maximize)
-        {
-            return;
-        }
-
-        _wasMaximized = null;
-        _maximizeButton?.RemoveHover();
-    }
-
-    /// <summary>Remembers the state of the window when the maximize area is pressed.</summary>
-    /// <param name="sender">The source of the event.</param>
-    /// <param name="args">The pressed area.</param>
+    /// <summary>Forwards the press of a region.</summary>
+    /// <param name="sender">The pointer source.</param>
+    /// <param name="args">The event data.</param>
+    [ExcludeFromCodeCoverage]
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private void OnPointerPressed(InputNonClientPointerSource sender, NonClientPointerEventArgs args) =>
-        _wasMaximized = args.RegionKind == NonClientRegionKind.Maximize ? WindowLocator.IsMaximized(_window) : null;
+        _state = TitleBarPointer.Pressed(in _state, args.RegionKind, WindowLocator.IsMaximized(_state.Window));
 
-    /// <summary>Reports a click when the maximize area is released.</summary>
-    /// <param name="sender">The source of the event.</param>
-    /// <param name="args">The released area.</param>
+    /// <summary>Forwards the release of a region and reports a click later.</summary>
+    /// <param name="sender">The pointer source.</param>
+    /// <param name="args">The event data.</param>
+    [ExcludeFromCodeCoverage]
     private void OnPointerReleased(InputNonClientPointerSource sender, NonClientPointerEventArgs args)
     {
-        if (args.RegionKind != NonClientRegionKind.Maximize || _wasMaximized is not { } wasMaximized)
-        {
-            return;
-        }
-
-        _wasMaximized = null;
-        _ = _owner.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => _maximizeClicked?.Invoke(wasMaximized));
+        _state = TitleBarPointer.Released(in _state, args.RegionKind, out var clicked);
+        _ = TitleBarPointer.Report(_owner.DispatcherQueue, _maximizeClicked, clicked);
     }
 }

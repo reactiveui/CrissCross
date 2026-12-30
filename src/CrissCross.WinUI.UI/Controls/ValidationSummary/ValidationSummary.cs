@@ -12,7 +12,8 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Lists validation messages and can send the selected message to a field navigation command.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
+[Microsoft.UI.Xaml.Data.Bindable]
 public partial class ValidationSummary : ItemsControl, IItemCommandSource
 {
     /// <summary>Property for <see cref="SummaryState"/>.</summary>
@@ -30,7 +31,7 @@ public partial class ValidationSummary : ItemsControl, IItemCommandSource
         new(null));
 
     /// <summary>Initializes a new instance of the <see cref="ValidationSummary"/> class.</summary>
-    public ValidationSummary() => DefaultStyleKey = typeof(ValidationSummary);
+    public ValidationSummary() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(ValidationSummary));
 
     /// <summary>Gets or sets the state that supplies the displayed messages. Null clears the list.</summary>
     public ValidationSummaryState? SummaryState
@@ -46,27 +47,17 @@ public partial class ValidationSummary : ItemsControl, IItemCommandSource
         set => SetValue(NavigateToFieldCommandProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <inheritdoc />
     bool IItemCommandSource.HasItemCommand(string name) => name == nameof(NavigateToFieldCommand);
 
     /// <summary>Replaces the item source with the new summary's messages, or clears it when there is no summary.</summary>
     /// <param name="dependencyObject">The validation summary whose state changed.</param>
     /// <param name="args">The change data that supplies the replacement state.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private static void OnSummaryStateChanged(
         DependencyObject dependencyObject,
-        DependencyPropertyChangedEventArgs args)
-    {
-        if (dependencyObject is not ValidationSummary summary)
-        {
-            return;
-        }
-
-        summary.SetValue(
+        DependencyPropertyChangedEventArgs args) =>
+        ((ValidationSummary)dependencyObject).SetValue(
             ItemsSourceProperty,
-            args.NewValue is ValidationSummaryState state ? state.Messages : null);
-    }
+            args.NewValue is ValidationSummaryState state ? ItemList.Create(state.Messages) : null);
 }

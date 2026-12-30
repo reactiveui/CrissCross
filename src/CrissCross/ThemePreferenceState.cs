@@ -73,13 +73,20 @@ public sealed class ThemePreferenceState
     public bool IsHighContrastEffective => EffectiveChoice == ThemeChoice.HighContrast;
 
     /// <summary>Gets compact user-facing text for the theme preference.</summary>
-    public string DisplayText =>
-        (IsSystemSelected, SelectedChoice == ThemeChoice.HighContrast && !SupportsHighContrast) switch
+    public string DisplayText
+    {
+        get
         {
-            (true, _) => $"System ({FormatChoice(EffectiveChoice)})",
-            (_, true) => $"High contrast (using {FormatChoice(EffectiveChoice)})",
-            _ => FormatChoice(SelectedChoice),
-        };
+            if (IsSystemSelected)
+            {
+                return $"System ({FormatChoice(EffectiveChoice)})";
+            }
+
+            return SelectedChoice == ThemeChoice.HighContrast && !SupportsHighContrast
+                ? $"High contrast (using {FormatChoice(EffectiveChoice)})"
+                : FormatChoice(SelectedChoice);
+        }
+    }
 
     /// <summary>Determines whether the specified choice is available on the current platform.</summary>
     /// <param name="choice">The choice to test.</param>

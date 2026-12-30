@@ -22,7 +22,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="controls:CheckBoxModern">
-          <Border
+          <Border x:DataType="controls:CheckBoxModern"
             MinWidth="10"
             MinHeight="10"
             MaxHeight="1024"

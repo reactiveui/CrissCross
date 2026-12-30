@@ -42,16 +42,9 @@ public static class TaskBarProgress
     /// <param name="windowHandle">Window handle.</param>
     /// <param name="taskBarProgressState">State of the progress indicator.</param>
     /// <returns>A bool.</returns>
-    /// <exception cref="InvalidOperationException">Taskbar functions not available.</exception>
-    public static bool SetState(IntPtr windowHandle, TaskBarProgressState taskBarProgressState)
-    {
-        if (!IsSupported())
-        {
-            throw new InvalidOperationException("Taskbar functions not available.");
-        }
-
-        return UnsafeNativeMethods.SetTaskbarState(windowHandle, UnsafeReflection.Cast(taskBarProgressState));
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool SetState(IntPtr windowHandle, TaskBarProgressState taskBarProgressState) =>
+        UnsafeNativeMethods.SetTaskbarState(windowHandle, UnsafeReflection.Cast(taskBarProgressState));
 
     /// <summary>Allows to change the fill of the task bar.</summary>
     /// <param name="window">Window to manipulate.</param>
@@ -76,8 +69,8 @@ public static class TaskBarProgress
     /// <summary>Allows to change the fill of the task bar.</summary>
     /// <param name="window">Window to manipulate.</param>
     /// <param name="taskBarProgressState">Progress sate to set.</param>
-    /// <param name="current">Current value to display.</param>
-    /// <param name="total">Total number for division.</param>
+    /// <param name="current">The amount done. It is kept between zero and the total.</param>
+    /// <param name="total">The whole amount. Zero or less shows no progress.</param>
     /// <returns>A bool.</returns>
     public static bool SetValue(Window? window, TaskBarProgressState taskBarProgressState, int current, int total)
     {
@@ -120,27 +113,14 @@ public static class TaskBarProgress
     /// <summary>Allows to change the fill of the task bar.</summary>
     /// <param name="windowHandle">Window handle.</param>
     /// <param name="taskBarProgressState">Progress sate to set.</param>
-    /// <param name="current">Current value to display.</param>
-    /// <param name="total">Total number for division.</param>
+    /// <param name="current">The amount done. It is kept between zero and the total.</param>
+    /// <param name="total">The whole amount. Zero or less shows no progress.</param>
     /// <returns>A bool.</returns>
-    /// <exception cref="Exception">Taskbar functions not available.</exception>
-    /// <exception cref="InvalidOperationException">Thrown when <c>!IsSupported()</c>.</exception>
-    public static bool SetValue(IntPtr windowHandle, TaskBarProgressState taskBarProgressState, int current, int total)
-    {
-        if (!IsSupported())
-        {
-            throw new InvalidOperationException("Taskbar functions not available.");
-        }
-
-        return UnsafeNativeMethods.SetTaskbarValue(
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool SetValue(IntPtr windowHandle, TaskBarProgressState taskBarProgressState, int current, int total) =>
+        UnsafeNativeMethods.SetTaskbarValue(
             windowHandle,
             UnsafeReflection.Cast(taskBarProgressState),
             current,
             total);
-    }
-
-    /// <summary>Checks whether Windows supports taskbar progress indicators.</summary>
-    /// <returns>True on Windows 7 or newer; otherwise, false.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsSupported() => Win32.Utilities.IsOSWindows7OrNewer;
 }

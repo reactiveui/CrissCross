@@ -9,10 +9,7 @@ namespace CrissCross.WPF.UI.Styles.Controls;
 #endif
 
 /// <summary>Extension to the menu.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public partial class Menu : ResourceDictionary
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

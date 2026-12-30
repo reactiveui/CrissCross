@@ -36,11 +36,8 @@ public partial class WrapPanel : Panel
         typeof(WrapPanel),
         new(double.NaN, OnLayoutPropertyChanged));
 
-    /// <summary>The size of each child, kept between layout passes.</summary>
-    private Size[] _sizes = [];
-
-    /// <summary>The place of each child, kept between layout passes.</summary>
-    private Rect[] _slots = [];
+    /// <summary>The values that change.</summary>
+    private WrapPanelState _state = new() { Sizes = [], Slots = [] };
 
     /// <summary>Gets or sets the direction in which children follow each other. The default is horizontal.</summary>
     public Orientation Orientation
@@ -84,16 +81,16 @@ public partial class WrapPanel : Panel
     protected override Size ArrangeOverride(Size finalSize)
     {
         var sizes = GetSizes(ItemWidth, ItemHeight);
-        if (_slots.Length != sizes.Length)
+        if (_state.Slots.Length != sizes.Length)
         {
-            _slots = new Rect[sizes.Length];
+            _state = _state with { Slots = new Rect[sizes.Length] };
         }
 
         var vertical = Orientation == Orientation.Vertical;
-        WrapLayout.Arrange(sizes, vertical ? finalSize.Height : finalSize.Width, vertical, _slots);
+        WrapLayout.Arrange(sizes, vertical ? finalSize.Height : finalSize.Width, vertical, _state.Slots);
         for (var index = 0; index < sizes.Length; index++)
         {
-            Children[index].Arrange(_slots[index]);
+            Children[index].Arrange(_state.Slots[index]);
         }
 
         return finalSize;
@@ -112,17 +109,17 @@ public partial class WrapPanel : Panel
     private Size[] GetSizes(double width, double height)
     {
         var count = Children.Count;
-        if (_sizes.Length != count)
+        if (_state.Sizes.Length != count)
         {
-            _sizes = new Size[count];
+            _state = _state with { Sizes = new Size[count] };
         }
 
         for (var index = 0; index < count; index++)
         {
             var desired = Children[index].DesiredSize;
-            _sizes[index] = new(double.IsNaN(width) ? desired.Width : width, double.IsNaN(height) ? desired.Height : height);
+            _state.Sizes[index] = new(double.IsNaN(width) ? desired.Width : width, double.IsNaN(height) ? desired.Height : height);
         }
 
-        return _sizes;
+        return _state.Sizes;
     }
 }

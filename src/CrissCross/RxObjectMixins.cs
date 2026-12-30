@@ -4,7 +4,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
 
 #if !REACTIVE_SHIM
@@ -79,22 +78,24 @@ public static class RxObjectMixins
         /// <summary>Returns true when any observable in the current list matches the predicate.</summary>
         /// <param name="predicate">The predicate.</param>
         /// <returns>An observable boolean result.</returns>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public IObservable<bool> AnyMatch(Func<T, bool> predicate) =>
-            Observable.Create<bool>(observer =>
-            {
-                ArgumentExceptionHelper.ThrowIfNull(sourceList);
-                ArgumentExceptionHelper.ThrowIfNull(predicate);
+        public IObservable<bool> AnyMatch(Func<T, bool> predicate)
+        {
+            ArgumentExceptionHelper.ThrowIfNull(sourceList);
+            ArgumentExceptionHelper.ThrowIfNull(predicate);
 
+            return Observable.Create<bool>(observer =>
+            {
                 var disposable = new CompositeDisposable();
                 var innerSubscriptions = new SerialDisposable();
                 var valuesByObservable = new Dictionary<IObservable<T>, T>();
                 var lastResult = false;
                 var first = true;
+                var subscribing = false;
 
                 void Publish(bool result)
                 {
-                    if (!first && result == lastResult)
+                    // A list is only answered once all of it is subscribed.
+                    if (subscribing || (!first && result == lastResult))
                     {
                         return;
                     }
@@ -102,19 +103,6 @@ public static class RxObjectMixins
                     first = false;
                     lastResult = result;
                     observer.OnNext(result);
-                }
-
-                bool AnyCurrentValueMatches()
-                {
-                    foreach (var value in valuesByObservable.Values)
-                    {
-                        if (predicate(value))
-                        {
-                            return true;
-                        }
-                    }
-
-                    return false;
                 }
 
                 _ = sourceList
@@ -129,26 +117,27 @@ public static class RxObjectMixins
                         innerSubscriptions.Disposable = currentInnerSubscriptions;
                         valuesByObservable.Clear();
 
-                        var hasItems = false;
+                        subscribing = true;
                         foreach (var itemObservable in items)
                         {
-                            hasItems = true;
                             _ = itemObservable
                                 .Subscribe(value =>
                                 {
                                     valuesByObservable[itemObservable] = value;
-                                    Publish(AnyCurrentValueMatches());
+                                    Publish(HasMatch(valuesByObservable.Values, predicate));
                                 })
                                 .DisposeWith(currentInnerSubscriptions);
                         }
 
-                        Publish(hasItems && AnyCurrentValueMatches());
+                        subscribing = false;
+                        Publish(HasMatch(valuesByObservable.Values, predicate));
                     })
                     .DisposeWith(disposable);
 
                 disposable.Add(innerSubscriptions);
                 return disposable;
             });
+        }
     }
 
     /// <summary>Provides projection helpers for observable lists.</summary>
@@ -157,40 +146,51 @@ public static class RxObjectMixins
     extension<T>(IObservable<IEnumerable<T>> source)
         where T : ReactiveObject
     {
-        /// <summary>Converts items into observables for the selected property.</summary>
-        /// <typeparam name="TResult">The selected property type.</typeparam>
-        /// <param name="predicate">The property selector.</param>
-        /// <returns>An observable of item property observables.</returns>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode(
-            "Evaluates expression-based member chains via reflection; members may be trimmed.")]
+        /// <summary>Converts items into the observables that a function selects.</summary>
+        /// <typeparam name="TResult">The type each observable produces.</typeparam>
+        /// <param name="predicate">Gets an item's observable, such as <c>item => item.WhenAnyValue(x => x.Name)</c>.</param>
+        /// <returns>An observable of the selected observables.</returns>
         public IObservable<IEnumerable<IObservable<TResult>>> ToListOfObservables<TResult>(
-            Expression<Func<T, TResult>> predicate) =>
-            Observable.Create<IEnumerable<IObservable<TResult>>>(observer =>
-            {
-                ArgumentExceptionHelper.ThrowIfNull(source);
-                ArgumentExceptionHelper.ThrowIfNull(predicate);
+            Func<T, IObservable<TResult>> predicate)
+        {
+            ArgumentExceptionHelper.ThrowIfNull(source);
+            ArgumentExceptionHelper.ThrowIfNull(predicate);
 
-                var disposable = new CompositeDisposable();
-                var result = new List<IObservable<TResult>>();
-                _ = source
-                    .Subscribe(items =>
+            return Observable.Create<IEnumerable<IObservable<TResult>>>(observer =>
+                source.Subscribe(items =>
+                {
+                    if (items is null)
                     {
-                        if (items is null)
-                        {
-                            return;
-                        }
+                        return;
+                    }
 
-                        result.Clear();
-                        foreach (var item in items)
-                        {
-                            result.Add(item.WhenAnyValueUnsafe(predicate));
-                        }
+                    // A new list each time, so that one already published does not change.
+                    var result = new List<IObservable<TResult>>();
+                    foreach (var item in items)
+                    {
+                        result.Add(predicate(item));
+                    }
 
-                        observer.OnNext(result);
-                    })
-                    .DisposeWith(disposable);
-                return disposable;
-            });
+                    observer.OnNext(result);
+                }));
+        }
+    }
+
+    /// <summary>Gets whether any value matches.</summary>
+    /// <typeparam name="T">The value type.</typeparam>
+    /// <param name="values">The values.</param>
+    /// <param name="predicate">The test.</param>
+    /// <returns>Whether one of them passes.</returns>
+    internal static bool HasMatch<T>(IEnumerable<T> values, Func<T, bool> predicate)
+    {
+        foreach (var value in values)
+        {
+            if (predicate(value))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

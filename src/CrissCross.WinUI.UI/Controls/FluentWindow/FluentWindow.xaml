@@ -3,11 +3,18 @@
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:controls="using:CrissCross.WinUI.UI.Controls"
 >
-  <Style
-    x:Key="DefaultFluentWindowStyle"
-    BasedOn="{StaticResource DefaultWindowStyle}"
-    TargetType="controls:FluentWindowChrome"
-  />
+  <Style x:Key="DefaultFluentWindowStyle" TargetType="controls:FluentWindowChrome">
+    <Setter Property="Background" Value="{ThemeResource WindowBackground}" />
+    <Setter Property="Foreground" Value="{ThemeResource WindowForeground}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="IsTabStop" Value="False" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    <Setter Property="UseLayoutRounding" Value="True" />
+    <Setter Property="Template" Value="{StaticResource DefaultWindowChromeTemplate}" />
+  </Style>
 
   <Style BasedOn="{StaticResource DefaultFluentWindowStyle}" TargetType="controls:FluentWindowChrome" />
 </ResourceDictionary>

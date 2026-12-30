@@ -8,17 +8,6 @@ public class SyncGLPlottables : IRenderAction
 {
     /// <summary>Finishes the first OpenGL plottable in the plot.</summary>
     /// <param name="rp">The render pack containing the plot.</param>
-    public void Render(RenderPack rp)
-    {
-        foreach (var plottable in rp.Plot.PlottableList)
-        {
-            if (plottable is not IPlottableGL graphicsPlottable)
-            {
-                continue;
-            }
-
-            graphicsPlottable.GLFinish();
-            break;
-        }
-    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void Render(RenderPack rp) => StoreGLState.FirstGL(rp.Plot.PlottableList)?.GLFinish();
 }

@@ -2,14 +2,17 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.Plot;
 using CrissCross.Plot.Plottables;
 using CrissCross.Tests;
 using CsCheck;
+using static CrissCross.Plot.Core.Tests.PlottableMemberCases;
+using IsoLines = CrissCross.Plot.Plottables.IsoLines;
 
 namespace CrissCross.Plot.Core.Tests;
 
 /// <summary>Checks diagonal lines cover any view, and carry the right labels.</summary>
-public sealed class IsoLinesPropertyTests
+public sealed partial class IsoLinesPropertyTests
 {
     /// <summary>The width and height of each drawing.</summary>
     private const int Size = 400;
@@ -35,6 +38,23 @@ public sealed class IsoLinesPropertyTests
     /// <summary>The length of the views in the drawing checks.</summary>
     private const int Length = 100;
 
+    /// <summary>Checks every setting keeps its value and leaves the others alone.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Settings_KeepTheirValues() =>
+        await Assert.That(SettingCheck.Holds(
+                static () => new IsoLines(),
+                SettingCheck.Of<IsoLines, LinePattern>(
+                    nameof(IsoLines.LinePattern),
+                    Gen.OneOf(LinePattern.Solid, LinePattern.Dashed, LinePattern.DenselyDashed, LinePattern.Dotted),
+                    static (owner, value) => owner.LinePattern = value,
+                    static owner => owner.LinePattern),
+                SettingCheck.Of<IsoLines, Color>(
+                    nameof(IsoLines.LineColor),
+                    Gen.Select(Gen.Byte, Gen.Byte, Gen.Byte, static (r, g, b) => new Color(r, g, b)),
+                    static (owner, value) => owner.LineColor = value,
+                    static owner => owner.LineColor)) > 0).IsTrue();
+
     /// <summary>Checks the lines are those at the right spacing that cross the view, with none missing.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
@@ -42,7 +62,7 @@ public sealed class IsoLinesPropertyTests
     {
         var starts = Gen.Int[-MaximumStart, MaximumStart];
         var lengths = Gen.Int[1, MaximumLength];
-        var checks = PropertyCheck.Holds(Gen.Select(starts, lengths, starts, lengths, starts, Gen.Int[1, MaximumSpacing]), static input =>
+        var checks = PropertyCheck.Holds(Gen.Select(starts, lengths, starts, lengths, starts, Gen.Int[1, MaximumSpacing], Drawn.Of), static input =>
         {
             var (left, width, bottom, height, anchor, spacing) = input;
             var lines = IsoLines.GetIntercepts(new(left, left + width), new(bottom, bottom + height), anchor, spacing);
@@ -80,6 +100,7 @@ public sealed class IsoLinesPropertyTests
     /// <param name="outside">Whether labels are outside the data.</param>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
+    [Cultures]
     [Arguments(0, 0, Length, Length, true, false)]
     [Arguments(0, Far, Length + Length, Length, true, true)]
     [Arguments(-Far, 0, Length + Length, Length, false, false)]
@@ -109,35 +130,77 @@ public sealed class IsoLinesPropertyTests
     [Test]
     public async Task ManualLines_CanBeInAnyOrder()
     {
-        (double, string)[] positions = [(-MaximumStart, "Hidden"), (0, MiddleLabel), (MaximumStart, "Hidden"), (MaximumLength, "High")];
+        IsoLinePosition[] positions = [new(-MaximumStart, "Hidden"), new(0, MiddleLabel), new(MaximumStart, "Hidden"), new(MaximumLength, "High")];
 
         var picture = Draw(positions);
         Array.Reverse(positions);
         var reversed = Draw(positions);
-        var visible = Draw([(0, MiddleLabel), (MaximumLength, "High")]);
+        var visible = Draw([new(0, MiddleLabel), new(MaximumLength, "High")]);
 
         await Assert.That(picture.AsSpan().SequenceEqual(reversed)).IsTrue();
         await Assert.That(picture.AsSpan().SequenceEqual(visible)).IsTrue();
-        await Assert.That(picture.AsSpan().SequenceEqual(Draw([(0, MiddleLabel)]))).IsFalse();
+        await Assert.That(picture.AsSpan().SequenceEqual(Draw([new(0, MiddleLabel)]))).IsFalse();
     }
 
     /// <summary>Checks a line that rounds to zero has no minus sign.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
+    [Cultures]
     public async Task Zero_HasNoSign()
     {
         await Assert.That(IsoLines.DefaultTickFormatter(-Tiny)).IsEqualTo("0");
         await Assert.That(IsoLines.DefaultTickFormatter(-0D)).IsEqualTo("0");
     }
 
+    /// <summary>Checks rule lines, spans, ellipses and labels keep their settings and can be dragged.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [Cultures]
+    public async Task RulesAndSpans_AreSetAndDragged()
+    {
+        var checks = PropertyCheck.HoldsForSlowRule(Gen.Select(Number, Number, Gen.String[Gen.Char.AlphaNumeric, 1, PlottableMemberCases.Few], Drawn.Of), static input =>
+        {
+            var (start, move, text) = input;
+            using var plot = new Plot();
+            IsoLines lines = new();
+            plot.PlottableList.Add(lines);
+            lines.AddManualPosition(new(start, text));
+            lines.TickLabelStyle.ForeColor = Colors.Red;
+            lines.TickLabelFormatter = value => text;
+
+            var across = plot.Add.HorizontalSpan(start, start + PlottableMemberCases.Few);
+            var up = plot.Add.VerticalSpan(start, start + PlottableMemberCases.Few);
+            PlottableMemberCases.Drag(across, start, move);
+            PlottableMemberCases.Drag(up, start, move);
+            var dragged = PlottableMemberCases.Near(across.Left, start + move) && PlottableMemberCases.Near(up.Bottom, start + move);
+            across.LegendText = text;
+            var open = new ExposedSpan { X1 = 0, X2 = start };
+            open.Axes = PlottableMemberCases.Defaults(plot);
+
+            var note = plot.Add.Annotation(text);
+            var rule = plot.Add.HorizontalLine(start);
+            _ = plot.GetImage(PlottableMemberCases.Size, PlottableMemberCases.Size);
+            var spanned = PlottableMemberCases.Paints(plot, open.Draw);
+            return lines.ManualPositions[0].Label == text && lines.TickLabelStyle.ForeColor == Colors.Red && lines.TickLabelFormatter(start) == text
+                && IsoLines.DefaultTickFormatter(start) == start.ToString(System.Globalization.CultureInfo.CurrentCulture)
+                && dragged && across.LegendText == text && spanned && note.Text == text && PlottableMemberCases.Near(rule.Y, start);
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
     /// <summary>Draws manual lines.</summary>
     /// <param name="positions">The lines.</param>
     /// <returns>The bytes of the picture.</returns>
-    private static byte[] Draw((double Intercept, string Label)[] positions)
+    private static byte[] Draw(IsoLinePosition[] positions)
     {
         using var plot = new Plot();
         var lines = new IsoLines();
-        lines.ManualPositions.AddRange(positions);
+        foreach (var position in positions)
+        {
+            lines.AddManualPosition(position);
+        }
+
         _ = plot.Add.Plottable(lines);
         plot.Axes.SetLimits(0, Length, 0, Length);
         return plot.GetImageBytes(Size, Size);

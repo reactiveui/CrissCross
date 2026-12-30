@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using Microsoft.UI.Xaml;
+
 #if REACTIVE_SHIM
 using CrissCross.Reactive.WinUI.UI.Converters;
 
@@ -26,4 +28,14 @@ public sealed class BoolToInvertedBoolConverterTests
     [Arguments(null, false)]
     public async Task Convert_InvertsABoolean(object? value, bool expected) =>
         await Assert.That(new BoolToInvertedBoolConverter().Convert(value!, typeof(bool), string.Empty, string.Empty)).IsEqualTo(expected);
+
+    /// <summary>The converter only reads, so the way back leaves the source alone.</summary>
+    /// <returns>The completion of the test.</returns>
+    [Test]
+    public async Task ConvertBack_OfOneWayConverters_SetsNothing()
+    {
+        var seen = (new BoolToInvertedBoolConverter().ConvertBack("Sample", typeof(object), null!, string.Empty) == DependencyProperty.UnsetValue);
+
+        await Assert.That(seen).IsTrue();
+    }
 }

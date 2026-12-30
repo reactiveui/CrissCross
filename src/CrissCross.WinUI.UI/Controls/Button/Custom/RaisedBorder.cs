@@ -16,7 +16,7 @@ namespace CrissCross.WinUI.UI.Controls;
 [TemplatePart(Name = InnerRingPart, Type = typeof(Path))]
 [TemplatePart(Name = MainBorderPart, Type = typeof(Microsoft.UI.Xaml.Controls.Border))]
 [TemplatePart(Name = GlareBorderPart, Type = typeof(Microsoft.UI.Xaml.Controls.Border))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public partial class RaisedBorder : Microsoft.UI.Xaml.Controls.ContentControl
 {
     /// <summary>Property for <see cref="CornerRadius1"/>.</summary>
@@ -66,22 +66,13 @@ public partial class RaisedBorder : Microsoft.UI.Xaml.Controls.ContentControl
     /// <summary>The name of the border that shows the glare.</summary>
     private const string GlareBorderPart = "PART_GlareBorder";
 
-    /// <summary>The path of the outer border layer.</summary>
-    private Path? _outerRing;
-
-    /// <summary>The path of the inner border layer.</summary>
-    private Path? _innerRing;
-
-    /// <summary>The border around the content.</summary>
-    private Microsoft.UI.Xaml.Controls.Border? _mainBorder;
-
-    /// <summary>The border that shows the glare.</summary>
-    private Microsoft.UI.Xaml.Controls.Border? _glareBorder;
+    /// <summary>The values that change.</summary>
+    private RaisedBorderState _state;
 
     /// <summary>Initializes a new instance of the <see cref="RaisedBorder"/> class.</summary>
     public RaisedBorder()
     {
-        DefaultStyleKey = typeof(RaisedBorder);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(RaisedBorder));
         SizeChanged += (_, _) => UpdateLayers();
         _ = RegisterPropertyChangedCallback(BorderThicknessProperty, static (d, _) => ((RaisedBorder)d).UpdateLayers());
     }
@@ -90,10 +81,13 @@ public partial class RaisedBorder : Microsoft.UI.Xaml.Controls.ContentControl
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        _outerRing = GetTemplateChild(OuterRingPart) as Path;
-        _innerRing = GetTemplateChild(InnerRingPart) as Path;
-        _mainBorder = GetTemplateChild(MainBorderPart) as Microsoft.UI.Xaml.Controls.Border;
-        _glareBorder = GetTemplateChild(GlareBorderPart) as Microsoft.UI.Xaml.Controls.Border;
+        _state = _state with
+        {
+            OuterRing = GetTemplateChild(OuterRingPart) as Path,
+            InnerRing = GetTemplateChild(InnerRingPart) as Path,
+            MainBorder = GetTemplateChild(MainBorderPart) as Microsoft.UI.Xaml.Controls.Border,
+            GlareBorder = GetTemplateChild(GlareBorderPart) as Microsoft.UI.Xaml.Controls.Border,
+        };
         UpdateLayers();
         UpdateGlare();
     }
@@ -151,7 +145,7 @@ public partial class RaisedBorder : Microsoft.UI.Xaml.Controls.ContentControl
     /// <summary>Fits the border layers and the content area to the size of the control.</summary>
     private void UpdateLayers()
     {
-        if (_mainBorder is null)
+        if (_state.MainBorder is null)
         {
             return;
         }
@@ -159,13 +153,13 @@ public partial class RaisedBorder : Microsoft.UI.Xaml.Controls.ContentControl
         var inset = RaisedBorderOutline.Combine(BorderThickness, MinorBorderThickness1);
         var middle = RaisedBorderOutline.Create(ActualWidth, ActualHeight, CornerRadius2, BorderThickness);
         var inner = RaisedBorderOutline.Create(ActualWidth, ActualHeight, CornerRadius2, inset);
-        _outerRing?.Data = CreateRing(RaisedBorderOutline.Create(ActualWidth, ActualHeight, CornerRadius1, default), middle);
-        _innerRing?.Data = CreateRing(middle, inner);
-        _mainBorder.Margin = inset;
-        _mainBorder.CornerRadius = inner.Radii;
+        _state.OuterRing?.Data = CreateRing(RaisedBorderOutline.Create(ActualWidth, ActualHeight, CornerRadius1, default), middle);
+        _state.InnerRing?.Data = CreateRing(middle, inner);
+        _state.MainBorder.Margin = inset;
+        _state.MainBorder.CornerRadius = inner.Radii;
     }
 
     /// <summary>Applies the glare and its mask.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void UpdateGlare() => _glareBorder?.Background = GlareMask.Apply(GlareBrush, GlareOpacityMask);
+    private void UpdateGlare() => _state.GlareBorder?.Background = GlareMask.Apply(GlareBrush, GlareOpacityMask);
 }

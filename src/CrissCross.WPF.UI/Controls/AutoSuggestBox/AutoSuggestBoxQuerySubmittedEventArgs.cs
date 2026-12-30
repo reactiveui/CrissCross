@@ -14,7 +14,7 @@ namespace CrissCross.WPF.UI.Controls;
 /// <remarks>
 /// Initializes a new instance of the <see cref="AutoSuggestBoxQuerySubmittedEventArgs"/> class.
 /// </remarks>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public sealed class AutoSuggestBoxQuerySubmittedEventArgs(RoutedEvent eventArgs, object sender) : RoutedEventArgs(eventArgs, sender)
 {
     /// <summary>Gets the query text.</summary>
@@ -22,8 +22,4 @@ public sealed class AutoSuggestBoxQuerySubmittedEventArgs(RoutedEvent eventArgs,
     /// The query text.
     /// </value>
     public required string QueryText { get; init; }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

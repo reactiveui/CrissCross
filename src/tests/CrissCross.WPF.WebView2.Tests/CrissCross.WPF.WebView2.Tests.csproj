@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsWindowsOnlyTestProject>true</IsWindowsOnlyTestProject>
+    <TargetFrameworks>$(CrissCrossWindowsTargets)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseWPF>true</UseWPF>
+    <!-- The generated entry point uses this namespace. The default one, CrissCross.WPF.WebView2.Tests, hides the WebView2 control. -->
+    <RootNamespace>CrissCross.WPF.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\CrissCross.WPF.Tests\BrowserTestSupport.cs" Link="BrowserTestSupport.cs" />
+    <Compile Include="..\CrissCross.WPF.Tests\WpfTestPump.cs" Link="WpfTestPump.cs" />
+    <ProjectReference Include="..\..\CrissCross.WPF.WebView2\CrissCross.WPF.WebView2.csproj" />
+    <Using Include="TUnit.Core" />
+    <Using Include="TUnit.Assertions" />
+    <Using Include="TUnit.Assertions.Extensions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\Drawn\*.cs" LinkBase="Drawn" />
+    <Compile Include="..\Shared\Generators\*.cs" LinkBase="Generators" />
+  </ItemGroup>
+</Project>

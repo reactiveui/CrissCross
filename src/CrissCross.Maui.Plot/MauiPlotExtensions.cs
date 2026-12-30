@@ -41,6 +41,24 @@ internal static class MauiPlotExtensions
         internal Pixel ToPixelScaled(float width, float height) => new(point.X * width, point.Y * height);
     }
 
+    /// <summary>Turns mouse buttons into plot input actions.</summary>
+    /// <param name="button">The mouse button.</param>
+    extension(SKMouseButton button)
+    {
+        /// <summary>Gets the input action for a press or release of the button.</summary>
+        /// <param name="pressed">Whether the button went down.</param>
+        /// <param name="pixel">The pointer position in plot pixels.</param>
+        /// <returns>The action, or an unknown action for any other button.</returns>
+        internal IUserAction ToAction(bool pressed, Pixel pixel) =>
+            button switch
+            {
+                SKMouseButton.Left => pressed ? new Interactivity.UserActions.LeftMouseDown(pixel) : new Interactivity.UserActions.LeftMouseUp(pixel),
+                SKMouseButton.Middle => pressed ? new Interactivity.UserActions.MiddleMouseDown(pixel) : new Interactivity.UserActions.MiddleMouseUp(pixel),
+                SKMouseButton.Right => pressed ? new Interactivity.UserActions.RightMouseDown(pixel) : new Interactivity.UserActions.RightMouseUp(pixel),
+                _ => default(Interactivity.UserActions.Unknown),
+            };
+    }
+
     /// <summary>Converts Skia point positions to plot pixels.</summary>
     /// <param name="point">The Skia point to convert.</param>
     extension(SKPoint point)
@@ -143,35 +161,13 @@ internal static class MauiPlotExtensions
 
         /// <summary>Processes a desktop pointer press.</summary>
         /// <param name="e">The touch event data.</param>
-        internal void ProcessMouseDown(SKTouchEventArgs e)
-        {
-            var pixel = e.Location.ToPixel();
-            IUserAction action = e.MouseButton switch
-            {
-                SKMouseButton.Left => new Interactivity.UserActions.LeftMouseDown(pixel),
-                SKMouseButton.Middle => new Interactivity.UserActions.MiddleMouseDown(pixel),
-                SKMouseButton.Right => new Interactivity.UserActions.RightMouseDown(pixel),
-                _ => default(Interactivity.UserActions.Unknown),
-            };
-
-            processor.Process(action);
-        }
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal void ProcessMouseDown(SKTouchEventArgs e) => processor.Process(e.MouseButton.ToAction(true, e.Location.ToPixel()));
 
         /// <summary>Processes a desktop pointer release.</summary>
         /// <param name="e">The touch event data.</param>
-        internal void ProcessMouseUp(SKTouchEventArgs e)
-        {
-            var pixel = e.Location.ToPixel();
-            IUserAction action = e.MouseButton switch
-            {
-                SKMouseButton.Left => new Interactivity.UserActions.LeftMouseUp(pixel),
-                SKMouseButton.Middle => new Interactivity.UserActions.MiddleMouseUp(pixel),
-                SKMouseButton.Right => new Interactivity.UserActions.RightMouseUp(pixel),
-                _ => default(Interactivity.UserActions.Unknown),
-            };
-
-            processor.Process(action);
-        }
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal void ProcessMouseUp(SKTouchEventArgs e) => processor.Process(e.MouseButton.ToAction(false, e.Location.ToPixel()));
 
         /// <summary>Processes desktop pointer movement.</summary>
         /// <param name="e">The touch event data.</param>
@@ -186,7 +182,8 @@ internal static class MauiPlotExtensions
             IUserAction action = e.WheelDelta switch
             {
                 > 0 => new Interactivity.UserActions.MouseWheelUp(pixel),
-                _ => new Interactivity.UserActions.MouseWheelDown(pixel),
+                < 0 => new Interactivity.UserActions.MouseWheelDown(pixel),
+                _ => default(Interactivity.UserActions.Unknown),
             };
 
             processor.Process(action);

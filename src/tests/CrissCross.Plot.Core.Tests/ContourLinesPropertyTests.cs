@@ -2,14 +2,19 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.Plot;
 using CrissCross.Plot.Plottables;
+using CrissCross.Plot.Triangulation;
+using CrissCross.Tests;
 using CsCheck;
 using SkiaSharp;
+using static CrissCross.Plot.Core.Tests.PlottableMemberCases;
+using ContourLines = CrissCross.Plot.Plottables.ContourLines;
 
 namespace CrissCross.Plot.Core.Tests;
 
 /// <summary>Checks how contour lines are drawn.</summary>
-public sealed class ContourLinesPropertyTests
+public sealed partial class ContourLinesPropertyTests
 {
     /// <summary>The width and height of the drawing.</summary>
     private const int Size = 120;
@@ -20,9 +25,22 @@ public sealed class ContourLinesPropertyTests
     /// <summary>The largest height of the surface.</summary>
     private const int MaximumHeight = 20;
 
+    /// <summary>Checks every setting keeps its value and leaves the others alone.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Settings_KeepTheirValues() =>
+        await Assert.That(SettingCheck.Holds(
+                static () => new ContourLines(),
+                SettingCheck.Of<ContourLines, LinePattern>(
+                    nameof(ContourLines.LinePattern),
+                    Gen.OneOf(LinePattern.Solid, LinePattern.Dashed, LinePattern.DenselyDashed, LinePattern.Dotted),
+                    static (owner, value) => owner.LinePattern = value,
+                    static owner => owner.LinePattern)) > 0).IsTrue();
+
     /// <summary>Checks contour lines look the same as drawing each line on its own.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
+    [Cultures]
     public async Task Render_MatchesDrawingEachLineOnItsOwn() =>
         await Assert.That(static () => Gen.Int[0, MaximumHeight].Array[Side * Side].Sample(static heights =>
         {
@@ -38,6 +56,56 @@ public sealed class ContourLinesPropertyTests
             });
             return actual.Bytes.AsSpan().SequenceEqual(expected.Bytes);
         })).ThrowsNothing();
+
+    /// <summary>Checks every contour line has points, whatever the heights of the corners.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task ContourLines_AlwaysHavePoints()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(AbsentInputCases.Heights, AbsentInputCases.Heights, AbsentInputCases.Heights, AbsentInputCases.Heights, Drawn.Of), static input =>
+        {
+            var (first, second, third, level) = input;
+            TriangulatedIrregularNetwork network = new([new(0, 0, first), new(1, 0, second), new(0, 1, third)]);
+            var ok = true;
+            foreach (var line in network.GetContourLines([level]))
+            {
+                ok &= line.Path.Points.Count > 0;
+            }
+
+            return ok;
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks contour lines follow new points and chosen levels.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task ContourLines_FollowTheirPoints()
+    {
+        var checks = PropertyCheck.HoldsForSlowRule(Gen.Select(Number, Number, Drawn.Of), static input =>
+        {
+            var (low, rise) = input;
+            var high = low + rise + PlottableMemberCases.Few;
+            using var plot = new Plot();
+            const int Edge = PlottableMemberCases.Largest;
+            var corners = new Coordinates3d[] { new(0, 0, low), new(Edge, 0, high), new(0, Edge, low), new(Edge, Edge, high) };
+            var lines = plot.Add.ContourLines(corners, PlottableMemberCases.Few);
+            var ranged = PlottableMemberCases.Near(lines.MinZ, low) && PlottableMemberCases.Near(lines.MaxZ, high);
+            var chosen = lines.ContourLineLevels is null;
+            double[] levels = [low + 1, low + PlottableMemberCases.Two];
+            lines.SetContourLineLevels(levels);
+            chosen &= lines.ContourLineLevels is { Count: PlottableMemberCases.Two } set && PlottableMemberCases.Near(set[1], low + PlottableMemberCases.Two);
+            lines.Colormap = new Colormaps.Viridis();
+            lines.LabelStyle.ForeColor = Colors.Red;
+            lines.Update(corners);
+            var updated = lines.Lines.Count;
+            lines.Update(new RectangularGrid<Coordinates3d>([[corners[0], corners[1]], [corners[PlottableMemberCases.Two], corners[PlottableMemberCases.Two + 1]]]));
+            _ = plot.GetImage(PlottableMemberCases.Size, PlottableMemberCases.Size);
+            return ranged && chosen && updated > 0 && lines.Colormap is Colormaps.Viridis && lines.LabelStyle.ForeColor == Colors.Red;
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
 
     /// <summary>Draws something with the layout of a plot.</summary>
     /// <param name="plot">The plot.</param>
@@ -65,7 +133,7 @@ public sealed class ContourLinesPropertyTests
         var points = new Coordinates3d[heights.Length];
         for (var index = 0; index < points.Length; index++)
         {
-            var (row, column) = Math.DivRem(index, Side);
+            var row = Math.DivRem(index, Side, out var column);
             points[index] = new(column, row, heights[index]);
         }
 

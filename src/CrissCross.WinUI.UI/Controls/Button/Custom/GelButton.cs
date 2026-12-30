@@ -9,13 +9,10 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>A round, glossy button.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class GelButton : CommonButtonBase
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
+[Microsoft.UI.Xaml.Data.Bindable]
+public partial class GelButton : Microsoft.UI.Xaml.Controls.Button
 {
     /// <summary>Initializes a new instance of the <see cref="GelButton"/> class.</summary>
-    public GelButton() => DefaultStyleKey = typeof(GelButton);
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    public GelButton() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(GelButton));
 }

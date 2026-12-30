@@ -13,7 +13,7 @@ namespace CrissCross.WPF.UI.Controls;
 /// <summary>Displays a geometry as an icon instead of using a font glyph.</summary>
 /// <seealso cref="Control" />
 [EditorBrowsable(EditorBrowsableState.Never)]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class FontIconFallback : Control
 {
     /// <summary>Identifies the dependency property for the fallback icon's shape.</summary>
@@ -39,8 +39,4 @@ public class FontIconFallback : Control
         get => (Geometry)GetValue(DataProperty);
         set => SetValue(DataProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

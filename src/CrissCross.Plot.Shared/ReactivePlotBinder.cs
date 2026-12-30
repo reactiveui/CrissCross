@@ -2,10 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-#if NET6_0_OR_GREATER
-using System.Runtime.InteropServices;
-#endif
 using System.Runtime.CompilerServices;
+using CrissCross.Collections;
 #if !REACTIVE_SHIM
 using ReactiveUI;
 #endif
@@ -18,6 +16,10 @@ using PlatformReactivePlotAdapterFactory = CrissCross.Maui.Plot.MauiReactivePlot
 using PlatformReactivePlotAdapterFactory = CrissCross.Reactive.Avalonia.Plot.AvaloniaReactivePlotAdapterFactory;
 #elif PLOT_AVALONIA
 using PlatformReactivePlotAdapterFactory = CrissCross.Avalonia.Plot.AvaloniaReactivePlotAdapterFactory;
+#elif PLOT_WINUI && REACTIVELIST_REACTIVE
+using PlatformReactivePlotAdapterFactory = CrissCross.Reactive.WinUI.Plot.WinUiReactivePlotAdapterFactory;
+#elif PLOT_WINUI
+using PlatformReactivePlotAdapterFactory = CrissCross.WinUI.Plot.WinUiReactivePlotAdapterFactory;
 #elif REACTIVELIST_REACTIVE
 using PlatformReactivePlotAdapterFactory = CrissCross.Reactive.WPF.Plot.WpfReactivePlotAdapterFactory;
 #else
@@ -31,6 +33,10 @@ namespace CrissCross.Maui.Plot;
 namespace CrissCross.Reactive.Avalonia.Plot;
 #elif PLOT_AVALONIA
 namespace CrissCross.Avalonia.Plot;
+#elif PLOT_WINUI && REACTIVELIST_REACTIVE
+namespace CrissCross.Reactive.WinUI.Plot;
+#elif PLOT_WINUI
+namespace CrissCross.WinUI.Plot;
 #elif REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.Plot;
 #else
@@ -112,10 +118,10 @@ public sealed class ReactivePlotBinder : IReactivePlotBinder
     {
         ValidateBindingArguments(sources, adapterFactory);
 
-        var bindingOptions = options ?? new ReactivePlotBindingOptions();
-        var connection = new ReactivePlotConnection();
+        var bindingOptions = options ?? ReactivePlotBindingOptions.Default;
+        var connection = new ReactivePlotConnection(bindingOptions.MaximumRetainedErrors);
         var adapters = new Dictionary<PlotSeriesKey, IReactivePlotAdapter>();
-        var retained = new Dictionary<PlotSeriesKey, RetainedSeries>();
+        var retained = new Dictionary<PlotSeriesKey, RetainedSeries?>();
         var stoppedSeries = new HashSet<PlotSeriesKey>();
         var subscriptions = new CompositeDisposable();
 
@@ -185,7 +191,7 @@ public sealed class ReactivePlotBinder : IReactivePlotBinder
     private static void ValidateBindingArgument<T>(T value, string parameterName)
         where T : class => ArgumentExceptionHelper.ThrowIfNull(value, parameterName);
 
-    /// <summary>Groups updates by time window, or by count when no window is set, and combines the appends in each batch.</summary>
+    /// <summary>Groups updates by count, or by time window and count when a window is set, and combines the appends in each batch.</summary>
     /// <param name="updates">The stream of updates from one source.</param>
     /// <param name="options">The options that set the batch window and batch size.</param>
     /// <returns>The batched stream, or the original stream when batching is off.</returns>
@@ -193,15 +199,21 @@ public sealed class ReactivePlotBinder : IReactivePlotBinder
         IObservable<ReactivePlotUpdate> updates,
         ReactivePlotBindingOptions options)
     {
+        IObservable<IList<ReactivePlotUpdate>> batches;
         if (options.BatchWindow is { } batchWindow && batchWindow > TimeSpan.Zero)
         {
-            return new TimedPlotUpdateBatches(updates, batchWindow, options.SourceScheduler ?? RxSchedulers.TaskpoolScheduler)
-                .SelectMany(AggregateBatch);
+            batches = new TimedPlotUpdateBatches(updates, batchWindow, options.MaxBatchSize, options.SourceScheduler ?? RxSchedulers.TaskpoolScheduler);
+        }
+        else if (options.MaxBatchSize > 1)
+        {
+            batches = new CountedPlotUpdateBatches(updates, options.MaxBatchSize);
+        }
+        else
+        {
+            return updates;
         }
 
-        return options.MaxBatchSize > 1
-            ? updates.Buffer(options.MaxBatchSize).Where(static batch => batch.Count > 0).SelectMany(AggregateBatch)
-            : updates;
+        return batches.SelectMany(AggregateBatch);
     }
 
     /// <summary>Merges neighbouring append updates in a batch where they are compatible. The order of updates is kept.</summary>
@@ -209,86 +221,55 @@ public sealed class ReactivePlotBinder : IReactivePlotBinder
     /// <returns>The updates after merging.</returns>
     private static IEnumerable<ReactivePlotUpdate> AggregateBatch(IList<ReactivePlotUpdate> batch)
     {
-        if (batch.Count == 1)
+        var start = 0;
+        while (start < batch.Count)
         {
-            yield return batch[0];
-            yield break;
+            var end = start + 1;
+            while (end < batch.Count && CanAggregateAppend(batch[start], batch[end]))
+            {
+                end++;
+            }
+
+            yield return end - start == 1 ? batch[start] : JoinAppends(batch, start, end);
+            start = end;
         }
-
-        ReactivePlotUpdate? pendingAppend = null;
-        foreach (var update in batch)
-        {
-            if (TryAggregateAppend(ref pendingAppend, update))
-            {
-                continue;
-            }
-
-            if (pendingAppend is not null)
-            {
-                yield return pendingAppend;
-                pendingAppend = null;
-            }
-
-            if (update.Kind == ReactivePlotUpdateKind.Append)
-            {
-                pendingAppend = update;
-            }
-            else
-            {
-                yield return update;
-            }
-        }
-
-        if (pendingAppend is null)
-        {
-            yield break;
-        }
-
-        yield return pendingAppend;
     }
 
-    /// <summary>Tries to merge an update into the append update that is waiting to be sent.</summary>
-    /// <param name="pendingAppend">The waiting append update, or <see langword="null"/>. It is replaced with the merged update on success.</param>
-    /// <param name="update">The next update.</param>
-    /// <returns><see langword="true"/> when the updates were merged; otherwise, <see langword="false"/>.</returns>
-    private static bool TryAggregateAppend(ref ReactivePlotUpdate? pendingAppend, ReactivePlotUpdate update)
+    /// <summary>Joins a run of compatible append updates. The values are copied once, so a long run costs no more than its points.</summary>
+    /// <param name="batch">The batch that holds the run.</param>
+    /// <param name="start">The index of the first update of the run.</param>
+    /// <param name="end">The index after the last update of the run.</param>
+    /// <returns>The first update with every value of the run, the last sequence and the last point limit given.</returns>
+    private static ReactivePlotUpdate JoinAppends(IList<ReactivePlotUpdate> batch, int start, int end)
     {
-        if (pendingAppend is null || !CanAggregateAppend(pendingAppend, update))
+        var count = 0;
+        for (var i = start; i < end; i++)
         {
-            return false;
+            count += batch[i].X.Count;
         }
 
-        pendingAppend = pendingAppend with
+        var x = new double[count];
+        var y = new double[count];
+        var maxPoints = batch[start].MaxPoints;
+        var offset = 0;
+        for (var i = start; i < end; i++)
         {
-            X = Append(pendingAppend.X, update.X),
-            Y = Append(pendingAppend.Y, update.Y),
-            Sequence = update.Sequence,
-            MaxPoints = update.MaxPoints ?? pendingAppend.MaxPoints,
-        };
-        return true;
+            var update = batch[i];
+            for (var j = 0; j < update.X.Count; j++)
+            {
+                x[offset] = update.X[j];
+                y[offset] = update.Y[j];
+                offset++;
+            }
+
+            maxPoints = update.MaxPoints ?? maxPoints;
+        }
+
+        return batch[start] with { X = x, Y = y, Sequence = batch[end - 1].Sequence, MaxPoints = maxPoints };
     }
 
-    /// <summary>Joins two lists of values into one new array.</summary>
-    /// <param name="first">The values to put first.</param>
-    /// <param name="second">The values to put after them.</param>
-    /// <returns>A new array with all the values.</returns>
-    private static double[] Append(IReadOnlyList<double> first, IReadOnlyList<double> second)
-    {
-        var combined = new double[first.Count + second.Count];
-        for (var i = 0; i < first.Count; i++)
-        {
-            combined[i] = first[i];
-        }
-
-        for (var i = 0; i < second.Count; i++)
-        {
-            combined[first.Count + i] = second[i];
-        }
-
-        return combined;
-    }
-
-    /// <summary>Checks whether two updates can be merged into one append.</summary>
+    /// <summary>Checks whether two updates can be merged into one append. Appends to a series whose points the binder stores are only
+    /// merged when they have the same limit, since different limits keep different points when applied one by one.</summary>
     /// <param name="pending">The earlier update.</param>
     /// <param name="next">The later update.</param>
     /// <returns><see langword="true"/> when both are valid appends with the same series key, plot type, X axis kind and style.</returns>
@@ -299,6 +280,7 @@ public sealed class ReactivePlotBinder : IReactivePlotBinder
         && pending.PlotType == next.PlotType
         && pending.XAxisKind == next.XAxisKind
         && pending.Style == next.Style
+        && (pending.MaxPoints == next.MaxPoints || KeepsItsOwnPoints(pending.PlotType))
         && IsAppendPayloadValid(pending)
         && IsAppendPayloadValid(next);
 
@@ -328,7 +310,7 @@ public sealed class ReactivePlotBinder : IReactivePlotBinder
         ReactivePlotBindingOptions options,
         IReactivePlotAdapterFactory adapterFactory,
         Dictionary<PlotSeriesKey, IReactivePlotAdapter> adapters,
-        Dictionary<PlotSeriesKey, RetainedSeries> retained,
+        Dictionary<PlotSeriesKey, RetainedSeries?> retained,
         HashSet<PlotSeriesKey> stoppedSeries,
         ReactivePlotConnection connection)
     {
@@ -342,17 +324,28 @@ public sealed class ReactivePlotBinder : IReactivePlotBinder
             update = plotFactory.ConfigureUpdate(update);
         }
 
-        if (!Validate(update, options, stoppedSeries, connection))
+        var isDrawn = adapters.TryGetValue(update.Key, out var adapter);
+        var accepted = isDrawn || adapters.Count < options.MaxSeriesCount
+            ? Validate(update, options, stoppedSeries, connection)
+            : SurfaceValidationError(
+                update,
+                options,
+                stoppedSeries,
+                connection,
+                $"Reactive plot binding already draws its limit of {options.MaxSeriesCount} series.");
+        if (!accepted)
         {
+            // A source that names new series without end must not grow the stopped set without end.
+            if (!isDrawn && stoppedSeries.Count > options.MaxSeriesCount)
+            {
+                _ = stoppedSeries.Remove(update.Key);
+            }
+
             return;
         }
 
         var boundedUpdate = ApplyRetention(update, options, retained);
-        if (!adapters.TryGetValue(boundedUpdate.Key, out var adapter))
-        {
-            adapter = AddAdapter(boundedUpdate, adapterFactory, adapters);
-        }
-
+        adapter ??= AddAdapter(boundedUpdate, options, adapterFactory, adapters);
         adapter.Apply(boundedUpdate);
         if (connection.CurrentState is not ReactivePlotConnectionState.Connecting)
         {
@@ -364,15 +357,22 @@ public sealed class ReactivePlotBinder : IReactivePlotBinder
 
     /// <summary>Creates the adapter for a series. It is only stored once it exists, because the factory can refuse the plot type.</summary>
     /// <param name="update">The first update of the series.</param>
+    /// <param name="options">The binding options.</param>
     /// <param name="adapterFactory">Creates the adapter.</param>
     /// <param name="adapters">The existing adapters by series key.</param>
     /// <returns>The new adapter.</returns>
     private static IReactivePlotAdapter AddAdapter(
         ReactivePlotUpdate update,
+        ReactivePlotBindingOptions options,
         IReactivePlotAdapterFactory adapterFactory,
         Dictionary<PlotSeriesKey, IReactivePlotAdapter> adapters)
     {
         var adapter = adapterFactory.Create(update.Key, update.PlotType);
+        if (adapter is IKeepsOldestPoints chart)
+        {
+            chart.KeepsOldestPoints = options.OverflowStrategy == ReactivePlotOverflowStrategy.DropNewest;
+        }
+
         adapters.Add(update.Key, adapter);
         return adapter;
     }
@@ -381,7 +381,13 @@ public sealed class ReactivePlotBinder : IReactivePlotBinder
     /// <param name="update">The update to check.</param>
     /// <returns><see langword="true"/> for data logger and streamer appends.</returns>
     private static bool AddsToItsOwnPoints(ReactivePlotUpdate update) =>
-        update.Kind == ReactivePlotUpdateKind.Append && update.PlotType is PlotType.DataLogger or PlotType.Streamer;
+        update.Kind == ReactivePlotUpdateKind.Append && KeepsItsOwnPoints(update.PlotType);
+
+    /// <summary>Checks whether a kind of series adds appends to the points it already has, so it never needs stored points for one.</summary>
+    /// <param name="plotType">The kind of series.</param>
+    /// <returns><see langword="true"/> for data loggers and streamers.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool KeepsItsOwnPoints(PlotType plotType) => plotType is PlotType.DataLogger or PlotType.Streamer;
 
     /// <summary>Checks the Y axis index and the X and Y values of an update, and reports any problem as the error mode requires.</summary>
     /// <param name="update">The update to check.</param>
@@ -395,16 +401,14 @@ public sealed class ReactivePlotBinder : IReactivePlotBinder
         HashSet<PlotSeriesKey> stoppedSeries,
         ReactivePlotConnection connection) =>
         HasValidAxis(update, options, stoppedSeries, connection)
-        && ((update.X, update.Y) switch
-        {
-            ({ } x, { } y) => ValidateUpdateValues(update, options, stoppedSeries, connection, x, y),
-            _ => SurfaceValidationError(
+        && (update is { X: { } x, Y: { } y }
+            ? ValidateUpdateValues(update, options, stoppedSeries, connection, x, y)
+            : SurfaceValidationError(
                 update,
                 options,
                 stoppedSeries,
                 connection,
-                "Reactive plot update X and Y collections must be non-null."),
-        });
+                "Reactive plot update X and Y collections must be non-null."));
 
     /// <summary>Checks that the Y axis index is zero or more and below the maximum axis count. Reports an error if it is not.</summary>
     /// <param name="update">The update to check.</param>
@@ -538,7 +542,8 @@ public sealed class ReactivePlotBinder : IReactivePlotBinder
 
     /// <summary>
     /// Applies the visible point limit of a series. The limit on the update wins over the limit in the options.
-    /// Data logger and streamer appends pass the limit on to the adapter. Other updates return all the stored points. A clear update empties the stored points.
+    /// A limit counts every point the series has, including those of earlier updates without a limit. A replace or a clear forgets the stored points.
+    /// Data logger and streamer appends pass the limit on to the adapter. Other limited updates return all the points to show.
     /// </summary>
     /// <param name="update">The incoming update.</param>
     /// <param name="options">The binding options.</param>
@@ -547,21 +552,25 @@ public sealed class ReactivePlotBinder : IReactivePlotBinder
     private static ReactivePlotUpdate ApplyRetention(
         ReactivePlotUpdate update,
         ReactivePlotBindingOptions options,
-        Dictionary<PlotSeriesKey, RetainedSeries> retained)
+        Dictionary<PlotSeriesKey, RetainedSeries?> retained)
     {
+        // A replace or a clear ends what the series held, even when the update itself has no limit.
+        if (update.Kind != ReactivePlotUpdateKind.Append)
+        {
+            _ = retained.Remove(update.Key);
+        }
+
         if (update.Kind == ReactivePlotUpdateKind.Clear)
         {
-            if (retained.TryGetValue(update.Key, out var retainedSeries))
-            {
-                retainedSeries.Clear();
-            }
-
             return update;
         }
 
-        var maxVisiblePoints = update.MaxPoints ?? options.MaxVisiblePoints;
-        if (maxVisiblePoints is not { } visiblePoints || visiblePoints <= 0)
+        var visiblePoints = (update.MaxPoints ?? options.MaxVisiblePoints).GetValueOrDefault();
+
+        // Signal, data logger and streamer charts add each update to their own points, so with no limit there is nothing to store.
+        if (visiblePoints <= 0 && ChartHoldsPoints(update.PlotType))
         {
+            Forget(update, options, retained);
             return update;
         }
 
@@ -570,78 +579,91 @@ public sealed class ReactivePlotBinder : IReactivePlotBinder
             return update with { MaxPoints = visiblePoints };
         }
 
-#if NET6_0_OR_GREATER
-        ref var series = ref CollectionsMarshal.GetValueRefOrAddDefault(retained, update.Key, out var seriesExists);
-        if (update.Kind == ReactivePlotUpdateKind.Replace || !seriesExists)
+        if (SeriesFor(update.Key, retained) is not { } series)
         {
-            series = new();
+            return update with { MaxPoints = visiblePoints };
         }
-#else
-        if (update.Kind == ReactivePlotUpdateKind.Replace || !retained.TryGetValue(update.Key, out var series))
-        {
-            series = new();
-            retained[update.Key] = series;
-        }
-#endif
 
-        series!.Append(update.X, update.Y, visiblePoints, options.OverflowStrategy);
+        if (visiblePoints <= 0)
+        {
+            series.Append(update.X, update.Y);
+            return update;
+        }
+
+        series.Append(update.X, update.Y, visiblePoints, options.OverflowStrategy == ReactivePlotOverflowStrategy.DropNewest);
         return update with { X = series.X.ToArray(), Y = series.Y.ToArray(), MaxPoints = visiblePoints };
     }
 
-    /// <summary>Stores the points kept for one series that has a visible point limit.</summary>
+    /// <summary>Checks whether a kind of chart holds points between updates, so it needs none from the binder without a limit.</summary>
+    /// <param name="plotType">The kind of series.</param>
+    /// <returns><see langword="true"/> for signals, data loggers and streamers.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool ChartHoldsPoints(PlotType plotType) => plotType == PlotType.Signal || KeepsItsOwnPoints(plotType);
+
+    /// <summary>Drops the stored points of a series that has no limit. A signal chart whose limit keeps the oldest points then has
+    /// ones the binder never stores, so the series is marked to have no store until a replace or a clear.</summary>
+    /// <param name="update">The update that has no limit.</param>
+    /// <param name="options">The binding options.</param>
+    /// <param name="retained">The stored points for each series.</param>
+    private static void Forget(ReactivePlotUpdate update, ReactivePlotBindingOptions options, Dictionary<PlotSeriesKey, RetainedSeries?> retained)
+    {
+        if (update.PlotType == PlotType.Signal && options.OverflowStrategy == ReactivePlotOverflowStrategy.DropNewest)
+        {
+            retained[update.Key] = null;
+            return;
+        }
+
+        _ = retained.Remove(update.Key);
+    }
+
+    /// <summary>Gets the stored points of a series, creating an empty store for a new one.</summary>
+    /// <param name="key">The series.</param>
+    /// <param name="retained">The stored points for each series.</param>
+    /// <returns>The store of the series, or <see langword="null"/> if it is marked to have none.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static RetainedSeries? SeriesFor(PlotSeriesKey key, Dictionary<PlotSeriesKey, RetainedSeries?> retained) =>
+        DictionaryEntries.GetOrAdd(retained, key, static () => new RetainedSeries());
+
+    /// <summary>Stores a copy of the points of one series.</summary>
     private sealed class RetainedSeries
     {
-        /// <summary>Gets the retained X values.</summary>
+        /// <summary>Gets the X values.</summary>
         public List<double> X { get; } = [];
 
-        /// <summary>Gets the retained Y values.</summary>
+        /// <summary>Gets the Y values.</summary>
         public List<double> Y { get; } = [];
 
-        /// <summary>
-        /// Adds points and then trims to the limit. The drop newest strategy discards the latest points, or the whole addition when already full.
-        /// Other strategies discard the oldest points.
-        /// </summary>
-        /// <param name="x">The X values to add.</param>
-        /// <param name="y">The Y values to add.</param>
-        /// <param name="maxVisiblePoints">The largest number of points to keep.</param>
-        /// <param name="overflowStrategy">Decides which points to discard when the limit is exceeded.</param>
-        public void Append(
-            IReadOnlyList<double> x,
-            IReadOnlyList<double> y,
-            int maxVisiblePoints,
-            ReactivePlotOverflowStrategy overflowStrategy)
+        /// <summary>Adds a copy of the points of an update.</summary>
+        /// <param name="x">The X values.</param>
+        /// <param name="y">The Y values, as many as the X values.</param>
+        public void Append(IReadOnlyList<double> x, IReadOnlyList<double> y)
         {
-            if (overflowStrategy == ReactivePlotOverflowStrategy.DropNewest && X.Count >= maxVisiblePoints)
-            {
-                return;
-            }
-
             X.AddRange(x);
             Y.AddRange(y);
+        }
 
-            if (X.Count <= maxVisiblePoints)
+        /// <summary>Adds a copy of the points of an update and trims all the points to the limit.</summary>
+        /// <param name="x">The X values.</param>
+        /// <param name="y">The Y values, as many as the X values.</param>
+        /// <param name="maxVisiblePoints">The largest number of points to keep.</param>
+        /// <param name="dropsNewest">Whether to keep the oldest points rather than the newest.</param>
+        public void Append(IReadOnlyList<double> x, IReadOnlyList<double> y, int maxVisiblePoints, bool dropsNewest)
+        {
+            // A full series that keeps its oldest points has no room to copy into.
+            if (!dropsNewest || X.Count < maxVisiblePoints)
             {
-                return;
+                Append(x, y);
             }
 
             var excess = X.Count - maxVisiblePoints;
-            if (overflowStrategy == ReactivePlotOverflowStrategy.DropNewest)
+            if (excess <= 0)
             {
-                X.RemoveRange(maxVisiblePoints, excess);
-                Y.RemoveRange(maxVisiblePoints, excess);
+                return;
             }
-            else
-            {
-                X.RemoveRange(0, excess);
-                Y.RemoveRange(0, excess);
-            }
-        }
 
-        /// <summary>Removes all stored points.</summary>
-        public void Clear()
-        {
-            X.Clear();
-            Y.Clear();
+            var start = dropsNewest ? maxVisiblePoints : 0;
+            X.RemoveRange(start, excess);
+            Y.RemoveRange(start, excess);
         }
     }
 }

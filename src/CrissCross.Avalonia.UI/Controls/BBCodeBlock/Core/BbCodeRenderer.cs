@@ -2,10 +2,10 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Globalization;
 using Avalonia.Controls.Documents;
 using Avalonia.Layout;
 using Avalonia.Media;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls.BBCode;
@@ -18,6 +18,9 @@ internal sealed class BbCodeRenderer
 {
     /// <summary>The preferred monospaced font families for code formatting.</summary>
     private const string MonospaceFontFamily = "Consolas, Cascadia Mono, monospace";
+
+    /// <summary>The marker style of items outside an ordered list.</summary>
+    private const string BulletStyle = "disc";
 
     /// <summary>Configures spans for simple BBCode format tags.</summary>
     private static readonly Dictionary<string, Action<Span>> SimpleFormatters = new(comparer: StringComparer.Ordinal)
@@ -40,10 +43,15 @@ internal sealed class BbCodeRenderer
     /// <summary>The control that owns the rendered content.</summary>
     private readonly BBCodeBlock _source;
 
+    /// <summary>The marker style of the list being drawn.</summary>
+    private string _markerStyle = BulletStyle;
+
+    /// <summary>The number of items drawn so far in the list.</summary>
+    private int _itemNumber;
+
     /// <summary>Initializes a new instance of the <see cref="BbCodeRenderer"/> class.</summary>
     /// <param name="source">The owning control.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <c>source</c> is <see langword="null"/>.</exception>
-    internal BbCodeRenderer(BBCodeBlock source) => _source = source ?? throw new ArgumentNullException(nameof(source));
+    internal BbCodeRenderer(BBCodeBlock source) => _source = source;
 
     /// <summary>Renders a document root.</summary>
     /// <param name="root">The parsed document.</param>
@@ -60,10 +68,26 @@ internal sealed class BbCodeRenderer
     /// <param name="nodes">The source nodes.</param>
     private void AddChildren(InlineCollection target, IEnumerable<BbCodeNode> nodes)
     {
+        // A "*" marker holds nothing: its item is what follows, up to the next item or the end of the list.
+        var isItemOpen = false;
         foreach (var node in nodes)
         {
+            if (isItemOpen && node.Name is "*" or "li")
+            {
+                target.Add(new LineBreak());
+                isItemOpen = false;
+            }
+
             AddNode(target, node);
+            isItemOpen = node.Name == "*" || (isItemOpen && node.Text?.EndsWith('\n') != true);
         }
+
+        if (!isItemOpen)
+        {
+            return;
+        }
+
+        target.Add(new LineBreak());
     }
 
     /// <summary>Renders one node.</summary>
@@ -73,7 +97,7 @@ internal sealed class BbCodeRenderer
     {
         if (node.IsText)
         {
-            target.Add(new Run(node.Text ?? string.Empty));
+            target.Add(new Run(node.Text));
             return;
         }
 
@@ -110,9 +134,49 @@ internal sealed class BbCodeRenderer
             return;
         }
 
-        if (node.Name is "root" or "list" or "ul" or "ol")
+        if (node.Name is "list" or "ul" or "ol")
+        {
+            AddList(target, node);
+            return;
+        }
+
+        if (node.Name == "root")
         {
             AddChildren(target, node.Children);
+            return;
+        }
+
+        AddLeafOrUnknown(target, node);
+    }
+
+    /// <summary>Renders a list, numbering its items in the list's own style.</summary>
+    /// <param name="target">The output collection.</param>
+    /// <param name="node">The list node.</param>
+    private void AddList(InlineCollection target, BbCodeNode node)
+    {
+        var outerStyle = _markerStyle;
+        var outerNumber = _itemNumber;
+        _markerStyle = BbCodeTags.ListStyle(node.Name, node.Value);
+        _itemNumber = 0;
+        AddChildren(target, node.Children);
+        _markerStyle = outerStyle;
+        _itemNumber = outerNumber;
+    }
+
+    /// <summary>Renders a separator or literal text, or keeps unsupported markup visible.</summary>
+    /// <param name="target">The output collection.</param>
+    /// <param name="node">The source node.</param>
+    private void AddLeafOrUnknown(InlineCollection target, BbCodeNode node)
+    {
+        if (node.Name is "hr" or "line")
+        {
+            target.Add(new Separator());
+            return;
+        }
+
+        if (node.Name == "noparse")
+        {
+            target.Add(new Run(node.GetText()));
             return;
         }
 
@@ -180,7 +244,13 @@ internal sealed class BbCodeRenderer
             return false;
         }
 
-        target.Add(new Run("• "));
+        _itemNumber++;
+        target.Add(new Run($"{BbCodeText.ListMarker(_markerStyle, _itemNumber)} "));
+        if (node.Name == "*")
+        {
+            return true;
+        }
+
         AddChildren(target, node.Children);
         target.Add(new LineBreak());
         return true;
@@ -217,7 +287,7 @@ internal sealed class BbCodeRenderer
     /// <param name="node">The source node.</param>
     private void AddSize(InlineCollection target, BbCodeNode node)
     {
-        if (double.TryParse(node.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var size) && size > 0D)
+        if (BbCodeText.TryParseFontSize(node.Value, out var size))
         {
             AddStyledSpan(target, node, span => span.FontSize = size);
             return;
@@ -245,14 +315,14 @@ internal sealed class BbCodeRenderer
     /// <param name="node">The source node.</param>
     private void AddLink(InlineCollection target, BbCodeNode node)
     {
-        var address = LinkUtilities.GetAddress(node);
-        if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri is null || !LinkUtilities.IsAllowedScheme(uri.Scheme))
+        var label = node.GetText();
+        var address = BbCodeTags.LinkAddress(node.Name, node.Value ?? label);
+        if (!BbCodeTags.TryCreateAllowedUri(address, out var uri))
         {
             AddChildren(target, node.Children);
             return;
         }
 
-        var label = node.GetText();
         var button = new Button
         {
             Background = Brushes.Transparent,
@@ -274,25 +344,5 @@ internal sealed class BbCodeRenderer
         target.Add(new Run(node.RawOpeningTag));
         AddChildren(target, node.Children);
         target.Add(new Run($"[/{node.Name}]"));
-    }
-
-    /// <summary>Provides link-specific formatting helpers.</summary>
-    private static class LinkUtilities
-    {
-        /// <summary>Gets the URI source associated with a link node.</summary>
-        /// <param name="node">The source node.</param>
-        /// <returns>The URI text.</returns>
-        internal static string GetAddress(BbCodeNode node)
-        {
-            var address = node.Value ?? node.GetText();
-            return node.Name is "email" or "mail" && !address.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)
-                ? $"mailto:{address}"
-                : address;
-        }
-
-        /// <summary>Determines whether a URI scheme is supported.</summary>
-        /// <param name="scheme">The URI scheme.</param>
-        /// <returns>Whether the scheme is allowed.</returns>
-        internal static bool IsAllowedScheme(string scheme) => scheme is "cmd" or "http" or "https" or "mailto";
     }
 }

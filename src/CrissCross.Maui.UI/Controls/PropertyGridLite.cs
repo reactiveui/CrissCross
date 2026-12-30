@@ -2,8 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Globalization;
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 
 #if REACTIVE_SHIM
 namespace CrissCross.Reactive.Maui.UI.Controls;
@@ -20,55 +20,40 @@ public class PropertyGridLite : ContentView
         nameof(PropertyGridState),
         typeof(PropertyGridState),
         typeof(PropertyGridLite),
-        propertyChanged: static (bindable, _, newValue) => OnPropertyGridStateChanged(bindable, newValue));
+        propertyChanged: static (bindable, _, newValue) => ((PropertyGridLite)bindable).LoadState((PropertyGridState?)newValue));
 
     /// <summary>Bindable property for <see cref="UpdatePropertyCommand"/>.</summary>
     public static readonly BindableProperty UpdatePropertyCommandProperty = BindableProperty.Create(
         nameof(UpdatePropertyCommand),
         typeof(ICommand),
         typeof(PropertyGridLite),
-        propertyChanged: static (bindable, _, _) => OnCommandChanged(bindable));
+        propertyChanged: static (bindable, _, _) => ((PropertyGridLite)bindable).RaiseCommandAvailability(((PropertyGridLite)bindable).CreateCurrentState()));
 
     /// <summary>Bindable property for <see cref="CommitChangesCommand"/>.</summary>
     public static readonly BindableProperty CommitChangesCommandProperty = BindableProperty.Create(
         nameof(CommitChangesCommand),
         typeof(ICommand),
         typeof(PropertyGridLite),
-        propertyChanged: static (bindable, _, _) => OnCommandChanged(bindable));
+        propertyChanged: static (bindable, _, _) => ((PropertyGridLite)bindable).RaiseCommandAvailability(((PropertyGridLite)bindable).CreateCurrentState()));
 
     /// <summary>Bindable property for <see cref="SearchText"/>.</summary>
     public static readonly BindableProperty SearchTextProperty = BindableProperty.Create(
         nameof(SearchText),
         typeof(string),
         typeof(PropertyGridLite),
-        propertyChanged: static (bindable, _, _) => OnSearchTextChanged(bindable));
+        propertyChanged: static (bindable, _, _) => ((PropertyGridLite)bindable).Rebuild());
 
     /// <summary>The resource key for the text color.</summary>
     private const string TextColorResourceKey = "CrissCrossTextColor";
 
-    /// <summary>The resource key for the accent color.</summary>
-    private const string AccentColorResourceKey = "CrissCrossAccentColor";
-
-    /// <summary>The resource key for the color of text on accent surfaces.</summary>
-    private const string AccentTextColorResourceKey = "CrissCrossAccentTextColor";
-
     /// <summary>The resource key for the color of warning text.</summary>
     private const string WarningTextColorResourceKey = "CrissCrossWarningTextColor";
-
-    /// <summary>The left and right padding of an action button.</summary>
-    private const double ActionPaddingHorizontal = 10D;
-
-    /// <summary>The top and bottom padding of an action button.</summary>
-    private const double ActionPaddingVertical = 6D;
 
     /// <summary>The smallest width of an action button.</summary>
     private const double ActionMinimumWidth = 120D;
 
     /// <summary>The space between the main parts of the grid and between categories.</summary>
     private const double RootSpacing = 12D;
-
-    /// <summary>The top and bottom padding of the grid.</summary>
-    private const double RootPaddingVertical = 4D;
 
     /// <summary>The space between items in a category.</summary>
     private const double GroupSpacing = 8D;
@@ -82,6 +67,20 @@ public class PropertyGridLite : ContentView
     /// <summary>The top and bottom padding of a property row.</summary>
     private const double DescriptorPaddingVertical = 4D;
 
+    /// <summary>The descriptor a property row shows, or no value when the row must be made again.</summary>
+    private static readonly BindableProperty _rowDescriptorProperty = BindableProperty.CreateAttached(
+        "RowDescriptor",
+        typeof(PropertyDescriptorModel),
+        typeof(PropertyGridLite),
+        null);
+
+    /// <summary>Whether the grid is changing the editor of a property row.</summary>
+    private static readonly BindableProperty _rowIsShowingProperty = BindableProperty.CreateAttached(
+        "RowIsShowing",
+        typeof(bool),
+        typeof(PropertyGridLite),
+        false);
+
     /// <summary>The edited property descriptors, by property key.</summary>
     private readonly Dictionary<string, PropertyDescriptorModel> _editedDescriptors = [];
 
@@ -92,14 +91,18 @@ public class PropertyGridLite : ContentView
     private readonly VerticalStackLayout _groupHost = new() { Spacing = RootSpacing };
 
     /// <summary>The button that commits the edits.</summary>
-    private readonly Button _commitButton = CreateActionButton("Commit changes");
+    private readonly Button _commitButton = ActionViews.CreateButton("Commit changes", ActionMinimumWidth);
+
+    /// <summary>The command behind <see cref="CommitCommand"/>.</summary>
+    private readonly GridCommand _commitCommand;
 
     /// <summary>Initializes a new instance of the <see cref="PropertyGridLite"/> class.</summary>
     public PropertyGridLite()
     {
-        CommitCommand = new GridCommand(CommitChanges, CanCommitChanges);
-        Content = CreateLayout();
-        ApplyState(new());
+        _commitCommand = new(CommitChanges, CanCommitChanges);
+        Content = ActionViews.CreateRoot(RootSpacing, _summaryLabel, _groupHost, _commitButton);
+        var empty = new PropertyGridState();
+        ApplyState(empty, empty);
     }
 
     /// <summary>Gets or sets the state that lists the properties to show, or <see langword="null"/> for none. A new value discards earlier edits.</summary>
@@ -131,7 +134,7 @@ public class PropertyGridLite : ContentView
     }
 
     /// <summary>Gets the command that runs <see cref="CommitChanges"/>.</summary>
-    public ICommand CommitCommand { get; }
+    public ICommand CommitCommand => _commitCommand;
 
     /// <summary>Changes the value of a property. It records the edit, runs the set-value command of the descriptor if possible and rebuilds the grid.</summary>
     /// <param name="descriptorKey">The key of the property descriptor.</param>
@@ -139,38 +142,19 @@ public class PropertyGridLite : ContentView
     /// <returns><c>true</c> when the property exists and can be edited; otherwise, <c>false</c>.</returns>
     public bool EditProperty(string descriptorKey, object? value)
     {
-        var descriptor = PropertyGridState?.GetDescriptor(descriptorKey);
-        if (descriptor is not { CanEdit: true })
+        if (RecordEdit(descriptorKey, value) is null)
         {
             return false;
         }
 
-        var updatedDescriptor = descriptor.WithValue(value);
-        _editedDescriptors[updatedDescriptor.Key] = updatedDescriptor;
-        ExecuteSetValueCommand(updatedDescriptor);
-        ApplyState(CreateCurrentState());
+        Rebuild();
         return true;
     }
 
     /// <summary>Commits the edits with <see cref="CommitChangesCommand"/>, or with <see cref="UpdatePropertyCommand"/> when the first is not set.</summary>
-    /// <returns><c>true</c> when a command ran; <c>false</c> when the state cannot be committed or no command can run.</returns>
-    public bool CommitChanges()
-    {
-        var state = CreateCurrentState();
-        if (!state.CanCommit)
-        {
-            return false;
-        }
-
-        var command = CommitChangesCommand ?? UpdatePropertyCommand;
-        if (command?.CanExecute(state) != true)
-        {
-            return false;
-        }
-
-        command.Execute(state);
-        return true;
-    }
+    /// <returns><c>true</c> when a command ran; <c>false</c> when no command can run.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool CommitChanges() => CommandExecution.TryExecute(CommitChangesCommand ?? UpdatePropertyCommand, CreateCurrentState());
 
     /// <summary>Builds a grid state that includes the edited values and the search text.</summary>
     /// <returns>The new state, or an empty state when <see cref="PropertyGridState"/> is <see langword="null"/>.</returns>
@@ -191,6 +175,11 @@ public class PropertyGridLite : ContentView
         return new(descriptors, SearchText ?? state.SearchText, state.IsCommitting);
     }
 
+    /// <summary>Builds the screen reader description of a property row.</summary>
+    /// <param name="descriptor">The property descriptor.</param>
+    /// <returns>The name and value of the property.</returns>
+    internal static string DescribeRow(PropertyDescriptorModel descriptor) => $"{descriptor.DisplayName}: {descriptor.ValueDisplayText}";
+
     /// <summary>Creates a label that uses the theme text color.</summary>
     /// <param name="text">The label text.</param>
     /// <param name="fontAttributes">The font attributes.</param>
@@ -200,55 +189,6 @@ public class PropertyGridLite : ContentView
         var label = new Label { Text = text, FontAttributes = fontAttributes, VerticalTextAlignment = TextAlignment.Center };
         label.SetDynamicResource(Label.TextColorProperty, TextColorResourceKey);
         return label;
-    }
-
-    /// <summary>Creates an action button that uses the theme accent colors.</summary>
-    /// <param name="text">The button text.</param>
-    /// <returns>The configured button.</returns>
-    private static Button CreateActionButton(string text)
-    {
-        var button = new Button { Text = text, Padding = new(ActionPaddingHorizontal, ActionPaddingVertical), MinimumWidthRequest = ActionMinimumWidth };
-        button.SetDynamicResource(Button.BackgroundColorProperty, AccentColorResourceKey);
-        button.SetDynamicResource(Button.TextColorProperty, AccentTextColorResourceKey);
-        return button;
-    }
-
-    /// <summary>Discards edits and rebuilds the grid when the state changes.</summary>
-    /// <param name="bindable">The grid whose state changed. Other object types are ignored.</param>
-    /// <param name="newValue">The new state, which may be null.</param>
-    private static void OnPropertyGridStateChanged(BindableObject bindable, object? newValue)
-    {
-        if (bindable is not PropertyGridLite grid)
-        {
-            return;
-        }
-
-        grid._editedDescriptors.Clear();
-        grid.ApplyState(newValue as PropertyGridState ?? new());
-    }
-
-    /// <summary>Updates the commit button when a command property changes.</summary>
-    /// <param name="bindable">The grid whose command changed. Other object types are ignored.</param>
-    private static void OnCommandChanged(BindableObject bindable)
-    {
-        if (bindable is not PropertyGridLite grid)
-        {
-            return;
-        }
-
-        grid.RaiseCommandAvailability();
-    }
-
-    /// <summary>Rebuilds the grid when the search text changes.</summary>
-    /// <param name="bindable">The grid whose search text changed. Other object types are ignored.</param>
-    private static void OnSearchTextChanged(BindableObject bindable)
-    {
-        if (bindable is not PropertyGridLite grid)
-        {
-            return;
-        }
-
-        grid.ApplyState(grid.CreateCurrentState());
     }
 
     /// <summary>Adds a warning label to a property row for each validation message.</summary>
@@ -267,32 +207,7 @@ public class PropertyGridLite : ContentView
 
     /// <summary>Runs the set-value command of a descriptor, if it has one that can run.</summary>
     /// <param name="descriptor">The updated property descriptor.</param>
-    private static void ExecuteSetValueCommand(PropertyDescriptorModel descriptor)
-    {
-        if (descriptor.SetValueCommand?.CanExecute(descriptor) != true)
-        {
-            return;
-        }
-
-        descriptor.SetValueCommand.Execute(descriptor);
-    }
-
-    /// <summary>Finds the position of a value in the choices of a property.</summary>
-    /// <param name="descriptor">The property descriptor.</param>
-    /// <param name="value">The value to find.</param>
-    /// <returns>The zero-based position, or -1 when the value is not a choice.</returns>
-    private static int FindChoiceIndex(PropertyDescriptorModel descriptor, object? value)
-    {
-        for (var index = 0; index < descriptor.Choices.Count; index++)
-        {
-            if (Equals(descriptor.Choices[index], value))
-            {
-                return index;
-            }
-        }
-
-        return -1;
-    }
+    private static void ExecuteSetValueCommand(PropertyDescriptorModel descriptor) => _ = CommandExecution.TryExecute(descriptor.SetValueCommand, descriptor);
 
     /// <summary>Creates a label that shows a value that cannot be edited.</summary>
     /// <param name="descriptor">The property descriptor.</param>
@@ -309,53 +224,236 @@ public class PropertyGridLite : ContentView
     /// <returns>The command button.</returns>
     private static Button CreateCommandPresenter(PropertyDescriptorModel descriptor)
     {
-        var button = CreateActionButton(descriptor.DisplayName);
-        button.Command = descriptor.SetValueCommand;
-        button.CommandParameter = descriptor;
-        button.IsEnabled = descriptor.SetValueCommand?.CanExecute(descriptor) == true;
+        var button = ActionViews.CreateButton(descriptor.DisplayName, ActionMinimumWidth);
+        ShowCommand(button, descriptor);
         return button;
     }
 
-    /// <summary>Creates the grid layout with the summary, categories and commit button.</summary>
-    /// <returns>The grid layout.</returns>
-    private VerticalStackLayout CreateLayout()
+    /// <summary>Creates an empty category view with a label for the category name.</summary>
+    /// <returns>The category view.</returns>
+    private static VerticalStackLayout CreateGroupPresenter()
     {
-        var root = new VerticalStackLayout { Spacing = RootSpacing, Padding = new(0D, RootPaddingVertical) };
-        root.Children.Add(_summaryLabel);
-        root.Children.Add(_groupHost);
-        root.Children.Add(_commitButton);
-        return root;
+        var container = new VerticalStackLayout { Spacing = GroupSpacing, Padding = new(0D, GroupPaddingVertical) };
+        container.Children.Add(CreateLabel(string.Empty, FontAttributes.Bold));
+        return container;
     }
 
-    /// <summary>Rebuilds the summary, categories, button and accessibility description for a state.</summary>
-    /// <param name="state">The grid state.</param>
-    private void ApplyState(PropertyGridState state)
+    /// <summary>Checks whether a row built for one descriptor can show another by changing only its value view.</summary>
+    /// <param name="shown">The descriptor the row shows.</param>
+    /// <param name="next">The descriptor to show.</param>
+    /// <returns><c>true</c> when only the value and the commands can differ.</returns>
+    private static bool HasSameShape(PropertyDescriptorModel shown, PropertyDescriptorModel next) =>
+        shown.Key == next.Key
+        && shown.DisplayName == next.DisplayName
+        && shown.EditorKind == next.EditorKind
+        && shown.CanEdit == next.CanEdit
+        && ReferenceEquals(shown.Choices, next.Choices)
+        && ReferenceEquals(shown.ValidationMessages, next.ValidationMessages);
+
+    /// <summary>Shows the value of a descriptor in the value view of a row.</summary>
+    /// <param name="view">The value view.</param>
+    /// <param name="descriptor">The property descriptor.</param>
+    private static void ShowValue(IView view, PropertyDescriptorModel descriptor)
     {
-        _groupHost.Children.Clear();
-        _summaryLabel.Text = state.SummaryText;
-        foreach (var group in state.Categories)
+        switch (view)
         {
-            _groupHost.Children.Add(CreateGroupPresenter(group));
+            case Label label:
+            {
+                label.Text = descriptor.ValueDisplayText;
+                break;
+            }
+
+            case Button button:
+            {
+                ShowCommand(button, descriptor);
+                break;
+            }
+
+            case Switch toggle:
+            {
+                toggle.IsToggled = descriptor.Value is true;
+                break;
+            }
+
+            case Picker picker:
+            {
+                picker.SelectedIndex = EditorValues.IndexOf(descriptor.Choices, descriptor.Value);
+                break;
+            }
+
+            case DatePicker datePicker:
+            {
+                datePicker.Date = EditorValues.PickerDate(descriptor.Value, DateTime.Today);
+                break;
+            }
+
+            default:
+            {
+                ((Entry)view).Text = descriptor.ValueDisplayText;
+                break;
+            }
+        }
+    }
+
+    /// <summary>Gives a command button the set-value command of a property and asks whether it can run.</summary>
+    /// <param name="button">The command button.</param>
+    /// <param name="descriptor">The property descriptor.</param>
+    private static void ShowCommand(Button button, PropertyDescriptorModel descriptor)
+    {
+        button.Command = descriptor.SetValueCommand;
+        button.CommandParameter = descriptor;
+        button.IsEnabled = descriptor.SetValueCommand?.CanExecute(descriptor) == true;
+    }
+
+    /// <summary>Shows a descriptor in a row that is already built, when the row has the right views for it.</summary>
+    /// <param name="row">The property row.</param>
+    /// <param name="descriptor">The property descriptor.</param>
+    /// <returns><c>true</c> when the row now shows the descriptor; <c>false</c> when it must be made again.</returns>
+    private static bool TryUpdateRow(VerticalStackLayout row, PropertyDescriptorModel descriptor)
+    {
+        var shown = (PropertyDescriptorModel?)row.GetValue(_rowDescriptorProperty);
+        if (ReferenceEquals(shown, descriptor))
+        {
+            // A command can change its mind about running without the property changing.
+            if (row.Children[1] is Button button)
+            {
+                button.IsEnabled = descriptor.SetValueCommand?.CanExecute(descriptor) == true;
+            }
+
+            return true;
         }
 
-        RaiseCommandAvailability();
+        if (shown is null || !HasSameShape(shown, descriptor))
+        {
+            return false;
+        }
+
+        row.SetValue(_rowDescriptorProperty, descriptor);
+        row.SetValue(_rowIsShowingProperty, true);
+        ShowValue(row.Children[1], descriptor);
+        row.SetValue(_rowIsShowingProperty, false);
+        SemanticProperties.SetDescription(row, DescribeRow(descriptor));
+        return true;
+    }
+
+    /// <summary>Discards edits and shows a new state.</summary>
+    /// <param name="state">The new state, which may be null.</param>
+    private void LoadState(PropertyGridState? state)
+    {
+        _editedDescriptors.Clear();
+        ApplyState(state ?? new(), CreateCurrentState());
+    }
+
+    /// <summary>Brings the grid up to date with the state, the edits and the search text.</summary>
+    private void Rebuild()
+    {
+        var current = CreateCurrentState();
+        ApplyState(current, current);
+    }
+
+    /// <summary>Records an edit and runs the set-value command of the descriptor.</summary>
+    /// <param name="descriptorKey">The key of the property descriptor.</param>
+    /// <param name="value">The new value.</param>
+    /// <returns>The edited descriptor, or <see langword="null"/> when the property is missing or cannot be edited.</returns>
+    private PropertyDescriptorModel? RecordEdit(string descriptorKey, object? value)
+    {
+        var descriptor = PropertyGridState?.GetDescriptor(descriptorKey);
+        if (descriptor is not { CanEdit: true })
+        {
+            return null;
+        }
+
+        var updatedDescriptor = descriptor.WithValue(value);
+        _editedDescriptors[updatedDescriptor.Key] = updatedDescriptor;
+        ExecuteSetValueCommand(updatedDescriptor);
+        return updatedDescriptor;
+    }
+
+    /// <summary>Records an edit made in an editor, keeping the editor in place so that the user can continue to type.</summary>
+    /// <param name="descriptorKey">The key of the property descriptor.</param>
+    /// <param name="value">The new value.</param>
+    /// <param name="editor">The editor that changed.</param>
+    private void EditFromEditor(string descriptorKey, object? value, object? editor)
+    {
+        var row = ((Element)editor!).Parent as VerticalStackLayout;
+
+        // The grid itself is changing the editor, so the user has not edited anything.
+        if (row?.GetValue(_rowIsShowingProperty) is true || RecordEdit(descriptorKey, value) is not { } updated)
+        {
+            return;
+        }
+
+        if (row is not null)
+        {
+            // The editor already shows the value, so the row stays when the grid is next brought up to date.
+            row.SetValue(_rowDescriptorProperty, updated);
+            SemanticProperties.SetDescription(row, DescribeRow(updated));
+        }
+
+        var current = CreateCurrentState();
+        RefreshSummary(current, current);
+    }
+
+    /// <summary>Updates the summary, categories, button and accessibility description for a state.</summary>
+    /// <param name="shown">The state whose properties are shown.</param>
+    /// <param name="current">The state with the edited values, which the commit button receives.</param>
+    private void ApplyState(PropertyGridState shown, PropertyGridState current)
+    {
+        var categories = shown.Categories;
+        while (_groupHost.Children.Count > categories.Count)
+        {
+            _groupHost.Children.RemoveAt(_groupHost.Children.Count - 1);
+        }
+
+        for (var index = 0; index < categories.Count; index++)
+        {
+            if (index == _groupHost.Children.Count)
+            {
+                _groupHost.Children.Add(CreateGroupPresenter());
+            }
+
+            UpdateGroupPresenter((VerticalStackLayout)_groupHost.Children[index], categories[index]);
+        }
+
+        RefreshSummary(shown, current);
+    }
+
+    /// <summary>Updates the summary, button and accessibility description for a state.</summary>
+    /// <param name="shown">The state whose properties are shown.</param>
+    /// <param name="current">The state with the edited values, which the commit button receives.</param>
+    private void RefreshSummary(PropertyGridState shown, PropertyGridState current)
+    {
+        _summaryLabel.Text = shown.SummaryText;
+        RaiseCommandAvailability(current);
         SemanticProperties.SetDescription(this, _summaryLabel.Text);
     }
 
-    /// <summary>Creates the view of a category, with its name and property rows.</summary>
+    /// <summary>Shows a category in a view, keeping the rows of the properties that have not changed.</summary>
+    /// <param name="container">The category view, whose first child is the category name.</param>
     /// <param name="group">The group of property descriptors.</param>
-    /// <returns>The category view.</returns>
-    private VerticalStackLayout CreateGroupPresenter(PropertyDescriptorGroup group)
+    private void UpdateGroupPresenter(VerticalStackLayout container, PropertyDescriptorGroup group)
     {
-        var container = new VerticalStackLayout { Spacing = GroupSpacing, Padding = new(0D, GroupPaddingVertical) };
-        container.Children.Add(CreateLabel(group.Name, FontAttributes.Bold));
-        foreach (var descriptor in group.Descriptors)
+        ((Label)container.Children[0]).Text = group.Name;
+        var descriptors = group.Descriptors;
+        while (container.Children.Count > descriptors.Count + 1)
         {
-            container.Children.Add(CreateDescriptorPresenter(descriptor));
+            container.Children.RemoveAt(container.Children.Count - 1);
+        }
+
+        for (var index = 0; index < descriptors.Count; index++)
+        {
+            var descriptor = descriptors[index];
+            if (index + 1 == container.Children.Count)
+            {
+                container.Children.Add(CreateDescriptorPresenter(descriptor));
+            }
+            else if (!TryUpdateRow((VerticalStackLayout)container.Children[index + 1], descriptor))
+            {
+                container.Children[index + 1] = CreateDescriptorPresenter(descriptor);
+            }
         }
 
         SemanticProperties.SetDescription(container, group.Name);
-        return container;
     }
 
     /// <summary>Creates a row with the name, value view and validation messages of a property.</summary>
@@ -364,10 +462,11 @@ public class PropertyGridLite : ContentView
     private VerticalStackLayout CreateDescriptorPresenter(PropertyDescriptorModel descriptor)
     {
         var row = new VerticalStackLayout { Spacing = DescriptorSpacing, Padding = new(0D, DescriptorPaddingVertical) };
+        row.SetValue(_rowDescriptorProperty, descriptor);
         row.Children.Add(CreateLabel(descriptor.DisplayName, FontAttributes.None));
         row.Children.Add(CreateValuePresenter(descriptor));
         AddValidationMessages(row, descriptor);
-        SemanticProperties.SetDescription(row, $"{descriptor.DisplayName}: {descriptor.ValueDisplayText}");
+        SemanticProperties.SetDescription(row, DescribeRow(descriptor));
         return row;
     }
 
@@ -394,7 +493,7 @@ public class PropertyGridLite : ContentView
     {
         var entry = new Entry { Text = descriptor.ValueDisplayText, Keyboard = keyboard };
         entry.SetDynamicResource(Entry.TextColorProperty, TextColorResourceKey);
-        entry.TextChanged += (_, args) => _ = EditProperty(descriptor.Key, args.NewTextValue);
+        entry.TextChanged += (sender, args) => EditFromEditor(descriptor.Key, args.NewTextValue, sender);
         return entry;
     }
 
@@ -404,7 +503,7 @@ public class PropertyGridLite : ContentView
     private Switch CreateBooleanEditor(PropertyDescriptorModel descriptor)
     {
         var toggle = new Switch { IsToggled = descriptor.Value is true };
-        toggle.Toggled += (_, args) => _ = EditProperty(descriptor.Key, args.Value);
+        toggle.Toggled += (sender, args) => EditFromEditor(descriptor.Key, args.Value, sender);
         return toggle;
     }
 
@@ -417,10 +516,10 @@ public class PropertyGridLite : ContentView
         picker.SetDynamicResource(Picker.TextColorProperty, TextColorResourceKey);
         foreach (var choice in descriptor.Choices)
         {
-            picker.Items.Add(Convert.ToString(choice, CultureInfo.InvariantCulture) ?? string.Empty);
+            picker.Items.Add(EditorValues.ChoiceText(choice));
         }
 
-        picker.SelectedIndex = FindChoiceIndex(descriptor, descriptor.Value);
+        picker.SelectedIndex = EditorValues.IndexOf(descriptor.Choices, descriptor.Value);
         picker.SelectedIndexChanged += (_, _) => ApplySelectedChoice(descriptor, picker);
         return picker;
     }
@@ -430,9 +529,9 @@ public class PropertyGridLite : ContentView
     /// <returns>The editor.</returns>
     private DatePicker CreateDateEditor(PropertyDescriptorModel descriptor)
     {
-        var datePicker = new DatePicker { Date = descriptor.Value is DateTime date ? date : DateTime.Today };
+        var datePicker = new DatePicker { Date = EditorValues.PickerDate(descriptor.Value, DateTime.Today) };
         datePicker.SetDynamicResource(DatePicker.TextColorProperty, TextColorResourceKey);
-        datePicker.DateSelected += (_, args) => _ = EditProperty(descriptor.Key, args.NewDate);
+        datePicker.DateSelected += (sender, args) => EditFromEditor(descriptor.Key, args.NewDate, sender);
         return datePicker;
     }
 
@@ -441,12 +540,18 @@ public class PropertyGridLite : ContentView
     /// <param name="picker">The value list.</param>
     private void ApplySelectedChoice(PropertyDescriptorModel descriptor, Picker picker)
     {
-        if (picker.SelectedIndex < 0 || picker.SelectedIndex >= descriptor.Choices.Count)
+        if (!EditorValues.TryGetSelected(descriptor.Choices, picker.SelectedIndex, out var selected))
         {
+            // The list no longer shows the value, so the row is made again when the grid is next brought up to date.
+            if (picker.Parent is VerticalStackLayout row && row.GetValue(_rowIsShowingProperty) is false)
+            {
+                row.SetValue(_rowDescriptorProperty, null);
+            }
+
             return;
         }
 
-        _ = EditProperty(descriptor.Key, descriptor.Choices[picker.SelectedIndex]);
+        EditFromEditor(descriptor.Key, selected, picker);
     }
 
     /// <summary>Checks whether the edits can be committed.</summary>
@@ -455,9 +560,9 @@ public class PropertyGridLite : ContentView
     private bool CanCommitChanges() => CreateCurrentState().CanCommit;
 
     /// <summary>Updates the command, command parameter and enabled state of the commit button.</summary>
-    private void RefreshCommandTarget()
+    /// <param name="state">The state with the edited values.</param>
+    private void RefreshCommandTarget(PropertyGridState state)
     {
-        var state = CreateCurrentState();
         var command = CommitChangesCommand ?? UpdatePropertyCommand;
         _commitButton.Command = command;
         _commitButton.CommandParameter = state;
@@ -465,10 +570,11 @@ public class PropertyGridLite : ContentView
     }
 
     /// <summary>Updates the commit button and tells command listeners that availability may have changed.</summary>
-    private void RaiseCommandAvailability()
+    /// <param name="state">The state with the edited values.</param>
+    private void RaiseCommandAvailability(PropertyGridState state)
     {
-        RefreshCommandTarget();
-        (CommitCommand as GridCommand)?.RaiseCanExecuteChanged();
+        RefreshCommandTarget(state);
+        _commitCommand.RaiseCanExecuteChanged();
     }
 
     /// <summary>A command that runs a grid action.</summary>

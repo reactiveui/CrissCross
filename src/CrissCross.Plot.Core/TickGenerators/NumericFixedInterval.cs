@@ -6,7 +6,6 @@ namespace CrissCross.Plot.TickGenerators;
 /// <summary>Generates numeric ticks using a fixed interval.</summary>
 /// <param name="interval">The distance between adjacent ticks.</param>
 [System.Diagnostics.DebuggerDisplay("NumericFixedInterval: {Interval}")]
-[System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The optional interval default is retained for source and binary compatibility.")]
 public class NumericFixedInterval(double interval = 1) : ITickGenerator
 {
     /// <summary>Gets or sets the distance between adjacent ticks.</summary>

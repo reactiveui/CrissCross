@@ -13,7 +13,7 @@ namespace CrissCross.WinUI.UI.Tests;
 #endif
 
 /// <summary>Checks which style the check box columns of a <see cref="DataGrid"/> use.</summary>
-public sealed class DataGridTests
+public sealed partial class DataGridTests
 {
     /// <summary>A column follows the shared style until it gets a style of its own.</summary>
     /// <param name="current">The style of the column.</param>

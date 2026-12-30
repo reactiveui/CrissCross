@@ -17,6 +17,7 @@ namespace CrissCross.WinUI.UI.Controls;
 /// (including titles, messages, and icons) and can be configured to be
 /// user-dismissable or persistent.
 /// </summary>
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 [TemplateVisualState(GroupName = "OpenStates", Name = "Open")]
 [TemplateVisualState(GroupName = "OpenStates", Name = "Closed")]
 [TemplateVisualState(GroupName = "CloseButtonStates", Name = "Closable")]
@@ -25,12 +26,13 @@ namespace CrissCross.WinUI.UI.Controls;
 [TemplateVisualState(GroupName = "SeverityStates", Name = "Success")]
 [TemplateVisualState(GroupName = "SeverityStates", Name = "Warning")]
 [TemplateVisualState(GroupName = "SeverityStates", Name = "Error")]
+[Microsoft.UI.Xaml.Data.Bindable]
 public partial class InfoBar : Microsoft.UI.Xaml.Controls.ContentControl
 {
     /// <summary>Initializes a new instance of the <see cref="InfoBar"/> class.</summary>
     public InfoBar()
     {
-        DefaultStyleKey = typeof(InfoBar);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(InfoBar));
         SetValue(TemplateButtonCommandProperty, ReactiveCommand.Create<object>(_ => IsOpen = false));
     }
 
@@ -40,6 +42,21 @@ public partial class InfoBar : Microsoft.UI.Xaml.Controls.ContentControl
         base.OnApplyTemplate();
         UpdateStates();
     }
+
+    /// <summary>The default and the change callback of <see cref="IsClosable"/>.</summary>
+    /// <returns>The metadata.</returns>
+    private static PropertyMetadata IsClosableMetadata() =>
+        new(true, static (d, _) => ((InfoBar)d).UpdateStates());
+
+    /// <summary>The default and the change callback of <see cref="IsOpen"/>.</summary>
+    /// <returns>The metadata.</returns>
+    private static PropertyMetadata IsOpenMetadata() =>
+        new(false, static (d, _) => ((InfoBar)d).UpdateStates());
+
+    /// <summary>The default and the change callback of <see cref="Severity"/>.</summary>
+    /// <returns>The metadata.</returns>
+    private static PropertyMetadata SeverityMetadata() =>
+        new(InfoBarSeverity.Informational, static (d, _) => ((InfoBar)d).UpdateStates());
 
     /// <summary>Shows whether the bar is open and closable, and the look of its severity.</summary>
     private void UpdateStates()

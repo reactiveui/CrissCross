@@ -27,8 +27,9 @@ public class FixedWidth : IAxisLimitManager
     {
         var expandY = ExpandFractionY * dataRangeY.Span;
 
-        var minimumY = (dataRangeY.Min < viewRangeY.Min) ? dataRangeY.Min - expandY : viewRangeY.Min;
-        var maximumY = (dataRangeY.Max > viewRangeY.Max) ? dataRangeY.Max + expandY : viewRangeY.Max;
+        // An infinite edge means the view has not been set, so there is nothing to keep.
+        var minimumY = (dataRangeY.Min < viewRangeY.Min || double.IsInfinity(viewRangeY.Min)) ? dataRangeY.Min - expandY : viewRangeY.Min;
+        var maximumY = (dataRangeY.Max > viewRangeY.Max || double.IsInfinity(viewRangeY.Max)) ? dataRangeY.Max + expandY : viewRangeY.Max;
 
         return new(minimumY, maximumY);
     }

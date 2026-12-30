@@ -3,13 +3,15 @@
 // See the LICENSE file in the project root for full license information.
 
 using CrissCross.Plot.DataSources;
+using CrissCross.Plot.Plottables;
 using CrissCross.Tests;
 using CsCheck;
+using static CrissCross.Plot.Core.Tests.PlottableMeasureCases;
 
 namespace CrissCross.Plot.Core.Tests;
 
 /// <summary>Checks functions are drawn over the part of their range that is in view.</summary>
-public sealed class FunctionPlotPropertyTests
+public sealed partial class FunctionPlotPropertyTests
 {
     /// <summary>The largest coordinate.</summary>
     private const int Maximum = 50;
@@ -28,9 +30,9 @@ public sealed class FunctionPlotPropertyTests
             from start in Gen.Int[-Maximum, Maximum]
             from length in Gen.Int[1, Maximum]
             from isReversed in Gen.Bool
-            select (Low: (double)low, High: (double)low + width, Range: new CoordinateRange(start, start + length), IsReversed: isReversed);
+            select Drawn.Of((double)low, (double)low + width, new CoordinateRange(start, start + length), isReversed);
 
-        var checks = PropertyCheck.Holds(inputs, static input =>
+        var checks = PropertyCheck.HoldsForSlowRule(inputs, static input =>
         {
             List<double> samples = [];
             using var plot = new Plot();
@@ -39,18 +41,20 @@ public sealed class FunctionPlotPropertyTests
                 samples.Add(x);
                 return x;
             });
-            (function.MinX, function.MaxX) = (input.Range.Min, input.Range.Max);
-            plot.Axes.SetLimits(input.IsReversed ? input.High : input.Low, input.IsReversed ? input.Low : input.High, -Maximum, Maximum);
+            function.MinX = input.Third.Min;
+            function.MaxX = input.Third.Max;
+            plot.Axes.SetLimits(input.Fourth ? input.Second : input.First, input.Fourth ? input.First : input.Second, -Maximum, Maximum);
             samples.Clear();
             plot.DrawLayout();
 
-            var (first, last) = (Math.Max(input.Low, input.Range.Min), Math.Min(input.High, input.Range.Max));
+            var first = Math.Max(input.First, input.Third.Min);
+            var last = Math.Min(input.Second, input.Third.Max);
             if (first > last)
             {
                 return samples.Count is 0;
             }
 
-            var pixel = (input.High - input.Low) / plot.LastRender.DataRect.Width;
+            var pixel = (input.Second - input.First) / plot.LastRender.DataRect.Width;
             samples.Sort();
             for (var i = 1; i < samples.Count; i++)
             {
@@ -71,12 +75,13 @@ public sealed class FunctionPlotPropertyTests
     [Test]
     public async Task Limits_FitTheDrawnValues()
     {
-        var checks = PropertyCheck.Holds(Gen.Select(Gen.Int[-Maximum, Maximum], Gen.Int[1, Maximum], Gen.Int[1, Maximum]), static input =>
+        var checks = PropertyCheck.HoldsForSlowRule(Gen.Select(Gen.Int[-Maximum, Maximum], Gen.Int[1, Maximum], Gen.Int[1, Maximum], Drawn.Of), static input =>
         {
             var (offset, slope, end) = input;
             using var plot = new Plot();
             var function = plot.Add.Function(x => (slope * x) + offset);
-            (function.MinX, function.MaxX) = (0, end);
+            function.MinX = 0;
+            function.MaxX = end;
             plot.Axes.SetLimits(0, end, 0, 1);
             plot.DrawLayout();
             var limits = function.GetAxisLimits();
@@ -101,8 +106,8 @@ public sealed class FunctionPlotPropertyTests
         plot.Axes.SetLimits(Start, End, 0, 1);
         plot.DrawLayout();
         var limits = function.GetAxisLimits();
-        await Assert.That((function.MinX, function.MaxX)).IsEqualTo((Start, End));
-        await Assert.That((limits.Left, limits.Right)).IsEqualTo((Start, End));
+        await Assert.That(Drawn.Of(function.MinX, function.MaxX)).IsEqualTo(Drawn.Of(Start, End));
+        await Assert.That(Drawn.Of(limits.Left, limits.Right)).IsEqualTo(Drawn.Of(Start, End));
         await Assert.That(limits.Top).IsEqualTo(Math.Sqrt(End)).Within(Tolerance);
         await Assert.That(function.GetY(End)).IsEqualTo(Math.Sqrt(End));
     }
@@ -126,5 +131,40 @@ public sealed class FunctionPlotPropertyTests
         plot.Axes.SetLimits(Start, Start + Maximum, 0, 1);
         plot.DrawLayout();
         await Assert.That(samples).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks a function is evaluated as given and drawn only between its limits.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task FunctionPlot_DrawsItsFunctionBetweenItsLimits()
+    {
+        var checks = PropertyCheck.HoldsForSlowRule(
+            Gen.Select(
+            PlottableMeasureCases.Place,
+            PlottableMeasureCases.Place,
+            PlottableMeasureCases.Length,
+            Gen.Double[-PlottableMeasureCases.Span, PlottableMeasureCases.Span],
+            Gen.String,
+            Drawn.Of),
+            static input =>
+        {
+            var (level, from, length, x, name) = input;
+            using var plot = Picture.Blank();
+            var function = new FunctionPlot(new FunctionSource(value => (value * value) + level));
+            var flat = plot.Add.Function(_ => level);
+            flat.MinX = from;
+            flat.MaxX = from + length;
+            flat.LineColor = PlottableMeasureCases.Ink;
+            flat.LineWidth = PlottableMeasureCases.Thick;
+            flat.LegendText = name;
+            _ = plot.HideLegend();
+
+            var legend = Listed(flat);
+            return Exactly.Same(function.GetY(x), (x * x) + level)
+                && legend.Length == 1 && legend[0].LabelText == name && legend[0].LineStyle == flat.LineStyle
+                && PlottableMeasureCases.Covers(Picture.Of(plot).Find(PlottableMeasureCases.Ink), from, Math.Min(from + length, Picture.Reach), level, level, PlottableMeasureCases.Thick);
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
     }
 }

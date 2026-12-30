@@ -5,6 +5,7 @@
 using System.Collections;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Windows.Input;
 #if REACTIVELIST_REACTIVE
@@ -27,8 +28,8 @@ namespace CrissCross.WPF.UI.Controls;
 /// </summary>
 [ToolboxItem(true)]
 [System.Drawing.ToolboxBitmap(typeof(NavigationViewItem), "NavigationViewItem.bmp")]
-[TemplatePart(Name = TemplateElementChevronGrid, Type = typeof(Grid))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[TemplatePart(Name = TemplateElementChevronGrid, Type = typeof(System.Windows.Controls.Grid))]
+[DebuggerDisplay("{ToString(),nq}")]
 public partial class NavigationViewItem
     : System.Windows.Controls.Primitives.ButtonBase,
         INavigationViewItem,
@@ -65,7 +66,7 @@ public partial class NavigationViewItem
     /// <summary>Property for <see cref="Icon"/>.</summary>
     public static readonly DependencyProperty IconProperty = DependencyProperty.Register(
         nameof(Icon),
-        typeof(IconElement),
+        typeof(IIconElement),
         typeof(NavigationViewItem),
         new(null, null, IconSourceElementConverter.ConvertToIconElement));
 
@@ -83,20 +84,11 @@ public partial class NavigationViewItem
         typeof(NavigationViewItem),
         new FrameworkPropertyMetadata(NavigationCacheMode.Disabled));
 
-    /// <summary>The template element chevron grid.</summary>
-    private const string TemplateElementChevronGrid = "PART_ChevronGrid";
-
     /// <summary>The key used to set the read-only child-menu flag.</summary>
     private static readonly DependencyPropertyKey HasMenuItemsPropertyKey;
 
     /// <summary>The key used to initialize the read-only child-menu collection property.</summary>
     private static readonly DependencyPropertyKey MenuItemsPropertyKey;
-
-    /// <summary>Reactive subscriptions per instance.</summary>
-    private CompositeDisposable? _subscriptions;
-
-    /// <summary>Prevents repeated disposal of the item's subscriptions.</summary>
-    private int _disposed;
 
     /// <summary>Initializes static members of the <see cref="NavigationViewItem"/> class.</summary>
     static NavigationViewItem()
@@ -128,7 +120,6 @@ public partial class NavigationViewItem
         // Reactive lifecycle handling (avoid .Events() to keep compatibility)
         _ = Observable
             .FromEventPattern<RoutedEventHandler, RoutedEventArgs>(h => Loaded += h, h => Loaded -= h)
-            .Take(1)
             .Subscribe(_ => InitializeNavigationViewEvents());
         _ = Observable
             .FromEventPattern<RoutedEventHandler, RoutedEventArgs>(h => Unloaded += h, h => Unloaded -= h)
@@ -141,68 +132,56 @@ public partial class NavigationViewItem
     }
 
     /// <summary>Initializes a new instance of the <see cref="NavigationViewItem"/> class.</summary>
-    /// <param name="targetPageType">Target page type.</param>
-    public NavigationViewItem(Type targetPageType)
-        : this() => SetValue(TargetPageTypeProperty, targetPageType);
-
-    /// <summary>Initializes a new instance of the <see cref="NavigationViewItem"/> class.</summary>
-    /// <param name="name">Display name.</param>
-    /// <param name="targetPageType">Target page type.</param>
-    public NavigationViewItem(string name, Type targetPageType)
-        : this(targetPageType) => SetValue(ContentProperty, name);
-
-    /// <summary>Initializes a new instance of the <see cref="NavigationViewItem"/> class.</summary>
-    /// <param name="name">Display name.</param>
-    /// <param name="icon">Symbol icon.</param>
-    /// <param name="targetPageType">Target page type.</param>
-    public NavigationViewItem(string name, SymbolRegular icon, Type targetPageType)
-        : this(targetPageType)
-    {
-        SetValue(ContentProperty, name);
-        SetValue(IconProperty, new SymbolIcon { Symbol = icon });
-    }
-
-    /// <summary>Initializes a new instance of the <see cref="NavigationViewItem"/> class.</summary>
     /// <param name="name">Display name.</param>
     /// <param name="icon">Symbol icon.</param>
     /// <param name="targetPageType">Target page type.</param>
     /// <param name="menuItems">Child menu items.</param>
     public NavigationViewItem(string name, SymbolRegular icon, Type targetPageType, IList menuItems)
-        : this(name, icon, targetPageType) => SetValue(MenuItemsProperty, menuItems);
+        : this(name, icon, targetPageType)
+    {
+        // The collection property is read-only, so the children are added to it.
+        ArgumentExceptionHelper.ThrowIfNull(menuItems);
+        foreach (var item in menuItems)
+        {
+            _ = MenuItems.Add(item);
+        }
+    }
 
-    /// <summary>Initializes a new instance of the <see cref="NavigationViewItem"/> class.</summary>
-    /// <param name="name">The label to display in the menu.</param>
-    /// <param name="targetPageTag">The key used to open the destination by name.</param>
-    /// <param name="targetPageType">The page type to create for the destination.</param>
-    internal NavigationViewItem(string name, string targetPageTag, Type targetPageType)
-        : this(name, targetPageType) => TargetPageTag = targetPageTag;
+    /// <summary>Gets or sets what the view that registered this item does when the item's own menu changes.</summary>
+    internal Action? SubMenuChanged
+    {
+        get => _state.SubMenuChanged;
+        set => _state = _state with { SubMenuChanged = value };
+    }
 
     /// <summary>Gets or sets the chevron grid element from template.</summary>
-    protected Grid? ChevronGrid { get; set; }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <remarks>A template that uses a plain WPF grid works, but this property gives <see langword="null"/> for it.</remarks>
+    protected Grid? ChevronGrid
+    {
+        get => _state.ChevronGrid as Grid;
+        set => _state = _state with { ChevronGrid = value };
+    }
 
     /// <inheritdoc />
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
 
-        if (GetTemplateChild(TemplateElementChevronGrid) is not Grid chevronGrid)
+        if (GetTemplateChild(TemplateElementChevronGrid) is not System.Windows.Controls.Grid chevronGrid)
         {
             return;
         }
 
-        ChevronGrid = chevronGrid;
+        _state = _state with { ChevronGrid = chevronGrid };
     }
 
-    /// <summary>Performs application-defined tasks associated with freeing resources.</summary>
-    public void Dispose()
-    {
-        Dispose(true);
-        GC.SuppressFinalize(this);
-    }
+    /// <summary>Reports whether a position is on the chevron at the end of an item.</summary>
+    /// <param name="pointer">The horizontal position of the pointer within the item.</param>
+    /// <param name="itemWidth">The width of the item.</param>
+    /// <param name="chevronWidth">The width of the chevron.</param>
+    /// <returns><see langword="true"/> if the position is within the chevron's width of the end.</returns>
+    internal static bool IsOnChevron(double pointer, double itemWidth, double chevronWidth) =>
+        itemWidth < pointer + chevronWidth;
 
     /// <summary>Core dispose.</summary>
     /// <param name="disposing">Disposing flag.</param>
@@ -218,8 +197,8 @@ public partial class NavigationViewItem
             return;
         }
 
-        _subscriptions?.Dispose();
-        _subscriptions = null;
+        _state.Subscriptions?.Dispose();
+        _state = _state with { Subscriptions = null };
     }
 
     /// <summary>Called when the control is initialized.</summary>
@@ -233,8 +212,7 @@ public partial class NavigationViewItem
             return;
         }
 
-        var contentText = Content as string;
-        TargetPageTag = contentText ?? Content.ToString()?.ToLower().Trim() ?? string.Empty;
+        TargetPageTag = CrissCross.ControlRules.PageTags.FromContent(Content);
     }
 
     /// <summary>Click handler.</summary>
@@ -282,62 +260,63 @@ public partial class NavigationViewItem
     /// <param name="e">Mouse args.</param>
     protected override void OnMouseDown(MouseButtonEventArgs e)
     {
-        if (!HasMenuItems || e?.LeftButton != MouseButtonState.Pressed)
+        if (e is { ChangedButton: MouseButton.Left }
+            && HasMenuItems
+            && _state.ChevronGrid is { } chevron
+            && ChevronView() is { } view
+            && IsOnChevron(e.GetPosition(this).X, ActualWidth, chevron.ActualWidth))
         {
-            base.OnMouseDown(e);
+            ToggleChildren(view);
+            e.Handled = true;
             return;
         }
 
-        if (NavigationView.GetNavigationParent(this) is not { } navigationView)
-        {
-            return;
-        }
-
-        if (
-            !navigationView.IsPaneOpen
-            || navigationView.PaneDisplayMode != NavigationViewPaneDisplayMode.Left
-            || ChevronGrid is null)
-        {
-            base.OnMouseDown(e);
-            return;
-        }
-
-        var mouseOverChevron = ActualWidth < e.GetPosition(this).X + ChevronGrid.ActualWidth;
-        if (!mouseOverChevron)
-        {
-            base.OnMouseDown(e);
-            return;
-        }
-
-        IsExpanded = !IsExpanded;
-
-        UpdateActiveChildExpansion(navigationView);
-
-        e.Handled = true;
+        base.OnMouseDown(e!);
     }
 
     /// <summary>Replaces the child menu entries with the new source.</summary>
     /// <param name="d">The item whose child menu source changed.</param>
     /// <param name="e">The property change. The new source can be a collection, a single item or null.</param>
-    private static void OnMenuItemsSourceChanged(DependencyObject? d, DependencyPropertyChangedEventArgs e)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void OnMenuItemsSourceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
+        MenuEntries.Replace(((NavigationViewItem)d).MenuItems, e.NewValue);
+
+    /// <summary>Finds the owning view while it shows a chevron that can be pressed.</summary>
+    /// <returns>The view with its left pane open, or <see langword="null"/>.</returns>
+    private NavigationView? ChevronView() =>
+        NavigationView.GetNavigationParent(this) is { IsPaneOpen: true, PaneDisplayMode: NavigationViewPaneDisplayMode.Left } view
+            ? view
+            : null;
+
+    /// <summary>Opens or closes the child items.</summary>
+    /// <param name="navigationView">The view that owns the items.</param>
+    private void ToggleChildren(INavigationView navigationView)
     {
-        if (d is not NavigationViewItem navigationViewItem)
-        {
-            return;
-        }
+        IsExpanded = !IsExpanded;
+        UpdateActiveChildExpansion(navigationView);
+    }
 
-        navigationViewItem.MenuItems.Clear();
-
-        if (e.NewValue is IEnumerable newItemsSource and not string)
+    /// <summary>Moves the active mark between this item and an active child as the children open or close.</summary>
+    /// <param name="navigationView">The view that owns the items.</param>
+    private void UpdateActiveChildExpansion(INavigationView navigationView)
+    {
+        foreach (var menuItem in MenuItems)
         {
-            foreach (var item in newItemsSource)
+            if (menuItem is not INavigationViewItem { IsActive: true })
             {
-                _ = navigationViewItem.MenuItems.Add(item);
+                continue;
             }
-        }
-        else if (e.NewValue is not null)
-        {
-            _ = navigationViewItem.MenuItems.Add(e.NewValue);
+
+            if (IsExpanded)
+            {
+                Deactivate(navigationView);
+            }
+            else
+            {
+                Activate(navigationView);
+            }
+
+            return;
         }
     }
 
@@ -355,13 +334,24 @@ public partial class NavigationViewItem
                 item.NavigationViewItemParent = this;
             }
         }
+
+        SubMenuChanged?.Invoke();
     }
 
     /// <summary>Copies the parent view's pane state and subscribes to future pane changes.</summary>
     private void InitializeNavigationViewEvents()
     {
-        _subscriptions?.Dispose();
-        _subscriptions = [];
+        _state.Subscriptions?.Dispose();
+        _state = _state with { Subscriptions = [] };
+
+        // Unloading clears the children's parent, so set it again.
+        foreach (var candidate in MenuItems)
+        {
+            if (candidate is INavigationViewItem child)
+            {
+                child.NavigationViewItemParent = this;
+            }
+        }
 
         var nav = NavigationView.GetNavigationParent(this);
         if (nav is null)
@@ -376,22 +366,22 @@ public partial class NavigationViewItem
                 h => nav.PaneOpened += h,
                 h => nav.PaneOpened -= h)
             .Subscribe(_ => IsPaneOpen = true)
-            .DisposeWith(_subscriptions);
+            .DisposeWith(_state.Subscriptions);
 
         _ = Observable
             .FromEventPattern<EventHandler<RoutedEventArgs>, RoutedEventArgs>(
                 h => nav.PaneClosed += h,
                 h => nav.PaneClosed -= h)
             .Subscribe(_ => IsPaneOpen = false)
-            .DisposeWith(_subscriptions);
+            .DisposeWith(_state.Subscriptions);
     }
 
     /// <summary>Clears the parent and releases pane subscriptions when the item unloads.</summary>
     private void OnReactiveUnloaded()
     {
         NavigationViewItemParent = null;
-        _subscriptions?.Dispose();
-        _subscriptions = null;
+        _state.Subscriptions?.Dispose();
+        _state = _state with { Subscriptions = null };
     }
 
     /// <summary>Supplies the target host name to view model navigation.</summary>

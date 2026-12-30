@@ -52,53 +52,27 @@ public readonly struct AxisLimits : IEquatable<AxisLimits>
     }
 
     /// <summary>Initializes a new instance of the <see cref="AxisLimits"/> struct. The limits come from a horizontal and a vertical range.</summary>
-    /// <param name="xRange">The horizontal range.</param>
-    /// <param name="yRange">The vertical range.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "SST1305", Justification = "Parameter names are part of the public API for named-argument callers.")]
-    public AxisLimits(CoordinateRange xRange, CoordinateRange yRange)
+    /// <param name="rangeX">The horizontal range.</param>
+    /// <param name="rangeY">The vertical range.</param>
+    public AxisLimits(CoordinateRange rangeX, CoordinateRange rangeY)
     {
-        Left = xRange.IsInverted ? xRange.Max : xRange.Min;
-        Right = xRange.IsInverted ? xRange.Min : xRange.Max;
-        Bottom = yRange.IsInverted ? yRange.Max : yRange.Min;
-        Top = yRange.IsInverted ? yRange.Min : yRange.Max;
+        Left = rangeX.IsInverted ? rangeX.Max : rangeX.Min;
+        Right = rangeX.IsInverted ? rangeX.Min : rangeX.Max;
+        Bottom = rangeY.IsInverted ? rangeY.Max : rangeY.Min;
+        Top = rangeY.IsInverted ? rangeY.Min : rangeY.Max;
     }
 
     /// <summary>Initializes a new instance of the <see cref="AxisLimits"/> struct. The limits cover the data of all the plottables, which are items drawn on a plot.</summary>
     /// <param name="plottables">The plottables whose limits are included.</param>
-    public AxisLimits(IEnumerable<IPlottable> plottables)
-    {
-        ExpandingAxisLimits limits = new(plottables);
-        Left = limits.Left;
-        Right = limits.Right;
-        Bottom = limits.Bottom;
-        Top = limits.Top;
-    }
+    public AxisLimits(IEnumerable<IPlottable> plottables) => this = new ExpandingAxisLimits(plottables).AxisLimits;
 
     /// <summary>Initializes a new instance of the <see cref="AxisLimits"/> struct. The limits cover all the points.</summary>
     /// <param name="coordinates">The coordinates whose limits are included.</param>
-    public AxisLimits(IEnumerable<Coordinates> coordinates)
-    {
-        ExpandingAxisLimits limits = new();
-        limits.Expand(coordinates);
-
-        Left = limits.Left;
-        Right = limits.Right;
-        Bottom = limits.Bottom;
-        Top = limits.Top;
-    }
+    public AxisLimits(IEnumerable<Coordinates> coordinates) => this = new ExpandingAxisLimits().Including(coordinates).AxisLimits;
 
     /// <summary>Initializes a new instance of the <see cref="AxisLimits"/> struct. The limits cover the X and Y values of the 3D points. Z values are ignored.</summary>
     /// <param name="coordinates">The coordinates whose XY limits are included.</param>
-    public AxisLimits(IEnumerable<Coordinates3d> coordinates)
-    {
-        ExpandingAxisLimits limits = new();
-        limits.Expand(coordinates);
-
-        Left = limits.Left;
-        Right = limits.Right;
-        Bottom = limits.Bottom;
-        Top = limits.Top;
-    }
+    public AxisLimits(IEnumerable<Coordinates3d> coordinates) => this = new ExpandingAxisLimits().Including(coordinates).AxisLimits;
 
     /// <summary>Gets the default limits, spanning from -10 to 10 on both axes.</summary>
     public static AxisLimits Default { get; } = new(-DefaultLimit, DefaultLimit, -DefaultLimit, DefaultLimit);
@@ -188,18 +162,16 @@ public readonly struct AxisLimits : IEquatable<AxisLimits>
     public static AxisLimits FromPoint(Coordinates c) => new(c.X, c.X, c.Y, c.Y);
 
     /// <summary>Creates limits with only the vertical bounds defined.</summary>
-    /// <param name="yMin">The minimum vertical limit.</param>
-    /// <param name="yMax">The maximum vertical limit.</param>
+    /// <param name="minimumY">The minimum vertical limit.</param>
+    /// <param name="maximumY">The maximum vertical limit.</param>
     /// <returns>Limits with the specified vertical bounds and undefined horizontal bounds.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "SST1305", Justification = "Parameter names are part of the public API for named-argument callers.")]
-    public static AxisLimits VerticalOnly(double yMin, double yMax) => new(double.NaN, double.NaN, yMin, yMax);
+    public static AxisLimits VerticalOnly(double minimumY, double maximumY) => new(double.NaN, double.NaN, minimumY, maximumY);
 
     /// <summary>Creates limits with only the horizontal bounds defined.</summary>
-    /// <param name="xMin">The minimum horizontal limit.</param>
-    /// <param name="xMax">The maximum horizontal limit.</param>
+    /// <param name="minimumX">The minimum horizontal limit.</param>
+    /// <param name="maximumX">The maximum horizontal limit.</param>
     /// <returns>Limits with the specified horizontal bounds and undefined vertical bounds.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "SST1305", Justification = "Parameter names are part of the public API for named-argument callers.")]
-    public static AxisLimits HorizontalOnly(double xMin, double xMax) => new(xMin, xMax, double.NaN, double.NaN);
+    public static AxisLimits HorizontalOnly(double minimumX, double maximumX) => new(minimumX, maximumX, double.NaN, double.NaN);
 
     /// <summary>Creates limits expanded to include a point. Left and bottom are treated as the minimum values, and a limit that is NaN takes the point's value.</summary>
     /// <param name="x">The horizontal coordinate to include. NaN is ignored.</param>
@@ -240,7 +212,7 @@ public readonly struct AxisLimits : IEquatable<AxisLimits>
     public AxisLimits ExpandedToInclude(AxisLimits otherLimits)
     {
         ExpandingAxisLimits expandingLimits = new(this);
-        expandingLimits.Expand(otherLimits);
+        expandingLimits = expandingLimits.Including(otherLimits);
         return expandingLimits.AxisLimits;
     }
 
@@ -331,15 +303,17 @@ public readonly struct AxisLimits : IEquatable<AxisLimits>
             : sum * Half;
     }
 
-    /// <summary>Gets the smaller of a limit and a coordinate, ignoring one that is NaN.</summary>
+    /// <summary>Gets the smaller of a limit and a coordinate, ignoring a coordinate that is infinite or NaN.</summary>
     /// <param name="limit">The limit.</param>
     /// <param name="value">The coordinate.</param>
-    /// <returns>The smaller number, or NaN when both are NaN.</returns>
-    private static double Smaller(double limit, double value) => double.IsNaN(limit) || value < limit ? value : limit;
+    /// <returns>The smaller number, or the limit when the coordinate does not count.</returns>
+    private static double Smaller(double limit, double value) =>
+        NumericConversion.IsReal(value) && (double.IsNaN(limit) || value < limit) ? value : limit;
 
-    /// <summary>Gets the larger of a limit and a coordinate, ignoring one that is NaN.</summary>
+    /// <summary>Gets the larger of a limit and a coordinate, ignoring a coordinate that is infinite or NaN.</summary>
     /// <param name="limit">The limit.</param>
     /// <param name="value">The coordinate.</param>
-    /// <returns>The larger number, or NaN when both are NaN.</returns>
-    private static double Larger(double limit, double value) => double.IsNaN(limit) || value > limit ? value : limit;
+    /// <returns>The larger number, or the limit when the coordinate does not count.</returns>
+    private static double Larger(double limit, double value) =>
+        NumericConversion.IsReal(value) && (double.IsNaN(limit) || value > limit) ? value : limit;
 }

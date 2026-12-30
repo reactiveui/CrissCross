@@ -71,6 +71,17 @@ public sealed class GridViewLayoutTests
     public async Task GetGapOffset_AddsTheColumnsBeforeTheGap(int gapIndex, double expected) =>
         await Assert.That(GridViewLayout.GetGapOffset(_widths, gapIndex)).IsEqualTo(expected);
 
+    /// <summary>A gap index kept from a drag is the end of the row once columns are removed.</summary>
+    /// <returns>The completion of the test.</returns>
+    [Test]
+    public async Task GapOffset_StopsAtTheLastColumn()
+    {
+        const double width = 100D;
+        const int gapAfterRemovedColumns = 7;
+
+        await Assert.That(GridViewLayout.GetGapOffset([width], gapAfterRemovedColumns)).IsEqualTo(width);
+    }
+
     /// <summary>A column that moves to the right leaves its place first. The gaps beside a column do not move it.</summary>
     /// <param name="sourceIndex">The column.</param>
     /// <param name="gapIndex">The gap.</param>

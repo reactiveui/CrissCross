@@ -2,20 +2,21 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <TargetFrameworks>$(CrissCrossModernTargets)</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="..\..\examples\CrissCross.Maui.UI.Gallery\GalleryViewModel.cs" Link="Gallery\GalleryViewModel.cs" />
     <ProjectReference Include="..\..\CrissCross\CrissCross.csproj" />
-    <ProjectReference Include="..\..\CrissCross.Maui.UI\CrissCross.Maui.UI.csproj" />
     <ProjectReference Include="..\..\CrissCross.SourceGenerators\CrissCross.SourceGenerators.csproj" OutputItemType="Analyzer" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <Using Include="TUnit.Core"/>
     <Using Include="TUnit.Assertions"/>
     <Using Include="TUnit.Assertions.Extensions"/>
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\Drawn\*.cs" LinkBase="Drawn" />
+    <Compile Include="..\Shared\Generators\*.cs" LinkBase="Generators" />
+  </ItemGroup>
 </Project>

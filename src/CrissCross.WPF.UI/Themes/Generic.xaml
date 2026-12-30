@@ -1,0 +1,6 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+  <!--  The default styles WPF looks up by itself, for windows that no application dictionary styles.  -->
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="pack://application:,,,/CrissCross.WPF.UI;component/Controls/ModernWindow/ModernWindow.xaml" />
+  </ResourceDictionary.MergedDictionaries>
+</ResourceDictionary>

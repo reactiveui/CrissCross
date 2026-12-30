@@ -15,17 +15,10 @@ public partial class NavigationView
 {
     /// <summary>Attached property for <see cref="NavigationView"/>'s to get its parent.</summary>
     internal static readonly DependencyProperty NavigationParentProperty = DependencyProperty.RegisterAttached(
-        nameof(NavigationParent),
+        "NavigationParent",
         typeof(INavigationView),
         typeof(INavigationView),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.Inherits));
-
-    /// <summary>Gets the parent navigation view.</summary>
-    internal INavigationView NavigationParent
-    {
-        get => (INavigationView)GetValue(NavigationParentProperty);
-        private set => SetValue(NavigationParentProperty, value);
-    }
 
     /// <summary>Gets the NavigationView parent view for its INavigationViewItem children.</summary>
     /// <typeparam name="T">The type.</typeparam>
@@ -36,4 +29,8 @@ public partial class NavigationView
     internal static NavigationView? GetNavigationParent<T>(T navigationItem)
         where T : DependencyObject, INavigationViewItem =>
         navigationItem.GetValue(NavigationParentProperty) is NavigationView navigationView ? navigationView : null;
+
+    /// <summary>Makes this view the parent that the items below it inherit.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void BecomeNavigationParent() => SetValue(NavigationParentProperty, this);
 }

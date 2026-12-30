@@ -24,6 +24,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="CrissCross.WinUI.Reactive.Tests" />
+    <InternalsVisibleTo Include="CrissCross.WinUI.Reactive.Serial.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\CrissCross.Reactive\CrissCross.Reactive.csproj" />
   </ItemGroup>
 </Project>

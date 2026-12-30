@@ -4,6 +4,7 @@
 
 using System;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media.Animation;
 
@@ -15,84 +16,37 @@ namespace CrissCross.WinUI;
 
 /// <summary>A WinUI window whose content is supplied by a CrissCross routed view host.</summary>
 [DebuggerDisplay("NavigationWindow: {HostName}")]
-public class NavigationWindow : Window, ISetNavigation, IUseNavigation, IActivatableView, ICanActivate, IDisposable
+public partial class NavigationWindow : Window, INavigationHostWindow, IActivatableView, ICanActivate, IDisposable
 {
-    /// <summary>Publishes when the window becomes active.</summary>
-    private readonly Signal<Unit> _activated = new();
-
-    /// <summary>Publishes when the window loses activation.</summary>
-    private readonly Signal<Unit> _deactivated = new();
-
-    /// <summary>Tracks the last native window activation state.</summary>
-    private bool _isActive;
-
-    /// <summary>Indicates whether the window's navigation lifetime has ended.</summary>
-    private bool _closed;
-
-    /// <summary>Indicates whether the activation and navigation resources have been released.</summary>
-    private bool _disposed;
-
     /// <summary>Initializes a new instance of the <see cref="NavigationWindow"/> class.</summary>
     public NavigationWindow()
     {
-        NavigationFrame = new() { Name = $"CrissCrossWindow_{Guid.NewGuid():N}" };
+        NavigationFrame = NavigationWindowLifetime.CreateFrame();
         Content = NavigationFrame;
         Activated += OnWindowActivated;
-
-        // A handler of Closed can still keep the window open, so the resources stay until the window is destroyed.
-        AppWindow.Destroying += OnWindowDestroying;
+        Closed += OnWindowClosed;
     }
 
-    /// <summary>Gets the window's routed content host.</summary>
-    public ViewModelRoutedViewHost NavigationFrame { get; }
-
-    /// <summary>Gets or sets the stable route name used by this window.</summary>
-    /// <remarks>A unique name is generated on first activation if no name was supplied.</remarks>
-    public string HostName
-    {
-        get => NavigationFrame.HostName;
-        set
-        {
-            ArgumentExceptionHelper.ThrowIfNullOrWhiteSpace(value);
-            ObjectDisposedExceptionHelper.ThrowIf(_disposed, this);
-            if (string.Equals(HostName, value, StringComparison.Ordinal))
-            {
-                return;
-            }
-
-            NavigationFrame.Unregister();
-            NavigationFrame.HostName = value;
-            this.SetMainNavigationHost(NavigationFrame);
-        }
-    }
-
-    /// <summary>Gets or sets whether the window permits backwards navigation.</summary>
-    public bool? NavigateBackIsEnabled
-    {
-        get => NavigationFrame.NavigateBackIsEnabled;
-        set => NavigationFrame.NavigateBackIsEnabled = value;
-    }
-
-    /// <summary>Gets the window's back-navigation availability stream.</summary>
-    public IObservable<bool?> CanNavigateBack => NavigationFrame.CanNavigateBackObservable;
-
-    /// <summary>Gets the transitions applied to routed content.</summary>
-    public TransitionCollection? NavigationTransitions => NavigationFrame.NavigationTransitions;
+    /// <inheritdoc/>
+    string ISetNavigation.Name => RouteName;
 
     /// <inheritdoc/>
-    string ISetNavigation.Name => HostName;
+    string IUseNavigation.Name => RouteName;
 
     /// <inheritdoc/>
-    string IUseNavigation.Name => HostName;
+    string? INavigationHostWindow.Name => RouteName;
 
     /// <inheritdoc/>
-    string IUseHostedNavigation.Name => HostName;
+    string IUseHostedNavigation.Name => RouteName;
 
     /// <inheritdoc/>
     IObservable<Unit> ICanActivate.Activated => _activated;
 
     /// <inheritdoc/>
     IObservable<Unit> ICanActivate.Deactivated => _deactivated;
+
+    /// <summary>Gets the host name, or the generated name the window registers under on first activation.</summary>
+    private string RouteName => NavigationWindowLifetime.RouteName(NavigationFrame);
 
     /// <summary>Closes the window and releases the navigation and activation resources.</summary>
     public void Dispose()
@@ -101,69 +55,34 @@ public class NavigationWindow : Window, ISetNavigation, IUseNavigation, IActivat
         GC.SuppressFinalize(this);
     }
 
+    /// <summary>Publishes a change of activation state, and registers the host on activation.</summary>
+    /// <param name="window">The window.</param>
+    /// <param name="isActive">Whether the window is now active.</param>
+    internal static void ApplyActivation(NavigationWindow window, bool isActive)
+    {
+        if (!NavigationWindowLifetime.TryActivate(window, window.NavigationFrame, ref window._state, isActive, window._deactivated))
+        {
+            return;
+        }
+
+        window.OnActivated();
+        window._activated.OnNext(Unit.Default);
+    }
+
+    /// <summary>Releases the window's resources once a close has gone ahead.</summary>
+    /// <param name="window">The window.</param>
+    /// <param name="isCanceled">Whether a handler canceled the close.</param>
+    internal static void CompleteClose(NavigationWindow window, bool isCanceled)
+    {
+        if (isCanceled)
+        {
+            return;
+        }
+
+        window._state = window._state with { IsClosed = true };
+        window.Dispose(disposing: true);
+    }
+
     /// <summary>Runs before ReactiveUI publishes the activation of this window.</summary>
     protected virtual void OnActivated() { }
-
-    /// <summary>Releases the window's managed resources after it closes.</summary>
-    /// <param name="disposing">Whether managed resources should be released.</param>
-    protected virtual void Dispose(bool disposing)
-    {
-        if (!disposing || _disposed)
-        {
-            return;
-        }
-
-        _disposed = true;
-        Activated -= OnWindowActivated;
-        if (_isActive)
-        {
-            _deactivated.OnNext(Unit.Default);
-        }
-
-        NavigationFrame.Dispose();
-        _activated.Dispose();
-        _deactivated.Dispose();
-        if (_closed)
-        {
-            return;
-        }
-
-        Close();
-    }
-
-    /// <summary>Registers the host and forwards changes in the native activation state.</summary>
-    /// <param name="sender">The window raising the event.</param>
-    /// <param name="args">The native activation state.</param>
-    private void OnWindowActivated(object sender, WindowActivatedEventArgs args)
-    {
-        var isActive = args.WindowActivationState != WindowActivationState.Deactivated;
-        if (_isActive == isActive)
-        {
-            return;
-        }
-
-        _isActive = isActive;
-        if (!isActive)
-        {
-            _deactivated.OnNext(Unit.Default);
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(HostName))
-        {
-            HostName = NavigationFrame.Name;
-        }
-
-        OnActivated();
-        _activated.OnNext(Unit.Default);
-    }
-
-    /// <summary>Releases the navigation host and activation subscriptions when the window is destroyed.</summary>
-    /// <param name="sender">The frame of the window.</param>
-    /// <param name="args">The event has no data.</param>
-    private void OnWindowDestroying(Microsoft.UI.Windowing.AppWindow sender, object args)
-    {
-        _closed = true;
-        Dispose(disposing: true);
-    }
 }

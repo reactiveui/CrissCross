@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using Microsoft.UI.Xaml.Controls;
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WinUI.UI.Controls;
 #else
@@ -10,8 +12,15 @@ namespace CrissCross.WinUI.UI.Controls;
 
 /// <summary>Shows a title bar and a navigation frame with content around it in a <see cref="FluentNavigationWindow"/>.</summary>
 [DebuggerDisplay("FluentNavigationWindowChrome: {Title}")]
-public partial class FluentNavigationWindowChrome : WindowChrome
+public partial class FluentNavigationWindowChrome : ContentControl, IWindowChrome
 {
+    /// <summary>Property for <see cref="Title"/>.</summary>
+    public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(
+        nameof(Title),
+        typeof(string),
+        typeof(FluentNavigationWindowChrome),
+        new(string.Empty));
+
     /// <summary>Property for <see cref="TitleIcon"/>.</summary>
     public static readonly DependencyProperty TitleIconProperty = DependencyProperty.Register(
         nameof(TitleIcon),
@@ -97,7 +106,14 @@ public partial class FluentNavigationWindowChrome : WindowChrome
         new(null));
 
     /// <summary>Initializes a new instance of the <see cref="FluentNavigationWindowChrome"/> class.</summary>
-    public FluentNavigationWindowChrome() => DefaultStyleKey = typeof(FluentNavigationWindowChrome);
+    public FluentNavigationWindowChrome() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(FluentNavigationWindowChrome));
+
+    /// <inheritdoc/>
+    public string Title
+    {
+        get => (string)GetValue(TitleProperty);
+        set => SetValue(TitleProperty, value);
+    }
 
     /// <summary>Gets or sets the icon shown in the title bar.</summary>
     public ImageSource? TitleIcon
@@ -182,4 +198,7 @@ public partial class FluentNavigationWindowChrome : WindowChrome
         get => (ViewModelRoutedViewHost?)GetValue(NavigationFrameProperty);
         set => SetValue(NavigationFrameProperty, value);
     }
+
+    /// <inheritdoc/>
+    ContentControl IWindowChrome.Element => this;
 }

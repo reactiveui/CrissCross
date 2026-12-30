@@ -9,13 +9,9 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>A round, glossy toggle button.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class GelToggleButton : CommonToggleButtonBase
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
+public partial class GelToggleButton : Microsoft.UI.Xaml.Controls.Primitives.ToggleButton
 {
     /// <summary>Initializes a new instance of the <see cref="GelToggleButton"/> class.</summary>
-    public GelToggleButton() => DefaultStyleKey = typeof(GelToggleButton);
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    public GelToggleButton() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(GelToggleButton));
 }

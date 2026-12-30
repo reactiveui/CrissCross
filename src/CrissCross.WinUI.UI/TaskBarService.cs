@@ -2,7 +2,10 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using Microsoft.UI;
+using Microsoft.UI.Windowing;
 using WinRT.Interop;
+using Windows.Foundation;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WinUI.UI;
@@ -16,6 +19,17 @@ public class TaskBarService : ITaskBarService
 {
     /// <summary>The last state that the taskbar accepted for each window.</summary>
     private readonly Dictionary<nint, TaskBarProgressState> _progressStates = [];
+
+    /// <summary>Runs an action when the window of a handle closes.</summary>
+    private readonly Action<nint, Action> _watchClose;
+
+    /// <summary>Initializes a new instance of the <see cref="TaskBarService"/> class.</summary>
+    public TaskBarService()
+        : this(WatchClose) { }
+
+    /// <summary>Initializes a new instance of the <see cref="TaskBarService"/> class.</summary>
+    /// <param name="watchClose">Runs an action when the window of a handle closes.</param>
+    internal TaskBarService(Action<nint, Action> watchClose) => _watchClose = watchClose;
 
     /// <inheritdoc />
     public virtual TaskBarProgressState GetState(nint windowHandle) =>
@@ -57,9 +71,34 @@ public class TaskBarService : ITaskBarService
     /// <param name="windowHandle">The native handle of the window.</param>
     /// <param name="progressState">The accepted state.</param>
     /// <returns>Always <see langword="true"/>.</returns>
-    private bool Remember(nint windowHandle, TaskBarProgressState progressState)
+    internal bool Remember(nint windowHandle, TaskBarProgressState progressState)
     {
+        var isNew = !_progressStates.ContainsKey(windowHandle);
         _progressStates[windowHandle] = progressState;
+        if (isNew)
+        {
+            _watchClose(windowHandle, () => _progressStates.Remove(windowHandle));
+        }
+
         return true;
+    }
+
+    /// <summary>Runs an action when the window of a handle is destroyed.</summary>
+    /// <param name="windowHandle">The native handle of the window.</param>
+    /// <param name="closed">The action.</param>
+    private static void WatchClose(nint windowHandle, Action closed)
+    {
+        if (AppWindow.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(windowHandle)) is not { } appWindow)
+        {
+            return;
+        }
+
+        TypedEventHandler<AppWindow, object>? destroying = null;
+        destroying = (sender, _) =>
+        {
+            sender.Destroying -= destroying;
+            closed();
+        };
+        appWindow.Destroying += destroying;
     }
 }

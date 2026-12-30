@@ -72,8 +72,8 @@ public class Bracket : IPlottable
 
         Vector2 coordinateVector = new((float)(x2 - x1), (float)(y2 - y1));
         Vector2 pixelVector = new((float)(coordinateVector.X * pixelsPerUnitX), (float)(coordinateVector.Y * pixelsPerUnitY));
-        (Vector2 clockwiseNormal, Vector2 counterClockwiseNormal, Vector2 antiNormal) = GetEdgeVectors(pixelVector, coordinateVector);
-        var edgeVector = LabelCounterClockwise ? counterClockwiseNormal : clockwiseNormal;
+        var normals = GetEdgeVectors(pixelVector, coordinateVector);
+        var edgeVector = LabelCounterClockwise ? normals.CounterClockwise : normals.Clockwise;
 
         var globalTranslation = edgeVector * EdgeLength;
         rp.CanvasState.Translate(new(globalTranslation.X, globalTranslation.Y));
@@ -96,14 +96,14 @@ public class Bracket : IPlottable
             return;
         }
 
-        RenderLabel(rp, coordinateVector, edgeVector, antiNormal, pixelsPerUnitX, pixelsPerUnitY, bracketHeadTranslation);
+        RenderLabel(rp, coordinateVector, edgeVector, normals.Anti, pixelsPerUnitX, pixelsPerUnitY, bracketHeadTranslation);
     }
 
     /// <summary>Calculates the two possible edge directions for the bracket.</summary>
     /// <param name="pixelVector">The bracket base vector in pixels.</param>
     /// <param name="coordinateVector">The bracket base vector in coordinates.</param>
     /// <returns>The clockwise and counter-clockwise directions and the anti-normal vector.</returns>
-    private static (Vector2 ClockwiseNormal, Vector2 CounterClockwiseNormal, Vector2 AntiNormal) GetEdgeVectors(Vector2 pixelVector, Vector2 coordinateVector)
+    private static EdgeNormals GetEdgeVectors(Vector2 pixelVector, Vector2 coordinateVector)
     {
         var direction = Vector2.Normalize(pixelVector);
         if (coordinateVector.X < 0 || (coordinateVector.X == 0 && coordinateVector.Y < 0))
@@ -115,7 +115,7 @@ public class Bracket : IPlottable
         var antiNormal = Vector2.Negate(normal);
         var clockwiseNormal = AngleBetweenVectors(direction, normal) > 0 ? normal : antiNormal;
         var counterClockwiseNormal = normal == clockwiseNormal ? antiNormal : normal;
-        return (clockwiseNormal, counterClockwiseNormal, antiNormal);
+        return new(clockwiseNormal, counterClockwiseNormal, antiNormal);
     }
 
     /// <summary>Calculates the angle between two normalized vectors.</summary>

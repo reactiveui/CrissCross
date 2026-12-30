@@ -36,21 +36,21 @@ namespace CrissCross.Avalonia.UI;
 /// );
 /// </code>
 /// </example>
-[System.Diagnostics.DebuggerDisplay("ContentDialogService: {_contentPresenter}")]
+[System.Diagnostics.DebuggerDisplay("ContentDialogService: {_state.ContentPresenter}")]
 public class ContentDialogService : IContentDialogService
 {
-    /// <summary>The presenter that hosts dialogs, or <see langword="null"/> until one is set.</summary>
-    private ContentPresenter? _contentPresenter;
+    /// <summary>Where dialogs are shown.</summary>
+    private ContentDialogServiceState _state;
 
     /// <inheritdoc/>
-    public void SetContentPresenter(ContentPresenter contentPresenter) => _contentPresenter = contentPresenter;
+    public void SetContentPresenter(ContentPresenter contentPresenter) => _state = new(contentPresenter);
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentNullException">No content presenter has been set.</exception>
-    public ContentPresenter GetContentPresenter() => _contentPresenter switch
+    public ContentPresenter GetContentPresenter() => _state.ContentPresenter switch
     {
         null => throw new ArgumentNullException("The ContentPresenter didn't set previously."),
-        _ => _contentPresenter
+        var presenter => presenter
     };
 
     /// <inheritdoc/>
@@ -58,16 +58,16 @@ public class ContentDialogService : IContentDialogService
     /// <exception cref="InvalidOperationException">The dialog already uses a different content presenter from the one set on this service.</exception>
     public Task<ContentDialogResult> ShowAsync(ContentDialog dialog, CancellationToken cancellationToken)
     {
-        if (_contentPresenter is null)
+        if (_state.ContentPresenter is not { } presenter)
         {
             throw new ArgumentNullException("The ContentPresenter didn't set previously.");
         }
 
         ArgumentExceptionHelper.ThrowIfNull(dialog);
 
-        dialog.ContentPresenter ??= _contentPresenter;
+        dialog.ContentPresenter ??= presenter;
 
-        if (!object.Equals(dialog.ContentPresenter, _contentPresenter))
+        if (!object.Equals(dialog.ContentPresenter, presenter))
         {
             throw new InvalidOperationException("The ContentPresenter is not the same as the previously set.");
         }

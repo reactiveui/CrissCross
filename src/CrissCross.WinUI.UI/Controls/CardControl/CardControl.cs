@@ -17,7 +17,7 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Displays a clickable card with a header, content and an optional icon.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 [TemplateVisualState(GroupName = "IconStates", Name = "IconAndContent")]
 [TemplateVisualState(GroupName = "IconStates", Name = "IconOnly")]
 [TemplateVisualState(GroupName = "IconStates", Name = "NoIcon")]
@@ -40,7 +40,7 @@ public partial class CardControl : Microsoft.UI.Xaml.Controls.Button, IIconContr
         new(null, static (d, _) => ((CardControl)d).UpdateStates()));
 
     /// <summary>Initializes a new instance of the <see cref="CardControl"/> class.</summary>
-    public CardControl() => DefaultStyleKey = typeof(CardControl);
+    public CardControl() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(CardControl));
 
     /// <summary>Gets or sets the header content for the card. The default is no header.</summary>
     [Bindable(true)]
@@ -58,10 +58,6 @@ public partial class CardControl : Microsoft.UI.Xaml.Controls.Button, IIconContr
         get => (IconElement)GetValue(IconProperty);
         set => SetValue(IconProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <summary>Creates the accessibility peer for this card.</summary>
     /// <returns>A peer that exposes the card to Windows UI Automation.</returns>

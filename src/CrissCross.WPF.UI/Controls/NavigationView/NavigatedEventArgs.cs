@@ -12,13 +12,9 @@ namespace CrissCross.WPF.UI.Controls;
 /// <param name="routedEvent">The routed <c>Navigated</c> event identifier.</param>
 /// <param name="source">The object that raised the event.</param>
 /// <seealso cref="RoutedEventArgs" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class NavigatedEventArgs(RoutedEvent routedEvent, object source) : RoutedEventArgs(routedEvent, source)
 {
     /// <summary>Gets the page that the navigation request accepted.</summary>
     public required object Page { get; init; }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

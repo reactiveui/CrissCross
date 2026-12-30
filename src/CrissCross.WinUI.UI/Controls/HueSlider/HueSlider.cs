@@ -2,11 +2,12 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices.WindowsRuntime;
-using Microsoft.UI.Input;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.Foundation;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WinUI.UI;
@@ -15,7 +16,7 @@ namespace CrissCross.WinUI.UI;
 #endif
 
 /// <summary>Selects a hue on a color circle.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 [TemplatePart(Name = PartRing, Type = typeof(Microsoft.UI.Xaml.Controls.Image))]
 [TemplatePart(Name = PartHitTarget, Type = typeof(FrameworkElement))]
 [TemplatePart(Name = PartMarkerRotation, Type = typeof(RotateTransform))]
@@ -56,14 +57,8 @@ public sealed partial class HueSlider : Control
     /// <summary>The pixels of the ring, which are the same for each control.</summary>
     private static readonly Lazy<byte[]> RingPixels = new(static () => HueRing.CreatePixels(RingSize));
 
-    /// <summary>The template part that takes the pointer input.</summary>
-    private FrameworkElement? _hitTarget;
-
-    /// <summary>The template part that turns the marker.</summary>
-    private RotateTransform? _markerRotation;
-
-    /// <summary>True while the user drags the marker.</summary>
-    private bool _isDragging;
+    /// <summary>The values that change.</summary>
+    private HueSliderState _state;
 
     /// <summary>Initializes a new instance of the <see cref="HueSlider"/> class.</summary>
     public HueSlider() => DefaultStyleKey = typeof(HueSlider);
@@ -82,33 +77,69 @@ public sealed partial class HueSlider : Control
         set => SetValue(SmallChangeProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <summary>Starts a drag and selects the hue under the pointer.</summary>
+    /// <param name="slider">The slider.</param>
+    /// <param name="isCaptured">Whether the pointer was captured, so that it can be dragged.</param>
+    /// <param name="size">The size of the ring.</param>
+    /// <param name="position">The position of the pointer in the ring.</param>
+    internal static void HandlePress(HueSlider slider, bool isCaptured, Size size, Point position)
+    {
+        slider._state = slider._state with { IsDragging = isCaptured };
+        SelectHue(slider, size, position);
+    }
+
+    /// <summary>Selects the hue under a pointer that is being dragged.</summary>
+    /// <param name="slider">The slider.</param>
+    /// <param name="size">The size of the ring.</param>
+    /// <param name="position">The position of the pointer in the ring.</param>
+    /// <returns>True when the pointer is being dragged.</returns>
+    internal static bool HandleMove(HueSlider slider, Size size, Point position)
+    {
+        if (!slider._state.IsDragging)
+        {
+            return false;
+        }
+
+        SelectHue(slider, size, position);
+        return true;
+    }
+
+    /// <summary>Ends a drag.</summary>
+    /// <param name="slider">The slider.</param>
+    internal static void EndDrag(HueSlider slider) => slider._state = slider._state with { IsDragging = false };
+
+    /// <summary>Turns the hue by the small change for each notch of the mouse wheel.</summary>
+    /// <param name="slider">The slider.</param>
+    /// <param name="delta">The distance the wheel turned.</param>
+    internal static void HandleWheel(HueSlider slider, int delta) =>
+        slider.Value = HueRing.Turn(slider.Value, slider.SmallChange * delta / MouseWheelDelta);
 
     /// <inheritdoc />
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        if (_hitTarget is not null)
+        if (_state.HitTarget is not null)
         {
-            _hitTarget.PointerPressed -= OnTargetPointerPressed;
-            _hitTarget.PointerMoved -= OnTargetPointerMoved;
-            _hitTarget.PointerReleased -= OnTargetPointerReleased;
-            _hitTarget.PointerCaptureLost -= OnTargetPointerCaptureLost;
-            _hitTarget.PointerWheelChanged -= OnTargetPointerWheelChanged;
+            _state.HitTarget.PointerPressed -= OnTargetPointerPressed;
+            _state.HitTarget.PointerMoved -= OnTargetPointerMoved;
+            _state.HitTarget.PointerReleased -= OnTargetPointerReleased;
+            _state.HitTarget.PointerCaptureLost -= OnTargetPointerCaptureLost;
+            _state.HitTarget.PointerWheelChanged -= OnTargetPointerWheelChanged;
         }
 
-        _isDragging = false;
-        _hitTarget = GetTemplateChild(PartHitTarget) as FrameworkElement;
-        _markerRotation = GetTemplateChild(PartMarkerRotation) as RotateTransform;
-        if (_hitTarget is not null)
+        _state = _state with
         {
-            _hitTarget.PointerPressed += OnTargetPointerPressed;
-            _hitTarget.PointerMoved += OnTargetPointerMoved;
-            _hitTarget.PointerReleased += OnTargetPointerReleased;
-            _hitTarget.PointerCaptureLost += OnTargetPointerCaptureLost;
-            _hitTarget.PointerWheelChanged += OnTargetPointerWheelChanged;
+            IsDragging = false,
+            HitTarget = GetTemplateChild(PartHitTarget) as FrameworkElement,
+            MarkerRotation = GetTemplateChild(PartMarkerRotation) as RotateTransform,
+        };
+        if (_state.HitTarget is not null)
+        {
+            _state.HitTarget.PointerPressed += OnTargetPointerPressed;
+            _state.HitTarget.PointerMoved += OnTargetPointerMoved;
+            _state.HitTarget.PointerReleased += OnTargetPointerReleased;
+            _state.HitTarget.PointerCaptureLost += OnTargetPointerCaptureLost;
+            _state.HitTarget.PointerWheelChanged += OnTargetPointerWheelChanged;
         }
 
         if (GetTemplateChild(PartRing) is Microsoft.UI.Xaml.Controls.Image ring)
@@ -121,79 +152,76 @@ public sealed partial class HueSlider : Control
         UpdateMarker();
     }
 
-    /// <summary>Captures the pointer and selects the hue at the pressed position.</summary>
-    /// <param name="sender">The part that takes the pointer input.</param>
-    /// <param name="e">The event data.</param>
+    /// <summary>Selects the hue at a position on the ring. The centre of the ring has none.</summary>
+    /// <param name="slider">The slider.</param>
+    /// <param name="size">The size of the ring.</param>
+    /// <param name="position">The position in the ring.</param>
+    private static void SelectHue(HueSlider slider, Size size, Point position)
+    {
+        if (HueRing.GetHue(position.X - (size.Width * Half), position.Y - (size.Height * Half)) is not { } hue)
+        {
+            return;
+        }
+
+        slider.Value = hue;
+    }
+
+    /// <summary>Passes on a press.</summary>
+    /// <param name="sender">The hit target.</param>
+    /// <param name="e">The pointer data.</param>
+    [ExcludeFromCodeCoverage]
     private void OnTargetPointerPressed(object sender, PointerRoutedEventArgs e)
     {
         var target = (FrameworkElement)sender;
-        _isDragging = target.CapturePointer(e.Pointer);
-        SelectHue(target, e.GetCurrentPoint(target));
+        HandlePress(this, target.CapturePointer(e.Pointer), new(target.ActualWidth, target.ActualHeight), e.GetCurrentPoint(target).Position);
         e.Handled = true;
     }
 
-    /// <summary>Selects the hue at the pointer while the user drags.</summary>
-    /// <param name="sender">The part that takes the pointer input.</param>
-    /// <param name="e">The event data.</param>
+    /// <summary>Passes on a move.</summary>
+    /// <param name="sender">The hit target.</param>
+    /// <param name="e">The pointer data.</param>
+    [ExcludeFromCodeCoverage]
     private void OnTargetPointerMoved(object sender, PointerRoutedEventArgs e)
     {
-        if (!_isDragging)
-        {
-            return;
-        }
-
         var target = (FrameworkElement)sender;
-        SelectHue(target, e.GetCurrentPoint(target));
-        e.Handled = true;
+        e.Handled = HandleMove(this, new(target.ActualWidth, target.ActualHeight), e.GetCurrentPoint(target).Position);
     }
 
-    /// <summary>Stops the drag.</summary>
-    /// <param name="sender">The part that takes the pointer input.</param>
-    /// <param name="e">The event data.</param>
+    /// <summary>Passes on a release.</summary>
+    /// <param name="sender">The hit target.</param>
+    /// <param name="e">The pointer data.</param>
+    [ExcludeFromCodeCoverage]
     private void OnTargetPointerReleased(object sender, PointerRoutedEventArgs e)
     {
-        _isDragging = false;
+        EndDrag(this);
         ((UIElement)sender).ReleasePointerCapture(e.Pointer);
     }
 
-    /// <summary>Stops the drag when another element takes the pointer.</summary>
-    /// <param name="sender">The part that takes the pointer input.</param>
-    /// <param name="e">The event data.</param>
-    private void OnTargetPointerCaptureLost(object sender, PointerRoutedEventArgs e) => _isDragging = false;
+    /// <summary>Passes on a lost capture.</summary>
+    /// <param name="sender">The hit target.</param>
+    /// <param name="e">The pointer data.</param>
+    [ExcludeFromCodeCoverage]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnTargetPointerCaptureLost(object sender, PointerRoutedEventArgs e) => EndDrag(this);
 
-    /// <summary>Changes the hue by the wheel step and wraps it around the color circle.</summary>
-    /// <param name="sender">The part that takes the pointer input.</param>
-    /// <param name="e">The event data.</param>
+    /// <summary>Passes on a turn of the mouse wheel.</summary>
+    /// <param name="sender">The hit target.</param>
+    /// <param name="e">The pointer data.</param>
+    [ExcludeFromCodeCoverage]
     private void OnTargetPointerWheelChanged(object sender, PointerRoutedEventArgs e)
     {
-        var delta = e.GetCurrentPoint((UIElement)sender).Properties.MouseWheelDelta;
-        Value = HueRing.Turn(Value, SmallChange * delta / MouseWheelDelta);
+        HandleWheel(this, e.GetCurrentPoint((UIElement)sender).Properties.MouseWheelDelta);
         e.Handled = true;
-    }
-
-    /// <summary>Selects the hue at a position. The center of the circle has no hue and changes nothing.</summary>
-    /// <param name="target">The part that takes the pointer input.</param>
-    /// <param name="point">The pointer.</param>
-    private void SelectHue(FrameworkElement target, PointerPoint point)
-    {
-        var x = point.Position.X - (target.ActualWidth * Half);
-        var y = point.Position.Y - (target.ActualHeight * Half);
-        if (HueRing.GetHue(x, y) is not { } hue)
-        {
-            return;
-        }
-
-        Value = hue;
     }
 
     /// <summary>Turns the marker to the selected hue.</summary>
     private void UpdateMarker()
     {
-        if (_markerRotation is null)
+        if (_state.MarkerRotation is null)
         {
             return;
         }
 
-        _markerRotation.Angle = Value;
+        _state.MarkerRotation.Angle = Value;
     }
 }

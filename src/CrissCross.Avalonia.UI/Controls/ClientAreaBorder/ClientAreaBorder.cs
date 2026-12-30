@@ -9,7 +9,7 @@ namespace CrissCross.Avalonia.UI.Controls;
 #endif
 
 /// <summary>Represents a border control for window client area customization.</summary>
-public class ClientAreaBorder : Border
+public class ClientAreaBorder : global::Avalonia.Controls.Border
 {
     // Inherits from Border for client area customization
 }

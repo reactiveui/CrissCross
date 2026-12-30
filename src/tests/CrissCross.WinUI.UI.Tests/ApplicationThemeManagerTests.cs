@@ -8,12 +8,14 @@ using Windows.UI;
 
 #if REACTIVE_SHIM
 using CrissCross.Reactive.WinUI.UI.Appearance;
+using CrissCross.Reactive.WinUI.UI.Controls;
 using CrissCross.Reactive.WinUI.UI.Markup;
 using ApplicationTheme = CrissCross.Reactive.WinUI.UI.Appearance.ApplicationTheme;
 
 namespace CrissCross.Reactive.WinUI.UI.Tests;
 #else
 using CrissCross.WinUI.UI.Appearance;
+using CrissCross.WinUI.UI.Controls;
 using CrissCross.WinUI.UI.Markup;
 using ApplicationTheme = CrissCross.WinUI.UI.Appearance.ApplicationTheme;
 
@@ -21,7 +23,7 @@ namespace CrissCross.WinUI.UI.Tests;
 #endif
 
 /// <summary>Checks that <see cref="ApplicationThemeManager"/> changes the resources of the application.</summary>
-public sealed class ApplicationThemeManagerTests
+public sealed partial class ApplicationThemeManagerTests
 {
     /// <summary>The key of the accent color.</summary>
     private const string AccentColorKey = "SystemAccentColor";
@@ -39,21 +41,18 @@ public sealed class ApplicationThemeManagerTests
     public async Task Apply_LoadsTheTheme(ApplicationTheme theme)
     {
         var applied = ApplicationTheme.Unknown;
-        await WinUiThread.Run(() =>
+        var previous = ApplicationThemeManager.GetAppTheme();
+        try
         {
-            var previous = ApplicationThemeManager.GetAppTheme();
-            try
-            {
-                ApplicationThemeManager.Apply(theme);
-                applied = FindThemes().Theme;
-            }
-            finally
-            {
-                ApplicationThemeManager.Apply(previous);
-            }
+            ApplicationThemeManager.Apply(theme);
+            applied = FindThemes().Theme;
+        }
+        finally
+        {
+            ApplicationThemeManager.Apply(previous);
+        }
 
-            return Task.CompletedTask;
-        });
+        _ = Task.CompletedTask;
 
         await Assert.That(applied).IsEqualTo(theme);
     }
@@ -69,23 +68,20 @@ public sealed class ApplicationThemeManagerTests
         var accent = Color.FromArgb(byte.MaxValue, 0, 0, byte.MaxValue);
         var color = default(Color);
         var brush = default(Color);
-        await WinUiThread.Run(() =>
+        var previous = ApplicationAccentColorManager.SystemAccent;
+        try
         {
-            var previous = ApplicationAccentColorManager.SystemAccent;
-            try
-            {
-                ApplicationAccentColorManager.Apply(accent, ApplicationThemeManager.GetAppTheme());
-                var theme = (ResourceDictionary)FindThemes().ThemeDictionaries[key];
-                color = (Color)theme[AccentColorKey];
-                brush = ((SolidColorBrush)theme[AccentBrushKey]).Color;
-            }
-            finally
-            {
-                ApplicationAccentColorManager.Apply(previous, ApplicationThemeManager.GetAppTheme());
-            }
+            ApplicationAccentColorManager.Apply(accent, ApplicationThemeManager.GetAppTheme());
+            var theme = (ResourceDictionary)FindThemes().ThemeDictionaries[key];
+            color = (Color)theme[AccentColorKey];
+            brush = ((SolidColorBrush)theme[AccentBrushKey]).Color;
+        }
+        finally
+        {
+            ApplicationAccentColorManager.Apply(previous, ApplicationThemeManager.GetAppTheme());
+        }
 
-            return Task.CompletedTask;
-        });
+        _ = Task.CompletedTask;
 
         await Assert.That(color).IsEqualTo(accent);
         await Assert.That(brush).IsEqualTo(accent);
@@ -100,28 +96,66 @@ public sealed class ApplicationThemeManagerTests
         var highContrast = default(Color);
         var expected = default(Color);
         var after = default(Color);
-        await WinUiThread.Run(async () =>
+        var previous = ApplicationThemeManager.GetAppTheme();
+        try
         {
-            var previous = ApplicationThemeManager.GetAppTheme();
-            try
-            {
-                ApplicationThemeManager.Apply(ApplicationTheme.Dark);
-                before = await ReadButtonColor();
-                ApplicationThemeManager.Apply(ApplicationTheme.HighContrast);
-                highContrast = await ReadButtonColor();
-                expected = ((SolidColorBrush)((ResourceDictionary)FindThemes().ThemeDictionaries["HighContrast"])["ButtonBackground"]).Color;
-                ApplicationThemeManager.Apply(ApplicationTheme.Dark);
-                after = await ReadButtonColor();
-            }
-            finally
-            {
-                ApplicationThemeManager.Apply(previous);
-            }
-        });
+            ApplicationThemeManager.Apply(ApplicationTheme.Dark);
+            before = await ReadButtonColor();
+            ApplicationThemeManager.Apply(ApplicationTheme.HighContrast);
+            highContrast = await ReadButtonColor();
+            expected = ((SolidColorBrush)((ResourceDictionary)FindThemes().ThemeDictionaries["HighContrast"])["ButtonBackground"]).Color;
+            ApplicationThemeManager.Apply(ApplicationTheme.Dark);
+            after = await ReadButtonColor();
+        }
+        finally
+        {
+            ApplicationThemeManager.Apply(previous);
+        }
 
         await Assert.That(highContrast).IsEqualTo(expected);
         await Assert.That(before).IsNotEqualTo(expected);
         await Assert.That(after).IsEqualTo(before);
+    }
+
+    /// <summary>Themes are applied to elements and reported, and an unknown theme changes nothing.</summary>
+    /// <returns>The completion of the test.</returns>
+    [Test]
+    public async Task Themes_AreAppliedAndCompared()
+    {
+        var seen = string.Empty;
+        var element = new Grid();
+        var previous = ApplicationThemeManager.GetAppTheme();
+        await TestWindow.Show(element, () =>
+        {
+            List<ApplicationTheme> changes = [];
+            EventHandler<ThemeChangedEventArgs> onChanged = (_, args) => changes.Add(args.CurrentApplicationTheme);
+            ApplicationThemeManager.Changed += onChanged;
+            try
+            {
+                ApplicationThemeManager.Apply(ApplicationTheme.HighContrast);
+                var contrast = ApplicationThemeManager.IsHighContrast();
+                ApplicationThemeManager.Apply(ApplicationTheme.Dark, WindowBackdropType.None);
+                ApplicationThemeManager.Apply(element);
+                ApplicationThemeManager.Apply(element);
+                var dark = element.RequestedTheme;
+                ApplicationThemeManager.Apply(ApplicationTheme.Light, WindowBackdropType.Mica, false);
+                ApplicationThemeManager.Apply(element);
+                ApplicationThemeManager.Apply((FrameworkElement?)null);
+                ApplicationThemeManager.Apply(ApplicationTheme.Unknown);
+                var unknown = ApplicationThemeManager.GetAppTheme();
+                ApplicationThemeManager.ApplySystemTheme();
+                var follows = ApplicationThemeManager.IsAppMatchesSystem();
+                var one = ApplicationThemeManager.IsMatchedDark() ^ ApplicationThemeManager.IsMatchedLight();
+                seen = $"{contrast} {dark} {element.RequestedTheme} {unknown} {follows} {one || ApplicationThemeManager.IsHighContrast()} {changes.Count >= 3}";
+            }
+            finally
+            {
+                ApplicationThemeManager.Changed -= onChanged;
+                ApplicationThemeManager.Apply(previous);
+            }
+        });
+
+        await Assert.That(seen).IsEqualTo("True Dark Light Light True True True");
     }
 
     /// <summary>Shows a button in the dark theme and reads its background.</summary>
@@ -129,7 +163,7 @@ public sealed class ApplicationThemeManagerTests
     private static async Task<Color> ReadButtonColor()
     {
         var color = default(Color);
-        var button = new Controls.Button { Content = "Text", RequestedTheme = ElementTheme.Dark };
+        var button = new Button { Content = "Text", RequestedTheme = ElementTheme.Dark };
         await TestWindow.Show(button, () => color = ((SolidColorBrush)button.Background).Color);
         return color;
     }

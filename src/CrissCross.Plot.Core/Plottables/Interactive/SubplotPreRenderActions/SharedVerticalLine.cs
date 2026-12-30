@@ -10,8 +10,8 @@ public class SharedVerticalLine : IMultiplotPreRenderAction
     /// <summary>The vertical lines whose positions are synchronized.</summary>
     private readonly List<InteractiveVerticalLine> _lines;
 
-    /// <summary>The last synchronized positions of the lines.</summary>
-    private double[] _positions = [];
+    /// <summary>Where the lines were after they were last matched.</summary>
+    private SharedVerticalLineState _state = new([]);
 
     /// <summary>Initializes a new instance of the <see cref="SharedVerticalLine"/> class.</summary>
     /// <param name="lines">The lines to keep synchronized.</param>
@@ -27,7 +27,7 @@ public class SharedVerticalLine : IMultiplotPreRenderAction
         var wanted = -1;
         for (int i = 0; i < _lines.Count; i++)
         {
-            if (Math.Abs(_positions[i] - _lines[i].X) > Constants.PositionTolerance)
+            if (Math.Abs(_state.Positions[i] - _lines[i].X) > Constants.PositionTolerance)
             {
                 wanted = i;
             }
@@ -53,11 +53,13 @@ public class SharedVerticalLine : IMultiplotPreRenderAction
     /// <summary>Updates the recorded positions from the current line coordinates.</summary>
     private void UpdateCurrentPositions()
     {
-        _positions = new double[_lines.Count];
+        var positions = new double[_lines.Count];
         for (int i = 0; i < _lines.Count; i++)
         {
-            _positions[i] = _lines[i].X;
+            positions[i] = _lines[i].X;
         }
+
+        _state = new(positions);
     }
 
     /// <summary>Contains the tolerance used to detect line movement.</summary>

@@ -82,10 +82,6 @@ public interface IViewModelRoutedViewHost : IActivatableView, IEnableLogger
     /// <param name="viewModel">The view model to navigate to.</param>
     /// <param name="contract">The navigation contract.</param>
     /// <param name="parameter">The navigation parameter.</param>
-    [System.Diagnostics.CodeAnalysis.RequiresDynamicCode(
-        "Resolving a view from a runtime view model instance requires runtime type inspection.")]
-    [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode(
-        "Resolving a view from a runtime view model instance may require members removed by trimming.")]
     void Navigate(IRxObject viewModel, string? contract, object? parameter);
 
     /// <summary>Navigates to a view model type known at compile time and clears history.</summary>
@@ -100,10 +96,6 @@ public interface IViewModelRoutedViewHost : IActivatableView, IEnableLogger
     /// <param name="viewModel">The view model to navigate to.</param>
     /// <param name="contract">The navigation contract.</param>
     /// <param name="parameter">The navigation parameter.</param>
-    [System.Diagnostics.CodeAnalysis.RequiresDynamicCode(
-        "Resolving a view from a runtime view model instance requires runtime type inspection.")]
-    [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode(
-        "Resolving a view from a runtime view model instance may require members removed by trimming.")]
     void NavigateAndReset(IRxObject viewModel, string? contract, object? parameter);
 
     /// <summary>Navigates the back.</summary>

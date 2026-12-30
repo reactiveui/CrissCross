@@ -16,8 +16,8 @@ namespace CrissCross.WinUI.UI.Controls;
 /// Shows selectable items that wrap into rows or columns. Containers exist only for the items near the visible area.
 /// <para>In order to work properly all items must have the same size.</para>
 /// </summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class VirtualizingGridView : ListView
+[DebuggerDisplay("{GetType().Name,nq}, {Items.Count,nq} items")]
+public partial class VirtualizingGridView : Microsoft.UI.Xaml.Controls.ListView, IColumnViewList, IDisposable
 {
     /// <summary>Property for <see cref="Orientation"/>.</summary>
     public static readonly DependencyProperty OrientationProperty = DependencyProperty.Register(
@@ -40,24 +40,58 @@ public partial class VirtualizingGridView : ListView
         typeof(VirtualizingGridView),
         new(false, OnPanelPropertyChanged));
 
+    /// <summary>Dependency property backing <see cref="ViewState"/>.</summary>
+    public static readonly DependencyProperty ViewStateProperty = DependencyProperty.Register(
+        nameof(ViewState),
+        typeof(ListViewViewState),
+        typeof(VirtualizingGridView),
+        new(ListViewViewState.Default, OnViewStatePropertyChanged));
+
+    /// <summary>Dependency property backing <see cref="View"/>.</summary>
+    public static readonly DependencyProperty ViewProperty = DependencyProperty.Register(
+        nameof(View),
+        typeof(GridView),
+        typeof(VirtualizingGridView),
+        new(null, OnViewPropertyChanged));
+
+    /// <summary>Dependency property backing <see cref="GridViewTemplate"/>.</summary>
+    public static readonly DependencyProperty GridViewTemplateProperty = DependencyProperty.Register(
+        nameof(GridViewTemplate),
+        typeof(ControlTemplate),
+        typeof(VirtualizingGridView),
+        new(null, static (d, _) => ((VirtualizingGridView)d).ApplyViewTemplate()));
+
     /// <summary>The number of pages that are kept around the visible area.</summary>
     private const double CachePages = 1D;
 
     /// <summary>The width taken off each cell against rounding errors.</summary>
     private const double CellSlack = 0.01;
 
-    /// <summary>The first container, whose size counts for all items.</summary>
-    private FrameworkElement? _firstContainer;
+    /// <summary>The name of the scroll viewer in the template.</summary>
+    private const string PartScrollViewer = nameof(ScrollViewer);
 
-    /// <summary>The natural size of one item, or an empty size before the first item is measured.</summary>
-    private Size _itemSize = Size.Empty;
+    /// <summary>The name of the header row in the template.</summary>
+    private const string PartHeaderRow = "PART_HeaderRow";
+
+    /// <summary>The values that change.</summary>
+    private VirtualizingGridViewState _state = new() { ItemSize = Size.Empty };
+
+    /// <summary>The template parts of the column view.</summary>
+    private ListViewState _listState;
+
+    /// <summary>Prevents cleanup from running more than once.</summary>
+    private int _disposed;
 
     /// <summary>Initializes a new instance of the <see cref="VirtualizingGridView"/> class.</summary>
     public VirtualizingGridView()
     {
-        DefaultStyleKey = typeof(VirtualizingGridView);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(VirtualizingGridView));
         SizeChanged += OnSizeChanged;
+        IsEnabledChanged += OnIsEnabledChanged;
     }
+
+    /// <summary>Occurs when the user clicks a column header. The sender is the <see cref="GridViewColumnHeader"/>.</summary>
+    public event EventHandler<RoutedEventArgs>? ColumnHeaderClick;
 
     /// <summary>Gets or sets the direction in which the rows follow each other. The default value is Vertical.</summary>
     /// <remarks>A change also turns scrolling on in the new direction and off in the other one.</remarks>
@@ -85,9 +119,33 @@ public partial class VirtualizingGridView : ListView
         set => SetValue(StretchItemsProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => $"{GetType().Name}, {Items.Count} items";
+    /// <summary>Gets or sets how the items are shown. A new <see cref="View"/> also sets this value.</summary>
+    public ListViewViewState ViewState
+    {
+        get => (ListViewViewState)GetValue(ViewStateProperty);
+        set => SetValue(ViewStateProperty, value);
+    }
+
+    /// <summary>Gets or sets the columns to show, or <c>null</c> to show each item with the item template.</summary>
+    public GridView? View
+    {
+        get => (GridView?)GetValue(ViewProperty);
+        set => SetValue(ViewProperty, value);
+    }
+
+    /// <summary>Gets or sets the template used while the items are shown in columns.</summary>
+    public ControlTemplate? GridViewTemplate
+    {
+        get => (ControlTemplate?)GetValue(GridViewTemplateProperty);
+        set => SetValue(GridViewTemplateProperty, value);
+    }
+
+    /// <summary>Stops following the template parts.</summary>
+    public void Dispose()
+    {
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
 
     /// <summary>Calculates the cell of an item together with the space around it.</summary>
     /// <param name="mode">How the unused space is distributed.</param>
@@ -96,15 +154,15 @@ public partial class VirtualizingGridView : ListView
     /// <param name="itemWidth">The natural length of an item along the row.</param>
     /// <param name="maximum">The largest length of an item.</param>
     /// <returns>The length of a cell, and the margin at both ends of a row. The margin can be negative.</returns>
-    internal static (double Slot, double Margin) GetSlot(SpacingMode mode, bool stretch, double rowWidth, double itemWidth, double maximum)
+    internal static GridSlot GetSlot(SpacingMode mode, bool stretch, double rowWidth, double itemWidth, double maximum)
     {
         const double half = 0.5;
         var perRow = WrapMetrics.GetItemsPerRow(rowWidth, itemWidth, 1);
         var width = stretch ? WrapMetrics.GetStretchedWidth(rowWidth, itemWidth, perRow, maximum) : itemWidth;
-        var (inner, outer) = WrapMetrics.GetSpacing(mode, rowWidth, width, perRow);
+        var (inner, outer) = WrapRows.Spacing(mode, rowWidth, width, perRow);
 
         // Each cell holds half of the space on both sides of its item. The slack keeps rounding from moving an item to the next row.
-        return (Math.Max(0D, width + inner - CellSlack), outer - (inner * half));
+        return new(Math.Max(0D, width + inner - CellSlack), outer - (inner * half));
     }
 
     /// <summary>Applies the orientation, the spacing and the item size to the items panel.</summary>
@@ -115,9 +173,10 @@ public partial class VirtualizingGridView : ListView
             return;
         }
 
+        _state = _state with { Panel = panel };
         panel.CacheLength = CachePages;
         panel.Orientation = Orientation == Orientation.Vertical ? Orientation.Horizontal : Orientation.Vertical;
-        if (_itemSize.IsEmpty || ActualWidth <= 0D || ActualHeight <= 0D)
+        if (_state.ItemSize.IsEmpty || ActualWidth <= 0D || ActualHeight <= 0D)
         {
             return;
         }
@@ -131,18 +190,56 @@ public partial class VirtualizingGridView : ListView
         ArrangeColumns(panel);
     }
 
+    /// <summary>Lets a derived grid respond when the view state changes.</summary>
+    /// <param name="e">The old and new view states.</param>
+    protected virtual void OnViewStateChanged(DependencyPropertyChangedEventArgs e)
+    {
+    }
+
+    /// <summary>Stops following the template parts when the grid is explicitly disposed.</summary>
+    /// <param name="disposing">True to detach the event handlers.</param>
+    protected virtual void Dispose(bool disposing)
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0 || !disposing)
+        {
+            return;
+        }
+
+        IsEnabledChanged -= OnIsEnabledChanged;
+        _listState = ListViewOperations.Detach(_listState, OnHeaderClick);
+    }
+
+    /// <inheritdoc />
+    protected override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+        _listState = ListViewOperations.Detach(_listState, OnHeaderClick);
+        _listState = ListViewOperations.Attach(
+            GetTemplateChild(PartScrollViewer) as ScrollViewer,
+            GetTemplateChild(PartHeaderRow) as GridViewHeaderRowPresenter,
+            OnHeaderClick,
+            OnHorizontalOffsetChanged);
+        ListViewOperations.UpdateHeaderRow(_listState, View);
+        UpdateEnabledState();
+    }
+
+    /// <summary>Creates the themed container of an item.</summary>
+    /// <returns>The container.</returns>
+    protected override DependencyObject GetContainerForItemOverride() => new ListViewItem();
+
     /// <summary>Takes the size of the first new container as the size of all items.</summary>
     /// <param name="element">The container.</param>
     /// <param name="item">The item to show.</param>
     protected override void PrepareContainerForItemOverride(DependencyObject element, object item)
     {
         base.PrepareContainerForItemOverride(element, item);
-        if (_firstContainer is not null || element is not FrameworkElement container)
+        ListViewOperations.UpdateContainer(element, View, ViewState);
+        if (_state.FirstContainer is not null || element is not FrameworkElement container)
         {
             return;
         }
 
-        _firstContainer = container;
+        _state = _state with { FirstContainer = container };
         container.SizeChanged += OnContainerSizeChanged;
     }
 
@@ -181,61 +278,86 @@ public partial class VirtualizingGridView : ListView
         ((VirtualizingGridView)d).InitializeItemsPanel();
     }
 
-    /// <summary>Applies a changed option to the panel.</summary>
+    /// <summary>Applies a changed layout setting.</summary>
     /// <param name="d">The view.</param>
     /// <param name="e">The change data.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void OnPanelPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
         ((VirtualizingGridView)d).InitializeItemsPanel();
 
-    /// <summary>Sizes the cells for rows that follow each other downwards.</summary>
+    /// <summary>Applies a new view state to the grid and its items.</summary>
+    /// <param name="d">The grid whose view state changed.</param>
+    /// <param name="e">The change data.</param>
+    private static void OnViewStatePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var grid = (VirtualizingGridView)d;
+        grid.ApplyViewTemplate();
+        ListViewOperations.UpdateContainers(grid.ItemsPanelRoot, grid.View, grid.ViewState);
+        grid.OnViewStateChanged(e);
+    }
+
+    /// <summary>Shows the new view and selects the view state that fits it.</summary>
+    /// <param name="d">The grid whose view changed.</param>
+    /// <param name="e">The change data.</param>
+    private static void OnViewPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var grid = (VirtualizingGridView)d;
+        grid.ViewState = ListViewOperations.GetViewState(e.NewValue);
+        ListViewOperations.UpdateHeaderRow(grid._listState, grid.View);
+        ListViewOperations.UpdateContainers(grid.ItemsPanelRoot, grid.View, grid.ViewState);
+    }
+
+    /// <summary>Sizes the cells of rows, and centers the rows.</summary>
     /// <param name="panel">The items panel.</param>
     private void ArrangeRows(ItemsWrapGrid panel)
     {
         var length = ActualWidth - Padding.Left - Padding.Right;
-        var maximum = _firstContainer?.MaxWidth ?? double.PositiveInfinity;
-        var (slot, margin) = GetSlot(SpacingMode, StretchItems, length, _itemSize.Width, maximum);
+
+        // The item size is known only while there is a first container.
+        var maximum = _state.FirstContainer!.MaxWidth;
+        var (slot, margin) = GetSlot(SpacingMode, StretchItems, length, _state.ItemSize.Width, maximum);
         panel.ItemWidth = slot;
-        panel.ItemHeight = _itemSize.Height;
+        panel.ItemHeight = _state.ItemSize.Height;
         panel.Margin = new(margin, 0D, margin, 0D);
     }
 
-    /// <summary>Sizes the cells for columns that follow each other to the right.</summary>
+    /// <summary>Sizes the cells of columns, and centers the columns.</summary>
     /// <param name="panel">The items panel.</param>
     private void ArrangeColumns(ItemsWrapGrid panel)
     {
         var length = ActualHeight - Padding.Top - Padding.Bottom;
-        var maximum = _firstContainer?.MaxHeight ?? double.PositiveInfinity;
-        var (slot, margin) = GetSlot(SpacingMode, StretchItems, length, _itemSize.Height, maximum);
-        panel.ItemWidth = _itemSize.Width;
+        var maximum = _state.FirstContainer!.MaxHeight;
+        var (slot, margin) = GetSlot(SpacingMode, StretchItems, length, _state.ItemSize.Height, maximum);
+        panel.ItemWidth = _state.ItemSize.Width;
         panel.ItemHeight = slot;
         panel.Margin = new(0D, margin, 0D, margin);
     }
 
-    /// <summary>Distributes the space of the new size.</summary>
+    /// <summary>Lays the items out again for the new size.</summary>
     /// <param name="sender">The view.</param>
-    /// <param name="e">The old and new sizes.</param>
+    /// <param name="e">The size data.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void OnSizeChanged(object sender, SizeChangedEventArgs e) => InitializeItemsPanel();
 
-    /// <summary>Remembers the natural size of the first container.</summary>
+    /// <summary>Keeps the size of the first container once it is measured.</summary>
     /// <param name="sender">The container.</param>
-    /// <param name="e">The old and new sizes.</param>
+    /// <param name="e">The size data.</param>
     private void OnContainerSizeChanged(object sender, SizeChangedEventArgs e)
     {
         var container = (FrameworkElement)sender;
         container.SizeChanged -= OnContainerSizeChanged;
-        _itemSize = container.DesiredSize;
+        _state = _state with { ItemSize = container.DesiredSize };
         InitializeItemsPanel();
     }
 
-    /// <summary>Forgets the item size, so that the next container is measured without limits.</summary>
+    /// <summary>Forgets the item size so that the next container is measured.</summary>
     private void ResetItemSize()
     {
-        _firstContainer?.SizeChanged -= OnContainerSizeChanged;
-        _firstContainer = null;
-        _itemSize = Size.Empty;
-        if (ItemsPanelRoot is not ItemsWrapGrid panel)
+        _state.FirstContainer?.SizeChanged -= OnContainerSizeChanged;
+        _state = _state with { FirstContainer = null, ItemSize = Size.Empty };
+
+        // ItemsPanelRoot is null while the list reports that all items went, so the panel sized before is used then.
+        if ((ItemsPanelRoot as ItemsWrapGrid ?? _state.Panel) is not { } panel)
         {
             return;
         }
@@ -243,4 +365,31 @@ public partial class VirtualizingGridView : ListView
         panel.ItemWidth = double.NaN;
         panel.ItemHeight = double.NaN;
     }
+
+    /// <summary>Applies the template that fits the view state.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void ApplyViewTemplate() => ListViewOperations.ApplyViewTemplate(this, ViewState, GridViewTemplate);
+
+    /// <summary>Shows whether the grid is enabled.</summary>
+    private void UpdateEnabledState() =>
+        _ = VisualStateManager.GoToState(this, InputStates.GetEnabledState(IsEnabled, "Enabled"), false);
+
+    /// <summary>Shows a change of the enabled state.</summary>
+    /// <param name="sender">The grid.</param>
+    /// <param name="e">The change data.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e) => UpdateEnabledState();
+
+    /// <summary>Moves the headers sideways together with the rows.</summary>
+    /// <param name="sender">The scroll viewer.</param>
+    /// <param name="property">The property that changed.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnHorizontalOffsetChanged(DependencyObject sender, DependencyProperty property) =>
+        _listState.HeaderRow?.HorizontalOffset = ((ScrollViewer)sender).HorizontalOffset;
+
+    /// <summary>Reports a click on a column header.</summary>
+    /// <param name="sender">The header.</param>
+    /// <param name="e">The event data.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnHeaderClick(object? sender, RoutedEventArgs e) => ColumnHeaderClick?.Invoke(sender, e);
 }

@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 
 #if REACTIVELIST_REACTIVE
@@ -11,12 +12,13 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Inherited from the Expander control which can hide the collapsible content.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 [TemplateVisualState(GroupName = "IconStates", Name = "IconAndContent")]
 [TemplateVisualState(GroupName = "IconStates", Name = "IconOnly")]
 [TemplateVisualState(GroupName = "IconStates", Name = "NoIcon")]
 [TemplateVisualState(GroupName = "CommonStates", Name = "Normal")]
 [TemplateVisualState(GroupName = "CommonStates", Name = "Disabled")]
+[Microsoft.UI.Xaml.Data.Bindable]
 public partial class CardExpander : Expander
 {
     /// <summary>Property for <see cref="Icon"/>.</summary>
@@ -31,13 +33,22 @@ public partial class CardExpander : Expander
         nameof(ContentPadding),
         typeof(Thickness),
         typeof(CardExpander),
-        new(default(Thickness)));
+        new(new Thickness(
+            ControlDefaults.CardExpanderPaddingX,
+            ControlDefaults.CardExpanderPaddingY,
+            ControlDefaults.CardExpanderPaddingX,
+            ControlDefaults.CardExpanderPaddingY)));
 
     /// <summary>Initializes a new instance of the <see cref="CardExpander"/> class.</summary>
     public CardExpander()
     {
-        DefaultStyleKey = typeof(CardExpander);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(CardExpander));
         IsEnabledChanged += static (sender, _) => ((CardExpander)sender).UpdateStates();
+
+        if (DerivedControlStyles.IsSubclass(GetType(), typeof(CardExpander)))
+        {
+            Loading += static (sender, _) => DerivedControlStyles.Apply(sender, typeof(CardExpander));
+        }
     }
 
     /// <summary>Gets or sets displayed <see cref="IconElement"/>.</summary>
@@ -57,10 +68,6 @@ public partial class CardExpander : Expander
         get => (Thickness)GetValue(ContentPaddingProperty);
         set => SetValue(ContentPaddingProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <inheritdoc />
     protected override void OnApplyTemplate()

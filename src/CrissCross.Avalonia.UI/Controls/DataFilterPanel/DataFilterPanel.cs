@@ -2,9 +2,12 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls.Primitives;
+using CrissCross.ControlRules;
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
 #else
@@ -143,52 +146,31 @@ public class DataFilterPanel : TemplatedControl
 
     /// <summary>Creates a search query snapshot from the filter state, <see cref="SearchText"/> and <see cref="ResultCount"/>.</summary>
     /// <returns>The query state. If <see cref="FilterState"/> is null, it holds only the search text and result count.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public SearchQueryState CreateQueryState() =>
-        FilterState?.ToSearchQueryState(SearchText, ResultCount)
-        ?? new SearchQueryState(SearchText, submittedText: SearchText, resultCount: ResultCount);
+        QuerySnapshots.CreateQueryState(FilterState, SearchText, ResultCount);
 
     /// <summary>
     /// Creates a query state, stores it in <see cref="SubmittedQueryState"/> and passes it to <see cref="ApplyFiltersCommand"/>.
     /// The command runs only if it is set and says it can run.
     /// </summary>
-    public void ApplyFilters()
-    {
-        var queryState = CreateQueryState();
-        SubmittedQueryState = queryState;
-
-        if (ApplyFiltersCommand?.CanExecute(queryState) != true)
-        {
-            return;
-        }
-
-        ApplyFiltersCommand.Execute(queryState);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void ApplyFilters() =>
+        CommandExecution.RecordAndExecute(this, CreateQueryState(), static (panel, query) => panel.SubmittedQueryState = query, ApplyFiltersCommand);
 
     /// <summary>Asks <see cref="ClearFiltersCommand"/> to clear the current filters. Nothing happens if the command is not set or says it cannot run.</summary>
-    public void ClearFilters()
-    {
-        var state = FilterState;
-        if (ClearFiltersCommand?.CanExecute(state) != true)
-        {
-            return;
-        }
-
-        ClearFiltersCommand.Execute(state);
-    }
+    public void ClearFilters() => _ = CommandExecution.TryExecute(ClearFiltersCommand, FilterState);
 
     /// <inheritdoc/>
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         ArgumentExceptionHelper.ThrowIfNull(change);
-
         base.OnPropertyChanged(change);
-
         if (change.Property != FilterStateProperty)
         {
             return;
         }
 
-        _applyCommand.RaiseCanExecuteChanged();
-        _clearCommand.RaiseCanExecuteChanged();
+        StateCommand.RaiseAll(_applyCommand, _clearCommand);
     }
 }

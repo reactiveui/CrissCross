@@ -16,11 +16,8 @@ namespace CrissCross.Avalonia.UI.Appearance;
 /// <summary>Reads and changes the application's theme and accent color.</summary>
 public static class ApplicationThemeManager
 {
-    /// <summary>The last theme that was applied or read, or Unknown before either happens.</summary>
-    private static ApplicationTheme _cachedApplicationTheme;
-
-    /// <summary>The current accent color. The default is cornflower blue.</summary>
-    private static Color _accentColor = Colors.CornflowerBlue;
+    /// <summary>The current theme and accent color. The default accent is cornflower blue.</summary>
+    private static ApplicationThemeState _state = new(ApplicationTheme.Unknown, Colors.CornflowerBlue);
 
     /// <summary>Occurs when a theme is applied or the accent color is set. It carries the current theme and accent color.</summary>
     public static event EventHandler<ThemeChangedEventArgs>? Changed;
@@ -33,7 +30,7 @@ public static class ApplicationThemeManager
     public static bool IsHighContrast => GetAppTheme() == ApplicationTheme.HighContrast;
 
     /// <summary>Gets the current accent color.</summary>
-    public static Color AccentColor => _accentColor;
+    public static Color AccentColor => _state.AccentColor;
 
     /// <summary>Gets the current application theme.</summary>
     /// <returns>
@@ -42,12 +39,8 @@ public static class ApplicationThemeManager
     /// </returns>
     public static ApplicationTheme GetAppTheme()
     {
-        if (_cachedApplicationTheme == ApplicationTheme.Unknown)
-        {
-            _cachedApplicationTheme = GetTheme(Application.Current?.ActualThemeVariant);
-        }
-
-        return _cachedApplicationTheme;
+        _state = Resolve(_state, Application.Current);
+        return _state.Theme;
     }
 
     /// <summary>Changes the application theme, keeps the current accent color and raises <see cref="Changed"/>.</summary>
@@ -65,15 +58,10 @@ public static class ApplicationThemeManager
             return;
         }
 
-        _cachedApplicationTheme = applicationTheme;
+        _state = new(applicationTheme, accentColor ?? _state.AccentColor);
 
-        if (accentColor.HasValue)
-        {
-            _accentColor = accentColor.Value;
-        }
-
-        Application.Current?.SetCurrentValue(Application.RequestedThemeVariantProperty, GetVariant(applicationTheme));
-        Changed?.Invoke(null, new ThemeChangedEventArgs(_cachedApplicationTheme, _accentColor));
+        Request(Application.Current, applicationTheme);
+        Changed?.Invoke(null, new ThemeChangedEventArgs(_state.Theme, _state.AccentColor));
     }
 
     /// <summary>Applies the theme that matches the system theme to the application: dark, high contrast or, in all other cases, light.</summary>
@@ -96,8 +84,8 @@ public static class ApplicationThemeManager
     /// <param name="color">The accent color to set.</param>
     public static void SetAccentColor(Color color)
     {
-        _accentColor = color;
-        Changed?.Invoke(null, new ThemeChangedEventArgs(_cachedApplicationTheme, _accentColor));
+        _state = _state with { AccentColor = color };
+        Changed?.Invoke(null, new ThemeChangedEventArgs(_state.Theme, _state.AccentColor));
     }
 
     /// <summary>Finds the application theme for a system theme.</summary>
@@ -123,6 +111,19 @@ public static class ApplicationThemeManager
         return variant == ThemeVariant.Dark ? ApplicationTheme.Dark : ApplicationTheme.Light;
     }
 
+    /// <summary>Finds the theme an application is showing.</summary>
+    /// <param name="application">The application, or <see langword="null"/> when none is running.</param>
+    /// <returns>The theme, which is light when there is no application.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static ApplicationTheme ReadTheme(Application? application) => GetTheme(application?.ActualThemeVariant);
+
+    /// <summary>Asks an application to show a theme.</summary>
+    /// <param name="application">The application, or <see langword="null"/> when none is running.</param>
+    /// <param name="theme">The theme.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Request(Application? application, ApplicationTheme theme) =>
+        application?.SetCurrentValue(Application.RequestedThemeVariantProperty, GetVariant(theme));
+
     /// <summary>Finds the Avalonia theme variant for an application theme.</summary>
     /// <param name="theme">The application theme.</param>
     /// <returns>The variant, or Avalonia's default one for a theme that is not known.</returns>
@@ -133,4 +134,11 @@ public static class ApplicationThemeManager
         ApplicationTheme.HighContrast => HighContrastThemeVariant,
         _ => ThemeVariant.Default,
     };
+
+    /// <summary>Fills in the theme of a state which has none yet.</summary>
+    /// <param name="state">The state.</param>
+    /// <param name="application">The application, or <see langword="null"/> when none is running.</param>
+    /// <returns>The state, with the theme read from the application when it had none.</returns>
+    internal static ApplicationThemeState Resolve(ApplicationThemeState state, Application? application) =>
+        state.Theme == ApplicationTheme.Unknown ? state with { Theme = ReadTheme(application) } : state;
 }

@@ -15,13 +15,9 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Converts regular or filled Fluent symbol values to WPF symbol icons.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class IconElementConverter : TypeConverter
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Checks whether the converter supports the source type.</summary>
     /// <param name="context">The WPF conversion context. The check does not use it.</param>
     /// <param name="sourceType">The type of the value to convert.</param>

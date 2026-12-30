@@ -10,7 +10,7 @@ namespace CrissCross.WinUI.UI.Controls;
 
 /// <summary>Draws a Fluent symbol from the regular or filled icon font.</summary>
 [System.Diagnostics.DebuggerDisplay("SymbolIcon: {Symbol}")]
-public partial class SymbolIcon : FontIcon
+public partial class SymbolIcon : Microsoft.UI.Xaml.Controls.FontIcon
 {
     /// <summary>Property for <see cref="Symbol"/>.</summary>
     public static readonly DependencyProperty SymbolProperty = DependencyProperty.Register(

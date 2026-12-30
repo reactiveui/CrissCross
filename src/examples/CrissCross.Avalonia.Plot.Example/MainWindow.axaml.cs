@@ -30,7 +30,7 @@ public sealed partial class MainWindow : Window, IDisposable
             var expanded = NavigationPanel.Width > CollapsedNavigationWidth;
             NavigationPanel.Width = expanded ? CollapsedNavigationWidth : ExpandedNavigationWidth;
             NavigationSearch.IsVisible = !expanded;
-            MainNavigationButton.Content = expanded ? "⌂" : "⌂  Main";
+            MainNavigationButton.Content = expanded ? "\u2302" : "\u2302  Main"; // house
         };
         NavigationSearch.TextChanged += (_, _) => MainNavigationButton.IsVisible =
             "Main".Contains(NavigationSearch.Text ?? string.Empty, StringComparison.OrdinalIgnoreCase);

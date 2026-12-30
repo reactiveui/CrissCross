@@ -38,7 +38,7 @@ public sealed class ColorSpaceHelperTests
     [Arguments(1D, 1D, 1D, Undefined, 0D, 1D)]
     [Arguments(0D, 0D, 0D, Undefined, Undefined, 0D)]
     public async Task RgbToHsv_ConvertsKnownColors(double r, double g, double b, double h, double s, double v) =>
-        await Assert.That(Round(ColorSpaceHelper.RgbToHsv(r, g, b))).IsEqualTo((h, s, v));
+        await Assert.That(Round(ColorSpaceHelper.RgbToHsv(r, g, b))).IsEqualTo(new(h, s, v));
 
     /// <summary>The primary colors, their mixtures and grays have known HSL components.</summary>
     /// <param name="r">The red intensity.</param>
@@ -61,7 +61,7 @@ public sealed class ColorSpaceHelperTests
     [Arguments(1D, 1D, 1D, Undefined, 0D, 1D)]
     [Arguments(0D, 0D, 0D, Undefined, Undefined, 0D)]
     public async Task RgbToHsl_ConvertsKnownColors(double r, double g, double b, double h, double s, double l) =>
-        await Assert.That(Round(ColorSpaceHelper.RgbToHsl(r, g, b))).IsEqualTo((h, s, l));
+        await Assert.That(Round(ColorSpaceHelper.RgbToHsl(r, g, b))).IsEqualTo(new(h, s, l));
 
     /// <summary>Each sector of the hue circle has its own order of the intensities, and 360 degrees is 0.</summary>
     /// <param name="h">The hue.</param>
@@ -81,8 +81,8 @@ public sealed class ColorSpaceHelperTests
     public async Task ToRgb_CoversTheHueCircle(double h, double r, double g, double b)
     {
         const double pureLightness = 0.5D;
-        await Assert.That(Round(ColorSpaceHelper.HsvToRgb(h, 1D, 1D))).IsEqualTo((r, g, b));
-        await Assert.That(Round(ColorSpaceHelper.HslToRgb(h, 1D, pureLightness))).IsEqualTo((r, g, b));
+        await Assert.That(Round(ColorSpaceHelper.HsvToRgb(h, 1D, 1D))).IsEqualTo(new(r, g, b));
+        await Assert.That(Round(ColorSpaceHelper.HslToRgb(h, 1D, pureLightness))).IsEqualTo(new(r, g, b));
     }
 
     /// <summary>A color without saturation is gray at any hue.</summary>
@@ -94,8 +94,8 @@ public sealed class ColorSpaceHelperTests
     [Arguments(200D, 0.75D)]
     public async Task ToRgb_WithoutSaturation_IsGray(double h, double level)
     {
-        await Assert.That(Round(ColorSpaceHelper.HsvToRgb(h, 0D, level))).IsEqualTo((level, level, level));
-        await Assert.That(Round(ColorSpaceHelper.HslToRgb(h, 0D, level))).IsEqualTo((level, level, level));
+        await Assert.That(Round(ColorSpaceHelper.HsvToRgb(h, 0D, level))).IsEqualTo(new(level, level, level));
+        await Assert.That(Round(ColorSpaceHelper.HslToRgb(h, 0D, level))).IsEqualTo(new(level, level, level));
     }
 
     /// <summary>The hue stays, and black and white have no HSL saturation.</summary>
@@ -112,7 +112,7 @@ public sealed class ColorSpaceHelperTests
     [Arguments(40D, 0D, 1D, Undefined, 1D)]
     [Arguments(40D, 1D, 0D, Undefined, 0D)]
     public async Task HsvToHsl_ConvertsKnownColors(double h, double s, double v, double expected, double l) =>
-        await Assert.That(Round(ColorSpaceHelper.HsvToHsl(h, s, v))).IsEqualTo((h, expected, l));
+        await Assert.That(Round(ColorSpaceHelper.HsvToHsl(h, s, v))).IsEqualTo(new(h, expected, l));
 
     /// <summary>The hue stays, and black has no HSV saturation.</summary>
     /// <param name="h">The hue.</param>
@@ -128,11 +128,12 @@ public sealed class ColorSpaceHelperTests
     [Arguments(40D, 1D, 1D, 0D, 1D)]
     [Arguments(40D, 1D, 0D, Undefined, 0D)]
     public async Task HslToHsv_ConvertsKnownColors(double h, double s, double l, double expected, double v) =>
-        await Assert.That(Round(ColorSpaceHelper.HslToHsv(h, s, l))).IsEqualTo((h, expected, v));
+        await Assert.That(Round(ColorSpaceHelper.HslToHsv(h, s, l))).IsEqualTo(new(h, expected, v));
 
     /// <summary>Removes rounding errors from three components.</summary>
     /// <param name="color">The converted components.</param>
     /// <returns>The components with nine decimals.</returns>
-    private static (double First, double Second, double Third) Round(Tuple<double, double, double> color) =>
-        (Math.Round(color.Item1, Decimals), Math.Round(color.Item2, Decimals), Math.Round(color.Item3, Decimals));
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static RoundedTriple Round(ColorTriple color) =>
+        new (Math.Round(color.First, Decimals), Math.Round(color.Second, Decimals), Math.Round(color.Third, Decimals));
 }

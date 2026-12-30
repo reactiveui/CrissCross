@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>$(CrissCrossWindowsTargets)</TargetFrameworks>
+    <IsPackable>false</IsPackable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseWinUI>true</UseWinUI>
+    <!-- Selects the WinUI namespaces in the test files this project compiles in. -->
+    <DefineConstants>$(DefineConstants);CRISSCROSS_WINUI</DefineConstants>
+    <WindowsPackageType>None</WindowsPackageType>
+    <!-- Builds the resource index that the markup of the libraries is found through. -->
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <WindowsAppSDKSelfContained Condition="$([MSBuild]::IsOsPlatform('Windows'))">true</WindowsAppSDKSelfContained>
+    <!-- The process must match the architecture of the installed .NET runtime. -->
+    <RuntimeIdentifier Condition="$([MSBuild]::IsOSPlatform('Windows')) and $([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture) == 'Arm64'">win-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The XAML compiler runs only on Windows, so the type information of the library exists only there. -->
+    <Compile Remove="LibraryTypeInfo.cs" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
+    <Compile Remove="LibraryTypeInfo.Windows.cs" Condition="!$([MSBuild]::IsOSPlatform('Windows'))" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\CrissCross.WinUI.UI\CrissCross.WinUI.UI.csproj" />
+    <Using Include="ReactiveUI.Binding" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The same image writers as the tests. -->
+    <Compile Include="..\..\tests\Shared\Gif\GifBuilder.cs" Link="Shared\GifBuilder.cs" />
+    <Compile Include="..\..\tests\Shared\Gif\GifCompressor.cs" Link="Shared\GifCompressor.cs" />
+  </ItemGroup>
+</Project>

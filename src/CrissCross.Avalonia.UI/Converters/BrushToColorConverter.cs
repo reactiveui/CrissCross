@@ -12,14 +12,19 @@ namespace CrissCross.Reactive.Avalonia.UI.Converters;
 namespace CrissCross.Avalonia.UI.Converters;
 #endif
 
-/// <summary>Converts a SolidColorBrush to a Color.</summary>
+/// <summary>Extracts a solid brush's color, with red as the fallback.</summary>
 public class BrushToColorConverter : IValueConverter
 {
     /// <summary>Gets the default instance of this converter.</summary>
     public static BrushToColorConverter Instance { get; } = new();
 
     /// <inheritdoc/>
-    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value is SolidColorBrush brush ? brush.Color : Colors.Transparent;
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value switch
+    {
+        ISolidColorBrush brush => brush.Color,
+        Color color => color,
+        _ => Colors.Red,
+    };
 
     /// <inheritdoc/>
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => value is Color color ? new SolidColorBrush(color) : null;

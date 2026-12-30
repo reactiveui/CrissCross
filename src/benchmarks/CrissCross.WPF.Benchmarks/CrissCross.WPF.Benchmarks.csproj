@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFrameworks>net10.0-windows10.0.19041.0;net11.0-windows10.0.19041.0</TargetFrameworks>
+    <TargetFrameworks>$(CrissCrossWindowsTargets)</TargetFrameworks>
     <IsPackable>false</IsPackable>
     <UseWPF>true</UseWPF>
     <OutputType>Exe</OutputType>
@@ -11,5 +11,14 @@
   <ItemGroup>
     <ProjectReference Include="..\..\CrissCross.WPF\CrissCross.WPF.csproj" />
     <ProjectReference Include="..\..\CrissCross\CrissCross.csproj" />
+    <ProjectReference Include="..\..\CrissCross.WPF.WebView2\CrissCross.WPF.WebView2.csproj" />
+    <ProjectReference Include="..\..\CrissCross.WPF.UI\CrissCross.WPF.UI.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The shared test helpers rely on the implicit usings of their own project. -->
+    <Using Include="System" />
+    <Using Include="System.Collections.Generic" />
+    <Compile Include="..\..\tests\Shared\Gif\GifBuilder.cs" Link="Shared\GifBuilder.cs" />
+    <Compile Include="..\..\tests\Shared\Gif\GifCompressor.cs" Link="Shared\GifCompressor.cs" />
   </ItemGroup>
 </Project>

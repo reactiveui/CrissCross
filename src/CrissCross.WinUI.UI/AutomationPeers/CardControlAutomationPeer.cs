@@ -29,25 +29,6 @@ internal sealed partial class CardControlAutomationPeer(CardControl owner) : But
 
     /// <summary>Uses the base name, the card's automation name, or the header's automation name or text, in that order.</summary>
     /// <returns>The first non-empty accessible name, or an empty string if none is set.</returns>
-    protected override string GetNameCore()
-    {
-        var result = base.GetNameCore() ?? string.Empty;
-
-        if (result.Length == 0)
-        {
-            result = AutomationProperties.GetName(owner);
-        }
-
-        if (result.Length == 0 && owner.Header is DependencyObject d)
-        {
-            result = AutomationProperties.GetName(d);
-        }
-
-        if (result.Length == 0 && owner.Header is string s)
-        {
-            result = s;
-        }
-
-        return result;
-    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    protected override string GetNameCore() => AutomationNames.OfHeaderedControl(base.GetNameCore(), owner, owner.Header);
 }

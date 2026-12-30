@@ -30,22 +30,19 @@ public sealed class NavigationVMBaseTests
     [Arguments("", "Settings", true)]
     [Arguments(null, "Settings", true)]
     public async Task IsMatch_LooksForThePartOfTheName(string? name, string filter, bool expected) =>
-        await Assert.That(NavigationVMBase.IsMatch(name, filter)).IsEqualTo(expected);
+        await Assert.That(NavigationFiltering.IsMatch(name, filter)).IsEqualTo(expected);
 
     /// <summary>A new filter hides the other items, and an empty filter shows them again.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
     public async Task Filter_HidesTheOtherItems()
     {
-        var (filtered, cleared) = await WinUiThread.Run(static () =>
-        {
-            var item = new NavigationModel(null, []) { Name = "Home" };
-            List<NavigationModel> items = [item];
-            var control = new NavigationVMLeft { ItemsSource = items, Filter = "Settings" };
-            var whileFiltered = item.Visibility;
-            control.Filter = string.Empty;
-            return (whileFiltered, item.Visibility);
-        });
+        var item = new NavigationModel(null, []) { Name = "Home" };
+        List<NavigationModel> items = [item];
+        var control = new NavigationVMLeft { ItemsSource = items, Filter = "Settings" };
+        var whileFiltered = item.Visibility;
+        control.Filter = string.Empty;
+        var (filtered, cleared) = new WhileFilteredAndVisibility(whileFiltered, item.Visibility);
 
         await Assert.That(filtered).IsEqualTo(Visibility.Collapsed);
         await Assert.That(cleared).IsEqualTo(Visibility.Visible);

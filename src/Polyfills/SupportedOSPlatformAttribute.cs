@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+#if !NET
 namespace System.Runtime.Versioning;
 
 /// <summary>Records the operating system an API needs.</summary>
@@ -12,3 +13,4 @@ internal sealed class SupportedOSPlatformAttribute(string platformName) : Attrib
     /// <summary>Gets the operating system name, with an optional minimum version.</summary>
     public string PlatformName { get; } = platformName;
 }
+#endif

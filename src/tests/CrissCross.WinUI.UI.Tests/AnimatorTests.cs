@@ -2,7 +2,6 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml.Media.Animation;
 
 #if REACTIVE_SHIM
@@ -18,22 +17,10 @@ namespace CrissCross.WinUI.UI.Tests;
 #endif
 
 /// <summary>Checks the playback limits of <see cref="Animator"/>.</summary>
-public sealed class AnimatorTests
+public sealed partial class AnimatorTests
 {
     /// <summary>The number of passes that a caller asks for.</summary>
     private const double Passes = 2.5D;
-
-    /// <summary>The maximum time to wait for an animation to complete.</summary>
-    private const int CompletionTimeoutSeconds = 10;
-
-    /// <summary>The number of frames in the test GIF.</summary>
-    private const int ExpectedFrameCount = 2;
-
-    /// <summary>The number of playback starts after restarting.</summary>
-    private const int ExpectedStarts = 2;
-
-    /// <summary>The number of frame changes after showing and rewinding.</summary>
-    private const int ExpectedRewindChanges = 2;
 
     /// <summary>The playback time that a caller asks for.</summary>
     private static readonly TimeSpan PlaybackTime = TimeSpan.FromSeconds(3);
@@ -61,160 +48,12 @@ public sealed class AnimatorTests
         await Assert.That(Animator.GetRepeat(metadata, RepeatBehavior.Forever)).IsEqualTo(default(GifRepeat));
     }
 
-    /// <summary>A run displays both frames, completes, and can start again from the beginning.</summary>
-    /// <param name="cacheFrames">Whether to cache decoded frames.</param>
-    /// <returns>The completion of the test.</returns>
-    [Test]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task Play_CompletesAndRestarts(bool cacheFrames)
-    {
-        var restartStarts = 0;
-        await WinUiThread.Run(async () =>
-        {
-            await using var stream = Sequence().ToStream();
-            var image = new Microsoft.UI.Xaml.Controls.Image();
-            using var animator = await ImageAnimator.CreateAsync(stream, default, image, cacheFrames);
-            var frames = new List<int>();
-            var starts = 0;
-            var completions = 0;
-            var first = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var second = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            animator.CurrentFrameChanged += (_, _) => frames.Add(animator.CurrentFrameIndex);
-            animator.AnimationStarted += (_, _) => starts++;
-            animator.AnimationCompleted += (_, _) =>
-            {
-                completions++;
-                _ = (completions == 1 ? first : second).TrySetResult();
-            };
-
-            animator.Play();
-            await first.Task.WaitAsync(TimeSpan.FromSeconds(CompletionTimeoutSeconds));
-            await Assert.That(animator.FrameCount).IsEqualTo(ExpectedFrameCount);
-            await Assert.That(animator.IsComplete).IsTrue();
-            await Assert.That(frames.Contains(1)).IsTrue();
-            await Assert.That(starts).IsEqualTo(1);
-
-            animator.Play();
-            await second.Task.WaitAsync(TimeSpan.FromSeconds(CompletionTimeoutSeconds));
-            restartStarts = starts;
-            await Assert.That(animator.IsComplete).IsTrue();
-            await Assert.That(stream.CanRead).IsTrue();
-        });
-        await Assert.That(restartStarts).IsEqualTo(ExpectedStarts);
-    }
-
-    /// <summary>Showing and rewinding a stopped animation keeps it paused at its first frame.</summary>
-    /// <returns>The completion of the test.</returns>
-    [Test]
-    public async Task Rewind_LeavesStoppedAnimationOnFirstFrame()
-    {
-        var rewindChanges = 0;
-        await WinUiThread.Run(async () =>
-        {
-            await using var stream = Sequence().ToStream();
-            var image = new Microsoft.UI.Xaml.Controls.Image();
-            using var animator = await ImageAnimator.CreateAsync(stream, default, image, false);
-            var changes = 0;
-            animator.CurrentFrameChanged += (_, _) => changes++;
-
-            await animator.ShowFirstFrameAsync();
-            await Assert.That(animator.IsPaused).IsTrue();
-            await Assert.That(animator.CurrentFrameIndex).IsEqualTo(0);
-            await Assert.That(animator.IsComplete).IsFalse();
-
-            animator.Rewind();
-            rewindChanges = changes;
-            await Assert.That(animator.CurrentFrameIndex).IsEqualTo(0);
-            await Assert.That(animator.IsPaused).IsTrue();
-            await animator.ShowFirstFrameAsync();
-        });
-        await Assert.That(rewindChanges).IsEqualTo(ExpectedRewindChanges);
-    }
-
-    /// <summary>Resuming, rewinding, and changing the repeat limit keep a single playback run.</summary>
-    /// <returns>The completion of the test.</returns>
-    [Test]
-    public async Task RepeatChange_RewindsActivePlaybackAndAppliesTheNewLimit()
-    {
-        var starts = 0;
-        await WinUiThread.Run(async () =>
-        {
-            await using var stream = Sequence().ToStream();
-            var image = new Microsoft.UI.Xaml.Controls.Image();
-            var initialRepeat = RepeatBehavior.Forever;
-            AnimationBehavior.SetRepeatBehavior(image, initialRepeat);
-            using var animator = await ImageAnimator.CreateAsync(stream, initialRepeat, image, false);
-            var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            animator.AnimationStarted += (_, _) => starts++;
-            animator.AnimationCompleted += (_, _) => _ = completed.TrySetResult();
-
-            animator.Play();
-            animator.Pause();
-            await Assert.That(animator.IsPaused).IsTrue();
-            animator.Play();
-            await Assert.That(animator.IsPaused).IsFalse();
-            animator.Rewind();
-            await Assert.That(animator.CurrentFrameIndex).IsZero();
-
-            AnimationBehavior.SetRepeatBehavior(image, new(1D));
-            animator.OnRepeatBehaviorChanged();
-            await completed.Task.WaitAsync(TimeSpan.FromSeconds(CompletionTimeoutSeconds));
-            await Assert.That(animator.IsComplete).IsTrue();
-        });
-        await Assert.That(starts).IsEqualTo(1);
-    }
-
-    /// <summary>A source that closes before decoding reports its failure on the image.</summary>
-    /// <param name="firstFrameOnly">Whether to request only the first frame or start playback.</param>
-    /// <returns>The completion of the test.</returns>
-    [Test]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task Render_ReportsAnUnreadableStream(bool firstFrameOnly)
-    {
-        Exception? cause = null;
-        await WinUiThread.Run(async () =>
-        {
-            await using var stream = Sequence().ToStream();
-            var image = new Microsoft.UI.Xaml.Controls.Image();
-            using var animator = await ImageAnimator.CreateAsync(stream, default, image, false);
-            var failure = new TaskCompletionSource<AnimationErrorEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
-            animator.Error += (_, args) => _ = failure.TrySetResult(args);
-            await stream.DisposeAsync();
-
-            if (firstFrameOnly)
-            {
-                await animator.ShowFirstFrameAsync();
-            }
-            else
-            {
-                animator.Play();
-            }
-
-            var error = await failure.Task.WaitAsync(TimeSpan.FromSeconds(CompletionTimeoutSeconds));
-            await Assert.That(error.Kind).IsEqualTo(AnimationErrorKind.Rendering);
-            await Assert.That(error.Source).IsSameReferenceAs(image);
-            cause = error.Exception;
-        });
-        await Assert.That(cause).IsTypeOf<ObjectDisposedException>();
-    }
-
-    /// <summary>Creates a two-frame GIF with short, nonzero frame delays.</summary>
-    /// <returns>The GIF builder.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static GifBuilder Sequence() => new GifBuilder(".")
-        .Control(GifFrameDisposalMethod.None, 1)
-        .Frame("0")
-        .Control(GifFrameDisposalMethod.None, 1)
-        .Frame("1");
-
     /// <summary>Reads a GIF with a repeat count.</summary>
     /// <param name="repeatCount">The count.</param>
     /// <returns>The description of the GIF.</returns>
     private static async Task<GifDataStream> Read(byte repeatCount)
     {
-        await using var stream = new GifBuilder(".").Application("NETSCAPE2.0", 1, repeatCount, 0).ToStream();
+        await using var stream = new GifDrawingBuilder(".").Application("NETSCAPE2.0", 1, repeatCount, 0).ToStream();
         return await GifDataStream.ReadAsync(stream);
     }
 }

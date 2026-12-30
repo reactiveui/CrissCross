@@ -5,6 +5,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using System.Runtime.Versioning;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
@@ -16,11 +17,8 @@ namespace CrissCross.Avalonia.UI.Controls.Automation.Windows;
 #endif
 
 /// <summary>Adapts a public Avalonia automation peer to the native Windows provider tree.</summary>
-[ComVisible(true)]
-[ClassInterface(ClassInterfaceType.None)]
 [SupportedOSPlatform("windows")]
-[RequiresDynamicCode("Native UI Automation uses runtime COM callable wrappers.")]
-[RequiresUnreferencedCode("Native COM callable wrappers require provider metadata.")]
+[GeneratedComClass]
 internal sealed partial class WindowsAutomationNode : IWindowsRawElementProviderSimple, IWindowsRawElementProviderFragment, IWindowsRawElementProviderFragmentRoot
 {
     /// <summary>The native Text pattern identifier.</summary>
@@ -74,7 +72,7 @@ internal sealed partial class WindowsAutomationNode : IWindowsRawElementProvider
     /// <summary>Gets the HWND host provider only for the window root.</summary>
     /// <returns>The native HWND host provider, or null for child nodes.</returns>
     public IWindowsRawElementProviderSimple? GetHostRawElementProvider() => ReferenceEquals(this, Context.RootNode)
-        ? Context.Invoke(() => WindowsAutomationNative.HostProvider(Context.Handle))
+        ? GetWindowHost()
         : null;
 
     /// <summary>Gets the screen-pixel bounding rectangle.</summary>
@@ -91,8 +89,8 @@ internal sealed partial class WindowsAutomationNode : IWindowsRawElementProvider
     /// <param name="patternId">The UI Automation pattern identifier.</param>
     /// <returns>The native pattern provider, if supported.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public object? GetPatternProvider(int patternId) => Context.Invoke(() => patternId == TextPatternId && Editor is not null
-        ? new WindowsTextProvider(this)
+    public object? GetPatternProvider(int patternId) => Context.Invoke(() => patternId == TextPatternId && Editor is { } editor
+        ? WindowsPatternAdapters.Adapt(this, patternId, editor, static (node, _) => new WindowsTextProvider(node))
         : WindowsPatternAdapters.GetProvider(this, patternId));
 
     /// <summary>Gets a native property value.</summary>
@@ -131,6 +129,24 @@ internal sealed partial class WindowsAutomationNode : IWindowsRawElementProvider
     /// <returns>The focused fragment, if any.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public IWindowsRawElementProviderFragment? GetFocus() => Context.Invoke(Context.GetFocus);
+
+    /// <summary>Works out what a change to a peer's property tells native clients.</summary>
+    /// <param name="property">The managed property.</param>
+    /// <param name="peer">The peer that changed.</param>
+    /// <param name="identifier">Receives the native property identifier.</param>
+    /// <param name="announces">Receives whether a live region announces the change.</param>
+    /// <returns><see langword="true"/> when native clients know the property.</returns>
+    internal static bool TryGetPropertyChange(AutomationProperty property, AutomationPeer peer, out int identifier, out bool announces)
+    {
+        announces = false;
+        if (!PropertyIds.TryGetValue(property, out identifier))
+        {
+            return false;
+        }
+
+        announces = identifier == PropertyId.Name && peer.GetLiveSetting() != AutomationLiveSetting.Off;
+        return true;
+    }
 
     /// <summary>Attaches subscriptions after construction completes.</summary>
     internal void Attach()
@@ -178,6 +194,11 @@ internal sealed partial class WindowsAutomationNode : IWindowsRawElementProvider
         };
     }
 
+    /// <summary>Gets the provider that Windows supplies for the window itself.</summary>
+    /// <returns>The native HWND host provider.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private IWindowsRawElementProviderSimple? GetWindowHost() => Context.Invoke(() => Context.Calls.HostProvider(Context.Handle));
+
     /// <summary>Finds a sibling without constructing an alternative tree.</summary>
     /// <param name="parent">The managed parent.</param>
     /// <param name="offset">The sibling direction.</param>
@@ -208,36 +229,36 @@ internal sealed partial class WindowsAutomationNode : IWindowsRawElementProvider
     /// <param name="sender">The peer.</param>
     /// <param name="args">The event.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void OnChildrenChanged(object? sender, EventArgs args) => WindowsAutomationNative.RaiseChildrenChanged(this);
+    private void OnChildrenChanged(object? sender, EventArgs args) => Context.Calls.RaiseChildrenChanged(this);
 
     /// <summary>Announces document selection changes.</summary>
     /// <param name="sender">The peer.</param>
     /// <param name="args">The event.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void OnTextSelectionChanged(object? sender, EventArgs args) => WindowsAutomationNative.RaiseEvent(this, TextSelectionChangedEventId);
+    private void OnTextSelectionChanged(object? sender, EventArgs args) => Context.Calls.RaiseEvent(this, TextSelectionChangedEventId);
 
     /// <summary>Announces document content changes.</summary>
     /// <param name="sender">The document.</param>
     /// <param name="args">The event.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void OnTextChanged(object? sender, EventArgs args) => WindowsAutomationNative.RaiseEvent(this, TextChangedEventId);
+    private void OnTextChanged(object? sender, EventArgs args) => Context.Calls.RaiseEvent(this, TextChangedEventId);
 
     /// <summary>Announces mapped managed property changes.</summary>
     /// <param name="sender">The peer.</param>
     /// <param name="args">The change.</param>
     private void OnPropertyChanged(object? sender, AutomationPropertyChangedEventArgs args)
     {
-        if (!PropertyIds.TryGetValue(args.Property, out var identifier))
+        if (!TryGetPropertyChange(args.Property, Peer, out var identifier, out var announces))
         {
             return;
         }
 
-        WindowsAutomationNative.RaisePropertyChanged(this, identifier, ConvertProperty(args.OldValue), ConvertProperty(args.NewValue));
-        if (identifier != PropertyId.Name || Peer.GetLiveSetting() == AutomationLiveSetting.Off)
+        Context.Calls.RaisePropertyChanged(this, identifier, ConvertProperty(args.OldValue), ConvertProperty(args.NewValue));
+        if (!announces)
         {
             return;
         }
 
-        WindowsAutomationNative.RaiseEvent(this, LiveRegionChangedEventId);
+        Context.Calls.RaiseEvent(this, LiveRegionChangedEventId);
     }
 }

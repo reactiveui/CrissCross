@@ -38,12 +38,33 @@
 
     <ItemGroup>
         <InternalsVisibleTo Include="CrissCross.Plot.Core.Tests" />
+        <InternalsVisibleTo Include="CrissCross.Plot.Core.Serial.Tests" />
         <InternalsVisibleTo Include="CrissCross.Plot.Benchmarks" />
     </ItemGroup>
 
     <ItemGroup>
         <ProjectReference Include="..\CrissCross.SourceGenerators\CrissCross.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     </ItemGroup>
+
+    <!-- The version is written as a constant, so that reading it needs no reflection over the assembly. -->
+    <Target Name="WriteBuildVersionConstant" DependsOnTargets="MinVer" BeforeTargets="CoreCompile">
+        <PropertyGroup>
+            <BuildVersionFile>$(IntermediateOutputPath)BuildVersion.g.cs</BuildVersionFile>
+        </PropertyGroup>
+        <ItemGroup>
+            <BuildVersionLine Include="// &lt;auto-generated/&gt;" />
+            <BuildVersionLine Include="namespace CrissCross.Plot%3B" />
+            <BuildVersionLine Include="public static partial class Version" />
+            <BuildVersionLine Include="{" />
+            <BuildVersionLine Include="    private const string BuildVersion = &quot;$(Version)&quot;%3B" />
+            <BuildVersionLine Include="}" />
+        </ItemGroup>
+        <WriteLinesToFile File="$(BuildVersionFile)" Lines="@(BuildVersionLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+        <ItemGroup>
+            <Compile Include="$(BuildVersionFile)" Exclude="@(Compile)" />
+            <FileWrites Include="$(BuildVersionFile)" />
+        </ItemGroup>
+    </Target>
 
     <!-- NuGet package dependencies -->
     <ItemGroup>

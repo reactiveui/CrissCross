@@ -22,8 +22,8 @@ internal sealed class SvgImage : IDisposable
     /// <summary>Indicates whether this image has been disposed.</summary>
     private int _isDisposed;
 
-    /// <summary>The canvas used to render the SVG image.</summary>
-    private SKCanvas? _canvas;
+    /// <summary>What changes as this is used.</summary>
+    private SvgImageState _state;
 
     /// <summary>Initializes a new instance of the <see cref="SvgImage"/> class.</summary>
     /// <param name="width">The image width in pixels.</param>
@@ -34,7 +34,7 @@ internal sealed class SvgImage : IDisposable
         Height = height;
         _stream = new();
         SKRect rect = new(0, 0, Width, Height);
-        _canvas = SKSvgCanvas.Create(rect, _stream);
+        _state = _state with { Canvas = SKSvgCanvas.Create(rect, _stream) };
     }
 
     /// <summary>Gets the image width in pixels.</summary>
@@ -44,7 +44,7 @@ internal sealed class SvgImage : IDisposable
     public int Height { get; }
 
     /// <summary>Gets the canvas while the image is being rendered.</summary>
-    public SKCanvas Canvas => _canvas ?? throw new InvalidOperationException("Canvas cannot be accessed after rendering.");
+    public SKCanvas Canvas => _state.Canvas ?? throw new InvalidOperationException("Canvas cannot be accessed after rendering.");
 
     /// <summary>Disposes the SVG canvas and stream.</summary>
     public void Dispose()
@@ -54,7 +54,7 @@ internal sealed class SvgImage : IDisposable
             return;
         }
 
-        _canvas?.Dispose();
+        _state.Canvas?.Dispose();
         _stream.Dispose();
     }
 
@@ -95,9 +95,9 @@ internal sealed class SvgImage : IDisposable
     {
         // The SVG document is not guaranteed to be valid until the canvas is disposed.
         // See: https://learn.microsoft.com/en-us/dotnet/api/skiasharp.sksvgcanvas?view=skiasharp-2.88#remarks
-        _canvas?.Dispose();
+        _state.Canvas?.Dispose();
 
-        _canvas = null;
+        _state = _state with { Canvas = null };
         return Encoding.UTF8.GetString(_stream.ToArray());
     }
 }

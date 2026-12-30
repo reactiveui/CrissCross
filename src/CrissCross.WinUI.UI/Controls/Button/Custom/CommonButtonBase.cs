@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.UI.Xaml.Input;
 
 #if REACTIVELIST_REACTIVE
@@ -12,14 +13,53 @@ namespace CrissCross.WinUI.UI.Controls;
 
 /// <summary>A button that draws an outline while the pointer is over it or it has focus.</summary>
 [TemplatePart(Name = IndicatorBorder.PartName, Type = typeof(Microsoft.UI.Xaml.Controls.Border))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public partial class CommonButtonBase : Microsoft.UI.Xaml.Controls.Button
 {
-    /// <summary>The template border that shows the outline.</summary>
-    private Microsoft.UI.Xaml.Controls.Border? _indicator;
+    /// <summary>Property for <see cref="CornerRadius1"/>.</summary>
+    public static readonly DependencyProperty CornerRadius1Property = DependencyProperty.Register(
+        nameof(CornerRadius1),
+        typeof(CornerRadius),
+        typeof(CommonButtonBase),
+        new(new CornerRadius(LayeredButtonDefaults.OuterCornerRadius)));
 
-    /// <summary>Whether the pointer is over the button.</summary>
-    private bool _isPointerOver;
+    /// <summary>Property for <see cref="CornerRadius2"/>.</summary>
+    public static readonly DependencyProperty CornerRadius2Property = DependencyProperty.Register(
+        nameof(CornerRadius2),
+        typeof(CornerRadius),
+        typeof(CommonButtonBase),
+        new(new CornerRadius(LayeredButtonDefaults.InnerCornerRadius)));
+
+    /// <summary>Property for <see cref="FocusBorderThickness"/>.</summary>
+    public static readonly DependencyProperty FocusBorderThicknessProperty = DependencyProperty.Register(
+        nameof(FocusBorderThickness),
+        typeof(Thickness),
+        typeof(CommonButtonBase),
+        new(new Thickness(LayeredButtonDefaults.FocusOutline), static (d, _) => ((CommonButtonBase)d).UpdateIndicator()));
+
+    /// <summary>Property for <see cref="FocusBrush"/>.</summary>
+    public static readonly DependencyProperty FocusBrushProperty = DependencyProperty.Register(
+        nameof(FocusBrush),
+        typeof(Brush),
+        typeof(CommonButtonBase),
+        PropertyMetadata.Create(static () => new SolidColorBrush(Colors.Orange)));
+
+    /// <summary>Property for <see cref="MinorBorderBrush1"/>.</summary>
+    public static readonly DependencyProperty MinorBorderBrush1Property = DependencyProperty.Register(
+        nameof(MinorBorderBrush1),
+        typeof(Brush),
+        typeof(CommonButtonBase),
+        PropertyMetadata.Create(static () => new SolidColorBrush(Colors.DimGray)));
+
+    /// <summary>Property for <see cref="MinorBorderThickness1"/>.</summary>
+    public static readonly DependencyProperty MinorBorderThickness1Property = DependencyProperty.Register(
+        nameof(MinorBorderThickness1),
+        typeof(Thickness),
+        typeof(CommonButtonBase),
+        new(new Thickness(0D)));
+
+    /// <summary>The values that change.</summary>
+    private CommonButtonBaseState _state;
 
     /// <summary>Initializes a new instance of the <see cref="CommonButtonBase"/> class.</summary>
     protected CommonButtonBase() { }
@@ -40,9 +80,14 @@ public partial class CommonButtonBase : Microsoft.UI.Xaml.Controls.Button
     /// <summary>Gets a value indicating whether a thin focus outline moves inside the edge of the button.</summary>
     private protected virtual bool IsIndicatorInset => false;
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <summary>Records whether the pointer is over a button and redraws its indicator.</summary>
+    /// <param name="button">The button.</param>
+    /// <param name="isOver">Whether the pointer is over the button.</param>
+    internal static void SetPointerOver(CommonButtonBase button, bool isOver)
+    {
+        button._state = button._state with { IsPointerOver = isOver };
+        button.UpdateIndicator();
+    }
 
     /// <summary>Finds a button style by its key.</summary>
     /// <param name="styleName">The resource key.</param>
@@ -54,7 +99,7 @@ public partial class CommonButtonBase : Microsoft.UI.Xaml.Controls.Button
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        _indicator = GetTemplateChild(IndicatorBorder.PartName) as Microsoft.UI.Xaml.Controls.Border;
+        _state = _state with { Indicator = GetTemplateChild(IndicatorBorder.PartName) as Microsoft.UI.Xaml.Controls.Border };
         UpdateIndicator();
     }
 
@@ -76,36 +121,30 @@ public partial class CommonButtonBase : Microsoft.UI.Xaml.Controls.Button
 
     /// <summary>Shows the hover outline when the pointer enters the button.</summary>
     /// <param name="e">The pointer event data.</param>
+    [ExcludeFromCodeCoverage]
     protected override void OnPointerEntered(PointerRoutedEventArgs e)
     {
         base.OnPointerEntered(e);
-        _isPointerOver = true;
-        UpdateIndicator();
+        SetPointerOver(this, true);
     }
 
     /// <summary>Restores the focus outline if the button has focus, or clears the outline otherwise.</summary>
     /// <param name="e">The pointer event data.</param>
+    [ExcludeFromCodeCoverage]
     protected override void OnPointerExited(PointerRoutedEventArgs e)
     {
         base.OnPointerExited(e);
-        _isPointerOver = false;
-        UpdateIndicator();
+        SetPointerOver(this, false);
     }
-
-    /// <summary>Creates the property registrations with WinUI brush factories and outline updates.</summary>
-    /// <returns>The appearance properties owned by this button type.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static ButtonAppearanceProperties CreateAppearanceProperties() =>
-        ButtonAppearanceProperties.CreateWithSystemBrushes(typeof(CommonButtonBase), static (d, _) => ((CommonButtonBase)d).UpdateIndicator());
 
     /// <summary>Applies the outline for the pointer and focus state.</summary>
     private void UpdateIndicator()
     {
-        if (_indicator is null)
+        if (_state.Indicator is null)
         {
             return;
         }
 
-        IndicatorBorder.Update(_indicator, _isPointerOver, FocusState != FocusState.Unfocused, FocusBorderThickness, IsIndicatorInset);
+        IndicatorBorder.Update(_state.Indicator, _state.IsPointerOver, FocusState != FocusState.Unfocused, FocusBorderThickness, IsIndicatorInset);
     }
 }

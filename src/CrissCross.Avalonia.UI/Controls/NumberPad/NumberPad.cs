@@ -8,6 +8,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -89,15 +90,20 @@ public class NumberPad : TemplatedControl
     }
 
     /// <summary>Appends a digit to the value, raises <see cref="NumberPressed"/> and executes <see cref="NumberPressedCommand"/>.</summary>
-    /// <param name="digit">The text to append. A "." is ignored if the value already contains a decimal point.</param>
+    /// <param name="digit">
+    /// The text to append. A "." is ignored if the value already contains a decimal point, and is written "0." when there is no
+    /// whole part. A digit typed after a lone zero takes its place.
+    /// </param>
     public void AppendDigit(string digit)
     {
-        if (digit == "." && Value.Contains('.'))
+        var isPoint = digit == ".";
+        var text = isPoint ? NumberEntry.AppendSeparator(Value, digit) : NumberEntry.AppendDigit(Value, digit);
+        if (isPoint && text == Value)
         {
             return;
         }
 
-        Value += digit;
+        Value = text;
         RaiseEvent(new(NumberPressedEvent));
         if (NumberPressedCommand is not { } command || !command.CanExecute(digit))
         {

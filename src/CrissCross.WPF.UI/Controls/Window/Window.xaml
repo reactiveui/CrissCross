@@ -23,7 +23,7 @@
     <!--<Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />-->
     <Setter Property="FontWeight" Value="Normal" />
     <Setter Property="WindowStyle" Value="SingleBorderWindow" />
-    <Setter Property="AllowsTransparency" Value="False" />
+    <!--  AllowsTransparency is left alone: WPF throws when a style sets it on a window that already has a handle.  -->
     <Setter Property="ResizeMode" Value="CanResize" />
     <!--  The Display option casues a large aliasing effect  -->
     <!-- <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" /> -->

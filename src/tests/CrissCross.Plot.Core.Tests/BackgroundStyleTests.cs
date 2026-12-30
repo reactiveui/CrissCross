@@ -32,8 +32,10 @@ public sealed class BackgroundStyleTests
         var figure = new PixelRect(0, Size, Size, 0);
         await Assert.That(plot.FigureBackground.GetImageRect(figure)).IsEqualTo(PixelRect.Zero);
 
-        (plot.FigureBackground.Color, plot.DataBackground.Color) = (Colors.Blue, Colors.Transparent);
-        (plot.FigureBackground.Image, plot.FigureBackground.ImagePosition) = (image, position);
+        plot.FigureBackground.Color = Colors.Blue;
+        plot.DataBackground.Color = Colors.Transparent;
+        plot.FigureBackground.Image = image;
+        plot.FigureBackground.ImagePosition = position;
         var area = plot.FigureBackground.GetImageRect(figure);
         using (var picture = Draw(plot))
         {
@@ -71,7 +73,8 @@ public sealed class BackgroundStyleTests
     public async Task Stripes_FollowTheirDirection(StripeDirection direction, int stepX, int stepY)
     {
         using var picture = Fill(new Striped(direction));
-        var (along, across) = (0, 0);
+        var along = 0;
+        var across = 0;
         for (var x = 1; x < Size - 1; x++)
         {
             for (var y = 1; y < Size - 1; y++)

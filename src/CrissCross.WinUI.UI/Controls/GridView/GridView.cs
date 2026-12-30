@@ -25,7 +25,7 @@ namespace CrissCross.WinUI.UI.Controls;
 /// </code>
 /// </example>
 [ContentProperty(Name = nameof(Columns))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{GetType().Name,nq}, {Columns.Count,nq} columns")]
 public class GridView : DependencyObject
 {
     /// <summary>Identifies the <see cref="AllowsColumnReorder"/> dependency property.</summary>
@@ -103,10 +103,6 @@ public class GridView : DependencyObject
         get => (FlyoutBase?)GetValue(ColumnHeaderContextMenuProperty);
         set => SetValue(ColumnHeaderContextMenuProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => $"{GetType().Name}, {Columns.Count} columns";
 
     /// <summary>Reports a changed header setting to the list.</summary>
     /// <param name="d">The view that changed.</param>

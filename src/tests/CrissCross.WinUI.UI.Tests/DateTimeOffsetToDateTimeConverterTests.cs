@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Globalization;
+using Microsoft.UI.Xaml;
 
 #if REACTIVE_SHIM
 using CrissCross.Reactive.WinUI.UI.Converters;
@@ -36,6 +37,24 @@ public sealed class DateTimeOffsetToDateTimeConverterTests
         await Assert.That(restored).IsEqualTo(date);
     }
 
+    /// <summary>A date too close to the first or last supported date for its offset is read as UTC.</summary>
+    /// <param name="ticks">The ticks of the date.</param>
+    /// <param name="offsetHours">The offset of the zone.</param>
+    /// <returns>The completion of the test.</returns>
+    [Test]
+    [Arguments(0L, 10)]
+    [Arguments(3_155_378_975_999_999_999L, -10)]
+    public async Task ToDateTimeOffset_HandlesTheEndsOfTheCalendar(long ticks, int offsetHours)
+    {
+        var zone = TimeZoneInfo.CreateCustomTimeZone("test", TimeSpan.FromHours(offsetHours), "test", "test");
+
+        DateTimeOffset expected = new(ticks, TimeSpan.Zero);
+
+        var converted = DateTimeOffsetToDateTimeConverter.ToDateTimeOffset(new(ticks, DateTimeKind.Unspecified), zone);
+
+        await Assert.That(converted).IsEqualTo(expected);
+    }
+
     /// <summary>A missing date stays missing.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
@@ -45,5 +64,20 @@ public sealed class DateTimeOffsetToDateTimeConverterTests
 
         await Assert.That(converter.Convert(null, typeof(DateTime), null, string.Empty)).IsNull();
         await Assert.That(converter.ConvertBack(null, typeof(DateTimeOffset), null, string.Empty)).IsNull();
+    }
+
+    /// <summary>A converter given a value of another kind says so or passes it on.</summary>
+    /// <returns>The completion of the test.</returns>
+    [Test]
+    public async Task OtherValues_ArePassedOnOrRefused()
+    {
+        const string sample = "Sample";
+        var dates = new DateTimeOffsetToDateTimeConverter();
+        var none = $"{dates.Convert(null, typeof(object), null, string.Empty) is null} {dates.ConvertBack(null, typeof(object), null, string.Empty) is null}";
+        var wrong = dates.Convert(sample, typeof(object), null, string.Empty) == DependencyProperty.UnsetValue
+            && dates.ConvertBack(sample, typeof(object), null, string.Empty) == DependencyProperty.UnsetValue;
+        var seen = ($"{none} {wrong}");
+
+        await Assert.That(seen).IsEqualTo("True True True");
     }
 }

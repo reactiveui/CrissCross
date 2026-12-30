@@ -10,4 +10,11 @@
     <Using Include="ReactiveUI.Binding" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="CrissCross.Tests" />
+    <InternalsVisibleTo Include="CrissCross.Serial.Tests" />
+    <InternalsVisibleTo Include="CrissCross.Maui.Tests" />
+    <InternalsVisibleTo Include="CrissCross.Maui.Serial.Tests" />
+  </ItemGroup>
+
 </Project>

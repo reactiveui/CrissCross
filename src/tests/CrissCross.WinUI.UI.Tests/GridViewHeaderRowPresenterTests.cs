@@ -2,175 +2,166 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
+using Windows.Foundation;
+using ToolTipService = Microsoft.UI.Xaml.Controls.ToolTipService;
 
 #if REACTIVE_SHIM
 using CrissCross.Reactive.WinUI.UI.Controls;
 using GridView = CrissCross.Reactive.WinUI.UI.Controls.GridView;
+
 namespace CrissCross.Reactive.WinUI.UI.Tests;
 #else
 using CrissCross.WinUI.UI.Controls;
 using GridView = CrissCross.WinUI.UI.Controls.GridView;
+
 namespace CrissCross.WinUI.UI.Tests;
 #endif
 
-/// <summary>Checks column header realization and horizontal layout.</summary>
+/// <summary>Checks dragging the headers of a <see cref="GridViewHeaderRowPresenter"/>.</summary>
 public sealed class GridViewHeaderRowPresenterTests
 {
-    /// <summary>The configured identifier used in these control tests.</summary>
-    private const string FirstHeader = "First";
+    /// <summary>The header of the first column.</summary>
+    private const string FirstHeader = "first";
 
-    /// <summary>The configured identifier used in these control tests.</summary>
-    private const string SecondHeader = "Second";
+    /// <summary>The width of a column.</summary>
+    private const double ColumnWidth = 100D;
 
-    /// <summary>The failure message when the template does not create a required element.</summary>
-    private const string MissingTemplateElement = "The expected template element is missing.";
-
-    /// <summary>The FirstColumnWidth test value.</summary>
-    private const double FirstColumnWidth = 120D;
-
-    /// <summary>The EmptyChildCount test value.</summary>
-    private const int EmptyChildCount = 2;
-
-    /// <summary>The RemainingChildCount test value.</summary>
-    private const int RemainingChildCount = 3;
-
-    /// <summary>The InitialChildCount test value.</summary>
-    private const int InitialChildCount = 4;
-
-    /// <summary>The SecondColumnWidth test value.</summary>
-    private const double SecondColumnWidth = 160D;
-
-    /// <summary>The HeaderHeight test value.</summary>
-    private const double HeaderHeight = 40D;
-
-    /// <summary>The HorizontalOffset test value.</summary>
-    private const double HorizontalOffset = 30D;
-
-    /// <summary>Column templates override the shared template and follow column changes.</summary>
+    /// <summary>A lifted header moves its column to where it is put down, and one without a column stays.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task ColumnTemplatesAndWidthsFollowChanges()
+    public async Task Headers_AreLiftedMovedAndPutDown()
     {
-        var finalWidth = 0D;
-        await WinUiThread.Run(async () =>
+        var seen = string.Empty;
+        var own = new GridViewColumnHeader { Content = "own" };
+        var view = new GridView { AllowsColumnReorder = true, ColumnHeaderContainerStyle = new(typeof(GridViewColumnHeader)) };
+        view.Columns.Add(new() { Header = FirstHeader, Width = ColumnWidth });
+        view.Columns.Add(new() { Header = own, Width = ColumnWidth });
+        var presenter = new GridViewHeaderRowPresenter { View = view };
+        await TestWindow.Show(presenter, async () =>
         {
-            var sharedTemplate = (DataTemplate)XamlReader.Load(
-                "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><TextBlock Text='Shared'/></DataTemplate>");
-            var columnTemplate = (DataTemplate)XamlReader.Load(
-                "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><TextBlock Text='Column'/></DataTemplate>");
-            var indicatorTemplate = (ControlTemplate)XamlReader.Load(
-                "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='ContentControl'><Grid/></ControlTemplate>");
-            var view = new GridView { ColumnHeaderTemplate = sharedTemplate };
-            var firstColumn = new GridViewColumn { Header = FirstHeader, Width = FirstColumnWidth, HeaderTemplate = columnTemplate };
-            var secondColumn = new GridViewColumn { Header = SecondHeader, Width = SecondColumnWidth };
-            view.Columns.Add(firstColumn);
-            view.Columns.Add(secondColumn);
-            var presenter = new GridViewHeaderRowPresenter { View = view, Height = HeaderHeight, IndicatorTemplate = indicatorTemplate };
-            await TestWindow.Show(presenter, async () =>
-            {
-                var first = await Assert.That(presenter.Children[0]).IsTypeOf<GridViewColumnHeader>() ?? throw new InvalidOperationException(MissingTemplateElement);
-                var second = await Assert.That(presenter.Children[1]).IsTypeOf<GridViewColumnHeader>() ?? throw new InvalidOperationException(MissingTemplateElement);
-                var indicator = await Assert.That(presenter.Children[RemainingChildCount]).IsTypeOf<ContentControl>() ?? throw new InvalidOperationException(MissingTemplateElement);
-                await Assert.That(first.ContentTemplate).IsSameReferenceAs(columnTemplate);
-                await Assert.That(second.ContentTemplate).IsSameReferenceAs(sharedTemplate);
-                await Assert.That(presenter.IndicatorTemplate).IsSameReferenceAs(indicatorTemplate);
-                await Assert.That(indicator.Template).IsSameReferenceAs(indicatorTemplate);
-
-                firstColumn.HeaderTemplate = null;
-                firstColumn.Width = SecondColumnWidth;
-                view.Columns.Move(0, 1);
-                presenter.UpdateLayout();
-                first = await Assert.That(presenter.Children[1]).IsTypeOf<GridViewColumnHeader>() ?? throw new InvalidOperationException(MissingTemplateElement);
-                await Assert.That(first.Content).IsEqualTo(FirstHeader);
-                await Assert.That(first.ContentTemplate).IsSameReferenceAs(sharedTemplate);
-                finalWidth = first.ActualWidth;
-            });
+            _ = await TestWindow.WaitUntil(() => own.ActualWidth > 0D);
+            var header = HeaderOf(presenter);
+            var column = header.Column;
+            var loose = new GridViewColumnHeader();
+            var refused = $"{GridViewHeaderDrag.Lift(loose)} {GridViewHeaderDrag.Slide(loose, 0D)} {GridViewHeaderDrag.PutDown(loose) is not null}";
+            var lifted = GridViewHeaderDrag.Lift(header) && header.Role == GridViewColumnHeaderRole.Floating;
+            var moved = GridViewHeaderDrag.Slide(header, ColumnWidth) && Math.Abs(((TranslateTransform)header.RenderTransform).X - ColumnWidth) < 1D;
+            var dropped = ReferenceEquals(GridViewHeaderDrag.PutDown(header), column) && header.Role == GridViewColumnHeaderRole.Normal
+                && header.RenderTransform is not TranslateTransform;
+            GridViewHeaderDrag.MoveColumn(view.Columns, column!, view.Columns.Count);
+            var order = ReferenceEquals(view.Columns[1], column);
+            GridViewHeaderDrag.MoveColumn(view.Columns, column!, 1);
+            var stays = ReferenceEquals(view.Columns[1], column);
+            GridViewHeaderDrag.MoveColumn(null, column!, 0);
+            _ = view.Columns.Remove(column!);
+            GridViewHeaderDrag.MoveColumn(view.Columns, column!, 0);
+            var removed = view.Columns.Count == 1;
+            view.Columns.Clear();
+            presenter.HorizontalOffset = ColumnWidth;
+            view.ColumnHeaderContainerStyle = null;
+            presenter.View = new();
+            presenter.UpdateLayout();
+            seen = $"{refused}|{lifted} {moved} {dropped} {order} {stays} {removed} {own.Column is null} {own.Content}";
         });
 
-        await Assert.That(finalWidth).IsEqualTo(SecondColumnWidth);
+        await Assert.That(seen).IsEqualTo("False False False|True True True True True True True own");
     }
 
-    /// <summary>Explicit header controls retain their content when common settings rebuild the cells.</summary>
+    /// <summary>A drag over the row moves the column of the header to the gap under the pointer.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task ExplicitHeadersSurviveSettingsChangesAndViewReplacement()
+    public async Task Drag_MovesTheColumnToTheGapUnderThePointer()
     {
-        var retainedContent = false;
-        await WinUiThread.Run(async () =>
+        var seen = string.Empty;
+        var view = new GridView { AllowsColumnReorder = true };
+        view.Columns.Add(new() { Header = FirstHeader, Width = ColumnWidth });
+        view.Columns.Add(new() { Header = "second", Width = ColumnWidth });
+        var presenter = new GridViewHeaderRowPresenter { View = view };
+        await TestWindow.Show(presenter, async () =>
         {
-            var content = new Microsoft.UI.Xaml.Controls.TextBlock { Text = "Explicit header" };
-            var header = new GridViewColumnHeader { Content = content };
-            var style = new Style { TargetType = typeof(GridViewColumnHeader) };
-            var flyout = new MenuFlyout();
-            var view = new GridView { ColumnHeaderContainerStyle = style, ColumnHeaderContextMenu = flyout, ColumnHeaderToolTip = "Shared help" };
-            view.Columns.Add(new GridViewColumn { Header = header, Width = FirstColumnWidth });
-            view.Columns.Add(new GridViewColumn { Header = "Generated", Width = SecondColumnWidth, HeaderContainerStyle = style });
-            var presenter = new GridViewHeaderRowPresenter { View = view, Height = HeaderHeight };
-            await TestWindow.Show(presenter, async () =>
-            {
-                await Assert.That(presenter.Children[0]).IsSameReferenceAs(header);
-                await Assert.That(header.ContextFlyout).IsSameReferenceAs(flyout);
-                await Assert.That(header.ManipulationMode).IsEqualTo(ManipulationModes.TranslateX);
-                var generated = await Assert.That(presenter.Children[1]).IsTypeOf<GridViewColumnHeader>() ?? throw new InvalidOperationException(MissingTemplateElement);
-                await Assert.That(generated.Style).IsSameReferenceAs(style);
-                var padding = await Assert.That(presenter.Children[2]).IsTypeOf<GridViewColumnHeader>() ?? throw new InvalidOperationException(MissingTemplateElement);
-                await Assert.That(padding.Style).IsSameReferenceAs(style);
-                view.ColumnHeaderContainerStyle = null;
-                view.ColumnHeaderToolTip = "Updated help";
-                presenter.UpdateLayout();
-                await Assert.That(ToolTipService.GetToolTip(header)).IsEqualTo("Updated help");
-                await Assert.That(header.Content).IsSameReferenceAs(content);
-                presenter.View = new();
-                presenter.UpdateLayout();
-                await Assert.That(presenter.Children.Count).IsEqualTo(EmptyChildCount);
-                await Assert.That(generated.Content).IsNull();
-                await Assert.That(header.Column).IsNull();
-                retainedContent = ReferenceEquals(header.Content, content);
-            });
+            _ = await TestWindow.WaitUntil(() => HeaderOf(presenter).ActualWidth > 0D);
+            var header = HeaderOf(presenter);
+            var column = header.Column;
+            var loose = new GridViewColumnHeader();
+            var beyond = new Point(ColumnWidth + ColumnWidth, 0D);
+            var refused = $"{GridViewHeaderRowPresenter.StartDrag(presenter, loose)} "
+                + $"{GridViewHeaderRowPresenter.MoveDrag(presenter, loose, 0D, beyond)} {GridViewHeaderRowPresenter.EndDrag(presenter, loose)}";
+            var started = GridViewHeaderRowPresenter.StartDrag(presenter, header);
+            var moved = GridViewHeaderRowPresenter.MoveDrag(presenter, header, ColumnWidth, beyond);
+            var ended = GridViewHeaderRowPresenter.EndDrag(presenter, header);
+            seen = $"{refused}|{started} {moved} {ended} {view.Columns.IndexOf(column!)}";
         });
-        await Assert.That(retainedContent).IsTrue();
+
+        await Assert.That(seen).IsEqualTo("False False False|True True True 1");
     }
 
-    /// <summary>Headers follow columns and changes to their common settings.</summary>
+    /// <summary>A column template beats the shared one, a header control stays, and the headers follow the columns.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task HeadersFollowColumnsAndCommonSettings()
+    public async Task Headers_FollowTheColumnsAndTheirTemplates()
     {
-        var emptyChildCount = 0;
-        await WinUiThread.Run(async () =>
+        var shared = new Microsoft.UI.Xaml.DataTemplate();
+        var specific = new Microsoft.UI.Xaml.DataTemplate();
+        var own = new GridViewColumnHeader { Content = "own" };
+        var view = new GridView { ColumnHeaderTemplate = shared };
+        view.Columns.Add(new() { Header = FirstHeader, HeaderTemplate = specific, Width = ColumnWidth });
+        view.Columns.Add(new() { Header = "second", Width = ColumnWidth });
+        view.Columns.Add(new() { Header = own, Width = ColumnWidth });
+        var presenter = new GridViewHeaderRowPresenter { View = view };
+
+        await TestWindow.Show(presenter, async () =>
         {
-            var view = new GridView { ColumnHeaderToolTip = "Column help" };
-            view.Columns.Add(new GridViewColumn { Header = FirstHeader, Width = FirstColumnWidth });
-            view.Columns.Add(new GridViewColumn { Header = SecondHeader, Width = SecondColumnWidth });
-            var presenter = new GridViewHeaderRowPresenter { View = view, Height = HeaderHeight };
-            await TestWindow.Show(presenter, async () =>
-            {
-                await Assert.That(presenter.Children.Count).IsEqualTo(InitialChildCount);
-                var first = await Assert.That(presenter.Children[0]).IsTypeOf<GridViewColumnHeader>() ?? throw new InvalidOperationException(MissingTemplateElement);
-                await Assert.That(first.Content).IsEqualTo(FirstHeader);
-                await Assert.That(ToolTipService.GetToolTip(first)).IsEqualTo("Column help");
-                await Assert.That(first.ActualWidth).IsEqualTo(FirstColumnWidth);
-                presenter.HorizontalOffset = HorizontalOffset;
-                presenter.UpdateLayout();
-                await Assert.That(first.TransformToVisual(presenter).TransformPoint(default).X).IsEqualTo(-HorizontalOffset);
-                var clip = await Assert.That(presenter.Clip).IsTypeOf<RectangleGeometry>() ?? throw new InvalidOperationException(MissingTemplateElement);
-                await Assert.That(clip.Rect.Width).IsEqualTo(presenter.ActualWidth);
-                view.AllowsColumnReorder = false;
-                first = await Assert.That(presenter.Children[0]).IsTypeOf<GridViewColumnHeader>() ?? throw new InvalidOperationException("The header is missing.");
-                await Assert.That(first.ManipulationMode).IsEqualTo(ManipulationModes.System);
-                view.Columns.RemoveAt(0);
-                await Assert.That(presenter.Children.Count).IsEqualTo(RemainingChildCount);
-                var remaining = await Assert.That(presenter.Children[0]).IsTypeOf<GridViewColumnHeader>() ?? throw new InvalidOperationException(MissingTemplateElement);
-                await Assert.That(remaining.Content).IsEqualTo(SecondHeader);
-                presenter.View = null;
-                emptyChildCount = presenter.Children.Count;
-            });
+            var first = HeaderFor(presenter, view.Columns[0]);
+            var second = HeaderFor(presenter, view.Columns[1]);
+
+            await Assert.That(first.ContentTemplate).IsSameReferenceAs(specific);
+            await Assert.That(second.ContentTemplate).IsSameReferenceAs(shared);
+
+            view.Columns[1].HeaderTemplate = specific;
+            view.Columns.Add(new() { Header = "fourth", Width = ColumnWidth });
+            view.ColumnHeaderToolTip = "tip";
+            presenter.UpdateLayout();
+
+            await Assert.That(HeaderFor(presenter, view.Columns[1]).ContentTemplate).IsSameReferenceAs(specific);
+            await Assert.That(HeaderFor(presenter, view.Columns[3]).Content).IsEqualTo("fourth");
+            await Assert.That(HeaderFor(presenter, view.Columns[2])).IsSameReferenceAs(own);
+            await Assert.That(ToolTipService.GetToolTip(own)).IsEqualTo("tip");
         });
-        await Assert.That(emptyChildCount).IsEqualTo(EmptyChildCount);
+    }
+
+    /// <summary>Finds the header of a column.</summary>
+    /// <param name="presenter">The header row.</param>
+    /// <param name="column">The column.</param>
+    /// <returns>The header.</returns>
+    /// <exception cref="InvalidOperationException">The column has no header.</exception>
+    private static GridViewColumnHeader HeaderFor(GridViewHeaderRowPresenter presenter, GridViewColumn column)
+    {
+        foreach (var child in presenter.Children)
+        {
+            if (child is GridViewColumnHeader header && ReferenceEquals(header.Column, column))
+            {
+                return header;
+            }
+        }
+
+        throw new InvalidOperationException("The column has no header.");
+    }
+
+    /// <summary>Finds the header of the first column that has one.</summary>
+    /// <param name="presenter">The header row.</param>
+    /// <returns>The header.</returns>
+    /// <exception cref="InvalidOperationException">The header row has no column header.</exception>
+    private static GridViewColumnHeader HeaderOf(GridViewHeaderRowPresenter presenter)
+    {
+        foreach (var child in presenter.Children)
+        {
+            if (child is GridViewColumnHeader { Column: not null } header)
+            {
+                return header;
+            }
+        }
+
+        throw new InvalidOperationException("The header row has no column header.");
     }
 }

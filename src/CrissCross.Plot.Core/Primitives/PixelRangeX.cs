@@ -11,11 +11,14 @@ namespace CrissCross.Plot;
 [System.Diagnostics.DebuggerDisplay("PixelRangeX: {Left}")]
 public struct PixelRangeX(float x1, float x2) : IEquatable<PixelRangeX>
 {
+    /// <summary>The ends of the range.</summary>
+    private PixelRangeEnds _state = new(Math.Min(x1, x2), Math.Max(x1, x2));
+
     /// <summary>Gets the smallest horizontal coordinate in the range.</summary>
-    public float Left { get; private set; } = Math.Min(x1, x2);
+    public readonly float Left => _state.Low;
 
     /// <summary>Gets the largest horizontal coordinate in the range.</summary>
-    public float Right { get; private set; } = Math.Max(x1, x2);
+    public readonly float Right => _state.High;
 
     /// <summary>Gets the distance between the range endpoints.</summary>
     public readonly float Span => Right - Left;
@@ -35,20 +38,8 @@ public struct PixelRangeX(float x1, float x2) : IEquatable<PixelRangeX>
 
     /// <summary>Expands this range to include a horizontal coordinate.</summary>
     /// <param name="value">The coordinate to include.</param>
-    public void Expand(float value)
-    {
-        if (value < Left)
-        {
-            Left = value;
-        }
-
-        if (value <= Right)
-        {
-            return;
-        }
-
-        Right = value;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Expand(float value) => _state = PixelRangeExpansion.Include(_state, value);
 
     /// <summary>Formats this range as text.</summary>
     /// <returns>A textual representation of this range.</returns>
@@ -62,8 +53,7 @@ public struct PixelRangeX(float x1, float x2) : IEquatable<PixelRangeX>
     /// <summary>Determines whether this range equals another range.</summary>
     /// <param name="other">The range to compare.</param>
     /// <returns><see langword="true"/> when both endpoints match.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1473", Justification = "Exact endpoint equality is required to remain consistent with the hash code.")]
-    public readonly bool Equals(PixelRangeX other) => Left.Equals(other.Left) && Right.Equals(other.Right);
+    public readonly bool Equals(PixelRangeX other) => ExactComparison.AreSameValue(Left, other.Left) && ExactComparison.AreSameValue(Right, other.Right);
 
     /// <summary>Determines whether this range equals the specified object.</summary>
     /// <param name="obj">The object to compare.</param>
@@ -72,9 +62,5 @@ public struct PixelRangeX(float x1, float x2) : IEquatable<PixelRangeX>
 
     /// <summary>Gets a hash code for this range.</summary>
     /// <returns>A hash code based on both endpoints.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST1482",
-        Justification = "This mutable range type retains value hashing for equality consistency; callers must not mutate it while used as a hash key.")]
     public override readonly int GetHashCode() => Left.GetHashCode() ^ Right.GetHashCode();
 }

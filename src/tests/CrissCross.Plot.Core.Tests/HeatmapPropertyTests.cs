@@ -5,11 +5,13 @@
 using CrissCross.Plot.Plottables;
 using CrissCross.Tests;
 using CsCheck;
+using static CrissCross.Plot.Core.Tests.PlottableMemberCases;
+using static CrissCross.Plot.Core.Tests.PlottablePlacementCases;
 
 namespace CrissCross.Plot.Core.Tests;
 
 /// <summary>Checks each heatmap cell is drawn where its value is found, in any direction and by either way of drawing.</summary>
-public sealed class HeatmapPropertyTests
+public sealed partial class HeatmapPropertyTests
 {
     /// <summary>The most rows or columns.</summary>
     private const int MaximumCells = 5;
@@ -30,16 +32,16 @@ public sealed class HeatmapPropertyTests
     private const byte HalfAlpha = 128;
 
     /// <summary>Makes a line of cells: its start, its end and the number of cells.</summary>
-    private static readonly Gen<(int Start, int End, int Count)> _lines =
+    private static readonly Gen<Drawn<int, int, int>> _lines =
         from start in Gen.Int[-Maximum, Maximum]
         from length in Gen.Int[1, Maximum]
         from reversed in Gen.Bool
         from count in Gen.Int[1, MaximumCells]
-        select reversed ? (start + length, start, count) : (start, start + length, count);
+        select reversed ? Drawn.Of(start + length, start, count) : Drawn.Of(start, start + length, count);
 
     /// <summary>Makes heatmaps: both lines of cells, the alignment, two flips and whether each axis is reversed.</summary>
-    private static readonly Gen<((int Start, int End, int Count) X, (int Start, int End, int Count) Y, Alignment Alignment, (bool FlipX, bool FlipY, bool ReverseX, bool ReverseY) Turns)> _heatmaps =
-        Gen.Select(_lines, _lines, Gen.Enum<Alignment>(), Gen.Select(Gen.Bool, Gen.Bool, Gen.Bool, Gen.Bool));
+    private static readonly Gen<Drawn<Drawn<int, int, int>, Drawn<int, int, int>, Alignment, Drawn<bool, bool, bool, bool>>> _heatmaps =
+        Gen.Select(_lines, _lines, Gen.Enum<Alignment>(), Gen.Select(Gen.Bool, Gen.Bool, Gen.Bool, Gen.Bool, Drawn.Of), Drawn.Of);
 
     /// <summary>Checks the edges and the positions of a line of cells undo each other.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
@@ -48,13 +50,14 @@ public sealed class HeatmapPropertyTests
     {
         var checks = PropertyCheck.Holds(_lines, static line =>
         {
-            var (first, last) = Heatmap.GetCellPositions(line.Start, line.End, line.Count);
-            var (start, end) = Heatmap.GetEdges(first, last, line.Count);
-            return IsNear(start, line.Start) && IsNear(end, line.End);
+            var positions = Heatmap.GetCellPositions(line.First, line.Second, line.Third);
+            var edges = Heatmap.GetEdges(positions.Value1, positions.Value2, line.Third);
+            return IsNear(edges.Value1, line.First) && IsNear(edges.Value2, line.Second);
         });
 
         await Assert.That(checks).IsGreaterThan(0);
-        await Assert.That(Heatmap.GetEdges(1, 1, 1)).IsEqualTo((1D, 1D + 1));
+        CoordinateRange oneUnit = new(1D, 1D + 1);
+        await Assert.That(Heatmap.GetEdges(1, 1, 1)).IsEqualTo(oneUnit);
     }
 
     /// <summary>Checks a rectangle or cell size that is set can be read back, and one size does not change the other.</summary>
@@ -62,13 +65,14 @@ public sealed class HeatmapPropertyTests
     [Test]
     public async Task Sizes_ReadBackAsTheyWereSet()
     {
-        var checks = PropertyCheck.Holds(Gen.Select(_heatmaps, Gen.Int[1, Maximum]), static input =>
+        var checks = PropertyCheck.Holds(Gen.Select(_heatmaps, Gen.Int[1, Maximum], Drawn.Of), static input =>
         {
             var (setup, size) = input;
             var heatmap = Create(setup);
             var area = heatmap.Rectangle!.Value;
-            var (width, height) = (heatmap.CellWidth, heatmap.CellHeight);
-            if (!IsNear(area.Left, setup.X.Start) || !IsNear(area.Right, setup.X.End) || !IsNear(area.Bottom, setup.Y.Start) || !IsNear(area.Top, setup.Y.End))
+            var width = heatmap.CellWidth;
+            var height = heatmap.CellHeight;
+            if (!IsNear(area.Left, setup.First.First) || !IsNear(area.Right, setup.First.Second) || !IsNear(area.Bottom, setup.Second.First) || !IsNear(area.Top, setup.Second.Second))
             {
                 return false;
             }
@@ -94,20 +98,22 @@ public sealed class HeatmapPropertyTests
     [Test]
     public async Task Cells_AreDrawnWhereTheirValuesAreFound()
     {
-        var checks = PropertyCheck.Holds(_heatmaps, static setup =>
+        var checks = PropertyCheck.HoldsForSlowRule(_heatmaps, static setup =>
         {
             using var plot = new Plot();
             plot.HideAxesAndGrid();
             var heatmap = Create(setup);
             plot.PlottableList.Add(heatmap);
             var area = heatmap.GetAlignedExtent();
-            var (left, right) = (Math.Min(area.Left, area.Right), Math.Max(area.Left, area.Right));
-            var (bottom, top) = (Math.Min(area.Bottom, area.Top), Math.Max(area.Bottom, area.Top));
+            var left = Math.Min(area.Left, area.Right);
+            var right = Math.Max(area.Left, area.Right);
+            var bottom = Math.Min(area.Bottom, area.Top);
+            var top = Math.Max(area.Bottom, area.Top);
             plot.Axes.SetLimits(
-                setup.Turns.ReverseX ? right : left,
-                setup.Turns.ReverseX ? left : right,
-                setup.Turns.ReverseY ? top : bottom,
-                setup.Turns.ReverseY ? bottom : top);
+                setup.Fourth.Third ? right : left,
+                setup.Fourth.Third ? left : right,
+                setup.Fourth.Fourth ? top : bottom,
+                setup.Fourth.Fourth ? bottom : top);
             var isRight = DrawsEveryCell(plot, heatmap, new(left, right, bottom, top));
             heatmap.RenderStrategy = new Heatmap.RenderStrategies.Rectangles();
             return isRight && DrawsEveryCell(plot, heatmap, new(left, right, bottom, top));
@@ -171,16 +177,125 @@ public sealed class HeatmapPropertyTests
         await Assert.That(Math.Abs(mapped.G - faded.G)).IsLessThanOrEqualTo(MaximumCells);
     }
 
+    /// <summary>Checks a heatmap's placement, range and transparency settings change which cell is where and what is drawn.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Heatmap_FollowsItsPlacementAndRange()
+    {
+        var checks = PropertyCheck.HoldsForSlowRule(Gen.Select(Number, Number, Gen.Bool, Drawn.Of), static input =>
+        {
+            var (left, width, shapes) = input;
+            using var plot = new Plot();
+            RectangularGrid<double> values = new([[0, 1], [PlottableMemberCases.Two, width + PlottableMemberCases.Two]]);
+            var heatmap = plot.Add.Heatmap(values);
+            var ranged = PlottableMemberCases.Near(heatmap.DataRange.Min, 0) && PlottableMemberCases.Near(heatmap.DataRange.Max, width + PlottableMemberCases.Two) && heatmap.ManualRange is null;
+            plot.Axes.AddPanel(new Panels.ColorBar(heatmap));
+            var firstPicture = plot.GetImage(PlottableMemberCases.Size, PlottableMemberCases.Size).GetImageBytes();
+            ranged &= firstPicture.AsSpan().SequenceEqual(plot.GetImage(PlottableMemberCases.Size, PlottableMemberCases.Size).GetImageBytes());
+            CoordinateRect area = new(left, left + width, left, left + width);
+            heatmap.Position = area;
+            var placed = heatmap.Extent.Equals(area) && heatmap.Position.Equals(area);
+            var index = heatmap.GetIndexes(new(left + (width / (double)PlottableMemberCases.Few), left + (width / (double)PlottableMemberCases.Few)));
+            heatmap.ManualRange = new(0, 1);
+            heatmap.AlphaMap = new([[byte.MaxValue, byte.MaxValue], [byte.MaxValue, byte.MaxValue]]);
+            heatmap.Intensities[0, 0] = width + PlottableMemberCases.Few;
+            heatmap.Update();
+            heatmap.RenderStrategy = shapes ? new Heatmap.RenderStrategies.Rectangles() : new Heatmap.RenderStrategies.Bitmap();
+
+            // The view keeps its first limits, so it is moved to where the map now is.
+            plot.Axes.AutoScale();
+            _ = plot.GetImage(PlottableMemberCases.Size, PlottableMemberCases.Size);
+            var strategy = heatmap.RenderStrategy;
+            var drawn = PlottableMemberCases.Paints(plot, pack => strategy.Render(pack, heatmap))
+                && PlottableMemberCases.Paints(plot, pack => new Heatmap.RenderStrategies.Bitmap().Render(pack, heatmap))
+                && PlottableMemberCases.Paints(plot, pack => new Heatmap.RenderStrategies.Rectangles().Render(pack, heatmap));
+            return ranged && placed && index.X == 0 && index.Y == 1 && drawn
+                && heatmap.ManualRange is { } manual && PlottableMemberCases.Near(manual.Max, 1) && heatmap.AlphaMap is not null
+                && PlottableMemberCases.Near(heatmap.DataRange.Max, width + PlottableMemberCases.Few);
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks flipping a heat map moves a cell to the mirrored place.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Heatmap_FlipsMirrorItsCells()
+    {
+        var checks = PropertyCheck.HoldsForSlowRule(Gen.Select(Gen.Int[0, 1], Gen.Int[0, 1], Gen.Bool, Gen.Bool, Drawn.Of), static input =>
+        {
+            var (row, column, acrossFlipped, upFlipped) = input;
+            double[][] values = [[1, 1], [1, 1]];
+            values[row][column] = 0;
+            using var plot = Picture.Blank();
+            var map = plot.Add.Heatmap(new RectangularGrid<double>(values));
+            map.Colormap = new Colormaps.Grayscale();
+            map.Extent = new CoordinateRect(-Cell - Cell, Cell + Cell, -Cell - Cell, Cell + Cell);
+            map.FlipHorizontally = acrossFlipped;
+            map.FlipVertically = upFlipped;
+
+            // The first row is at the top and the first column at the left until flipped.
+            var x = (column == 0) ^ acrossFlipped ? -Cell : Cell;
+            var y = (row == 0) ^ upFlipped ? Cell : -Cell;
+            var picture = Picture.Of(plot);
+            return picture.Shows(x, y, Colors.Black) && !picture.Shows(-x, y, Colors.Black) && !picture.Shows(x, -y, Colors.Black);
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks a heat map is drawn by its render strategy, with itself, on each render.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Heatmap_IRenderStrategy_DrawsTheMapEachRender()
+    {
+        var checks = PropertyCheck.HoldsForSlowRule(Gen.Int[1, 4], static renders =>
+        {
+            using var plot = Picture.Blank();
+            var map = plot.Add.Heatmap(new RectangularGrid<double>([[0, 1]]));
+            PlottableSettingDrawingCases.Counting strategy = new();
+            map.RenderStrategy = strategy;
+            var drawn = true;
+            for (var index = 0; index < renders; index++)
+            {
+                var before = strategy.Calls;
+                _ = Picture.Of(plot);
+                drawn &= strategy.Calls > before;
+            }
+
+            return drawn && ReferenceEquals(strategy.Last, map);
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks an opacity stays between clear and solid.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task HeatmapOpacity_StaysAShare()
+    {
+        using var plot = new Plot();
+        var heatmap = plot.Add.Heatmap(new RectangularGrid<double>([[1, PlottableSettingsCases.Maximum]]));
+
+        var checks = PropertyCheck.Holds(Gen.Double[-PlottableSettingsCases.Maximum, PlottableSettingsCases.Maximum], opacity =>
+        {
+            heatmap.Opacity = opacity;
+            return Math.Abs(heatmap.Opacity - Math.Clamp(opacity, 0, 1)) < PlottableSettingsCases.Tolerance;
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
     /// <summary>Makes a heatmap.</summary>
     /// <param name="setup">The cells, alignment and flips.</param>
     /// <returns>The heatmap.</returns>
-    private static Heatmap Create(((int Start, int End, int Count) X, (int Start, int End, int Count) Y, Alignment Alignment, (bool FlipX, bool FlipY, bool ReverseX, bool ReverseY) Turns) setup) =>
-        new(CreateGrid(setup.Y.Count, setup.X.Count))
+    private static Heatmap Create(in Drawn<Drawn<int, int, int>, Drawn<int, int, int>, Alignment, Drawn<bool, bool, bool, bool>> setup) =>
+        new(CreateGrid(setup.Second.Third, setup.First.Third))
         {
-            CellAlignment = setup.Alignment,
-            FlipColumns = setup.Turns.FlipX,
-            FlipRows = setup.Turns.FlipY,
-            Rectangle = new(setup.X.Start, setup.X.End, setup.Y.Start, setup.Y.End),
+            CellAlignment = setup.Third,
+            FlipColumns = setup.Fourth.First,
+            FlipRows = setup.Fourth.Second,
+            Rectangle = new(setup.First.First, setup.First.Second, setup.Second.First, setup.Second.Second),
         };
 
     /// <summary>Makes a grid where every value is different.</summary>
@@ -206,7 +321,7 @@ public sealed class HeatmapPropertyTests
     /// <param name="heatmap">The heatmap, which fills the plot.</param>
     /// <param name="area">The area of the heatmap.</param>
     /// <returns>Whether every cell is right.</returns>
-    private static bool DrawsEveryCell(Plot plot, Heatmap heatmap, CoordinateRect area)
+    private static bool DrawsEveryCell(Plot plot, Heatmap heatmap, in CoordinateRect area)
     {
         using var image = plot.GetImage(Size, Size);
         var pixels = image.GetArrayRGB();

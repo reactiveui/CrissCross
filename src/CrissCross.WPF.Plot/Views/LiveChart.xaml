@@ -16,6 +16,7 @@
   mc:Ignorable="d"
 >
   <FrameworkElement.Resources>
+    <local:PlotSettingsColorConverter x:Key="SeriesColorConverter" />
     <Style x:Key="LegendItemStyle" TargetType="ListBoxItem">
       <Setter Property="AutomationProperties.AutomationId" Value="{Binding ChartSettings.ItemName}" />
       <Setter Property="AutomationProperties.Name" Value="{Binding ChartSettings.ItemName}" />
@@ -94,7 +95,7 @@
                   <CheckBox
                     Name="CheckBoxDataLogger"
                     Margin="5"
-                    Background="{Binding ChartSettings.Color}"
+                    Background="{Binding ChartSettings.Color, Converter={StaticResource SeriesColorConverter}}"
                     IsChecked="{Binding ChartSettings.IsChecked}"
                     Opacity="{Binding ChartSettings.OpacityCheckBox}"
                     TextElement.Foreground="{Binding ChartSettings.ColorText}"
@@ -133,7 +134,7 @@
                   <CheckBox
                     Name="CheckBoxDataLogger"
                     Margin="5"
-                    Background="{Binding ChartSettings.Color}"
+                    Background="{Binding ChartSettings.Color, Converter={StaticResource SeriesColorConverter}}"
                     IsChecked="{Binding ChartSettings.IsChecked}"
                     Opacity="{Binding ChartSettings.OpacityCheckBox}"
                     TextElement.Foreground="{Binding ChartSettings.ColorText}"

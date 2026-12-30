@@ -28,7 +28,6 @@ internal sealed class ObservedWindow
         Backdrop = backdrop;
         ForceBackgroundReplace = forceBackgroundReplace;
         UpdateAccents = updateAccents;
-        HasHook = false;
 
         var windowSource = HwndSource.FromHwnd(handle);
         _source = windowSource ?? throw new InvalidOperationException("Unable to determine the window source.");
@@ -49,24 +48,13 @@ internal sealed class ObservedWindow
     /// <summary>Gets a value indicating whether a theme change should refresh app accent colors.</summary>
     internal bool UpdateAccents { get; }
 
-    /// <summary>Gets a value indicating whether the source has a registered message callback.</summary>
-    internal bool HasHook { get; private set; }
-
     /// <summary>Registers a callback for messages sent to this window.</summary>
     /// <param name="hook">The callback to register with the native message source.</param>
-    internal void AddHook(HwndSourceHook hook)
-    {
-        _source.AddHook(hook);
-
-        HasHook = true;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void AddHook(HwndSourceHook hook) => _source.AddHook(hook);
 
     /// <summary>Stops forwarding this window's messages to the callback.</summary>
     /// <param name="hook">The callback to remove from the native message source.</param>
-    internal void RemoveHook(HwndSourceHook hook)
-    {
-        _source.RemoveHook(hook);
-
-        HasHook = false;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void RemoveHook(HwndSourceHook hook) => _source.RemoveHook(hook);
 }

@@ -26,6 +26,28 @@ public sealed class TestPlainSettings
     /// <summary>Gets or sets a count.</summary>
     public int Count { get; set; }
 
+    /// <summary>Listens to the change event of an object.</summary>
+    /// <param name="settings">The object.</param>
+    /// <param name="action">What to run on a change.</param>
+    /// <returns>The subscription.</returns>
+    internal static IDisposable SubscribeChanged(TestPlainSettings settings, Action action)
+    {
+        EventHandler handler = (_, _) => action();
+        settings.Changed += handler;
+        return new Subscription(() => settings.Changed -= handler);
+    }
+
+    /// <summary>Listens to the close event of an object.</summary>
+    /// <param name="settings">The object.</param>
+    /// <param name="action">What to run on closing.</param>
+    /// <returns>The subscription.</returns>
+    internal static IDisposable SubscribeClosed(TestPlainSettings settings, Action action)
+    {
+        EventHandler handler = (_, _) => action();
+        settings.Closed += handler;
+        return new Subscription(() => settings.Closed -= handler);
+    }
+
     /// <summary>Reports a change.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void Change() => Changed?.Invoke(this, EventArgs.Empty);
@@ -33,4 +55,13 @@ public sealed class TestPlainSettings
     /// <summary>Reports the end.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void Close() => Closed?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>Ends a subscription.</summary>
+    /// <param name="end">What ends it.</param>
+    private sealed class Subscription(Action end) : IDisposable
+    {
+        /// <inheritdoc />
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void Dispose() => end();
+    }
 }

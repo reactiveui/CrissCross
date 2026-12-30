@@ -40,8 +40,8 @@ public class ColorSelector : TemplatedControl
     public static readonly StyledProperty<Color> HueColorProperty =
         AvaloniaProperty.Register<ColorSelector, Color>(nameof(HueColor), Colors.Red);
 
-    /// <summary>1 while the control is changing its own properties, and 0 otherwise.</summary>
-    private int _updating;
+    /// <summary>Whether the control is changing its own properties.</summary>
+    private UpdateState _state;
 
     /// <summary>Initializes static members of the <see cref="ColorSelector"/> class. It keeps the colors in step with hue, saturation, brightness and alpha.</summary>
     static ColorSelector()
@@ -98,11 +98,12 @@ public class ColorSelector : TemplatedControl
     /// <summary>Recalculates <see cref="HueColor"/> and <see cref="SelectedColor"/> from the hue, saturation, brightness and alpha.</summary>
     private void UpdateFromHsv()
     {
-        if (Interlocked.Exchange(ref _updating, 1) != 0)
+        if (_state.IsUpdating)
         {
             return;
         }
 
+        _state = new(true);
         try
         {
             SetCurrentValue(SelectedColorProperty, new HsvColor(Alpha, Hue, Saturation, Brightness).ToRgb());
@@ -110,18 +111,19 @@ public class ColorSelector : TemplatedControl
         }
         finally
         {
-            Volatile.Write(ref _updating, 0);
+            _state = default;
         }
     }
 
     /// <summary>Recalculates the hue, saturation, brightness and alpha from <see cref="SelectedColor"/>.</summary>
     private void UpdateFromColor()
     {
-        if (Interlocked.Exchange(ref _updating, 1) != 0)
+        if (_state.IsUpdating)
         {
             return;
         }
 
+        _state = new(true);
         try
         {
             var color = SelectedColor.ToHsv();
@@ -143,7 +145,7 @@ public class ColorSelector : TemplatedControl
         }
         finally
         {
-            Volatile.Write(ref _updating, 0);
+            _state = default;
         }
     }
 }

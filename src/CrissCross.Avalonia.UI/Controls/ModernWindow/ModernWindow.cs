@@ -11,7 +11,7 @@ namespace CrissCross.Avalonia.UI.Controls;
 #endif
 
 /// <summary>A modern styled Window.</summary>
-public class ModernWindow : Window
+public class ModernWindow : global::Avalonia.Controls.Window
 {
     /// <summary>Initializes a new instance of the <see cref="ModernWindow"/> class.</summary>
     public ModernWindow()
@@ -20,4 +20,7 @@ public class ModernWindow : Window
         WindowDecorations = global::Avalonia.Controls.WindowDecorations.BorderOnly;
         TransparencyLevelHint = [ WindowTransparencyLevel.AcrylicBlur];
     }
+
+    /// <inheritdoc />
+    protected override Type StyleKeyOverride => GetType();
 }

@@ -59,19 +59,19 @@ public partial class RichTextBox
             RichTextMenuItemFactory.CreateChoiceMenuItem(
                 "Font",
                 SetFontFamilyCommand,
-                [("Consolas", "Consolas"), ("Segoe UI", "Segoe UI"), ("Times New Roman", "Times New Roman")]),
+                [new("Consolas", "Consolas"), new("Segoe UI", "Segoe UI"), new("Times New Roman", "Times New Roman")]),
             RichTextMenuItemFactory.CreateChoiceMenuItem(
                 "Font Size",
                 SetFontSizeCommand,
-                [("12", SmallFontSize), ("16", MediumFontSize), ("20", LargeFontSize)]),
+                [new("12", SmallFontSize), new("16", MediumFontSize), new("20", LargeFontSize)]),
             RichTextMenuItemFactory.CreateChoiceMenuItem(
                 "Foreground",
                 SetForegroundCommand,
-                [("White", Colors.White), ("DeepSkyBlue", Colors.DeepSkyBlue), ("Orange", Colors.Orange)]),
+                [new("White", Colors.White), new("DeepSkyBlue", Colors.DeepSkyBlue), new("Orange", Colors.Orange)]),
             RichTextMenuItemFactory.CreateChoiceMenuItem(
                 "Highlight",
                 SetHighlightCommand,
-                [("Transparent", Colors.Transparent), ("Yellow", Colors.Yellow), ("LightGreen", Colors.LightGreen)]),
+                [new("Transparent", Colors.Transparent), new("Yellow", Colors.Yellow), new("LightGreen", Colors.LightGreen)]),
             new Separator(),
             RichTextMenuItemFactory.CreateCommandMenuItem("Clear Formatting", ClearFormattingCommand),
             new Separator(),
@@ -85,7 +85,7 @@ public partial class RichTextBox
     /// <summary>Enables or disables the context menu items to match the selection and edit state.</summary>
     private void UpdateContextMenuState()
     {
-        if (_contextMenu?.ItemsSource is not object[] items)
+        if (_contextMenu!.ItemsSource is not object[] items)
         {
             return;
         }

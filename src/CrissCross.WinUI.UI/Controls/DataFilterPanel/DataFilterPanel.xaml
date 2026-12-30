@@ -12,19 +12,19 @@
       controls:ItemCommand.CommandName="AddFilterCommand"
       Margin="0,0,6,6"
       CommandParameter="{Binding}"
-      Content="{Binding DisplayName}"
+      Content="{Binding Converter={StaticResource ModelMemberConverter}, ConverterParameter=DisplayName}"
     />
   </DataTemplate>
 
   <DataTemplate x:Key="DataFilterPanelTokenTemplate">
     <StackPanel Margin="0,0,6,6" Orientation="Horizontal">
-      <TextBlock VerticalAlignment="Center" Opacity="0.86" Text="{Binding DisplayText}" />
+      <TextBlock VerticalAlignment="Center" Opacity="0.86" Text="{Binding Converter={StaticResource ModelMemberConverter}, ConverterParameter=DisplayText}" />
       <Button
         controls:ItemCommand.CommandName="RemoveFilterCommand"
         Margin="6,0,0,0"
         CommandParameter="{Binding}"
         Content="Remove"
-        IsEnabled="{Binding IsRemovable}"
+        IsEnabled="{Binding Converter={StaticResource ModelMemberConverter}, ConverterParameter=IsRemovable}"
       />
     </StackPanel>
   </DataTemplate>
@@ -35,7 +35,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="controls:DataFilterPanel">
-          <Border
+          <Border x:DataType="controls:DataFilterPanel"
             Padding="12"
             BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
             BorderThickness="1"
@@ -59,7 +59,7 @@
                   Grid.Column="2"
                   VerticalAlignment="Center"
                   Opacity="0.72"
-                  Text="{Binding FilterState.SummaryText, RelativeSource={RelativeSource TemplatedParent}}"
+                  Text="{Binding FilterState, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ModelMemberConverter}, ConverterParameter=SummaryText}"
                 />
               </Grid>
 
@@ -68,7 +68,7 @@
                 IsTabStop="False"
                 ItemTemplate="{StaticResource DataFilterPanelDescriptorTemplate}"
                 ItemsPanel="{StaticResource DataFilterPanelItemsPanel}"
-                ItemsSource="{Binding FilterState.Descriptors, RelativeSource={RelativeSource TemplatedParent}}"
+                ItemsSource="{Binding FilterState, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ModelMemberConverter}, ConverterParameter=Descriptors}"
               />
 
               <ItemsControl
@@ -76,7 +76,7 @@
                 IsTabStop="False"
                 ItemTemplate="{StaticResource DataFilterPanelTokenTemplate}"
                 ItemsPanel="{StaticResource DataFilterPanelItemsPanel}"
-                ItemsSource="{Binding FilterState.ActiveTokens, RelativeSource={RelativeSource TemplatedParent}}"
+                ItemsSource="{Binding FilterState, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ModelMemberConverter}, ConverterParameter=ActiveTokens}"
               />
 
               <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
@@ -85,14 +85,14 @@
                   Margin="0,0,8,0"
                   Command="{Binding ClearCommand, RelativeSource={RelativeSource TemplatedParent}}"
                   Content="Clear"
-                  IsEnabled="{Binding FilterState.CanClear, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}"
+                  IsEnabled="{Binding FilterState, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ModelMemberConverter}, ConverterParameter=CanClear, FallbackValue=False}"
                 />
                 <Button
                   MinWidth="72"
                   Margin="0"
                   Command="{Binding ApplyCommand, RelativeSource={RelativeSource TemplatedParent}}"
                   Content="Apply"
-                  IsEnabled="{Binding FilterState.CanApply, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}"
+                  IsEnabled="{Binding FilterState, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ModelMemberConverter}, ConverterParameter=CanApply, FallbackValue=False}"
                 />
               </StackPanel>
             </StackPanel>

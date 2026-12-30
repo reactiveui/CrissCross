@@ -11,13 +11,9 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>One item of a <see cref="StatusBar"/>.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public partial class StatusBarItem : ContentControl
 {
     /// <summary>Initializes a new instance of the <see cref="StatusBarItem"/> class.</summary>
-    public StatusBarItem() => DefaultStyleKey = typeof(StatusBarItem);
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    public StatusBarItem() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(StatusBarItem));
 }

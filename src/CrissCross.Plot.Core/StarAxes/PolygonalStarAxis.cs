@@ -3,49 +3,33 @@
 // See the LICENSE file in the project root for full license information.
 namespace CrissCross.Plot.StarAxes;
 
-/// <summary>Renders a polygon connecting the ticks around a spoked star axis.</summary>
-public class PolygonalStarAxis : SpokedStarAxis
+/// <summary>A star axis with polygonal rings.</summary>
+[System.Diagnostics.DebuggerDisplay("PolygonalStarAxis: {LineStyle}")]
+public partial class PolygonalStarAxis : ISpokedStarAxis
 {
-    /// <summary>The multiplier used to convert a half-turn into a full turn.</summary>
+    /// <summary>The number of half turns in a full turn.</summary>
     private const double FullTurnMultiplier = 2.0;
 
-    /// <summary>The divisor used to find the midpoint of each spoke interval.</summary>
+    /// <summary>The divisor that places a corner half way through an interval.</summary>
     private const double HalfIntervalDivisor = 2.0;
 
-    /// <summary>Gets or sets the line style used to draw the polygon.</summary>
-    public override LineStyle LineStyle { get; set; } = new() { Color = Colors.DarkGray, Width = 1, };
+    /// <summary>The radius of each ring as a share of the outer ring.</summary>
+    private static readonly float[] RingShares = [0.25F, 0.5F, 1];
 
-    /// <summary>Renders the polygonal star axis and its spokes.</summary>
-    /// <param name="rp">The render pack used to draw the axis.</param>
-    /// <param name="axes">The axes used to convert coordinates to pixels.</param>
-    /// <param name="maxSpokeLength">The maximum spoke length as a fraction of the available radius.</param>
-    /// <param name="numSpokes">The number of spokes in the axis.</param>
-    /// <param name="rotationDegrees">The rotation of the axis in degrees.</param>
-    public override void Render(RenderPack rp, IAxes axes, double maxSpokeLength, int numSpokes, float rotationDegrees = 0)
+    /// <inheritdoc/>
+    public virtual void Render(RenderPack rp, IAxes axes, double maxSpokeLength, int numSpokes, float rotationDegrees)
     {
-        var ticks = new[] { 0.25F, 0.5F, 1 };
-        var origin = axes.GetPixel(Coordinates.Origin);
-
-        var minX = Math.Abs(axes.GetPixelX(1) - origin.X);
-        var minY = Math.Abs(axes.GetPixelY(1) - origin.Y);
-        var maxRadius = Math.Min(minX, minY) * maxSpokeLength;
-
-        RenderSpokes(rp, axes, maxRadius, numSpokes, rotationDegrees);
-
-        using SKAutoCanvasRestore _ = new(rp.Canvas);
-        rp.Canvas.Translate(origin.X, origin.Y);
-        rp.Canvas.RotateDegrees(rotationDegrees);
-
+        using var frame = StarAxisDrawing.OpenRingFrame(this, rp, axes, maxSpokeLength, numSpokes, rotationDegrees, out var maxRadius);
         var sweepAngle = (FullTurnMultiplier * Math.PI) / numSpokes;
-        foreach (var tick in ticks)
+        foreach (var share in RingShares)
         {
-            double cumRotation = 0;
+            double turned = 0;
             using SKPathBuilder builder = new();
-            for (int i = 0; i < numSpokes; i++)
+            for (var i = 0; i < numSpokes; i++)
             {
-                var theta = cumRotation + (sweepAngle / HalfIntervalDivisor);
-                var x = (float)(tick * maxRadius * Math.Cos(theta));
-                var y = (float)(tick * maxRadius * Math.Sin(theta));
+                var theta = turned + (sweepAngle / HalfIntervalDivisor);
+                var x = (float)(share * maxRadius * Math.Cos(theta));
+                var y = (float)(share * maxRadius * Math.Sin(theta));
                 if (i == 0)
                 {
                     builder.MoveTo(x, y);
@@ -55,7 +39,7 @@ public class PolygonalStarAxis : SpokedStarAxis
                     builder.LineTo(x, y);
                 }
 
-                cumRotation += sweepAngle;
+                turned += sweepAngle;
             }
 
             builder.Close();

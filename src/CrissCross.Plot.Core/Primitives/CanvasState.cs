@@ -60,14 +60,10 @@ public class CanvasState(SKCanvas canvas)
     public void Clip(PixelRect rect) => _canvas.ClipRect(rect.ToSKRect());
 
     /// <summary>Translates the canvas by the specified horizontal and vertical offsets.</summary>
-    /// <param name="dX">The horizontal offset.</param>
-    /// <param name="dY">The vertical offset.</param>
+    /// <param name="deltaX">The horizontal offset.</param>
+    /// <param name="deltaY">The vertical offset.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST1305",
-        Justification = "Parameter names are retained for named-argument compatibility.")]
-    public void Translate(float dX, float dY) => _canvas.Translate(dX, dY);
+    public void Translate(float deltaX, float deltaY) => _canvas.Translate(deltaX, deltaY);
 
     /// <summary>Translates the canvas by a pixel offset.</summary>
     /// <param name="delta">The pixel offset.</param>

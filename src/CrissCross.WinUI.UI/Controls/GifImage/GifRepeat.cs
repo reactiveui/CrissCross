@@ -22,6 +22,6 @@ internal readonly record struct GifRepeat(double? Count, TimeSpan? Duration)
     /// <summary>Gets the limit that the GIF file asks for.</summary>
     /// <param name="metadata">The metadata that holds the repeat count. Zero stands for no limit.</param>
     /// <returns>The limit.</returns>
-    internal static GifRepeat FromGif(GifDataStream metadata) =>
+    internal static GifRepeat FromGif(in GifDataStream metadata) =>
         metadata.RepeatCount == 0 ? default : new(metadata.RepeatCount, null);
 }

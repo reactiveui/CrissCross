@@ -5,6 +5,7 @@
 using Avalonia;
 using Avalonia.Controls.Presenters;
 using Avalonia.Interactivity;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -21,23 +22,12 @@ public class SnackbarPresenter : ContentPresenter, IDisposable
     public static readonly StyledProperty<Snackbar?> SnackbarContentProperty =
         AvaloniaProperty.Register<SnackbarPresenter, Snackbar?>(nameof(SnackbarContent));
 
-    /// <summary>Delay that allows the hide animation to complete.</summary>
-    private const int HideCompletionDelayMilliseconds = 300;
+    /// <summary>Identifies the <see cref="ResourceLimits"/> styled property. The default is <see langword="null"/>.</summary>
+    public static readonly StyledProperty<ControlResourceLimits?> ResourceLimitsProperty =
+        AvaloniaProperty.Register<SnackbarPresenter, ControlResourceLimits?>(nameof(ResourceLimits));
 
-    /// <summary>The snackbar to show ahead of the queue.</summary>
-    private Snackbar? _next;
-
-    /// <summary>Whether snackbars are being shown one after another.</summary>
-    private bool _isShowing;
-
-    /// <summary>Finishes when there is nothing left to show.</summary>
-    private Task _allShown = Task.CompletedTask;
-
-    /// <summary>Finishes when the current snackbar has left the screen.</summary>
-    private Task _currentHidden = Task.CompletedTask;
-
-    /// <summary>Tracks whether owned resources have been released.</summary>
-    private bool _disposed;
+    /// <summary>What the presenter is doing.</summary>
+    private SnackbarPresenterState _state = new(null, Task.CompletedTask, Task.CompletedTask, false, false);
 
     /// <summary>Initializes a new instance of the <see cref="SnackbarPresenter"/> class.</summary>
     public SnackbarPresenter() => Unloaded += OnUnloadedHandler;
@@ -50,6 +40,16 @@ public class SnackbarPresenter : ContentPresenter, IDisposable
     {
         get => GetValue(SnackbarContentProperty);
         protected set => SetValue(SnackbarContentProperty, value);
+    }
+
+    /// <summary>
+    /// Gets or sets the limits of this presenter, or <see langword="null"/> to follow <see cref="ControlResourceLimits.Default"/>. The
+    /// presenter uses <see cref="ControlResourceLimits.MaximumQueuedMessages"/>.
+    /// </summary>
+    public ControlResourceLimits? ResourceLimits
+    {
+        get => GetValue(ResourceLimitsProperty);
+        set => SetValue(ResourceLimitsProperty, value);
     }
 
     /// <summary>Gets the snackbars that are waiting to be shown.</summary>
@@ -66,16 +66,27 @@ public class SnackbarPresenter : ContentPresenter, IDisposable
 
     /// <summary>Adds a snackbar to the queue. It is shown at once if nothing else is on screen.</summary>
     /// <param name="snackbar">The snackbar to add.</param>
+    /// <remarks>
+    /// No more than <see cref="ControlResourceLimits.MaximumQueuedMessages"/> snackbars wait. Adding another drops the one that has
+    /// waited longest.
+    /// </remarks>
     public virtual void AddToQueue(Snackbar snackbar)
     {
         ArgumentExceptionHelper.ThrowIfNull(snackbar);
-        Queue.Enqueue(snackbar);
-        if (_isShowing)
+
+        // A disposed presenter shows nothing, so a queued snackbar would be held for ever.
+        if (_state.IsDisposed)
         {
             return;
         }
 
-        _allShown = ShowQueuedSnackbarsAsync();
+        BoundedQueue.Enqueue(Queue, snackbar, (ResourceLimits ?? ControlResourceLimits.Default).MaximumQueuedMessages);
+        if (_state.IsShowing)
+        {
+            return;
+        }
+
+        StartShowing();
     }
 
     /// <summary>Hides the current snackbar and shows this one next, ahead of the queue. The queue then carries on.</summary>
@@ -83,22 +94,22 @@ public class SnackbarPresenter : ContentPresenter, IDisposable
     /// <returns>A task that finishes when this snackbar and the queue have been shown.</returns>
     public virtual async Task ImmediatelyDisplayAsync(Snackbar snackbar)
     {
-        if (snackbar is null)
+        if (snackbar is null || _state.IsDisposed)
         {
             return;
         }
 
-        _next = snackbar;
-        if (_isShowing)
+        _state = _state with { Next = snackbar };
+        if (_state.IsShowing)
         {
             EndCurrentDisplay();
         }
         else
         {
-            _allShown = ShowQueuedSnackbarsAsync();
+            StartShowing();
         }
 
-        await _allShown;
+        await _state.AllShown;
     }
 
     /// <summary>Hides the current snackbar early. The next one in the queue then follows.</summary>
@@ -111,7 +122,7 @@ public class SnackbarPresenter : ContentPresenter, IDisposable
         }
 
         EndCurrentDisplay();
-        await _currentHidden;
+        await _state.CurrentHidden;
     }
 
     /// <inheritdoc />
@@ -124,7 +135,7 @@ public class SnackbarPresenter : ContentPresenter, IDisposable
     /// <summary>Hides the current snackbar at once when the presenter leaves the screen.</summary>
     protected virtual void OnUnloaded()
     {
-        if (_disposed || SnackbarContent is not { } snackbar)
+        if (_state.IsDisposed || SnackbarContent is not { } snackbar)
         {
             return;
         }
@@ -139,12 +150,12 @@ public class SnackbarPresenter : ContentPresenter, IDisposable
     /// <param name="disposing"><c>true</c> when called from <see cref="Dispose()"/>; <c>false</c> releases nothing.</param>
     protected virtual void Dispose(bool disposing)
     {
-        if (!disposing || _disposed)
+        if (!disposing || _state.IsDisposed)
         {
             return;
         }
 
-        _disposed = true;
+        _state = _state with { IsDisposed = true };
         CancellationTokenSource.Cancel();
         CancellationTokenSource.Dispose();
     }
@@ -159,39 +170,47 @@ public class SnackbarPresenter : ContentPresenter, IDisposable
     /// <summary>Forwards the unloaded event to <see cref="OnUnloaded"/>.</summary>
     /// <param name="sender">The object that raised the event. Anything other than a presenter is ignored.</param>
     /// <param name="e">The event data.</param>
-    private static void OnUnloadedHandler(object? sender, RoutedEventArgs e)
-    {
-        if (sender is not SnackbarPresenter self)
-        {
-            return;
-        }
-
-        self.OnUnloaded();
-    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static void OnUnloadedHandler(object? sender, RoutedEventArgs e) => ((SnackbarPresenter)sender!).OnUnloaded();
 
     /// <summary>Ends the display time of the current snackbar, and gets ready for the next one.</summary>
     private void EndCurrentDisplay()
     {
+        // Disposing cancels the display itself, and the token source cannot be used afterwards.
+        if (_state.IsDisposed)
+        {
+            return;
+        }
+
         CancellationTokenSource.Cancel();
         ResetCancellationTokenSource();
+    }
+
+    /// <summary>Starts showing the waiting snackbars and remembers when that finishes.</summary>
+    private void StartShowing()
+    {
+        // The call runs up to its first wait before it returns and changes the state on the way.
+        var allShown = ShowQueuedSnackbarsAsync();
+        _state = _state with { AllShown = allShown };
     }
 
     /// <summary>Shows waiting snackbars one after another until none are left.</summary>
     /// <returns>A task that finishes when there is nothing left to show.</returns>
     private async Task ShowQueuedSnackbarsAsync()
     {
-        _isShowing = true;
+        _state = _state with { IsShowing = true };
         try
         {
-            while (!_disposed && TakeNext() is { } snackbar)
+            while (!_state.IsDisposed && TakeNext() is { } snackbar)
             {
-                _currentHidden = ShowSnackbarAsync(snackbar);
-                await _currentHidden;
+                var hidden = ShowSnackbarAsync(snackbar);
+                _state = _state with { CurrentHidden = hidden };
+                await hidden;
             }
         }
         finally
         {
-            _isShowing = false;
+            _state = _state with { IsShowing = false };
         }
     }
 
@@ -199,8 +218,8 @@ public class SnackbarPresenter : ContentPresenter, IDisposable
     /// <returns>The snackbar, or <see langword="null"/> when none are waiting.</returns>
     private Snackbar? TakeNext()
     {
-        var snackbar = _next ?? (Queue.Count > 0 ? Queue.Dequeue() : null);
-        _next = null;
+        var snackbar = SnackbarQueue.TakeNext(_state.Next, Queue);
+        _state = _state with { Next = null };
         return snackbar;
     }
 
@@ -213,17 +232,11 @@ public class SnackbarPresenter : ContentPresenter, IDisposable
         SnackbarContent = snackbar;
         Content = snackbar;
         snackbar.IsShown = true;
-        try
-        {
-            await Task.Delay(snackbar.Timeout, endOfDisplay);
-        }
-        catch (OperationCanceledException)
-        {
-            // The snackbar is hidden early in the same way.
-        }
-
+        await SnackbarQueue.HoldAsync(snackbar.Timeout, endOfDisplay);
         snackbar.IsShown = false;
-        await Task.Delay(HideCompletionDelayMilliseconds);
+
+        // The display token is already cancelled when a snackbar is hidden early, and the content must still be cleared.
+        await Task.Delay(SnackbarQueue.HideAnimationMilliseconds, CancellationToken.None);
         SnackbarContent = null;
         Content = null;
     }

@@ -1,4 +1,4 @@
-﻿<ui:DualPickerControlBase
+﻿<UserControl
   x:Class="CrissCross.WPF.UI.ColorDisplay"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -17,7 +17,7 @@
   d:DesignWidth="70"
   mc:Ignorable="d"
 >
-  <ui:DualPickerControlBase.Resources>
+  <UserControl.Resources>
     <ResourceDictionary>
       <conv:MinConverter x:Key="MinConverter" />
       <conv:DividedSizeConverter x:Key="DividedSizeConverter" />
@@ -26,7 +26,7 @@
         <ResourceDictionary Source="Styles/ImageButtonStyle.xaml" />
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>
-  </ui:DualPickerControlBase.Resources>
+  </UserControl.Resources>
   <Grid>
     <Grid>
       <Grid.Width>
@@ -58,6 +58,7 @@
           HorizontalAlignment="Left"
           VerticalAlignment="Bottom"
           Background="Transparent"
+          x:Name="SwapButton"
           Click="SwapButton_Click"
           Opacity="0.5"
           Style="{StaticResource ImageButtonStyle}"
@@ -209,4 +210,4 @@
       </Grid>
     </Grid>
   </Grid>
-</ui:DualPickerControlBase>
+</UserControl>

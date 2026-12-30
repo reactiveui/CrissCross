@@ -16,7 +16,6 @@ public class KeyboardState
     public int PressedKeyCount => _pressedKeyNames.Count;
 
     /// <summary>Gets a snapshot of the names of the currently pressed keys.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "PSH1017", Justification = "The public property returns a snapshot array for compatibility with existing callers.")]
     public string[] GetPressedKeyNames
     {
         get

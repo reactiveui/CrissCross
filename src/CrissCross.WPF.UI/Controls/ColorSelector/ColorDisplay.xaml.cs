@@ -14,15 +14,15 @@ namespace CrissCross.WPF.UI;
 /// <summary>Shows the selected and secondary colors, with an optional hint color the user can apply.</summary>
 /// <seealso cref="DualPickerControlBase" />
 /// <seealso cref="System.Windows.Markup.IComponentConnector" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class ColorDisplay : DualPickerControlBase
+[DebuggerDisplay("{ToString(),nq}")]
+public partial class ColorDisplay : System.Windows.Controls.UserControl, IDualColorPicker
 {
     /// <summary>Property for <see cref="CornerRadius"/>.</summary>
     public static readonly DependencyProperty CornerRadiusProperty = DependencyProperty.Register(
         nameof(CornerRadius),
         typeof(double),
         typeof(ColorDisplay),
-        new(0D));
+        new(CrissCross.ControlRules.ControlDefaults.ColorDisplayCornerRadius));
 
     /// <summary>Initializes a new instance of the <see cref="ColorDisplay"/> class.</summary>
     public ColorDisplay() => InitializeComponent();
@@ -34,10 +34,6 @@ public partial class ColorDisplay : DualPickerControlBase
         get => (double)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <summary>Exchanges the main and secondary color states when the swap button is clicked.</summary>
     /// <param name="sender">The swap button.</param>

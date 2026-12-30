@@ -86,7 +86,7 @@ public class CandlestickPlot(IOHLCSource data) : IPlottable
     /// <param name="x">The x-coordinate to inspect.</param>
     /// <returns>The matching index and OHLC value, or <see langword="null"/> when the coordinate is outside the data.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public (int Index, OHLC Ohlc)? GetOhlcNearX(double x) => Data.GetNearestItem(x, Sequential);
+    public IndexedOhlc? GetOhlcNearX(double x) => Data.GetNearestItem(x, Sequential);
 
     /// <summary>Renders the candle data.</summary>
     /// <param name="rp">The render context.</param>
@@ -103,7 +103,7 @@ public class CandlestickPlot(IOHLCSource data) : IPlottable
     /// <param name="rp">The render context.</param>
     /// <param name="ohlc">The OHLC candle to render.</param>
     /// <param name="index">The sequential index of the candle.</param>
-    private void RenderCandle(RenderPack rp, OHLC ohlc, int index)
+    private void RenderCandle(RenderPack rp, in OHLC ohlc, int index)
     {
         var isRising = ohlc.Close >= ohlc.Open;
         var lineStyle = isRising ? RisingLineStyle : FallingLineStyle;

@@ -16,7 +16,10 @@ public sealed class TrackerTests
     {
         var tracker = new Tracker(new JsonFileStore(System.IO.Path.GetTempPath()));
         var configuration = tracker.Configure(typeof(ArgumentException));
-        _ = configuration.Properties<ArgumentException>(static exception => new { exception.HResult });
+        _ = configuration.Property<ArgumentException, int>(
+            nameof(Exception.HResult),
+            static exception => exception.HResult,
+            static (exception, value) => exception.HResult = value);
 
         var derived = tracker.Configure(typeof(ArgumentNullException));
 

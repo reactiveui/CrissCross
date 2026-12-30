@@ -8,7 +8,7 @@ namespace CrissCross.Plot;
 /// <summary>Represents a location on screen in pixel units.</summary>
 /// <remarks>Pixels use float precision and are distinct from axis-space <see cref="Coordinates"/> values, which use double precision.</remarks>
 [System.Diagnostics.DebuggerDisplay("Pixel: {X}")]
-public struct Pixel : IEquatable<Pixel>
+public readonly struct Pixel : IEquatable<Pixel>
 {
     /// <summary>Initializes a new instance of the <see cref="Pixel"/> struct.</summary>
     /// <param name="x">The horizontal position.</param>
@@ -35,10 +35,10 @@ public struct Pixel : IEquatable<Pixel>
     public static Pixel Zero => new(0, 0);
 
     /// <summary>Gets or sets the horizontal screen position; larger values are farther right.</summary>
-    public float X { get; set; }
+    public float X { get; init; }
 
     /// <summary>Gets or sets the vertical screen position; larger values are farther down.</summary>
-    public float Y { get; set; }
+    public float Y { get; init; }
 
     /// <summary>Determines whether two pixels are equal.</summary>
     /// <param name="left">The first pixel.</param>
@@ -91,31 +91,30 @@ public struct Pixel : IEquatable<Pixel>
 
     /// <summary>Formats this pixel as text.</summary>
     /// <returns>A textual representation of this pixel.</returns>
-    public override readonly string ToString() => $"Pixel {{ X = {X}, Y = {Y} }}";
+    public override string ToString() => $"Pixel {{ X = {X}, Y = {Y} }}";
 
     /// <summary>Converts this pixel to a SkiaSharp point.</summary>
     /// <returns>The equivalent SkiaSharp point.</returns>
-    public readonly SKPoint ToSKPoint() => new(X, Y);
+    public SKPoint ToSKPoint() => new(X, Y);
 
     /// <summary>Determines whether this pixel equals another pixel.</summary>
     /// <param name="other">The pixel to compare.</param>
     /// <returns><see langword="true"/> when both components are equal.</returns>
-    public readonly bool Equals(Pixel other) => Equals(X, other.X) && Equals(Y, other.Y);
+    public bool Equals(Pixel other) => Equals(X, other.X) && Equals(Y, other.Y);
 
     /// <summary>Determines whether this pixel equals the specified object.</summary>
     /// <param name="obj">The object to compare.</param>
     /// <returns><see langword="true"/> when the object is an equal pixel.</returns>
-    public override readonly bool Equals(object? obj) => obj is Pixel other && Equals(other);
+    public override bool Equals(object? obj) => obj is Pixel other && Equals(other);
 
     /// <summary>Gets a hash code for this pixel.</summary>
     /// <returns>A hash code based on both components.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1482", Justification = "Mutable public fields are retained for binary API compatibility.")]
-    public override readonly int GetHashCode() => X.GetHashCode() ^ Y.GetHashCode();
+    public override int GetHashCode() => X.GetHashCode() ^ Y.GetHashCode();
 
     /// <summary>Gets the distance from this pixel to another pixel.</summary>
     /// <param name="pixel">The pixel to measure to.</param>
     /// <returns>The distance in pixels.</returns>
-    public readonly float DistanceFrom(Pixel pixel)
+    public float DistanceFrom(Pixel pixel)
     {
         var deltaX = pixel.X - X;
         var deltaY = pixel.Y - Y;
@@ -123,60 +122,55 @@ public struct Pixel : IEquatable<Pixel>
     }
 
     /// <summary>Creates a pixel translated by the specified horizontal and vertical offsets.</summary>
-    /// <param name="dX">The horizontal offset.</param>
-    /// <param name="dY">The vertical offset.</param>
+    /// <param name="deltaX">The horizontal offset.</param>
+    /// <param name="deltaY">The vertical offset.</param>
     /// <returns>The translated pixel.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1305", Justification = "Parameter names are retained for named-argument compatibility.")]
-    public readonly Pixel WithOffset(float dX, float dY) => new(X + dX, Y + dY);
+    public Pixel WithOffset(float deltaX, float deltaY) => new(X + deltaX, Y + deltaY);
 
     /// <summary>Creates a pixel translated by an offset.</summary>
     /// <param name="offset">The offset to apply.</param>
     /// <returns>The translated pixel.</returns>
-    public readonly Pixel WithOffset(PixelOffset offset) => new(X + offset.X, Y + offset.Y);
+    public Pixel WithOffset(PixelOffset offset) => new(X + offset.X, Y + offset.Y);
 
     /// <summary>Creates a pixel moved to the right by a distance.</summary>
-    /// <param name="dX">The horizontal distance.</param>
+    /// <param name="deltaX">The horizontal distance.</param>
     /// <returns>The translated pixel.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1305", Justification = "The parameter name is retained for named-argument compatibility.")]
-    public readonly Pixel MovedRight(float dX) => new(X + dX, Y);
+    public Pixel MovedRight(float deltaX) => new(X + deltaX, Y);
 
     /// <summary>Creates a pixel moved to the left by a distance.</summary>
-    /// <param name="dX">The horizontal distance.</param>
+    /// <param name="deltaX">The horizontal distance.</param>
     /// <returns>The translated pixel.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1305", Justification = "The parameter name is retained for named-argument compatibility.")]
-    public readonly Pixel MovedLeft(float dX) => new(X - dX, Y);
+    public Pixel MovedLeft(float deltaX) => new(X - deltaX, Y);
 
     /// <summary>Creates a pixel moved up by a distance.</summary>
-    /// <param name="dY">The vertical distance.</param>
+    /// <param name="deltaY">The vertical distance.</param>
     /// <returns>The translated pixel.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1305", Justification = "The parameter name is retained for named-argument compatibility.")]
-    public readonly Pixel MovedUp(float dY) => new(X, Y - dY);
+    public Pixel MovedUp(float deltaY) => new(X, Y - deltaY);
 
     /// <summary>Creates a pixel moved down by a distance.</summary>
-    /// <param name="dY">The vertical distance.</param>
+    /// <param name="deltaY">The vertical distance.</param>
     /// <returns>The translated pixel.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1305", Justification = "The parameter name is retained for named-argument compatibility.")]
-    public readonly Pixel MovedDown(float dY) => new(X, Y + dY);
+    public Pixel MovedDown(float deltaY) => new(X, Y + deltaY);
 
     /// <summary>Divides both pixel components by a value.</summary>
     /// <param name="value">The divisor.</param>
     /// <returns>The divided pixel.</returns>
-    public readonly Pixel Divide(float value) => new(X / value, Y / value);
+    public Pixel Divide(float value) => new(X / value, Y / value);
 
     /// <summary>Divides each pixel component by its corresponding value.</summary>
     /// <param name="x">The horizontal divisor.</param>
     /// <param name="y">The vertical divisor.</param>
     /// <returns>The divided pixel.</returns>
-    public readonly Pixel Divide(float x, float y) => new(X / x, Y / y);
+    public Pixel Divide(float x, float y) => new(X / x, Y / y);
 
     /// <summary>Multiplies both pixel components by a value.</summary>
     /// <param name="value">The multiplier.</param>
     /// <returns>The scaled pixel.</returns>
-    public readonly Pixel Multiply(float value) => new(X * value, Y * value);
+    public Pixel Multiply(float value) => new(X * value, Y * value);
 
     /// <summary>Multiplies each pixel component by its corresponding value.</summary>
     /// <param name="x">The horizontal multiplier.</param>
     /// <param name="y">The vertical multiplier.</param>
     /// <returns>The scaled pixel.</returns>
-    public readonly Pixel Multiply(float x, float y) => new(X * x, Y * y);
+    public Pixel Multiply(float x, float y) => new(X * x, Y * y);
 }

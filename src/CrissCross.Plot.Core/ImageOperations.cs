@@ -8,12 +8,35 @@ public static class ImageOperations
 {
     /// <summary>Creates an HTML image element with the supplied image data.</summary>
     /// <param name="bytes">The image data.</param>
+    /// <returns>An HTML image element containing the image data.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static string GetImageHtml(byte[] bytes) =>
+        GetImageHtml(bytes, "png", string.Empty, string.Empty);
+
+    /// <summary>Creates an HTML image element with the supplied image data.</summary>
+    /// <param name="bytes">The image data.</param>
+    /// <param name="imageType">The image format, such as png.</param>
+    /// <returns>An HTML image element containing the image data.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static string GetImageHtml(byte[] bytes, string imageType) =>
+        GetImageHtml(bytes, imageType, string.Empty, string.Empty);
+
+    /// <summary>Creates an HTML image element with the supplied image data.</summary>
+    /// <param name="bytes">The image data.</param>
+    /// <param name="imageType">The image format, such as png.</param>
+    /// <param name="classContent">The CSS classes applied to the image.</param>
+    /// <returns>An HTML image element containing the image data.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static string GetImageHtml(byte[] bytes, string imageType, string classContent) =>
+        GetImageHtml(bytes, imageType, classContent, string.Empty);
+
+    /// <summary>Creates an HTML image element with the supplied image data.</summary>
+    /// <param name="bytes">The image data.</param>
     /// <param name="imageType">The image format, such as png.</param>
     /// <param name="classContent">The CSS classes applied to the image.</param>
     /// <param name="styleContent">The inline CSS applied to the image.</param>
     /// <returns>An HTML image element containing the image data.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Optional defaults are retained for source compatibility.")]
-    public static string GetImageHtml(byte[] bytes, string imageType = "png", string classContent = "", string styleContent = "")
+    public static string GetImageHtml(byte[] bytes, string imageType, string classContent, string styleContent)
     {
         var b64 = Convert.ToBase64String(bytes);
         return $"<img class='{classContent}' style='{styleContent}' src=\"data:image/{imageType};base64,{b64}\"></img>";

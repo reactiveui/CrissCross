@@ -88,9 +88,6 @@ internal sealed class RichTextSemanticAutomationPeer : ControlAutomationPeer, II
         providerType == typeof(IInvokeProvider) && _role != AutomationControlType.Hyperlink ? null : base.GetProviderCore(providerType);
 
     /// <inheritdoc/>
-    protected override AutomationControlType GetAutomationControlTypeCore() => _role;
-
-    /// <inheritdoc/>
     protected override AutomationControlType GetControlTypeOverrideCore() => _role;
 
     /// <inheritdoc/>

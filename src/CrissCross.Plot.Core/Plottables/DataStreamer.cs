@@ -21,15 +21,10 @@ public class DataStreamer : IPlottable, IManagesAxisLimits, IHasLine, IHasLegend
     /// <summary>Initializes a new instance of the <see cref="DataStreamer"/> class.</summary>
     /// <param name="plot">The plot whose axes are managed by this streamer.</param>
     /// <param name="data">The initial fixed-length data buffer.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2403:This escapes during construction",
-        Justification = "The wipe renderer must retain this streamer to read and render its live buffer.")]
     public DataStreamer(Plot plot, double[] data)
     {
         _plot = plot;
         Data = new(data);
-        Renderer = new Wipe(this, true);
     }
 
     /// <summary>Gets or sets whether this plottable is visible.</summary>
@@ -40,11 +35,6 @@ public class DataStreamer : IPlottable, IManagesAxisLimits, IHasLine, IHasLegend
 
     /// <summary>Gets the legend item for this data streamer.</summary>
     public IEnumerable<LegendItem> LegendItems => LegendItem.Single(this, LegendText, LineStyle);
-
-    /// <summary>Gets or sets the legacy legend label.</summary>
-    [Obsolete("use LegendText")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("RoslynCommonAnalyzers", "SST2310:Deprecated public API", Justification = "Retained to preserve the established public API.")]
-    public string Label { get => LegendText; set => LegendText = value; }
 
     /// <summary>Gets or sets the text displayed in the legend.</summary>
     public string LegendText { get; set; } = string.Empty;
@@ -134,14 +124,8 @@ public class DataStreamer : IPlottable, IManagesAxisLimits, IHasLine, IHasLegend
     /// <summary>Gets or sets whether axis limits adjust automatically when data leaves the view.</summary>
     public bool ManageAxisLimits { get; set; } = true;
 
-    /// <summary>Gets or sets the obsolete continuous autoscaling option.</summary>
-    [Obsolete("set Plot.Axes.ContinuouslyAutoscale", true)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("RoslynCommonAnalyzers", "SST2310:Deprecated public API", Justification = "Retained as an obsolete error to preserve the established public API.")]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public bool ContinuouslyAutoscale { get; set; }
-
     /// <summary>Gets or sets the view that displays the fixed-length Y data in <see cref="Data"/>.</summary>
-    public IDataStreamerView Renderer { get; set; }
+    public IDataStreamerView Renderer { get => field ??= new Wipe(this, true); set; }
 
     /// <summary>
     /// Gets or sets contains logic for automatically adjusting axis limits if new data runs off the screen.
@@ -176,21 +160,23 @@ public class DataStreamer : IPlottable, IManagesAxisLimits, IHasLine, IHasLegend
     public void AddRange(IEnumerable<double> values) => Data.AddRange(values);
 
     /// <summary>Clears the buffer by setting all Y points to the specified value.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Clear() =>
+        Clear(0);
+
+    /// <summary>Clears the buffer by setting all Y points to the specified value.</summary>
     /// <param name="value">The value assigned to each buffer position.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309:Optional public API parameters",
-        Justification = "The optional default preserves the established public call signature.")]
-    public void Clear(double value = 0) => Data.Clear(value);
+    public void Clear(double value) => Data.Clear(value);
+
+    /// <summary>Displays data with new values overlapping old values from left to right.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void ViewWipeRight() =>
+        ViewWipeRight(0);
 
     /// <summary>Displays data with new values overlapping old values from left to right.</summary>
     /// <param name="blankFraction">The fraction of the view left blank before new values are drawn.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2309:Optional public API parameters",
-        Justification = "The optional default preserves the established public call signature.")]
-    public void ViewWipeRight(double blankFraction = 0) => Renderer = new Wipe(this, true) { BlankFraction = blankFraction };
+    public void ViewWipeRight(double blankFraction) => Renderer = new Wipe(this, true) { BlankFraction = blankFraction };
 
     /// <summary>Displays data with new values overlapping old values from right to left.</summary>
     public void ViewWipeLeft() => Renderer = new Wipe(this, false);
@@ -227,11 +213,13 @@ public class DataStreamer : IPlottable, IManagesAxisLimits, IHasLine, IHasLegend
     /// <param name="plot">The plot whose axes are updated.</param>
     public void UpdateAxisLimits(Plot plot)
     {
-        if (Data.CountTotal == 0)
+        if (!IsVisible || Data.CountTotal == 0)
         {
             return;
         }
 
+        // The view may be managed before the first render has given this item its axes.
+        _plot.Axes.ReplaceNullAxesWithDefaults();
         var limits = _plot.Axes.GetLimits(Axes);
         var dataLimits = GetAxisLimits();
         var newLimits = AxisManager.GetAxisLimits(limits, dataLimits);
@@ -242,13 +230,7 @@ public class DataStreamer : IPlottable, IManagesAxisLimits, IHasLine, IHasLegend
     /// <param name="rp">The render pack containing the canvas and paint.</param>
     public virtual void Render(RenderPack rp)
     {
-        if (Renderer is not IDataStreamerView viewWithSegs)
-        {
-            Renderer.Render(rp);
-            return;
-        }
-
-        var segs = viewWithSegs.GetSegments(rp);
+        var segs = Renderer.GetSegments(rp);
         if (segs.Count == 0)
         {
             return;

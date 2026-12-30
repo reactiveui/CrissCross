@@ -12,9 +12,16 @@ public class CustomPalette : IColormap
 
     /// <summary>Initializes a new instance of the <see cref="CustomPalette"/> class.</summary>
     /// <param name="colors">The colors in the palette.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public CustomPalette(Color[] colors)
+        : this(colors, "custom")
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="CustomPalette"/> class.</summary>
+    /// <param name="colors">The colors in the palette.</param>
     /// <param name="name">The name of the palette.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The optional palette name is part of the existing public API.")]
-    public CustomPalette(Color[] colors, string name = "custom")
+    public CustomPalette(Color[] colors, string name)
     {
         _colors = colors;
         Name = name;

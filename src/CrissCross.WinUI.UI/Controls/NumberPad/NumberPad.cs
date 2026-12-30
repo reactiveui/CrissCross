@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Windows.Input;
 using Microsoft.UI.Xaml.Automation;
@@ -24,7 +25,7 @@ namespace CrissCross.WinUI.UI.Controls;
 
 /// <summary>Shows number keys over the window of a button, and gives the entered number to the button.</summary>
 /// <remarks>The pad opens when it is created and closes when the user accepts or cancels, or when it is disposed.</remarks>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 [TemplatePart(Name = PartPad, Type = typeof(FrameworkElement))]
 [TemplatePart(Name = PartMask, Type = typeof(FrameworkElement))]
 [TemplatePart(Name = PartValueHost, Type = typeof(ContentPresenter))]
@@ -90,26 +91,8 @@ public partial class NumberPad : Control, IDisposable
     /// <summary>Shows the pad over the window of the owner.</summary>
     private readonly Popup _popup = new();
 
-    /// <summary>The template part with the keys.</summary>
-    private FrameworkElement? _pad;
-
-    /// <summary>The template part that covers the window behind the keys.</summary>
-    private FrameworkElement? _mask;
-
-    /// <summary>The template part that shows the number.</summary>
-    private ContentPresenter? _valueHost;
-
-    /// <summary>The template part that shows the unit.</summary>
-    private ContentPresenter? _unitHost;
-
-    /// <summary>The template part that accepts the number.</summary>
-    private Control? _acceptButton;
-
-    /// <summary>The text of the number, with any sign and separator.</summary>
-    private string _entry = string.Empty;
-
-    /// <summary>True until the user enters something. The first digit then replaces the number that the pad started with.</summary>
-    private bool _isNewEntry = true;
+    /// <summary>The values that change.</summary>
+    private NumberPadState _state = new() { Entry = string.Empty, IsNewEntry = true };
 
     /// <summary>Initializes a new instance of the <see cref="NumberPad"/> class and opens the pad.</summary>
     /// <param name="newOwner">The button that owns this keypad and receives its input.</param>
@@ -119,11 +102,11 @@ public partial class NumberPad : Control, IDisposable
         ArgumentExceptionHelper.ThrowIfNull(newOwner);
 
         _owner = newOwner;
-        DefaultStyleKey = typeof(NumberPad);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(NumberPad));
         SetValue(TemplateButtonCommandProperty, ReactiveCommand.Create<string?>(HandleKey));
         Unit.Content = _owner.Units;
         Value.Value = NumberPadEntry.GetInitialValue(_owner.Minimum, _owner.Maximum);
-        _entry = Value.Text;
+        _state = _state with { Entry = Value.Text };
         Value.TextChanged += OnValueTextChanged;
         Loaded += static (sender, _) => ((NumberPad)sender).Focus(FocusState.Programmatic);
         _owner.IsEnabled = false;
@@ -153,34 +136,89 @@ public partial class NumberPad : Control, IDisposable
     /// <summary>Gets the command that the buttons of the template run. Its parameter is a digit, ".", "-", "accept", "cancel" or "clear".</summary>
     public IReactiveCommand TemplateButtonCommand => (IReactiveCommand)GetValue(TemplateButtonCommandProperty);
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Gets the digit of a key.</summary>
     /// <param name="key">The key.</param>
     /// <returns>The digit, or null if the key is not a digit key.</returns>
-    internal static string? GetDigit(VirtualKey key)
-    {
-        if (key is >= VirtualKey.Number0 and <= VirtualKey.Number9)
-        {
-            return ((char)('0' + key - VirtualKey.Number0)).ToString();
-        }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static string? GetDigit(VirtualKey key) =>
+        CrissCross.ControlRules.NumberEntry.DigitFor(key - VirtualKey.Number0, key - VirtualKey.NumberPad0);
 
-        return key is >= VirtualKey.NumberPad0 and <= VirtualKey.NumberPad9
-            ? ((char)('0' + key - VirtualKey.NumberPad0)).ToString()
-            : null;
-    }
-
-    /// <summary>Maps number-row and keypad entry keys to the symbols handled by the pad.</summary>
-    /// <param name="key">The key from the window input event.</param>
-    /// <returns>The digit, minus sign, or decimal marker, or null for keys that leave the number unchanged.</returns>
-    internal static string? GetEntryKey(VirtualKey key) => GetDigit(key) ?? (key switch
+    /// <summary>Gets what a key of the keyboard enters.</summary>
+    /// <param name="key">The key.</param>
+    /// <returns>A digit, the minus sign or the decimal point, or null if the key enters nothing.</returns>
+    internal static string? GetKeyText(VirtualKey key) => key switch
     {
         MinusKey or VirtualKey.Subtract => NumberPadEntry.Minus,
         PeriodKey or CommaKey or VirtualKey.Decimal => ".",
-        _ => null,
-    });
+        _ => GetDigit(key),
+    };
+
+    /// <summary>Gets what a key press on the pad does.</summary>
+    /// <param name="key">The key.</param>
+    /// <param name="inputHasFocus">True if the input of the number has the focus. It then reads the other keys itself.</param>
+    /// <returns>"accept", "cancel", the text that the key enters, or null if the pad leaves the key alone.</returns>
+    internal static string? GetKeyCommand(VirtualKey key, bool inputHasFocus) => key switch
+    {
+        VirtualKey.Enter => "accept",
+        VirtualKey.Escape => "cancel",
+        _ => inputHasFocus ? null : GetKeyText(key),
+    };
+
+    /// <summary>Checks whether a position relative to the keys is on them.</summary>
+    /// <param name="position">The position.</param>
+    /// <param name="width">The width of the keys.</param>
+    /// <param name="height">The height of the keys.</param>
+    /// <returns>True if the position is on the keys, their edges included.</returns>
+    internal static bool IsWithin(Point position, double width, double height) =>
+        position.X >= 0D && position.X <= width && position.Y >= 0D && position.Y <= height;
+
+    /// <summary>Cancels the pad for a press beside its keys.</summary>
+    /// <param name="pad">The pad.</param>
+    /// <param name="positionIn">Gets the position of the press relative to an element.</param>
+    /// <returns>Whether the pad used the press.</returns>
+    internal static bool HandlePress(NumberPad pad, Func<UIElement, Point> positionIn)
+    {
+        if (pad._state.Pad is not { } keys)
+        {
+            return false;
+        }
+
+        if (!IsWithin(positionIn(keys), keys.ActualWidth, keys.ActualHeight))
+        {
+            pad.Cancel();
+        }
+
+        return true;
+    }
+
+    /// <summary>Enters, accepts or cancels for a key.</summary>
+    /// <param name="pad">The pad.</param>
+    /// <param name="key">The pressed key.</param>
+    /// <returns>Whether the pad used the key.</returns>
+    internal static bool HandleKeyDown(NumberPad pad, VirtualKey key)
+    {
+        if (GetKeyCommand(key, pad.Value.FocusState != FocusState.Unfocused) is not { } command)
+        {
+            return false;
+        }
+
+        pad.HandleKey(command);
+        return true;
+    }
+
+    /// <summary>Changes the entry by one button of the pad.</summary>
+    /// <param name="entry">The entry.</param>
+    /// <param name="isNewEntry">True if nothing was typed yet, so a digit replaces the entry.</param>
+    /// <param name="key">A digit, ".", "-" or "clear".</param>
+    /// <param name="separator">The decimal separator to show.</param>
+    /// <returns>The new entry.</returns>
+    internal static string EditEntry(string entry, bool isNewEntry, string key, string separator) => key switch
+    {
+        "clear" => string.Empty,
+        "." => NumberPadEntry.AppendSeparator(entry, separator),
+        NumberPadEntry.Minus => NumberPadEntry.ToggleSign(entry),
+        _ => NumberPadEntry.AppendDigit(isNewEntry ? string.Empty : entry, key),
+    };
 
     /// <summary>Reads the unit and the limits from the owner again.</summary>
     internal void Refresh()
@@ -193,29 +231,32 @@ public partial class NumberPad : Control, IDisposable
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        if (_valueHost is not null)
+        if (_state.ValueHost is not null)
         {
-            _valueHost.Content = null;
+            _state.ValueHost.Content = null;
         }
 
-        if (_unitHost is not null)
+        if (_state.UnitHost is not null)
         {
-            _unitHost.Content = null;
+            _state.UnitHost.Content = null;
         }
 
-        _pad = GetTemplateChild(PartPad) as FrameworkElement;
-        _mask = GetTemplateChild(PartMask) as FrameworkElement;
-        _valueHost = GetTemplateChild(PartValueHost) as ContentPresenter;
-        _unitHost = GetTemplateChild(PartUnitHost) as ContentPresenter;
-        _acceptButton = GetTemplateChild(PartAcceptButton) as Control;
-        if (_valueHost is not null)
+        _state = _state with
         {
-            _valueHost.Content = Value;
+            Pad = GetTemplateChild(PartPad) as FrameworkElement,
+            Mask = GetTemplateChild(PartMask) as FrameworkElement,
+            ValueHost = GetTemplateChild(PartValueHost) as ContentPresenter,
+            UnitHost = GetTemplateChild(PartUnitHost) as ContentPresenter,
+            AcceptButton = GetTemplateChild(PartAcceptButton) as Control,
+        };
+        if (_state.ValueHost is not null)
+        {
+            _state.ValueHost.Content = Value;
         }
 
-        if (_unitHost is not null)
+        if (_state.UnitHost is not null)
         {
-            _unitHost.Content = Unit;
+            _state.UnitHost.Content = Unit;
         }
 
         UpdateMask();
@@ -224,25 +265,20 @@ public partial class NumberPad : Control, IDisposable
     }
 
     /// <inheritdoc />
+    [ExcludeFromCodeCoverage]
     protected override void OnPointerPressed(PointerRoutedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (_pad is null || e is null)
+        if (e is null)
         {
             return;
         }
 
-        var position = e.GetCurrentPoint(_pad).Position;
-        e.Handled = true;
-        if (position.X >= 0D && position.X <= _pad.ActualWidth && position.Y >= 0D && position.Y <= _pad.ActualHeight)
-        {
-            return;
-        }
-
-        Cancel();
+        e.Handled |= HandlePress(this, keys => e.GetCurrentPoint(keys).Position);
     }
 
     /// <inheritdoc />
+    [ExcludeFromCodeCoverage]
     protected override void OnPreviewKeyDown(KeyRoutedEventArgs e)
     {
         base.OnPreviewKeyDown(e);
@@ -251,21 +287,7 @@ public partial class NumberPad : Control, IDisposable
             return;
         }
 
-        if (e.Key == VirtualKey.Enter)
-        {
-            e.Handled = true;
-            Accept();
-        }
-        else if (e.Key == VirtualKey.Escape)
-        {
-            e.Handled = true;
-            Cancel();
-        }
-        else if (Value.FocusState == FocusState.Unfocused)
-        {
-            // The input reads these keys itself while it has the focus.
-            e.Handled = HandleEntryKey(e.Key);
-        }
+        e.Handled |= HandleKeyDown(this, e.Key);
     }
 
     /// <summary>Releases unmanaged and - optionally - managed resources.</summary>
@@ -303,20 +325,6 @@ public partial class NumberPad : Control, IDisposable
         HandleKey(tag.ToString());
     }
 
-    /// <summary>Handles a keyboard key that changes the number.</summary>
-    /// <param name="key">The key.</param>
-    /// <returns>True if the key changed the number; otherwise, false.</returns>
-    private bool HandleEntryKey(VirtualKey key)
-    {
-        if (GetEntryKey(key) is not { } entry)
-        {
-            return false;
-        }
-
-        HandleKey(entry);
-        return true;
-    }
-
     /// <summary>Handles a button of the pad.</summary>
     /// <param name="key">The digit or the name of the action.</param>
     private void HandleKey(string? key)
@@ -340,27 +348,9 @@ public partial class NumberPad : Control, IDisposable
                 return;
             }
 
-            case "clear":
-            {
-                SetEntry(string.Empty);
-                return;
-            }
-
-            case ".":
-            {
-                SetEntry(NumberPadEntry.AppendSeparator(_entry, CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator));
-                return;
-            }
-
-            case NumberPadEntry.Minus:
-            {
-                SetEntry(NumberPadEntry.ToggleSign(_entry));
-                return;
-            }
-
             default:
             {
-                SetEntry(NumberPadEntry.AppendDigit(_isNewEntry ? string.Empty : _entry, key));
+                SetEntry(EditEntry(_state.Entry, _state.IsNewEntry, key, CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator));
                 return;
             }
         }
@@ -370,8 +360,7 @@ public partial class NumberPad : Control, IDisposable
     /// <param name="entry">The text.</param>
     private void SetEntry(string entry)
     {
-        _isNewEntry = false;
-        _entry = entry;
+        _state = _state with { IsNewEntry = false, Entry = entry };
         Value.Value = NumberPadEntry.Parse(entry, CultureInfo.CurrentCulture);
 
         // The input formats its value, which would drop a separator or a zero at the end.
@@ -384,20 +373,20 @@ public partial class NumberPad : Control, IDisposable
     /// <param name="e">The event data.</param>
     private void OnValueTextChanged(object sender, TextChangedEventArgs e)
     {
-        if (string.Equals(Value.Text, _entry, StringComparison.Ordinal))
+        if (string.Equals(Value.Text, _state.Entry, StringComparison.Ordinal))
         {
             return;
         }
 
-        _entry = Value.Text;
-        _isNewEntry &= Value.FocusState == FocusState.Unfocused;
+        _state = _state with { Entry = Value.Text };
+        _state = _state with { IsNewEntry = _state.IsNewEntry && Value.FocusState == FocusState.Unfocused };
         UpdateAcceptButton();
     }
 
     /// <summary>Gives the number to the owner and closes, if the number is in the range of the owner.</summary>
     private void Accept()
     {
-        if (NumberPadEntry.Parse(_entry, CultureInfo.CurrentCulture) is not { } number
+        if (NumberPadEntry.Parse(_state.Entry, CultureInfo.CurrentCulture) is not { } number
             || !NumberPadEntry.IsInRange(number, _owner.Minimum, _owner.Maximum))
         {
             return;
@@ -427,13 +416,13 @@ public partial class NumberPad : Control, IDisposable
     /// <summary>Enables the accept button while the number is in the range of the owner.</summary>
     private void UpdateAcceptButton()
     {
-        if (_acceptButton is null)
+        if (_state.AcceptButton is null)
         {
             return;
         }
 
-        _acceptButton.IsEnabled = NumberPadEntry.IsInRange(
-            NumberPadEntry.Parse(_entry, CultureInfo.CurrentCulture),
+        _state.AcceptButton.IsEnabled = NumberPadEntry.IsInRange(
+            NumberPadEntry.Parse(_state.Entry, CultureInfo.CurrentCulture),
             _owner.Minimum,
             _owner.Maximum);
     }
@@ -441,12 +430,12 @@ public partial class NumberPad : Control, IDisposable
     /// <summary>Shows or hides the overlay behind the keys.</summary>
     private void UpdateMask()
     {
-        if (_mask is null)
+        if (_state.Mask is null)
         {
             return;
         }
 
-        _mask.Visibility = HideMask ? Visibility.Collapsed : Visibility.Visible;
+        _state.Mask.Visibility = HideMask ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>Opens the pad over the window of the owner.</summary>
@@ -482,14 +471,14 @@ public partial class NumberPad : Control, IDisposable
 
         Width = root.Size.Width;
         Height = root.Size.Height;
-        if (_pad is null)
+        if (_state.Pad is null)
         {
             return;
         }
 
         var bounds = owner.TransformToVisual(null).TransformBounds(new(0D, 0D, owner.ActualWidth, owner.ActualHeight));
-        var position = NumberPadEntry.GetPosition(bounds, root.Size, new(_pad.Width, _pad.Height));
-        _pad.Margin = new(position.X, position.Y, 0D, 0D);
+        var position = NumberPadEntry.GetPosition(bounds, root.Size, new(_state.Pad.Width, _state.Pad.Height));
+        _state.Pad.Margin = new(position.X, position.Y, 0D, 0D);
     }
 
     /// <summary>Starts or stops following the theme of the system for the window of the owner.</summary>

@@ -7,7 +7,7 @@ namespace CrissCross.Plot;
 
 /// <summary>Represents pixel padding on each edge of a rectangle.</summary>
 [System.Diagnostics.DebuggerDisplay("PixelPadding: {Horizontal}")]
-public struct PixelPadding : IEquatable<PixelPadding>
+public readonly struct PixelPadding : IEquatable<PixelPadding>
 {
     /// <summary>Initializes a new instance of the <see cref="PixelPadding"/> struct with equal padding on all sides.</summary>
     /// <param name="padding">The padding amount.</param>
@@ -58,22 +58,22 @@ public struct PixelPadding : IEquatable<PixelPadding>
     public static PixelPadding Zero => new();
 
     /// <summary>Gets or sets the left padding.</summary>
-    public float Left { get; set; }
+    public float Left { get; init; }
 
     /// <summary>Gets or sets the right padding.</summary>
-    public float Right { get; set; }
+    public float Right { get; init; }
 
     /// <summary>Gets or sets the bottom padding.</summary>
-    public float Bottom { get; set; }
+    public float Bottom { get; init; }
 
     /// <summary>Gets or sets the top padding.</summary>
-    public float Top { get; set; }
+    public float Top { get; init; }
 
     /// <summary>Gets the total horizontal padding.</summary>
-    public readonly float Horizontal => Left + Right;
+    public float Horizontal => Left + Right;
 
     /// <summary>Gets the total vertical padding.</summary>
-    public readonly float Vertical => Top + Bottom;
+    public float Vertical => Top + Bottom;
 
     /// <summary>Determines whether two padding values are equal.</summary>
     /// <param name="left">The first padding value.</param>
@@ -88,40 +88,34 @@ public struct PixelPadding : IEquatable<PixelPadding>
     /// <returns><see langword="true"/> when any edge differs.</returns>
     public static bool operator !=(PixelPadding left, PixelPadding right) => !left.Equals(right);
 
-    /// <summary>Expands all padding edges by an amount.</summary>
+    /// <summary>Gets this padding with every edge grown by an amount.</summary>
     /// <param name="amount">The amount to add to each edge.</param>
-    public void Expand(float amount)
-    {
-        Left += amount;
-        Right += amount;
-        Bottom += amount;
-        Top += amount;
-    }
+    /// <returns>The larger padding.</returns>
+    public PixelPadding Expanded(float amount) => new(Left + amount, Right + amount, Bottom + amount, Top + amount);
 
-    /// <summary>Contracts all padding edges by an amount.</summary>
+    /// <summary>Gets this padding with every edge shrunk by an amount.</summary>
     /// <param name="amount">The amount to subtract from each edge.</param>
+    /// <returns>The smaller padding.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Contract(float amount) => Expand(-amount);
+    public PixelPadding Contracted(float amount) => Expanded(-amount);
 
     /// <summary>Determines whether this padding equals another padding value.</summary>
     /// <param name="other">The padding value to compare.</param>
     /// <returns><see langword="true"/> when all edges are equal.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1473", Justification = "Exact equality is required to remain consistent with the hash code.")]
-    public readonly bool Equals(PixelPadding other) =>
-        Left.Equals(other.Left)
-        && Right.Equals(other.Right)
-        && Bottom.Equals(other.Bottom)
-        && Top.Equals(other.Top);
+    public bool Equals(PixelPadding other) =>
+        ExactComparison.AreSameValue(Left, other.Left)
+        && ExactComparison.AreSameValue(Right, other.Right)
+        && ExactComparison.AreSameValue(Bottom, other.Bottom)
+        && ExactComparison.AreSameValue(Top, other.Top);
 
     /// <summary>Determines whether this padding equals the specified object.</summary>
     /// <param name="obj">The object to compare.</param>
     /// <returns><see langword="true"/> when the object is an equal padding value.</returns>
-    public override readonly bool Equals(object? obj) => obj is PixelPadding other && Equals(other);
+    public override bool Equals(object? obj) => obj is PixelPadding other && Equals(other);
 
     /// <summary>Gets a hash code for this padding.</summary>
     /// <returns>A hash code based on all four edges.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1482", Justification = "Mutable public fields and value equality are retained for API compatibility.")]
-    public override readonly int GetHashCode() =>
+    public override int GetHashCode() =>
         Left.GetHashCode()
         ^ Right.GetHashCode()
         ^ Bottom.GetHashCode()

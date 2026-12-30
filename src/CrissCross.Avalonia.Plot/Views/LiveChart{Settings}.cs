@@ -21,6 +21,7 @@ using AppBarButton = CrissCross.Avalonia.UI.Controls.AppBarButton;
 using AppBarIcons = CrissCross.Avalonia.UI.Controls.SymbolRegular;
 using PortableColorPicker = CrissCross.Avalonia.UI.Controls.ColorPicker;
 #endif
+using IYAxis = CrissCross.Plot.IYAxis;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.Plot;
@@ -31,71 +32,44 @@ namespace CrissCross.Avalonia.Plot;
 /// <summary>Builds the popup where the user changes plot and data series settings.</summary>
 public partial class LiveChart
 {
-    /// <summary>The padding around the popup content, in device-independent pixels.</summary>
-    private const double PopupPadding = 16;
+    /// <summary>Gets the icon of the button that fits the axes.</summary>
+    private static Func<AppBarIcons> FitIcon => static () => AppBarIcons.Zoom;
 
-    /// <summary>The width of the popup content, in device-independent pixels.</summary>
-    private const double PopupWidth = 420;
+    /// <summary>Gets the icon of the button that adds a crosshair.</summary>
+    private static Func<AppBarIcons> AddCrosshairIcon => static () => AppBarIcons.Add;
 
-    /// <summary>The height of the color swatch and color picker, in device-independent pixels.</summary>
-    private const double ColorPickerHeight = 32;
+    /// <summary>Gets the icon of the button that clears the annotations.</summary>
+    private static Func<AppBarIcons> ClearIcon => static () => AppBarIcons.Delete;
 
-    /// <summary>The smallest value allowed for the popup's maximum height, in device-independent pixels.</summary>
-    private const double MinimumPopupHeight = 220;
+    /// <summary>Gets the icon of the button that applies the fixed ranges.</summary>
+    private static Func<AppBarIcons> ApplyRangeIcon => static () => AppBarIcons.Zoom;
 
-    /// <summary>The part of the chart height kept free for the toolbar when sizing the popup.</summary>
-    private const double PopupHeightInset = 100;
+    /// <summary>Gets the icon of the button that reconnects the feeds.</summary>
+    private static Func<AppBarIcons> ReconnectIcon => static () => AppBarIcons.Refresh;
 
-    /// <summary>The space between settings sections.</summary>
-    private const double SectionSpacing = 10;
+    /// <summary>Gets the plot control that the settings popup changes.</summary>
+    private AvaPlot SettingsPlot => ViewModel!.AvaPlot1vm!;
 
-    /// <summary>The space around numeric inputs and beside action buttons.</summary>
-    private const double InputSpacing = 6;
+    /// <summary>Gets a value indicating whether the series selector outside the plot is shown.</summary>
+    private bool IsSeriesSelectorShown => TopLegend.IsVisible || RightLegend.IsVisible;
 
-    /// <summary>The space below labels.</summary>
-    private const double LabelSpacing = 2;
-
-    /// <summary>The space below descriptions.</summary>
-    private const double DescriptionSpacing = 4;
-
-    /// <summary>The value of the red and green channels of the popup background color.</summary>
-    private const byte PopupBackgroundRedGreen = 37;
-
-    /// <summary>The value of the blue channel of the popup background color.</summary>
-    private const byte PopupBackgroundBlue = 38;
-
-    /// <summary>The label of the settings that show data coordinates at the pointer.</summary>
-    private const string PointerValuesLabel = "Pointer values";
-
-    /// <summary>The popup action buttons whose icons show the current state, each with the function that picks its icon.</summary>
-    private readonly List<(AppBarButton Button, Func<AppBarIcons> Icon)> _settingsActions = [];
-
-    /// <summary>The most recently created settings popup, which may be closed, or null before the first one.</summary>
-    private Popup? _settingsPopup;
-
-    /// <summary>The time, in milliseconds, over which incoming reactive updates are grouped into a batch. Zero is the default.</summary>
-    private double _batchWindowMilliseconds;
-
-    /// <summary>The maximum number of updates in one batch. The default is 1.</summary>
-    private int _maximumBatchSize = 1;
-
-    /// <summary>The rule for choosing which data to keep when it exceeds its limit.</summary>
-    private ReactivePlotOverflowStrategy _overflowStrategy;
-
-    /// <summary>The rule for handling invalid reactive updates.</summary>
-    private ReactivePlotErrorMode _errorMode;
-
-    /// <summary>Gets all values of an enumeration to offer as choices in a setting.</summary>
-    /// <typeparam name="T">The enumeration type.</typeparam>
-    /// <returns>An array of the values that the enumeration defines.</returns>
+    /// <summary>Adds a control to the end of a panel.</summary>
+    /// <param name="panel">The panel.</param>
+    /// <param name="child">The control.</param>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-    private static T[] GetSettingsChoices<T>()
-        where T : struct, Enum =>
-#if NET6_0_OR_GREATER
-        Enum.GetValues<T>();
-#else
-        (T[])Enum.GetValues(typeof(T));
-#endif
+    private static void Append(Panel panel, Control child) => panel.Children.Add(child);
+
+    /// <summary>Creates the list that picks a vertical axis.</summary>
+    /// <param name="axes">The axes to offer.</param>
+    /// <returns>The list, which shows each axis by its label.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static ComboBox CreateAxisPicker(List<IYAxis> axes) =>
+        new() { ItemsSource = axes, ItemTemplate = new global::Avalonia.Controls.Templates.FuncDataTemplate<IYAxis>(static (item, _) => new TextBlock { Text = item?.Label.Text }) };
+
+    /// <summary>Chooses the icon of the theme button.</summary>
+    /// <returns>The icon for the current state.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static AppBarIcons ThemeIcon() => AppBarIcons.FontColor;
 
     /// <summary>Adds a labelled text box for a number. The text box is not bound to a setting.</summary>
     /// <param name="panel">The panel that receives the label and text box.</param>
@@ -109,14 +83,6 @@ public partial class LiveChart
         panel.Children.Add(input);
         return input;
     }
-
-    /// <summary>Tries to read a finite number from a text box, using the current culture's number format.</summary>
-    /// <param name="input">The text box to read.</param>
-    /// <param name="value">The number read from the text. Do not use it when the method returns <see langword="false"/>.</param>
-    /// <returns><see langword="true"/> if the text is a number that is not NaN (not a number) or infinity; otherwise, <see langword="false"/>.</returns>
-    private static bool TryReadFinite(TextBox input, out double value) =>
-        double.TryParse(input.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out value)
-        && !double.IsNaN(value) && !double.IsInfinity(value);
 
     /// <summary>Adds a heading and an explanation for a setting.</summary>
     /// <param name="panel">The panel that receives the text.</param>
@@ -214,90 +180,57 @@ public partial class LiveChart
         return binding;
     }
 
-    /// <summary>Adds the appearance, streaming and point limit editors that the series' plot type supports.</summary>
-    /// <param name="series">The panel that holds the editors for this series.</param>
-    /// <param name="settings">The settings of the reactive data series.</param>
-    private static void AddReactiveAppearanceEditors(Panel series, ReactivePlotSeriesSettings settings)
+    /// <summary>Shows or hides each of the two series selectors.</summary>
+    /// <param name="top">Whether the selector above the plot is shown.</param>
+    /// <param name="right">Whether the selector beside the plot is shown.</param>
+    private void ShowSeriesSelector(bool top, bool right)
     {
-        AddBoundEditor(series, "Series name", "The label shown in the series selector and plot legend; the feed identity remains stable.", settings, nameof(ReactivePlotSeriesSettings.SeriesLabel));
-        AddBoundColorPicker(series, settings);
-        if (settings.PlotType != PlotType.Bar)
-        {
-            AddBoundEditor(series, "Line width", "Stroke thickness in pixels. Zero hides connecting lines.", settings, nameof(ReactivePlotSeriesSettings.LineWidth));
-        }
-
-        if (settings.PlotType == PlotType.Streamer)
-        {
-            AddBoundChoice(
-                series,
-                "Streaming display",
-                "Scroll the sample window left or right, or overwrite a fixed window with a sweep moving left or right.",
-                settings,
-                nameof(ReactivePlotSeriesSettings.StreamerViewMode),
-                GetSettingsChoices<StreamerViewMode>());
-            AddBoundEditor(series, "Sample interval", "Positive numeric X-axis distance between streamed samples.", settings, nameof(ReactivePlotSeriesSettings.SamplePeriod));
-        }
-
-        if (settings.PlotType != PlotType.Bar)
-        {
-            AddBoundEditor(series, "Marker size", "Size of point symbols in pixels. Zero hides point symbols.", settings, nameof(ReactivePlotSeriesSettings.MarkerSize));
-            AddBoundChoice(
-                series,
-                "Line and points",
-                "Connect samples, show individual points, combine both, or hide both.",
-                settings,
-                nameof(ReactivePlotSeriesSettings.LineMode),
-                GetSettingsChoices<PlotLineMode>());
-        }
-
-        if (settings.PlotType == PlotType.Area)
-        {
-            AddBoundChoice(
-                series,
-                "Baseline mode",
-                "Fill the area down to zero or a custom Y reference, or turn off the fill.",
-                settings,
-                nameof(ReactivePlotSeriesSettings.BaselineMode),
-                GetSettingsChoices<PlotBaselineMode>());
-            AddBoundEditor(series, "Custom baseline", "The reference Y value used when the baseline mode is Custom.", settings, nameof(ReactivePlotSeriesSettings.Baseline));
-        }
-
-        AddBoundEditor(
-            series,
-            "Retained points",
-            "Maximum retained samples. Empty uses source retention. Resizing a streamer clears its sample buffer.",
-            settings,
-            nameof(ReactivePlotSeriesSettings.MaxPoints));
+        TopLegend.IsVisible = top;
+        RightLegend.IsVisible = right;
     }
+
+    /// <summary>Chooses the icon of the follow or explore button.</summary>
+    /// <returns>The icon for the current state.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private AppBarIcons FollowIcon() => _locked ? AppBarIcons.Lock : AppBarIcons.View;
+
+    /// <summary>Chooses the icon of the pointer values button.</summary>
+    /// <returns>The icon for the current state.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private AppBarIcons PointerValuesIcon() => ViewModel!.CrossHairEnabled ? AppBarIcons.Target : AppBarIcons.Cancel;
+
+    /// <summary>Chooses the icon of the plot legend button.</summary>
+    /// <returns>The icon for the current state.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private AppBarIcons LegendIcon() => SettingsPlot.Plot.Legend.IsVisible ? AppBarIcons.List : AppBarIcons.Cancel;
+
+    /// <summary>Chooses the icon of the grid lines button.</summary>
+    /// <returns>The icon for the current state.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private AppBarIcons GridIcon() => SettingsPlot.Plot.Grid.XAxisStyle.MajorLineStyle.Width > 0 ? AppBarIcons.Grid : AppBarIcons.Cancel;
+
+    /// <summary>Chooses the icon of the series selector button.</summary>
+    /// <returns>The icon for the current state.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private AppBarIcons SeriesSelectorIcon() => IsSeriesSelectorShown ? AppBarIcons.View : AppBarIcons.Cancel;
+
+    /// <summary>Chooses the icon of the Y-axis visibility button.</summary>
+    /// <returns>The icon for the current state.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private AppBarIcons YAxisIcon() => HasVisibleYAxis() ? AppBarIcons.ArrowUp : AppBarIcons.Cancel;
 
     /// <summary>Adds an app bar button with a heading and explanation. A click runs the action and then refreshes the state icons.</summary>
     /// <param name="panel">The panel that receives the button row.</param>
-    /// <param name="label">The heading and accessible name. It also picks the icon when <paramref name="stateIcon"/> is null.</param>
+    /// <param name="label">The heading and accessible name.</param>
     /// <param name="description">The explanation shown beside the button and used as its accessible help text.</param>
     /// <param name="action">The work to run when the user clicks the button.</param>
-    /// <param name="stateIcon">A function that returns the icon for the feature's current state, or null for a fixed icon.</param>
-    private void AddAction(Panel panel, string label, string description, Action action, Func<AppBarIcons>? stateIcon = null)
+    /// <param name="stateIcon">A function that returns the icon for the feature's current state.</param>
+    private void AddAction(Panel panel, string label, string description, Action action, Func<AppBarIcons> stateIcon)
     {
-        var icon = label switch
-        {
-            "Follow / explore data" => AppBarIcons.Lock,
-            PointerValuesLabel => AppBarIcons.Target,
-            "Plot legend" or "Series selector" => AppBarIcons.List,
-            "Grid lines" => AppBarIcons.Grid,
-            "Y-axis visibility" => AppBarIcons.ArrowUp,
-            "Clear annotations" => AppBarIcons.Delete,
-            "Add crosshair" => AppBarIcons.Add,
-            "Apply fixed ranges" or "Fit axes now" => AppBarIcons.Zoom,
-            "Light / dark plot" => AppBarIcons.FontColor,
-            _ => AppBarIcons.Refresh,
-        };
-        var button = new AppBarButton { Icon = stateIcon?.Invoke() ?? icon, HorizontalAlignment = HorizontalAlignment.Left };
+        var button = new AppBarButton { Icon = stateIcon(), HorizontalAlignment = HorizontalAlignment.Left };
         AutomationProperties.SetName(button, label);
         AutomationProperties.SetHelpText(button, description);
-        if (stateIcon is not null)
-        {
-            _settingsActions.Add((button, stateIcon));
-        }
+        _settingsActions.Add(new(button, stateIcon));
 
         button.Click += (_, _) =>
         {
@@ -349,329 +282,6 @@ public partial class LiveChart
         };
         LayoutRoot.Children.Add(_settingsPopup);
         _settingsPopup.IsOpen = true;
-    }
-
-    /// <summary>Refreshes stateful action icons without rebuilding the popup.</summary>
-    private void UpdateSettingsActionIcons()
-    {
-        foreach (var (button, icon) in _settingsActions)
-        {
-            button.Icon = icon();
-        }
-    }
-
-    /// <summary>Adds a collapsible group of editors for each reactive data series, then for each other series.</summary>
-    /// <param name="panel">The panel that receives the groups.</param>
-    private void AddSeriesEditors(Panel panel)
-    {
-        foreach (var settings in ViewModel!.SeriesSettings)
-        {
-            var series = new StackPanel();
-            AddDescription(series, settings.PlotType.ToString(), "Appearance and retention settings apply to this feed and persist as new data arrives.");
-            AddBoundToggle(series, "Visible", "Display this series. Hiding it does not pause incoming data.", settings, nameof(ReactivePlotSeriesSettings.IsVisible));
-            AddBoundToggle(
-                series,
-                "Pause feed",
-                "Freeze this series until resumed. Snapshot feeds may then display their retained history.",
-                settings,
-                nameof(ReactivePlotSeriesSettings.IsPaused));
-            if (settings.PlotType is PlotType.Signal or PlotType.SignalXY)
-            {
-                AddBoundToggle(
-                    series,
-                    PointerValuesLabel,
-                    "Show the nearest sample and its coordinates as the pointer moves.",
-                    settings,
-                    nameof(ReactivePlotSeriesSettings.IsCrossHairVisible));
-            }
-
-            AddBoundToggle(series, "Include in plot legend", "Include the series name in the legend drawn inside the plot.", settings, nameof(ReactivePlotSeriesSettings.ShowInLegend));
-            AddReactiveAppearanceEditors(series, settings);
-            panel.Children.Add(new Expander { Header = settings.SeriesName, Content = series, Margin = new(0, SectionSpacing, 0, 0) });
-        }
-
-        AddLegacySeriesEditors(panel);
-    }
-
-    /// <summary>Checks whether a series name belongs to a reactive series, which has its own editors.</summary>
-    /// <param name="name">The series name to compare with each reactive series label.</param>
-    /// <returns><see langword="true"/> if a reactive series has that label; otherwise, <see langword="false"/>.</returns>
-    private bool IsReactiveSeries(string? name)
-    {
-        foreach (var settings in ViewModel!.SeriesSettings)
-        {
-            if (settings.SeriesLabel == name)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>Adds editors for legacy series, which are plot series that have no reactive series settings.</summary>
-    /// <param name="panel">The panel that receives the editors.</param>
-    private void AddLegacySeriesEditors(Panel panel)
-    {
-        foreach (var line in ViewModel!.PlotLinesCollectionUI)
-        {
-            var series = new StackPanel();
-            var settings = line.ChartSettings;
-            if (IsReactiveSeries(settings.ItemName))
-            {
-                continue;
-            }
-
-            AddBoundToggle(series, "Visible", "Display or hide the series while continuing to receive its data.", settings, nameof(ChartObjects.IsChecked));
-            if (line is not SignalXY_UI)
-            {
-                AddBoundToggle(series, "Pause feed", "Stop accepting new samples until resumed; skipped samples are not replayed.", settings, nameof(ChartObjects.IsPaused));
-            }
-
-            if (line is SignalUI or SignalXY_UI)
-            {
-                AddBoundToggle(series, PointerValuesLabel, "Show nearest-point marker, crosshair, and coordinates for this series.", settings, nameof(ChartObjects.IsCrossHairVisible));
-            }
-
-            AddBoundEditor(series, "Series name", "The name shown in the series selector.", settings, nameof(ChartObjects.ItemName));
-            AddBoundColorPicker(series, settings);
-            AddBoundEditor(series, "Line width", "Thickness of connecting lines in pixels.", settings, nameof(ChartObjects.LineWidth));
-            panel.Children.Add(new Expander { Header = settings.ItemName, Content = series, Margin = new(0, SectionSpacing, 0, 0) });
-        }
-    }
-
-    /// <summary>Adds the plot action buttons, such as following data, fitting axes, appearance and annotations.</summary>
-    /// <param name="panel">The panel that receives the buttons.</param>
-    private void AddPlotActions(Panel panel)
-    {
-        AddAction(
-            panel,
-            "Follow / explore data",
-            "Toggle mouse pan and zoom. Following data continuously fits the axes to incoming samples.",
-            ExecuteLockUnlock,
-            () => _locked ? AppBarIcons.Lock : AppBarIcons.View);
-        AddAction(
-            panel,
-            PointerValuesLabel,
-            "Toggle nearest-point markers and coordinates for signal feeds.",
-            ExecuteMarkerOnOff,
-            () => ViewModel!.CrossHairEnabled ? AppBarIcons.Target : AppBarIcons.Cancel);
-        AddAction(panel, "Fit axes now", "Fit all axes to visible data once, preserving the current follow or exploration mode.", () =>
-        {
-            ViewModel!.AvaPlot1vm!.Plot.Axes.AutoScale();
-            ViewModel.AvaPlot1vm.Refresh();
-        });
-        AddAppearanceActions(panel);
-        AddAnnotationActions(panel);
-    }
-
-    /// <summary>Adds buttons for the theme, plot legend, grid lines, series selector and Y-axis visibility.</summary>
-    /// <param name="panel">The panel that receives the buttons.</param>
-    private void AddAppearanceActions(Panel panel)
-    {
-        AddAction(
-            panel,
-            "Light / dark plot",
-            "Switch plot background, grid, axis, and legend colors between light and dark themes.",
-            () => ViewModel!.ApplyTheme(ViewModel.CurrentTheme == ReactivePlotTheme.Dark ? ReactivePlotTheme.Light : ReactivePlotTheme.Dark),
-            static () => AppBarIcons.FontColor);
-        AddAction(
-            panel,
-            "Plot legend",
-            "Show or hide the legend drawn inside the plot. Series can be excluded separately.",
-            () =>
-        {
-            ViewModel!.AvaPlot1vm!.Plot.Legend.IsVisible = !ViewModel.AvaPlot1vm.Plot.Legend.IsVisible;
-            ViewModel.AvaPlot1vm.Refresh();
-        },
-            () => ViewModel!.AvaPlot1vm!.Plot.Legend.IsVisible ? AppBarIcons.List : AppBarIcons.Cancel);
-        AddAction(
-            panel,
-            "Grid lines",
-            "Show or hide the major horizontal and vertical grid lines behind the data.",
-            () =>
-        {
-            var grid = ViewModel!.AvaPlot1vm!.Plot.Grid;
-            var show = grid.XAxisStyle.MajorLineStyle.Width == 0;
-            grid.XAxisStyle.MajorLineStyle.Width = show ? 1 : 0;
-            grid.YAxisStyle.MajorLineStyle.Width = show ? 1 : 0;
-            ViewModel.AvaPlot1vm.Refresh();
-        },
-            () => ViewModel!.AvaPlot1vm!.Plot.Grid.XAxisStyle.MajorLineStyle.Width > 0 ? AppBarIcons.Grid : AppBarIcons.Cancel);
-        AddAction(
-            panel,
-            "Series selector",
-            "Show or hide the external series selector without affecting the legend inside the plot.",
-            () =>
-        {
-            var show = !TopLegend.IsVisible && !RightLegend.IsVisible;
-            TopLegend.IsVisible = show && LegendPosition == LegendPosition.Top;
-            RightLegend.IsVisible = show && LegendPosition == LegendPosition.Right;
-        },
-            () => TopLegend.IsVisible || RightLegend.IsVisible ? AppBarIcons.View : AppBarIcons.Cancel);
-        AddAction(
-            panel,
-            "Y-axis visibility",
-            "Show or hide all configured vertical axes; data remains visible.",
-            () =>
-        {
-            var show = !HasVisibleYAxis();
-            foreach (var axis in ViewModel!.YAxisList)
-            {
-                axis.IsVisible = show;
-            }
-
-            ViewModel.AvaPlot1vm!.Refresh();
-        },
-            () => HasVisibleYAxis() ? AppBarIcons.ArrowUp : AppBarIcons.Cancel);
-    }
-
-    /// <summary>Adds buttons that add a crosshair and clear coordinate labels and crosshairs.</summary>
-    /// <param name="panel">The panel that receives the buttons.</param>
-    private void AddAnnotationActions(Panel panel)
-    {
-        AddAction(panel, "Add crosshair", "Add a crosshair that follows the pointer on the primary axes. Clear annotations removes added crosshairs.", () => ViewModel!.AddCrosshair());
-        AddAction(panel, "Clear annotations", "Remove Ctrl+click coordinate labels and added pointer crosshairs without deleting feed data.", () =>
-        {
-            ViewModel!.ClearLabels();
-            ViewModel.ClearAxisCrosshairs();
-        });
-    }
-
-    /// <summary>Checks whether any of the chart's configured Y axes is visible.</summary>
-    /// <returns><see langword="true"/> if at least one Y axis is visible; otherwise, <see langword="false"/>.</returns>
-    private bool HasVisibleYAxis()
-    {
-        foreach (var axis in ViewModel!.YAxisList)
-        {
-            if (axis.IsVisible)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>Adds editors that affect the whole plot: title, series selector, point limit, axis ranges and feed delivery.</summary>
-    /// <param name="panel">The panel that receives the editors.</param>
-    private void AddPlotEditors(Panel panel)
-    {
-        AddBoundEditor(panel, "Title", "Text displayed above the chart. A single space hides the title.", this, nameof(TitleContent));
-        AddBoundChoice(
-            panel,
-            "Series selector position",
-            "Place the external feed visibility selector above or beside the chart. Left hides the current selector.",
-            this,
-            nameof(LegendPosition),
-            GetSettingsChoices<LegendPosition>());
-        AddBoundToggle(panel, "Limit displayed points", "Display the most recent samples instead of the full retained history.", this, nameof(UseFixedNumberOfPoints));
-        AddBoundEditor(panel, "Displayed point count", "Number of recent samples shown when the point limit is enabled; must be positive.", this, nameof(NumberPointsPlotted));
-        AddAxisEditors(panel);
-        AddBindingEditors(panel);
-    }
-
-    /// <summary>Adds a collapsible group where the user sets a fixed X range and a fixed range for one Y axis.</summary>
-    /// <param name="panel">The panel that receives the group.</param>
-    private void AddAxisEditors(Panel panel)
-    {
-        var content = new StackPanel();
-        AddDescription(content, "Manual axis ranges", "Apply a fixed range and enable exploration. Date/time X limits use OLE Automation day values, matching the plot coordinates.");
-        var left = AddValueInput(content, "X minimum", ViewModel!.XAxis1.Min);
-        var right = AddValueInput(content, "X maximum", ViewModel.XAxis1.Max);
-        var axis = new ComboBox
-        {
-            ItemsSource = ViewModel.YAxisList,
-            ItemTemplate = new global::Avalonia.Controls.Templates.FuncDataTemplate<CrissCross.Plot.IYAxis>(static (item, _) => new TextBlock { Text = item?.Label.Text }),
-        };
-        content.Children.Add(axis);
-        var bottom = AddValueInput(content, "Y minimum", 0);
-        var top = AddValueInput(content, "Y maximum", 0);
-        axis.SelectionChanged += (_, _) =>
-        {
-            if (axis.SelectedItem is not CrissCross.Plot.IYAxis selected)
-            {
-                return;
-            }
-
-            bottom.Text = selected.Min.ToString(CultureInfo.CurrentCulture);
-            top.Text = selected.Max.ToString(CultureInfo.CurrentCulture);
-        };
-        axis.SelectedIndex = 0;
-        var error = new TextBlock { Foreground = Brushes.OrangeRed, TextWrapping = TextWrapping.Wrap };
-        AddAction(content, "Apply fixed ranges", "Set the X range and selected Y-axis range. Automatic following stops until Follow data is selected.", () =>
-        {
-            if (!TryReadFinite(left, out var xMinimum) || !TryReadFinite(right, out var xMaximum)
-                || !TryReadFinite(bottom, out var yMinimum) || !TryReadFinite(top, out var yMaximum)
-                || xMinimum >= xMaximum || yMinimum >= yMaximum || axis.SelectedItem is not CrissCross.Plot.IYAxis selected)
-            {
-                error.Text = "Enter finite numbers with each minimum smaller than its maximum, and select a Y axis.";
-                return;
-            }
-
-            error.Text = string.Empty;
-            _needLock = false;
-            ExecuteLockUnlock();
-            ViewModel.AvaPlot1vm!.Plot.Axes.SetLimitsX(xMinimum, xMaximum, ViewModel.XAxis1);
-            ViewModel.AvaPlot1vm.Plot.Axes.SetLimitsY(yMinimum, yMaximum, selected);
-            ViewModel.AvaPlot1vm.Refresh();
-        });
-        content.Children.Add(error);
-        panel.Children.Add(new Expander { Header = "Axis ranges", Content = content, Margin = new(0, SectionSpacing, 0, 0) });
-    }
-
-    /// <summary>Adds a group for batching, overflow and invalid update settings. It adds nothing when the chart has no reactive plot sources.</summary>
-    /// <param name="panel">The panel that receives the group.</param>
-    private void AddBindingEditors(Panel panel)
-    {
-        if (ReactivePlotSources is null)
-        {
-            return;
-        }
-
-        var content = new StackPanel();
-        AddDescription(
-            content,
-            "Feed connection",
-            $"State: {_reactivePlotConnection?.CurrentState}. Applying reconnects feeds, clears history and resets series settings. Replay depends on the source.");
-        AddDescription(
-            content,
-            "Batching",
-            "Group updates for this many milliseconds, then dispatch them to the plot. Zero delivers updates immediately. The maximum batch size can deliver a batch before the time window ends.");
-        var window = AddValueInput(content, "Batch window (milliseconds)", _batchWindowMilliseconds);
-        var count = AddValueInput(content, "Maximum batch size", _maximumBatchSize);
-        AddDescription(
-            content,
-            "Overflow policy",
-            "DropOldest / KeepLatest retain recent data. DropNewest preserves older data. BlockSource behaves as DropOldest; it does not block producers.");
-        var overflow = new ComboBox { ItemsSource = GetSettingsChoices<ReactivePlotOverflowStrategy>(), SelectedItem = _overflowStrategy };
-        content.Children.Add(overflow);
-        AddDescription(
-            content,
-            "Invalid updates",
-            "StopSeries stops a failed feed. ContinueWithRetry accepts further updates but cannot restart a terminated source. IgnoreInvalidUpdates skips invalid envelopes.");
-        var errors = new ComboBox { ItemsSource = GetSettingsChoices<ReactivePlotErrorMode>(), SelectedItem = _errorMode };
-        content.Children.Add(errors);
-        var error = new TextBlock { Foreground = Brushes.OrangeRed, TextWrapping = TextWrapping.Wrap };
-        AddAction(content, "Apply and reconnect feeds", "Reconnect using the selected delivery policies; clear history and reset per-series configuration.", () =>
-        {
-            if (!TryReadFinite(window, out var milliseconds) || milliseconds < 0 || milliseconds > int.MaxValue
-                || !int.TryParse(count.Text, NumberStyles.Integer, CultureInfo.CurrentCulture, out var maximum) || maximum < 1)
-            {
-                error.Text = "Use a nonnegative batch window no greater than 2147483647 milliseconds and a positive integer batch size.";
-                return;
-            }
-
-            _batchWindowMilliseconds = milliseconds;
-            _maximumBatchSize = maximum;
-            _overflowStrategy = (ReactivePlotOverflowStrategy)overflow.SelectedItem!;
-            _errorMode = (ReactivePlotErrorMode)errors.SelectedItem!;
-            ChangeReactivePlotSources(ReactivePlotSources);
-            _settingsPopup!.IsOpen = false;
-            OpenPlotSettings();
-        });
-        content.Children.Add(error);
-        panel.Children.Add(new Expander { Header = "Feed delivery and overflow", Content = content, Margin = new(0, SectionSpacing, 0, 0) });
     }
 
     /// <summary>Checks and converts text typed by the user before the binding writes it to a setting.</summary>

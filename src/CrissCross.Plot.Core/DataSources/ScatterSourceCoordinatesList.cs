@@ -32,12 +32,8 @@ public class ScatterSourceCoordinatesList(List<Coordinates> coordinates) : IScat
 
     /// <summary>Gets the axis limits of the visible coordinates.</summary>
     /// <returns>The axis limits.</returns>
-    public AxisLimits GetLimits()
-    {
-        ExpandingAxisLimits limits = new();
-        limits.Expand(_coordinates.SkipView(MinRenderIndex).TakeView(this.GetRenderIndexCount()));
-        return limits.AxisLimits;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public AxisLimits GetLimits() => VisibleRanges.GetLimits(_coordinates, MinRenderIndex, this.GetRenderIndexCount());
 
     /// <summary>Gets the horizontal range of the visible coordinates.</summary>
     /// <returns>The horizontal coordinate range.</returns>

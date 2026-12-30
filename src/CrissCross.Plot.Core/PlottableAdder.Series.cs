@@ -11,6 +11,18 @@ namespace CrissCross.Plot;
 /// <summary>Provides methods for creating and adding plottables to a plot.</summary>
 public partial class PlottableAdder
 {
+    /// <summary>The spoke length used when none is given.</summary>
+    private const double DefaultSpokeLength = 1.1;
+
+    /// <summary>The circle count used when none is given.</summary>
+    private const int DefaultCircleCount = 5;
+
+    /// <summary>The spoke count used when none is given.</summary>
+    private const int DefaultSpokeCount = 12;
+
+    /// <summary>The width used when none is given.</summary>
+    private const float DefaultVerticalLineWidth = 2;
+
     /// <summary>Creates and adds an OhlcPlot to this plot.</summary>
     /// <param name="ohlcs">The ohlcs to use.</param>
     /// <returns>The created OhlcPlot.</returns>
@@ -85,13 +97,42 @@ public partial class PlottableAdder
     }
 
     /// <summary>Creates and adds a polar axis and hides the standard axes and grid.</summary>
+    /// <returns>The created PolarAxis.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public PolarAxis PolarAxis() =>
+        PolarAxis(1.0, DefaultSpokeLength, DefaultCircleCount, DefaultSpokeCount);
+
+    /// <summary>Creates and adds a polar axis and hides the standard axes and grid.</summary>
+    /// <param name="radius">The radius of the circle.</param>
+    /// <returns>The created PolarAxis.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public PolarAxis PolarAxis(double radius) =>
+        PolarAxis(radius, DefaultSpokeLength, DefaultCircleCount, DefaultSpokeCount);
+
+    /// <summary>Creates and adds a polar axis and hides the standard axes and grid.</summary>
+    /// <param name="radius">The radius of the circle.</param>
+    /// <param name="spokeLength">The spoke length to use.</param>
+    /// <returns>The created PolarAxis.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public PolarAxis PolarAxis(double radius, double spokeLength) =>
+        PolarAxis(radius, spokeLength, DefaultCircleCount, DefaultSpokeCount);
+
+    /// <summary>Creates and adds a polar axis and hides the standard axes and grid.</summary>
+    /// <param name="radius">The radius of the circle.</param>
+    /// <param name="spokeLength">The spoke length to use.</param>
+    /// <param name="circleCount">The circle count to use.</param>
+    /// <returns>The created PolarAxis.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public PolarAxis PolarAxis(double radius, double spokeLength, int circleCount) =>
+        PolarAxis(radius, spokeLength, circleCount, DefaultSpokeCount);
+
+    /// <summary>Creates and adds a polar axis and hides the standard axes and grid.</summary>
     /// <param name="radius">The radius of the circle.</param>
     /// <param name="spokeLength">The spoke length to use.</param>
     /// <param name="circleCount">The circle count to use.</param>
     /// <param name="spokeCount">The spoke count to use.</param>
     /// <returns>The created PolarAxis.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public PolarAxis PolarAxis(double radius = 1.0, double spokeLength = 1.1, int circleCount = 5, int spokeCount = 12)
+    public PolarAxis PolarAxis(double radius, double spokeLength, int circleCount, int spokeCount)
     {
         PolarAxis polarAxis = new();
         polarAxis.SetCircles(radius, circleCount);
@@ -127,10 +168,16 @@ public partial class PlottableAdder
 
     /// <summary>Creates and adds a PopulationSymbol to this plot.</summary>
     /// <param name="values">The values represented by the plot.</param>
+    /// <returns>The created PopulationSymbol.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public PopulationSymbol Population(double[] values) =>
+        Population(values, 0);
+
+    /// <summary>Creates and adds a PopulationSymbol to this plot.</summary>
+    /// <param name="values">The values represented by the plot.</param>
     /// <param name="x">The x to use.</param>
     /// <returns>The created PopulationSymbol.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public PopulationSymbol Population(double[] values, double x = 0)
+    public PopulationSymbol Population(double[] values, double x)
     {
         var color = GetNextColor();
         Population pop = new(values);
@@ -226,11 +273,25 @@ public partial class PlottableAdder
 
     /// <summary>Create a bar plot to represent a collection of named ranges.</summary>
     /// <param name="ranges">The ranges to use.</param>
+    /// <returns>The created BarPlot.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public BarPlot Ranges(List<NamedRange> ranges) =>
+        Ranges(ranges, null, false);
+
+    /// <summary>Create a bar plot to represent a collection of named ranges.</summary>
+    /// <param name="ranges">The ranges to use.</param>
+    /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
+    /// <returns>The created BarPlot.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public BarPlot Ranges(List<NamedRange> ranges, Color? color) =>
+        Ranges(ranges, color, false);
+
+    /// <summary>Create a bar plot to represent a collection of named ranges.</summary>
+    /// <param name="ranges">The ranges to use.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <param name="horizontal">true to orient the plot horizontally; otherwise, false.</param>
     /// <returns>The created BarPlot.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public BarPlot Ranges(List<(string Name, CoordinateRange Range)> ranges, Color? color = null, bool horizontal = false)
+    public BarPlot Ranges(List<NamedRange> ranges, Color? color, bool horizontal)
     {
         var barColor = color ?? GetNextColor();
 
@@ -238,7 +299,7 @@ public partial class PlottableAdder
         var bars = new Bar[ranges.Count];
         for (int i = 0; i < ranges.Count; i++)
         {
-            bars[i] = new() { ValueBase = ranges[i].Range.Min, Value = ranges[i].Range.Max, Position = i, FillColor = barColor, };
+            bars[i] = new() { ValueBase = ranges[i].Range.Value1, Value = ranges[i].Range.Value2, Position = i, FillColor = barColor, };
         }
 
         var bp = Bars(bars);
@@ -300,10 +361,16 @@ public partial class PlottableAdder
 
     /// <summary>Creates and adds a Scatter to this plot.</summary>
     /// <param name="source">The source that provides plot data.</param>
+    /// <returns>The created Scatter.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Scatter Scatter(IScatterSource source) =>
+        Scatter(source, null);
+
+    /// <summary>Creates and adds a Scatter to this plot.</summary>
+    /// <param name="source">The source that provides plot data.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created Scatter.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Scatter Scatter(IScatterSource source, Color? color = null)
+    public Scatter Scatter(IScatterSource source, Color? color)
     {
         var nextColor = color ?? GetNextColor();
         Scatter scatter = new(source) { LineColor = nextColor, MarkerFillColor = nextColor, MarkerLineColor = nextColor, };
@@ -314,10 +381,17 @@ public partial class PlottableAdder
     /// <summary>Creates and adds a Scatter to this plot.</summary>
     /// <param name="x">The x to use.</param>
     /// <param name="y">The y to use.</param>
+    /// <returns>The created Scatter.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Scatter Scatter(double x, double y) =>
+        Scatter(x, y, null);
+
+    /// <summary>Creates and adds a Scatter to this plot.</summary>
+    /// <param name="x">The x to use.</param>
+    /// <param name="y">The y to use.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created Scatter.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Scatter Scatter(double x, double y, Color? color = null)
+    public Scatter Scatter(double x, double y, Color? color)
     {
         double[] xs = { x };
         double[] ys = { y };
@@ -328,10 +402,17 @@ public partial class PlottableAdder
     /// <summary>Creates and adds a Scatter to this plot.</summary>
     /// <param name="xs">The x-coordinate values.</param>
     /// <param name="ys">The y-coordinate values.</param>
+    /// <returns>The created Scatter.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Scatter Scatter(double[] xs, double[] ys) =>
+        Scatter(xs, ys, null);
+
+    /// <summary>Creates and adds a Scatter to this plot.</summary>
+    /// <param name="xs">The x-coordinate values.</param>
+    /// <param name="ys">The y-coordinate values.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created Scatter.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Scatter Scatter(double[] xs, double[] ys, Color? color = null)
+    public Scatter Scatter(double[] xs, double[] ys, Color? color)
     {
         ScatterSourceDoubleArray source = new(xs, ys);
         return Scatter(source, color);
@@ -339,10 +420,16 @@ public partial class PlottableAdder
 
     /// <summary>Creates and adds a Scatter to this plot.</summary>
     /// <param name="point">The coordinate to plot.</param>
+    /// <returns>The created Scatter.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Scatter Scatter(Coordinates point) =>
+        Scatter(point, null);
+
+    /// <summary>Creates and adds a Scatter to this plot.</summary>
+    /// <param name="point">The coordinate to plot.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created Scatter.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Scatter Scatter(Coordinates point, Color? color = null)
+    public Scatter Scatter(Coordinates point, Color? color)
     {
         Coordinates[] coordinates = { point };
         ScatterSourceCoordinatesArray source = new(coordinates);
@@ -351,10 +438,16 @@ public partial class PlottableAdder
 
     /// <summary>Creates and adds a Scatter to this plot.</summary>
     /// <param name="coordinates">The coordinates to plot.</param>
+    /// <returns>The created Scatter.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Scatter Scatter(Coordinates[] coordinates) =>
+        Scatter(coordinates, null);
+
+    /// <summary>Creates and adds a Scatter to this plot.</summary>
+    /// <param name="coordinates">The coordinates to plot.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created Scatter.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Scatter Scatter(Coordinates[] coordinates, Color? color = null)
+    public Scatter Scatter(Coordinates[] coordinates, Color? color)
     {
         ScatterSourceCoordinatesArray source = new(coordinates);
         return Scatter(source, color);
@@ -362,10 +455,16 @@ public partial class PlottableAdder
 
     /// <summary>Creates and adds a Scatter to this plot.</summary>
     /// <param name="coordinates">The coordinates to plot.</param>
+    /// <returns>The created Scatter.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Scatter Scatter(List<Coordinates> coordinates) =>
+        Scatter(coordinates, null);
+
+    /// <summary>Creates and adds a Scatter to this plot.</summary>
+    /// <param name="coordinates">The coordinates to plot.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created Scatter.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Scatter Scatter(List<Coordinates> coordinates, Color? color = null)
+    public Scatter Scatter(List<Coordinates> coordinates, Color? color)
     {
         ScatterSourceCoordinatesList source = new(coordinates);
         return Scatter(source, color);
@@ -376,19 +475,10 @@ public partial class PlottableAdder
     /// <typeparam name="T2">The type of the y-coordinate values.</typeparam>
     /// <param name="xs">The x-coordinate values.</param>
     /// <param name="ys">The y-coordinate values.</param>
-    /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created Scatter.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Scatter Scatter<T1, T2>(T1[] xs, T2[] ys, Color? color = null)
-    {
-        var nextColor = color ?? GetNextColor();
-        ScatterSourceGenericArray<T1, T2> source = new(xs, ys);
-        Scatter scatter = new(source);
-        scatter.LineStyle.Color = nextColor;
-        scatter.MarkerStyle.FillColor = nextColor;
-        Plot.Attach(scatter);
-        return scatter;
-    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Scatter Scatter<T1, T2>(T1[] xs, T2[] ys) =>
+        Scatter(xs, ys, null);
 
     /// <summary>Creates and adds a Scatter to this plot.</summary>
     /// <typeparam name="T1">The type of the x-coordinate values.</typeparam>
@@ -397,24 +487,43 @@ public partial class PlottableAdder
     /// <param name="ys">The y-coordinate values.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created Scatter.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Scatter Scatter<T1, T2>(List<T1> xs, List<T2> ys, Color? color = null)
-    {
-        var nextColor = color ?? GetNextColor();
-        ScatterSourceGenericList<T1, T2> source = new(xs, ys);
-        Scatter scatter = new(source);
-        scatter.LineStyle.Color = nextColor;
-        scatter.MarkerStyle.FillColor = nextColor;
-        Plot.Attach(scatter);
-        return scatter;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Scatter Scatter<T1, T2>(T1[] xs, T2[] ys, Color? color) =>
+        AttachScatter(new ScatterSourceGenericArray<T1, T2>(xs, ys), color);
+
+    /// <summary>Creates and adds a Scatter to this plot.</summary>
+    /// <typeparam name="T1">The type of the x-coordinate values.</typeparam>
+    /// <typeparam name="T2">The type of the y-coordinate values.</typeparam>
+    /// <param name="xs">The x-coordinate values.</param>
+    /// <param name="ys">The y-coordinate values.</param>
+    /// <returns>The created Scatter.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Scatter Scatter<T1, T2>(List<T1> xs, List<T2> ys) =>
+        Scatter(xs, ys, null);
+
+    /// <summary>Creates and adds a Scatter to this plot.</summary>
+    /// <typeparam name="T1">The type of the x-coordinate values.</typeparam>
+    /// <typeparam name="T2">The type of the y-coordinate values.</typeparam>
+    /// <param name="xs">The x-coordinate values.</param>
+    /// <param name="ys">The y-coordinate values.</param>
+    /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
+    /// <returns>The created Scatter.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Scatter Scatter<T1, T2>(List<T1> xs, List<T2> ys, Color? color) =>
+        AttachScatter(new ScatterSourceGenericList<T1, T2>(xs, ys), color);
+
+    /// <summary>Creates and adds a Scatter to this plot.</summary>
+    /// <param name="source">The source that provides plot data.</param>
+    /// <returns>The created Scatter.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Scatter ScatterLine(IScatterSource source) =>
+        ScatterLine(source, null);
 
     /// <summary>Creates and adds a Scatter to this plot.</summary>
     /// <param name="source">The source that provides plot data.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created Scatter.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Scatter ScatterLine(IScatterSource source, Color? color = null)
+    public Scatter ScatterLine(IScatterSource source, Color? color)
     {
         var scatter = Scatter(source, color);
         scatter.MarkerSize = 0;
@@ -424,10 +533,17 @@ public partial class PlottableAdder
     /// <summary>Creates and adds a Scatter to this plot.</summary>
     /// <param name="xs">The x-coordinate values.</param>
     /// <param name="ys">The y-coordinate values.</param>
+    /// <returns>The created Scatter.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Scatter ScatterLine(double[] xs, double[] ys) =>
+        ScatterLine(xs, ys, null);
+
+    /// <summary>Creates and adds a Scatter to this plot.</summary>
+    /// <param name="xs">The x-coordinate values.</param>
+    /// <param name="ys">The y-coordinate values.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created Scatter.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Scatter ScatterLine(double[] xs, double[] ys, Color? color = null)
+    public Scatter ScatterLine(double[] xs, double[] ys, Color? color)
     {
         var scatter = Scatter(xs, ys, color);
         scatter.MarkerSize = 0;
@@ -436,10 +552,16 @@ public partial class PlottableAdder
 
     /// <summary>Creates and adds a Scatter to this plot.</summary>
     /// <param name="coordinates">The coordinates to plot.</param>
+    /// <returns>The created Scatter.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Scatter ScatterLine(Coordinates[] coordinates) =>
+        ScatterLine(coordinates, null);
+
+    /// <summary>Creates and adds a Scatter to this plot.</summary>
+    /// <param name="coordinates">The coordinates to plot.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created Scatter.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Scatter ScatterLine(Coordinates[] coordinates, Color? color = null)
+    public Scatter ScatterLine(Coordinates[] coordinates, Color? color)
     {
         var scatter = Scatter(coordinates, color);
         scatter.MarkerSize = 0;
@@ -448,10 +570,16 @@ public partial class PlottableAdder
 
     /// <summary>Creates and adds a Scatter to this plot.</summary>
     /// <param name="coordinates">The coordinates to plot.</param>
+    /// <returns>The created Scatter.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Scatter ScatterLine(List<Coordinates> coordinates) =>
+        ScatterLine(coordinates, null);
+
+    /// <summary>Creates and adds a Scatter to this plot.</summary>
+    /// <param name="coordinates">The coordinates to plot.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created Scatter.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Scatter ScatterLine(List<Coordinates> coordinates, Color? color = null)
+    public Scatter ScatterLine(List<Coordinates> coordinates, Color? color)
     {
         var scatter = Scatter(coordinates, color);
         scatter.MarkerSize = 0;
@@ -463,10 +591,19 @@ public partial class PlottableAdder
     /// <typeparam name="T2">The type of the y-coordinate values.</typeparam>
     /// <param name="xs">The x-coordinate values.</param>
     /// <param name="ys">The y-coordinate values.</param>
+    /// <returns>The created Scatter.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Scatter ScatterLine<T1, T2>(T1[] xs, T2[] ys) =>
+        ScatterLine(xs, ys, null);
+
+    /// <summary>Creates and adds a Scatter to this plot.</summary>
+    /// <typeparam name="T1">The type of the x-coordinate values.</typeparam>
+    /// <typeparam name="T2">The type of the y-coordinate values.</typeparam>
+    /// <param name="xs">The x-coordinate values.</param>
+    /// <param name="ys">The y-coordinate values.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created Scatter.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Scatter ScatterLine<T1, T2>(T1[] xs, T2[] ys, Color? color = null)
+    public Scatter ScatterLine<T1, T2>(T1[] xs, T2[] ys, Color? color)
     {
         var scatter = Scatter(xs, ys, color);
         scatter.MarkerSize = 0;
@@ -478,10 +615,19 @@ public partial class PlottableAdder
     /// <typeparam name="T2">The type of the y-coordinate values.</typeparam>
     /// <param name="xs">The x-coordinate values.</param>
     /// <param name="ys">The y-coordinate values.</param>
+    /// <returns>The created Scatter.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Scatter ScatterLine<T1, T2>(List<T1> xs, List<T2> ys) =>
+        ScatterLine(xs, ys, null);
+
+    /// <summary>Creates and adds a Scatter to this plot.</summary>
+    /// <typeparam name="T1">The type of the x-coordinate values.</typeparam>
+    /// <typeparam name="T2">The type of the y-coordinate values.</typeparam>
+    /// <param name="xs">The x-coordinate values.</param>
+    /// <param name="ys">The y-coordinate values.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created Scatter.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Scatter ScatterLine<T1, T2>(List<T1> xs, List<T2> ys, Color? color = null)
+    public Scatter ScatterLine<T1, T2>(List<T1> xs, List<T2> ys, Color? color)
     {
         var scatter = Scatter(xs, ys, color);
         scatter.MarkerSize = 0;
@@ -490,10 +636,16 @@ public partial class PlottableAdder
 
     /// <summary>Creates and adds a Scatter to this plot.</summary>
     /// <param name="source">The source that provides plot data.</param>
+    /// <returns>The created Scatter.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Scatter ScatterPoints(IScatterSource source) =>
+        ScatterPoints(source, null);
+
+    /// <summary>Creates and adds a Scatter to this plot.</summary>
+    /// <param name="source">The source that provides plot data.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created Scatter.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Scatter ScatterPoints(IScatterSource source, Color? color = null)
+    public Scatter ScatterPoints(IScatterSource source, Color? color)
     {
         var scatter = Scatter(source, color);
         scatter.LineWidth = 0;
@@ -503,10 +655,17 @@ public partial class PlottableAdder
     /// <summary>Creates and adds a Scatter to this plot.</summary>
     /// <param name="xs">The x-coordinate values.</param>
     /// <param name="ys">The y-coordinate values.</param>
+    /// <returns>The created Scatter.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Scatter ScatterPoints(double[] xs, double[] ys) =>
+        ScatterPoints(xs, ys, null);
+
+    /// <summary>Creates and adds a Scatter to this plot.</summary>
+    /// <param name="xs">The x-coordinate values.</param>
+    /// <param name="ys">The y-coordinate values.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created Scatter.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Scatter ScatterPoints(double[] xs, double[] ys, Color? color = null)
+    public Scatter ScatterPoints(double[] xs, double[] ys, Color? color)
     {
         var scatter = Scatter(xs, ys, color);
         scatter.LineWidth = 0;
@@ -515,10 +674,16 @@ public partial class PlottableAdder
 
     /// <summary>Creates and adds a Scatter to this plot.</summary>
     /// <param name="coordinates">The coordinates to plot.</param>
+    /// <returns>The created Scatter.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Scatter ScatterPoints(Coordinates[] coordinates) =>
+        ScatterPoints(coordinates, null);
+
+    /// <summary>Creates and adds a Scatter to this plot.</summary>
+    /// <param name="coordinates">The coordinates to plot.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created Scatter.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Scatter ScatterPoints(Coordinates[] coordinates, Color? color = null)
+    public Scatter ScatterPoints(Coordinates[] coordinates, Color? color)
     {
         var scatter = Scatter(coordinates, color);
         scatter.LineWidth = 0;
@@ -527,10 +692,16 @@ public partial class PlottableAdder
 
     /// <summary>Creates and adds a Scatter to this plot.</summary>
     /// <param name="coordinates">The coordinates to plot.</param>
+    /// <returns>The created Scatter.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Scatter ScatterPoints(List<Coordinates> coordinates) =>
+        ScatterPoints(coordinates, null);
+
+    /// <summary>Creates and adds a Scatter to this plot.</summary>
+    /// <param name="coordinates">The coordinates to plot.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created Scatter.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Scatter ScatterPoints(List<Coordinates> coordinates, Color? color = null)
+    public Scatter ScatterPoints(List<Coordinates> coordinates, Color? color)
     {
         var scatter = Scatter(coordinates, color);
         scatter.LineWidth = 0;
@@ -542,10 +713,19 @@ public partial class PlottableAdder
     /// <typeparam name="T2">The type of the y-coordinate values.</typeparam>
     /// <param name="xs">The x-coordinate values.</param>
     /// <param name="ys">The y-coordinate values.</param>
+    /// <returns>The created Scatter.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Scatter ScatterPoints<T1, T2>(T1[] xs, T2[] ys) =>
+        ScatterPoints(xs, ys, null);
+
+    /// <summary>Creates and adds a Scatter to this plot.</summary>
+    /// <typeparam name="T1">The type of the x-coordinate values.</typeparam>
+    /// <typeparam name="T2">The type of the y-coordinate values.</typeparam>
+    /// <param name="xs">The x-coordinate values.</param>
+    /// <param name="ys">The y-coordinate values.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created Scatter.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Scatter ScatterPoints<T1, T2>(T1[] xs, T2[] ys, Color? color = null)
+    public Scatter ScatterPoints<T1, T2>(T1[] xs, T2[] ys, Color? color)
     {
         var scatter = Scatter(xs, ys, color);
         scatter.LineWidth = 0;
@@ -557,10 +737,19 @@ public partial class PlottableAdder
     /// <typeparam name="T2">The type of the y-coordinate values.</typeparam>
     /// <param name="xs">The x-coordinate values.</param>
     /// <param name="ys">The y-coordinate values.</param>
+    /// <returns>The created Scatter.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Scatter ScatterPoints<T1, T2>(List<T1> xs, List<T2> ys) =>
+        ScatterPoints(xs, ys, null);
+
+    /// <summary>Creates and adds a Scatter to this plot.</summary>
+    /// <typeparam name="T1">The type of the x-coordinate values.</typeparam>
+    /// <typeparam name="T2">The type of the y-coordinate values.</typeparam>
+    /// <param name="xs">The x-coordinate values.</param>
+    /// <param name="ys">The y-coordinate values.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created Scatter.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Scatter ScatterPoints<T1, T2>(List<T1> xs, List<T2> ys, Color? color = null)
+    public Scatter ScatterPoints<T1, T2>(List<T1> xs, List<T2> ys, Color? color)
     {
         var scatter = Scatter(xs, ys, color);
         scatter.LineWidth = 0;
@@ -569,10 +758,16 @@ public partial class PlottableAdder
 
     /// <summary>Creates and adds a Signal to this plot.</summary>
     /// <param name="source">The source that provides plot data.</param>
+    /// <returns>The created Signal.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Signal Signal(ISignalSource source) =>
+        Signal(source, null);
+
+    /// <summary>Creates and adds a Signal to this plot.</summary>
+    /// <param name="source">The source that provides plot data.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created Signal.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Signal Signal(ISignalSource source, Color? color = null)
+    public Signal Signal(ISignalSource source, Color? color)
     {
         Signal sig = new(source) { Color = color ?? GetNextColor() };
 
@@ -583,11 +778,25 @@ public partial class PlottableAdder
 
     /// <summary>Creates and adds a Signal to this plot.</summary>
     /// <param name="ys">The y-coordinate values.</param>
+    /// <returns>The created Signal.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Signal Signal(double[] ys) =>
+        Signal(ys, 1, null);
+
+    /// <summary>Creates and adds a Signal to this plot.</summary>
+    /// <param name="ys">The y-coordinate values.</param>
+    /// <param name="period">The interval between samples.</param>
+    /// <returns>The created Signal.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Signal Signal(double[] ys, double period) =>
+        Signal(ys, period, null);
+
+    /// <summary>Creates and adds a Signal to this plot.</summary>
+    /// <param name="ys">The y-coordinate values.</param>
     /// <param name="period">The interval between samples.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created Signal.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Signal Signal(double[] ys, double period = 1, Color? color = null)
+    public Signal Signal(double[] ys, double period, Color? color)
     {
         SignalSourceDouble source = new(ys, period);
         return Signal(source, color);
@@ -596,11 +805,27 @@ public partial class PlottableAdder
     /// <summary>Creates and adds a Signal to this plot.</summary>
     /// <typeparam name="T">The type of values accepted by this overload.</typeparam>
     /// <param name="ys">The y-coordinate values.</param>
+    /// <returns>The created Signal.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Signal Signal<T>(T[] ys) =>
+        Signal(ys, 1, null);
+
+    /// <summary>Creates and adds a Signal to this plot.</summary>
+    /// <typeparam name="T">The type of values accepted by this overload.</typeparam>
+    /// <param name="ys">The y-coordinate values.</param>
+    /// <param name="period">The interval between samples.</param>
+    /// <returns>The created Signal.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Signal Signal<T>(T[] ys, double period) =>
+        Signal(ys, period, null);
+
+    /// <summary>Creates and adds a Signal to this plot.</summary>
+    /// <typeparam name="T">The type of values accepted by this overload.</typeparam>
+    /// <param name="ys">The y-coordinate values.</param>
     /// <param name="period">The interval between samples.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created Signal.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Signal Signal<T>(T[] ys, double period = 1, Color? color = null)
+    public Signal Signal<T>(T[] ys, double period, Color? color)
     {
         SignalSourceGenericArray<T> source = new(ys, period);
         return Signal(source, color);
@@ -609,11 +834,27 @@ public partial class PlottableAdder
     /// <summary>Creates and adds a Signal to this plot.</summary>
     /// <typeparam name="T">The type of values accepted by this overload.</typeparam>
     /// <param name="ys">The y-coordinate values.</param>
+    /// <returns>The created Signal.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Signal Signal<T>(IReadOnlyList<T> ys) =>
+        Signal(ys, 1, null);
+
+    /// <summary>Creates and adds a Signal to this plot.</summary>
+    /// <typeparam name="T">The type of values accepted by this overload.</typeparam>
+    /// <param name="ys">The y-coordinate values.</param>
+    /// <param name="period">The interval between samples.</param>
+    /// <returns>The created Signal.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Signal Signal<T>(IReadOnlyList<T> ys, double period) =>
+        Signal(ys, period, null);
+
+    /// <summary>Creates and adds a Signal to this plot.</summary>
+    /// <typeparam name="T">The type of values accepted by this overload.</typeparam>
+    /// <param name="ys">The y-coordinate values.</param>
     /// <param name="period">The interval between samples.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created Signal.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Signal Signal<T>(IReadOnlyList<T> ys, double period = 1, Color? color = null)
+    public Signal Signal<T>(IReadOnlyList<T> ys, double period, Color? color)
     {
         SignalSourceGenericList<T> source = new(ys, period);
         return Signal(source, color);
@@ -622,11 +863,29 @@ public partial class PlottableAdder
     /// <summary>Creates and adds a Signal to this plot.</summary>
     /// <typeparam name="T">The type of values accepted by this overload.</typeparam>
     /// <param name="ys">The y-coordinate values.</param>
+    /// <returns>The created Signal.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Signal SignalConst<T>(T[] ys)
+        where T : struct, IComparable =>
+        SignalConst(ys, 1, null);
+
+    /// <summary>Creates and adds a Signal to this plot.</summary>
+    /// <typeparam name="T">The type of values accepted by this overload.</typeparam>
+    /// <param name="ys">The y-coordinate values.</param>
+    /// <param name="period">The interval between samples.</param>
+    /// <returns>The created Signal.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Signal SignalConst<T>(T[] ys, double period)
+        where T : struct, IComparable =>
+        SignalConst(ys, period, null);
+
+    /// <summary>Creates and adds a Signal to this plot.</summary>
+    /// <typeparam name="T">The type of values accepted by this overload.</typeparam>
+    /// <param name="ys">The y-coordinate values.</param>
     /// <param name="period">The interval between samples.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created Signal.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public Signal SignalConst<T>(T[] ys, double period = 1, Color? color = null)
+    public Signal SignalConst<T>(T[] ys, double period, Color? color)
         where T : struct, IComparable
     {
         SignalConstSource<T> source = new(ys, period);
@@ -635,10 +894,16 @@ public partial class PlottableAdder
 
     /// <summary>Creates and adds a SignalXY to this plot.</summary>
     /// <param name="source">The source that provides plot data.</param>
+    /// <returns>The created SignalXY.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public SignalXY SignalXY(ISignalXYSource source) =>
+        SignalXY(source, null);
+
+    /// <summary>Creates and adds a SignalXY to this plot.</summary>
+    /// <param name="source">The source that provides plot data.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created SignalXY.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public SignalXY SignalXY(ISignalXYSource source, Color? color = null)
+    public SignalXY SignalXY(ISignalXYSource source, Color? color)
     {
         SignalXY sig = new(source) { Color = color ?? GetNextColor() };
 
@@ -650,10 +915,17 @@ public partial class PlottableAdder
     /// <summary>Creates and adds a SignalXY to this plot.</summary>
     /// <param name="xs">The x-coordinate values.</param>
     /// <param name="ys">The y-coordinate values.</param>
+    /// <returns>The created SignalXY.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public SignalXY SignalXY(double[] xs, double[] ys) =>
+        SignalXY(xs, ys, null);
+
+    /// <summary>Creates and adds a SignalXY to this plot.</summary>
+    /// <param name="xs">The x-coordinate values.</param>
+    /// <param name="ys">The y-coordinate values.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created SignalXY.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public SignalXY SignalXY(double[] xs, double[] ys, Color? color = null)
+    public SignalXY SignalXY(double[] xs, double[] ys, Color? color)
     {
         SignalXYSourceDoubleArray source = new(xs, ys);
         return SignalXY(source, color);
@@ -664,10 +936,19 @@ public partial class PlottableAdder
     /// <typeparam name="TY">The type of the y-coordinate values.</typeparam>
     /// <param name="xs">The x-coordinate values.</param>
     /// <param name="ys">The y-coordinate values.</param>
+    /// <returns>The created SignalXY.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public SignalXY SignalXY<TX, TY>(TX[] xs, TY[] ys) =>
+        SignalXY(xs, ys, null);
+
+    /// <summary>Creates and adds a SignalXY to this plot.</summary>
+    /// <typeparam name="TX">The type of the x-coordinate values.</typeparam>
+    /// <typeparam name="TY">The type of the y-coordinate values.</typeparam>
+    /// <param name="xs">The x-coordinate values.</param>
+    /// <param name="ys">The y-coordinate values.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created SignalXY.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public SignalXY SignalXY<TX, TY>(TX[] xs, TY[] ys, Color? color = null)
+    public SignalXY SignalXY<TX, TY>(TX[] xs, TY[] ys, Color? color)
     {
         var source = new SignalXYSourceGenericArray<TX, TY>(xs, ys);
         return SignalXY(source, color);
@@ -678,10 +959,19 @@ public partial class PlottableAdder
     /// <typeparam name="TY">The type of the y-coordinate values.</typeparam>
     /// <param name="xs">The x-coordinate values.</param>
     /// <param name="ys">The y-coordinate values.</param>
+    /// <returns>The created SignalXY.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public SignalXY SignalXY<TX, TY>(IReadOnlyList<TX> xs, IReadOnlyList<TY> ys) =>
+        SignalXY(xs, ys, null);
+
+    /// <summary>Creates and adds a SignalXY to this plot.</summary>
+    /// <typeparam name="TX">The type of the x-coordinate values.</typeparam>
+    /// <typeparam name="TY">The type of the y-coordinate values.</typeparam>
+    /// <param name="xs">The x-coordinate values.</param>
+    /// <param name="ys">The y-coordinate values.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created SignalXY.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public SignalXY SignalXY<TX, TY>(IReadOnlyList<TX> xs, IReadOnlyList<TY> ys, Color? color = null)
+    public SignalXY SignalXY<TX, TY>(IReadOnlyList<TX> xs, IReadOnlyList<TY> ys, Color? color)
     {
         SignalXYSourceGenericList<TX, TY> source = new(xs, ys);
         return SignalXY(source, color);
@@ -735,11 +1025,25 @@ public partial class PlottableAdder
 
     /// <summary>Place a stacked bar chart at a single position.</summary>
     /// <param name="ranges">The ranges to use.</param>
+    /// <returns>The created BarPlot[].</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public BarPlot[] StackedRanges(List<NamedEdgeValues> ranges) =>
+        StackedRanges(ranges, null, false);
+
+    /// <summary>Place a stacked bar chart at a single position.</summary>
+    /// <param name="ranges">The ranges to use.</param>
+    /// <param name="palette">The optional palette used to color the series.</param>
+    /// <returns>The created BarPlot[].</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public BarPlot[] StackedRanges(List<NamedEdgeValues> ranges, IPalette? palette) =>
+        StackedRanges(ranges, palette, false);
+
+    /// <summary>Place a stacked bar chart at a single position.</summary>
+    /// <param name="ranges">The ranges to use.</param>
     /// <param name="palette">The optional palette used to color the series.</param>
     /// <param name="horizontal">true to orient the plot horizontally; otherwise, false.</param>
     /// <returns>The created BarPlot[].</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public BarPlot[] StackedRanges(List<(string Name, double[] EdgeValues)> ranges, IPalette? palette = null, bool horizontal = false)
+    public BarPlot[] StackedRanges(List<NamedEdgeValues> ranges, IPalette? palette, bool horizontal)
     {
         var bps = new BarPlot[ranges.Count];
         for (int i = 0; i < ranges.Count; i++)
@@ -831,12 +1135,32 @@ public partial class PlottableAdder
     }
 
     /// <summary>Creates and adds a triangular axis with the requested orientation and layout.</summary>
+    /// <returns>The created TriangularAxis.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public TriangularAxis TriangularAxis() =>
+        TriangularAxis(true, true, true);
+
+    /// <summary>Creates and adds a triangular axis with the requested orientation and layout.</summary>
+    /// <param name="clockwise">true to orient the axis clockwise; otherwise, false.</param>
+    /// <returns>The created TriangularAxis.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public TriangularAxis TriangularAxis(bool clockwise) =>
+        TriangularAxis(clockwise, true, true);
+
+    /// <summary>Creates and adds a triangular axis with the requested orientation and layout.</summary>
+    /// <param name="clockwise">true to orient the axis clockwise; otherwise, false.</param>
+    /// <param name="hideAxisAndGrid">true to hide the standard axes and grid; otherwise, false.</param>
+    /// <returns>The created TriangularAxis.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public TriangularAxis TriangularAxis(bool clockwise, bool hideAxisAndGrid) =>
+        TriangularAxis(clockwise, hideAxisAndGrid, true);
+
+    /// <summary>Creates and adds a triangular axis with the requested orientation and layout.</summary>
     /// <param name="clockwise">true to orient the axis clockwise; otherwise, false.</param>
     /// <param name="hideAxisAndGrid">true to hide the standard axes and grid; otherwise, false.</param>
     /// <param name="useSquareAxisUnits">true to use square axis units; otherwise, false.</param>
     /// <returns>The created TriangularAxis.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public TriangularAxis TriangularAxis(bool clockwise = true, bool hideAxisAndGrid = true, bool useSquareAxisUnits = true)
+    public TriangularAxis TriangularAxis(bool clockwise, bool hideAxisAndGrid, bool useSquareAxisUnits)
     {
         TriangularAxis ta = new(clockwise);
         Plot.Attach(ta);
@@ -856,10 +1180,16 @@ public partial class PlottableAdder
 
     /// <summary>Creates and adds a VectorField to this plot.</summary>
     /// <param name="vectors">The vectors to use.</param>
+    /// <returns>The created VectorField.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public VectorField VectorField(IList<RootedCoordinateVector> vectors) =>
+        VectorField(vectors, null);
+
+    /// <summary>Creates and adds a VectorField to this plot.</summary>
+    /// <param name="vectors">The vectors to use.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created VectorField.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public VectorField VectorField(IList<RootedCoordinateVector> vectors, Color? color = null)
+    public VectorField VectorField(IList<RootedCoordinateVector> vectors, Color? color)
     {
         VectorFieldDataSourceCoordinatesList vs = new(vectors);
         VectorField field = new(vs);
@@ -871,12 +1201,35 @@ public partial class PlottableAdder
 
     /// <summary>Creates and adds a VerticalLine to this plot.</summary>
     /// <param name="x">The x to use.</param>
+    /// <returns>The created VerticalLine.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public VerticalLine VerticalLine(double x) =>
+        VerticalLine(x, DefaultVerticalLineWidth, null, default);
+
+    /// <summary>Creates and adds a VerticalLine to this plot.</summary>
+    /// <param name="x">The x to use.</param>
+    /// <param name="width">The width to use.</param>
+    /// <returns>The created VerticalLine.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public VerticalLine VerticalLine(double x, float width) =>
+        VerticalLine(x, width, null, default);
+
+    /// <summary>Creates and adds a VerticalLine to this plot.</summary>
+    /// <param name="x">The x to use.</param>
+    /// <param name="width">The width to use.</param>
+    /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
+    /// <returns>The created VerticalLine.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public VerticalLine VerticalLine(double x, float width, Color? color) =>
+        VerticalLine(x, width, color, default);
+
+    /// <summary>Creates and adds a VerticalLine to this plot.</summary>
+    /// <param name="x">The x to use.</param>
     /// <param name="width">The width to use.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <param name="pattern">The pattern to use.</param>
     /// <returns>The created VerticalLine.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public VerticalLine VerticalLine(double x, float width = 2, Color? color = null, LinePattern pattern = default)
+    public VerticalLine VerticalLine(double x, float width, Color? color, LinePattern pattern)
     {
         var color2 = color ?? GetNextColor();
         VerticalLine line = new() { LineWidth = width, LineColor = color2, LabelBackgroundColor = color2, LinePattern = pattern, X = x };
@@ -887,17 +1240,19 @@ public partial class PlottableAdder
     /// <summary>Creates and adds a VerticalSpan to this plot.</summary>
     /// <param name="y1">The first y-coordinate.</param>
     /// <param name="y2">The second y-coordinate.</param>
+    /// <returns>The created VerticalSpan.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public VerticalSpan VerticalSpan(double y1, double y2) =>
+        VerticalSpan(y1, y2, null);
+
+    /// <summary>Creates and adds a VerticalSpan to this plot.</summary>
+    /// <param name="y1">The first y-coordinate.</param>
+    /// <param name="y2">The second y-coordinate.</param>
     /// <param name="color">An optional color override; when omitted, the next palette color is used.</param>
     /// <returns>The created VerticalSpan.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Retained optional defaults preserve existing source compatibility.")]
-    public VerticalSpan VerticalSpan(double y1, double y2, Color? color = null)
-    {
-        VerticalSpan span = new() { Y1 = y1, Y2 = y2 };
-        span.FillStyle.Color = color ?? GetNextColor().WithAlpha(SpanFillAlpha);
-        span.LineStyle.Color = span.FillStyle.Color.WithAlpha(SpanBorderAlpha);
-        Plot.Attach(span);
-        return span;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public VerticalSpan VerticalSpan(double y1, double y2, Color? color) =>
+        AttachSpan(new VerticalSpan { Y1 = y1, Y2 = y2 }, color);
 
     /// <summary>Materializes each radar series into an array.</summary>
     /// <param name="series">The radar series to materialize.</param>
@@ -970,5 +1325,19 @@ public partial class PlottableAdder
         }
 
         return maxValue;
+    }
+
+    /// <summary>Adds a scatter plot of a source.</summary>
+    /// <param name="source">The points.</param>
+    /// <param name="color">The color, or <see langword="null"/> for the next color of the plot.</param>
+    /// <returns>The scatter plot.</returns>
+    private Scatter AttachScatter(IScatterSource source, Color? color)
+    {
+        var nextColor = color ?? GetNextColor();
+        Scatter scatter = new(source);
+        scatter.LineStyle.Color = nextColor;
+        scatter.MarkerStyle.FillColor = nextColor;
+        Plot.Attach(scatter);
+        return scatter;
     }
 }

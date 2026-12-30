@@ -11,15 +11,11 @@ namespace CrissCross.WPF.UI;
 #endif
 
 /// <summary>Shows progress on taskbar buttons and remembers the state of each window.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class TaskBarService : ITaskBarService
 {
     /// <summary>The last state that the taskbar accepted for each window handle.</summary>
     private readonly Dictionary<IntPtr, TaskBarProgressState> _progressStates = [];
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <inheritdoc />
     public virtual TaskBarProgressState GetState(IntPtr windowHandle) =>
@@ -37,13 +33,14 @@ public class TaskBarService : ITaskBarService
             return false;
         }
 
+        var windowHandle = new WindowInteropHelper(window).Handle;
         if (window.IsLoaded)
         {
-            return SetState(new WindowInteropHelper(window).Handle, taskBarProgressState);
+            return SetState(windowHandle, taskBarProgressState);
         }
 
-        window.Loaded += (_, _) => _ = SetState(new WindowInteropHelper(window).Handle, taskBarProgressState);
-        return true;
+        RunWhenLoaded(window, handle => SetState(handle, taskBarProgressState));
+        return Remember(windowHandle, taskBarProgressState);
     }
 
     /// <inheritdoc />
@@ -63,8 +60,7 @@ public class TaskBarService : ITaskBarService
             return SetValue(new WindowInteropHelper(window).Handle, taskBarProgressState, current, total);
         }
 
-        window.Loaded += (_, _) =>
-            _ = SetValue(new WindowInteropHelper(window).Handle, taskBarProgressState, current, total);
+        RunWhenLoaded(window, handle => SetValue(handle, taskBarProgressState, current, total));
         return false;
     }
 
@@ -82,7 +78,7 @@ public class TaskBarService : ITaskBarService
         }
 
         // The state is looked up when the window loads, so an earlier SetState for the same window still counts.
-        window.Loaded += (_, _) => _ = SetValue(new WindowInteropHelper(window).Handle, current, total);
+        RunWhenLoaded(window, handle => SetValue(handle, current, total));
         return false;
     }
 
@@ -103,13 +99,31 @@ public class TaskBarService : ITaskBarService
             current,
             max);
 
-    /// <summary>Stores the state that the taskbar accepted.</summary>
-    /// <param name="windowHandle">The native handle of the window.</param>
-    /// <param name="progressState">The accepted state.</param>
+    /// <summary>Makes a call once, when a window has loaded and its taskbar button exists.</summary>
+    /// <param name="window">The window that has not loaded yet.</param>
+    /// <param name="call">The call to make with the handle of the window.</param>
+    private static void RunWhenLoaded(Window window, Func<IntPtr, bool> call)
+    {
+        RoutedEventHandler? loaded = null;
+        loaded = (_, _) =>
+        {
+            window.Loaded -= loaded;
+            _ = call(new WindowInteropHelper(window).Handle);
+        };
+        window.Loaded += loaded;
+    }
+
+    /// <summary>Stores the state of a window that has a handle.</summary>
+    /// <param name="windowHandle">The native handle of the window. Zero is not stored.</param>
+    /// <param name="progressState">The state.</param>
     /// <returns>Always <see langword="true"/>.</returns>
     private bool Remember(IntPtr windowHandle, TaskBarProgressState progressState)
     {
-        _progressStates[windowHandle] = progressState;
+        if (windowHandle != IntPtr.Zero)
+        {
+            _progressStates[windowHandle] = progressState;
+        }
+
         return true;
     }
 }

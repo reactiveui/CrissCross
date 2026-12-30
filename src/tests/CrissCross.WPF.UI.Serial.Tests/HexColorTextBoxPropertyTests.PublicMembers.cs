@@ -1,0 +1,61 @@
+// Copyright (c) ReactiveUI and Contributors. All rights reserved.
+// ReactiveUI and Contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Runtime.CompilerServices;
+using CsCheck;
+#if REACTIVELIST_REACTIVE
+using CrissCross.Reactive.WPF.UI;
+using CrissCross.Reactive.WPF.UI.Controls;
+#else
+using CrissCross.WPF.UI;
+using CrissCross.WPF.UI.Controls;
+#endif
+
+#if REACTIVELIST_REACTIVE
+namespace CrissCross.Reactive.WPF.UI.Tests;
+#else
+namespace CrissCross.WPF.UI.Tests;
+#endif
+
+/// <summary>Public member properties of <c>HexColorTextBox</c>.</summary>
+public sealed partial class HexColorTextBoxPropertyTests
+{
+    /// <summary>A new state reaches every view, and a change of the alpha setting leaves the colour alone.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task ColorState_IsFollowedByEveryView()
+    {
+        await Assert.That(Holds()).IsTrue();
+
+        static bool Holds()
+        {
+            PickerContract.Colours.Sample(
+                static colour =>
+                {
+                    HexColorTextBox picker = new();
+                    Initialise(picker, EventArgs.Empty);
+                    var followed = PickerContract.FollowsState(picker, HexColorTextBox.ColorStateProperty, HexColorTextBox.ColorProperty, HexColorTextBox.ColorChangedEvent, colour)
+                        && picker.ColorState.Equals(PickerContract.StateOf(colour));
+                    ChangeShowAlpha(picker, picker, EventArgs.Empty);
+                    return followed && picker.SelectedColor == colour;
+                },
+                threads: 1,
+                iter: 20);
+            return true;
+        }
+    }
+
+    /// <summary>Raises the initialisation; a subclass in this assembly cannot load the XAML.</summary>
+    /// <param name="picker">The picker.</param>
+    /// <param name="e">The event.</param>
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "OnInitialized")]
+    private static extern void Initialise(HexColorTextBox picker, EventArgs e);
+
+    /// <summary>Raises the change of the alpha setting.</summary>
+    /// <param name="picker">The picker.</param>
+    /// <param name="sender">The sender.</param>
+    /// <param name="e">The event.</param>
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ColorToHexConverter_OnShowAlphaChange")]
+    private static extern void ChangeShowAlpha(HexColorTextBox picker, object sender, EventArgs e);
+}

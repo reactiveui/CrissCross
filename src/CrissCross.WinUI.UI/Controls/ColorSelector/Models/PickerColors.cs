@@ -28,8 +28,8 @@ internal static class PickerColors
     /// <param name="rgb">The red, green and blue components from 0 to 1.</param>
     /// <returns>The color, with each channel rounded to the nearest byte.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static Color ToColor(double alpha, Tuple<double, double, double> rgb) =>
-        Color.FromArgb(ToByte(alpha), ToByte(rgb.Item1), ToByte(rgb.Item2), ToByte(rgb.Item3));
+    internal static Color ToColor(double alpha, ColorTriple rgb) =>
+        Color.FromArgb(ToByte(alpha), ToByte(rgb.First), ToByte(rgb.Second), ToByte(rgb.Third));
 
     /// <summary>Replaces the opacity and the color of a state.</summary>
     /// <param name="state">The current state. It supplies the hue or saturation when the new color has none.</param>

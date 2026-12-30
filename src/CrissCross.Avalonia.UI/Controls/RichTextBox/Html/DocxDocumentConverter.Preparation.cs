@@ -2,8 +2,6 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using AngleSharp.Dom;
-
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
 #else
@@ -18,16 +16,11 @@ internal static partial class DocxDocumentConverter
     {
         /// <summary>Discovers note definitions before their references are exported.</summary>
         /// <param name="body">The HTML body.</param>
-        /// <exception cref="InvalidDataException">Thrown when <c>kind is not ("footnote" or "endnote") || string.IsNullOrEmpty(identifier)</c>.</exception>
-        internal void PrepareAnnotations(IElement? body)
+        /// <exception cref="InvalidDataException">A note has no footnote or endnote kind, or no identifier of its own.</exception>
+        internal void PrepareAnnotations(HtmlNode body)
         {
-            if (body is null)
-            {
-                return;
-            }
-
             PrepareRanges(body);
-            foreach (var element in body.QuerySelectorAll("[data-note-kind]"))
+            foreach (var element in body.FindAll(new HtmlMatch(null, "data-note-kind")))
             {
                 var kind = element.GetAttribute("data-note-kind");
                 var identifier = element.GetAttribute(AnnotationIdentifier);
@@ -37,7 +30,10 @@ internal static partial class DocxDocumentConverter
                 }
 
                 var numeric = AssignNoteIdentifier(kind, element);
-                _notes.Add(identifier, (kind, numeric, element));
+                if (!_notes.TryAdd(identifier, new(kind, numeric, element)))
+                {
+                    throw new InvalidDataException("DOCX note identifiers must be unique in the document.");
+                }
             }
         }
     }

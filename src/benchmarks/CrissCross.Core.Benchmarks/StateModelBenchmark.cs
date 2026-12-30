@@ -12,6 +12,9 @@ namespace CrissCross.Core.Benchmarks;
 [System.Diagnostics.DebuggerDisplay("StateModelBenchmark: {Count}")]
 public class StateModelBenchmark
 {
+    /// <summary>A key no model holds.</summary>
+    private const string MissingKey = "missing";
+
     /// <summary>The page size.</summary>
     private const int PageSize = 25;
 
@@ -45,6 +48,21 @@ public class StateModelBenchmark
     /// <summary>The messages.</summary>
     private ValidationMessage[] _messages = null!;
 
+    /// <summary>A built selection.</summary>
+    private SegmentedSelectionState _segmentState = null!;
+
+    /// <summary>A built chip group.</summary>
+    private ChipGroupState _chipState = null!;
+
+    /// <summary>A built stepper.</summary>
+    private StepperState _stepperState = null!;
+
+    /// <summary>A built property grid.</summary>
+    private PropertyGridState _gridState = null!;
+
+    /// <summary>A built filter panel.</summary>
+    private DataFilterPanelState _filterState = null!;
+
     /// <summary>Gets or sets the number of items in each model.</summary>
     [Params(0, 20)]
     public int Count { get; set; }
@@ -66,6 +84,11 @@ public class StateModelBenchmark
         _descriptors = Array.ConvertAll(keys, static key => new FilterDescriptor(key, key, FilterEditorKind.Text));
         _properties = Array.ConvertAll(keys, static key => new PropertyDescriptorModel(key, key, new() { Value = key }));
         _messages = Array.ConvertAll(keys, static key => new ValidationMessage(key, key, key));
+        _segmentState = new(_items);
+        _chipState = new(_chips);
+        _stepperState = new(_steps);
+        _gridState = new(_properties);
+        _filterState = new(_descriptors);
     }
 
     /// <summary>Builds a page position and its text.</summary>
@@ -107,6 +130,16 @@ public class StateModelBenchmark
     /// <returns>The state.</returns>
     [Benchmark]
     public ChipGroupState Chips() => new(_chips);
+
+    /// <summary>Looks one missing key up in each keyed model, which walks every item.</summary>
+    /// <returns>Whether anything was found.</returns>
+    [Benchmark]
+    public bool KeyedLookups() =>
+        _segmentState.GetItem(MissingKey) is not null
+        || _chipState.GetChip(MissingKey) is not null
+        || _stepperState.GetStep(MissingKey) is not null
+        || _gridState.GetDescriptor(MissingKey) is not null
+        || _filterState.GetDescriptor(MissingKey) is not null;
 
     /// <summary>Builds a filter panel and the page request for it.</summary>
     /// <returns>The request.</returns>

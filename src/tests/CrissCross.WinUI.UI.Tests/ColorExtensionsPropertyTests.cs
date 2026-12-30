@@ -68,6 +68,6 @@ public sealed class ColorExtensionsPropertyTests
     /// <param name="color">The color.</param>
     /// <param name="channels">The channels.</param>
     /// <returns><see langword="true"/> if they look the same.</returns>
-    private static bool IsNear(Color color, (int R, int G, int B) channels) =>
+    private static bool IsNear(Color color, RgbReading channels) =>
         Math.Abs(color.R - channels.R) <= 1 && Math.Abs(color.G - channels.G) <= 1 && Math.Abs(color.B - channels.B) <= 1;
 }

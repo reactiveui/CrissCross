@@ -5,8 +5,10 @@
 using System.Globalization;
 using System.Net;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Xml.Linq;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -148,68 +150,26 @@ internal static partial class DocxDocumentConverter
         Dictionary<string, PackageRelationship> rels,
         Dictionary<string, XElement> styles)
     {
-        var lists = new List<(string Id, string Tag)>();
+        var lists = new ListOutput(output);
         foreach (var element in elements)
         {
             var number = element.Element(Word + ReaderParagraphProperties)?.Element(Word + "numPr");
             var id = element.Name == Word + "p" ? Value(number?.Element(Word + ReaderNumberId)) : null;
             if (id is null || id == ReaderDisabledValue)
             {
-                CloseLists(output, lists, 0);
-                ReadBlock(element, output, parts, path, rels, styles);
-                continue;
-            }
-
-            var level = ReaderNumberLevel(number);
-            level = Math.Min(level, lists.Count);
-            CloseLists(output, lists, level + 1);
-            if (lists.Count > level && lists[level].Id != id)
-            {
-                CloseLists(output, lists, level);
-            }
-
-            if (lists.Count <= level)
-            {
-                var tag = ListTag(parts, path, rels, id, level);
-                AppendListOpening(output, tag, ReadListLevel(parts, path, rels, id, level));
-                lists.Add((id, tag));
+                lists.Close(0);
             }
             else
             {
-                _ = output.Append("</li>");
+                // The identifier was read from the numbering element, so there is one.
+                lists.OpenItem(parts, path, rels, id, ReaderNumberLevel(number!));
             }
 
-            _ = output.Append("<li>");
             ReadBlock(element, output, parts, path, rels, styles);
+            CheckOutput(output.Length, parts);
         }
 
-        CloseLists(output, lists, 0);
-    }
-
-    /// <summary>Closes nested HTML lists to the requested depth.</summary>
-    /// <param name="output">The HTML destination.</param>
-    /// <param name="lists">The list stack.</param>
-    /// <param name="depth">The number of list levels to keep open.</param>
-    private static void CloseLists(StringBuilder output, List<(string Id, string Tag)> lists, int depth)
-    {
-        while (lists.Count > depth)
-        {
-            _ = output.Append("</li></").Append(lists[^1].Tag).Append('>');
-            lists.RemoveAt(lists.Count - 1);
-        }
-    }
-
-    /// <summary>Chooses the HTML list tag from the numbering format of a list level.</summary>
-    /// <param name="parts">The files in the document package, keyed by path.</param>
-    /// <param name="path">The path of the part that holds the list.</param>
-    /// <param name="rels">The relationships of that part.</param>
-    /// <param name="id">The numbering identifier.</param>
-    /// <param name="level">The zero-based nesting level.</param>
-    /// <returns>"ul" for a bullet list; otherwise, "ol".</returns>
-    private static string ListTag(Dictionary<string, byte[]> parts, string path, Dictionary<string, PackageRelationship> rels, string id, int level)
-    {
-        var numbering = ReadListLevel(parts, path, rels, id, level);
-        return numbering.Format == "bullet" ? "ul" : "ol";
+        lists.Close(0);
     }
 
     /// <summary>Reads the named styles, which supply inherited formatting.</summary>
@@ -219,11 +179,11 @@ internal static partial class DocxDocumentConverter
     /// <returns>The style definitions keyed by identifier. The result is empty if the package has no internal styles part.</returns>
     private static Dictionary<string, XElement> ReadStyleDefinitions(Dictionary<string, byte[]> parts, string path, Dictionary<string, PackageRelationship> rels)
     {
-        var styles = new Dictionary<string, XElement>(StringComparer.Ordinal);
+        var styles = new DocxStyles(LimitsOf(parts));
         var relationship = FindReaderRelationship(rels, "/styles");
-        if (relationship?.External == false && parts.TryGetValue(ResolvePart(path, relationship.Target), out var bytes))
+        if (relationship?.External == false && parts.TryGetValue(ResolvePart(path, relationship.Value.Target), out var bytes))
         {
-            var document = ReadXml(bytes);
+            var document = ReadXml(bytes, parts);
             foreach (var style in document.Descendants(Word + ReaderStyle))
             {
                 if (Value(style, "styleId") is { } id)
@@ -232,7 +192,7 @@ internal static partial class DocxDocumentConverter
                 }
             }
 
-            AddStyleDefaults(document.Root, styles);
+            AddStyleDefaults(document.Root!, styles);
         }
 
         return styles;
@@ -264,7 +224,7 @@ internal static partial class DocxDocumentConverter
             var number = properties?.Element(Word + "numPr");
             _ = output.Append("<p");
             PropertyAttribute(output, properties);
-            Attribute(output, ReaderStyle, inherited.ToString() + css);
+            Attribute(output, ReaderStyle, inherited.Append(css).ToString());
             Attribute(output, "data-docx-style", styleId);
             Attribute(output, "data-docx-num-id", Value(number?.Element(Word + ReaderNumberId)));
             Attribute(output, "data-docx-level", Value(number?.Element(Word + ReaderListLevel)));
@@ -304,9 +264,12 @@ internal static partial class DocxDocumentConverter
         ReadTableStyleAttributes(table.Element(Word + "tblPr"), false, output);
         Attribute(output, "data-docx-grid", table.Element(Word + "tblGrid") is { } grid ? EncodeXml(grid) : null);
         _ = output.Append('>');
+
+        // The grid positions that a merged cell above covers.
+        var covered = new HashSet<TableGridPosition>();
         for (var rowIndex = 0; rowIndex < rows.Count; rowIndex++)
         {
-            ReadTableRow(rows, rowIndex, output, parts, path, rels, styles);
+            ReadTableRow(new(rows, covered), rowIndex, output, parts, path, rels, styles);
         }
 
         _ = output.Append("</table>");
@@ -321,14 +284,18 @@ internal static partial class DocxDocumentConverter
     /// <param name="path">The path of the part that holds the element.</param>
     /// <param name="rels">The relationships of that part.</param>
     /// <param name="styles">The named styles, keyed by identifier.</param>
+    /// <param name="depth">The number of hyperlinks and tracked changes the element is inside.</param>
+    /// <exception cref="InvalidDataException">The elements are nested too deeply.</exception>
     private static void ReadInline(
         XElement element,
         StringBuilder output,
         Dictionary<string, byte[]> parts,
         string path,
         Dictionary<string, PackageRelationship> rels,
-        Dictionary<string, XElement> styles)
+        Dictionary<string, XElement> styles,
+        int depth = 0)
     {
+        CheckInline(depth, output.Length, parts);
         if (ReadSimplePageField(element, output))
         {
             return;
@@ -347,31 +314,71 @@ internal static partial class DocxDocumentConverter
             _ = output.Append('>');
             foreach (var child in element.Elements())
             {
-                ReadInline(child, output, parts, path, rels, styles);
+                ReadInline(child, output, parts, path, rels, styles, depth + 1);
             }
 
             _ = output.Append("</a>");
         }
         else if (element.Name == Word + "ins" || element.Name == Word + "del")
         {
-            var tag = element.Name.LocalName;
-            _ = output.Append('<').Append(tag);
-            Attribute(output, "data-revision-id", LogicalRevisionIdentifier(parts, Value(element, ReaderId)));
-            Attribute(output, "data-docx-native-revision-id", Value(element, ReaderId));
-            Attribute(output, "data-author", Value(element, "author"));
-            Attribute(output, "data-docx-date", Value(element, "date"));
-            _ = output.Append('>');
-            foreach (var child in element.Elements())
-            {
-                ReadInline(child, output, parts, path, rels, styles);
-            }
-
-            _ = output.Append("</").Append(tag).Append('>');
+            ReadTrackedChange(element, output, parts, path, rels, styles, depth);
         }
         else
         {
             ReadOpaque(element, output);
         }
+    }
+
+    /// <summary>Refuses an inline element that is over a limit.</summary>
+    /// <param name="depth">The number of hyperlinks and tracked changes the element is inside.</param>
+    /// <param name="written">The number of characters written so far.</param>
+    /// <param name="parts">The package.</param>
+    /// <exception cref="InvalidDataException">The elements are nested too deeply, or too much is written.</exception>
+    private static void CheckInline(int depth, long written, Dictionary<string, byte[]> parts)
+    {
+        if (depth > LimitsOf(parts).MaximumInlineNestingDepth)
+        {
+            throw new InvalidDataException("The DOCX document nests inline elements more deeply than the editor accepts.");
+        }
+
+        if (DepthGuard.IsStep(depth))
+        {
+            DepthGuard.Ensure(depth);
+        }
+
+        CheckOutput(written, parts);
+    }
+
+    /// <summary>Writes a tracked insertion or deletion with its content.</summary>
+    /// <param name="element">The source element.</param>
+    /// <param name="output">The HTML destination.</param>
+    /// <param name="parts">The files in the document package, keyed by path.</param>
+    /// <param name="path">The path of the part that holds the element.</param>
+    /// <param name="rels">The relationships of that part.</param>
+    /// <param name="styles">The named styles, keyed by identifier.</param>
+    /// <param name="depth">The number of hyperlinks and tracked changes the element is inside.</param>
+    private static void ReadTrackedChange(
+        XElement element,
+        StringBuilder output,
+        Dictionary<string, byte[]> parts,
+        string path,
+        Dictionary<string, PackageRelationship> rels,
+        Dictionary<string, XElement> styles,
+        int depth)
+    {
+        var tag = element.Name.LocalName;
+        _ = output.Append('<').Append(tag);
+        Attribute(output, "data-revision-id", LogicalRevisionIdentifier(parts, Value(element, ReaderId)));
+        Attribute(output, "data-docx-native-revision-id", Value(element, ReaderId));
+        Attribute(output, "data-author", Value(element, "author"));
+        Attribute(output, "data-docx-date", Value(element, "date"));
+        _ = output.Append('>');
+        foreach (var child in element.Elements())
+        {
+            ReadInline(child, output, parts, path, rels, styles, depth + 1);
+        }
+
+        _ = output.Append("</").Append(tag).Append('>');
     }
 
     /// <summary>
@@ -392,17 +399,36 @@ internal static partial class DocxDocumentConverter
             return;
         }
 
-        var imagePath = ResolvePart(path, relation.Target);
-        var types = ReadXml(parts["[Content_Types].xml"]);
-        var mime = ReaderImageMime(types.Root, imagePath);
+        var source = ReadImageSource((DocxPackage)parts, ResolvePart(path, relation.Target), bytes, output.Length);
         _ = output.Append("<img");
-        Attribute(output, "src", $"data:{mime};base64,{Convert.ToBase64String(bytes)}");
+        Attribute(output, "src", source);
         Attribute(output, "data-docx-drawing", EncodeXml(element));
         var extent = FirstReaderDescendant(element, WordDrawing + "extent");
         Attribute(output, "width", EmuPixels((string?)extent?.Attribute("cx")));
         Attribute(output, "height", EmuPixels((string?)extent?.Attribute("cy")));
         Attribute(output, "alt", (string?)FirstReaderDescendant(element, WordDrawing + "docPr")?.Attribute("descr"));
         _ = output.Append('>');
+    }
+
+    /// <summary>Gets the address that holds a picture part, encoding each part once.</summary>
+    /// <param name="package">The package.</param>
+    /// <param name="imagePath">The picture part.</param>
+    /// <param name="bytes">The picture.</param>
+    /// <param name="written">The number of characters written so far.</param>
+    /// <returns>The data address.</returns>
+    /// <exception cref="InvalidDataException">There are too many drawings, or they would make too much output.</exception>
+    private static string ReadImageSource(DocxPackage package, string imagePath, byte[] bytes, int written)
+    {
+        package.Drawings++;
+        if (package.Drawings > package.Limits.MaximumDrawings)
+        {
+            throw new InvalidDataException("The DOCX document has more drawings than the editor accepts.");
+        }
+
+        ref var source = ref CollectionsMarshal.GetValueRefOrAddDefault(package.ImageSources, imagePath, out _);
+        source ??= $"data:{ReaderImageMime(package.Root("[Content_Types].xml")!, imagePath)};base64,{Convert.ToBase64String(bytes)}";
+        CheckOutput((long)written + source.Length, package);
+        return source;
     }
 
     /// <summary>Converts a size in English Metric Units (EMU) to CSS pixels.</summary>
@@ -472,11 +498,22 @@ internal static partial class DocxDocumentConverter
     /// <param name="styles">The style definitions, keyed by identifier.</param>
     /// <param name="css">The CSS destination.</param>
     /// <param name="visited">The identifiers already read, which stop a loop.</param>
+    /// <exception cref="InvalidDataException">The chain of styles is longer than is accepted.</exception>
     private static void ReadNamedStyle(string? id, Dictionary<string, XElement> styles, StringBuilder css, HashSet<string> visited)
     {
         if (id is null || !visited.Add(id) || !styles.TryGetValue(id, out var style))
         {
             return;
+        }
+
+        if (visited.Count > ((DocxStyles)styles).Limits.MaximumStyleChainLength)
+        {
+            throw new InvalidDataException("The DOCX styles are based on each other in a longer chain than the editor accepts.");
+        }
+
+        if (DepthGuard.IsStep(visited.Count))
+        {
+            DepthGuard.Ensure(visited.Count);
         }
 
         ReadNamedStyle(Value(style.Element(Word + "basedOn")), styles, css, visited);
@@ -635,7 +672,7 @@ internal static partial class DocxDocumentConverter
         Attribute(output, "data-docx-region-type", variant);
         Attribute(output, "data-page-variant", variant);
         _ = output.Append('>');
-        ReadBlocks(ReadXml(bytes).Root?.Elements() ?? [], output, parts, regionPath, ReadRelationships(parts, regionPath), styles);
+        ReadBlocks(ReadXml(bytes, parts).Root!.Elements(), output, parts, regionPath, ReadRelationships(parts, regionPath), styles);
         _ = output.Append("</template>");
     }
 
@@ -700,8 +737,8 @@ internal static partial class DocxDocumentConverter
         }
     }
 
-    /// <summary>Writes one table row as HTML. A cell that continues a vertical merge is left out.</summary>
-    /// <param name="rows">All rows of the table.</param>
+    /// <summary>Writes one table row as HTML. A cell that a merged cell above covers is left out.</summary>
+    /// <param name="table">All rows of the table, and the grid positions that merged cells cover.</param>
     /// <param name="rowIndex">The zero-based index of the row to write.</param>
     /// <param name="output">The HTML destination.</param>
     /// <param name="parts">The files in the document package, keyed by path.</param>
@@ -710,7 +747,7 @@ internal static partial class DocxDocumentConverter
     /// <param name="styles">The named styles, keyed by identifier.</param>
     /// <exception cref="InvalidDataException">A column span is not a whole number from 1 to 1000.</exception>
     private static void ReadTableRow(
-        List<XElement> rows,
+        DocxTableRows table,
         int rowIndex,
         StringBuilder output,
         Dictionary<string, byte[]> parts,
@@ -719,21 +756,27 @@ internal static partial class DocxDocumentConverter
         Dictionary<string, XElement> styles)
     {
         _ = output.Append("<tr");
-        PropertyAttribute(output, rows[rowIndex].Element(Word + "trPr"));
+        PropertyAttribute(output, table.Rows[rowIndex].Element(Word + "trPr"));
         _ = output.Append('>');
         var column = 0;
-        foreach (var cell in rows[rowIndex].Elements(Word + "tc"))
+        foreach (var cell in table.Rows[rowIndex].Elements(Word + "tc"))
         {
             var properties = cell.Element(Word + ReaderCellProperties);
             var span = PositiveInteger(Value(properties?.Element(Word + ReaderGridSpan)), 1);
             var merge = properties?.Element(Word + ReaderVerticalMerge);
-            if (merge is not null && Value(merge) != ReaderMergeRestart)
+
+            // A cell that continues a merge that does not start above it is kept, so that its content is not lost.
+            if (table.Covered.Contains(new(rowIndex, column)))
             {
                 column += span;
                 continue;
             }
 
-            var rowSpan = merge is null ? 1 : ReaderRowSpan(rows, rowIndex, column, span);
+            var rowSpan = merge is null || Value(merge) != ReaderMergeRestart ? 1 : ReaderRowSpan(table.Rows, rowIndex, column, span);
+            for (var covered = rowIndex + 1; covered < rowIndex + rowSpan; covered++)
+            {
+                _ = table.Covered.Add(new(covered, column));
+            }
 
             _ = output.Append("<td");
             PropertyAttribute(output, properties);
@@ -872,7 +915,7 @@ internal static partial class DocxDocumentConverter
     /// <param name="root">The root of the content type declarations.</param>
     /// <param name="imagePath">The image part path.</param>
     /// <returns>The content type, or "application/octet-stream" if none is declared.</returns>
-    private static string ReaderImageMime(XElement? root, string imagePath)
+    private static string ReaderImageMime(XElement root, string imagePath)
     {
         if (ReaderImageOverrideMime(root, imagePath) is { } mime)
         {
@@ -880,7 +923,7 @@ internal static partial class DocxDocumentConverter
         }
 
         var extension = System.IO.Path.GetExtension(imagePath).TrimStart('.');
-        foreach (var item in root?.Elements(ContentTypes + "Default") ?? [])
+        foreach (var item in root.Elements(ContentTypes + "Default"))
         {
             if (string.Equals((string?)item.Attribute("Extension"), extension, StringComparison.OrdinalIgnoreCase))
             {
@@ -895,9 +938,9 @@ internal static partial class DocxDocumentConverter
     /// <param name="root">The content type declarations.</param>
     /// <param name="imagePath">The image part path.</param>
     /// <returns>The content type declared for that part, or <see langword="null"/> if there is none.</returns>
-    private static string? ReaderImageOverrideMime(XElement? root, string imagePath)
+    private static string? ReaderImageOverrideMime(XElement root, string imagePath)
     {
-        foreach (var item in root?.Elements(ContentTypes + "Override") ?? [])
+        foreach (var item in root.Elements(ContentTypes + "Override"))
         {
             if ((string?)item.Attribute("PartName") == $"/{imagePath}" && (string?)item.Attribute("ContentType") is { } mime)
             {
@@ -975,8 +1018,8 @@ internal static partial class DocxDocumentConverter
     /// <summary>Reads a Word list level and limits it to the supported range.</summary>
     /// <param name="number">The numbering properties, or <see langword="null"/>.</param>
     /// <returns>The nesting level from 0 to 8. The value is 0 if the level is missing or not a number.</returns>
-    private static int ReaderNumberLevel(XElement? number) =>
-        int.TryParse(Value(number?.Element(Word + ReaderListLevel)), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+    private static int ReaderNumberLevel(XElement number) =>
+        int.TryParse(Value(number.Element(Word + ReaderListLevel)), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
             ? Math.Clamp(parsed, 0, ReaderMaximumListLevel)
             : 0;
 

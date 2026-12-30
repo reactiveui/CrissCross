@@ -5,7 +5,7 @@ namespace CrissCross.Plot.Plottables;
 
 /// <summary>A line at a defined y-position that spans the horizontal data area.</summary>
 [System.Diagnostics.DebuggerDisplay("HorizontalLine: {Y}")]
-public class HorizontalLine : AxisLine
+public partial class HorizontalLine : IAxisLine
 {
     /// <summary>Gets or sets the y-coordinate of the line.</summary>
     public double Y
@@ -21,7 +21,7 @@ public class HorizontalLine : AxisLine
     public double Maximum { get; set; } = double.PositiveInfinity;
 
     /// <summary>Gets or sets the label style used by this line.</summary>
-    public override LabelStyle LabelStyle { get; set; } = new()
+    public virtual LabelStyle LabelStyle { get; set; } = new()
     {
         Rotation = Constants.LabelRotation,
         Alignment = Alignment.LowerCenter,
@@ -31,18 +31,13 @@ public class HorizontalLine : AxisLine
         Padding = Constants.LabelPadding,
     };
 
-    /// <summary>Determines whether the line is under the specified coordinate rectangle.</summary>
-    /// <param name="rect">The coordinate rectangle to test.</param>
-    /// <returns><see langword="true"/> when the line is draggable and its y-coordinate is contained by the rectangle.</returns>
-    public override bool IsUnderMouse(CoordinateRect rect) => IsDraggable && rect.ContainsY(Y);
-
     /// <summary>Gets the axis limits contributed by this line.</summary>
     /// <returns>The vertical limits of the line when autoscaling is enabled; otherwise, no limits.</returns>
-    public override AxisLimits GetAxisLimits() => EnableAutoscale ? AxisLimits.VerticalOnly(Y, Y) : AxisLimits.NoLimits;
+    public virtual AxisLimits GetAxisLimits() => EnableAutoscale ? AxisLimits.VerticalOnly(Y, Y) : AxisLimits.NoLimits;
 
     /// <summary>Renders the horizontal line.</summary>
     /// <param name="rp">The render context.</param>
-    public override void Render(RenderPack rp)
+    public virtual void Render(RenderPack rp)
     {
         if (!IsVisible || !Axes.YAxis.Range.Contains(Y))
         {
@@ -60,7 +55,7 @@ public class HorizontalLine : AxisLine
 
     /// <summary>Renders the line label after other plot content.</summary>
     /// <param name="rp">The render context.</param>
-    public override void RenderLast(RenderPack rp)
+    public virtual void RenderLast(RenderPack rp)
     {
         if (!LabelStyle.IsVisible || string.IsNullOrEmpty(LabelStyle.Text))
         {

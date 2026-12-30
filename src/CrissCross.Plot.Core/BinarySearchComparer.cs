@@ -16,19 +16,6 @@ public sealed class BinarySearchComparer : IComparer<Coordinates>, IComparer<dou
     /// <summary>Initializes a new instance of the <see cref="BinarySearchComparer"/> class.</summary>
     private BinarySearchComparer() { }
 
-    /// <summary>Gets the default comparer for the specified type.</summary>
-    /// <typeparam name="T">The type compared by the returned comparer.</typeparam>
-    /// <returns>
-    /// The standard .NET comparer for primitive types, <see cref="Instance"/> for the types it supports, or the standard comparer for types that implement <see cref="IComparable{T}"/>.
-    /// </returns>
-    /// <exception cref="TypeInitializationException"><typeparamref name="T"/> is not a supported type.</exception>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2307",
-        Justification = "A comparer factory has no value parameter from which the type argument could be inferred.")]
-    public static IComparer<T> GetComparer<T>() => GenericComparer<T>.Default;
-
     /// <summary>Compares two coordinates by their horizontal (X) values.</summary>
     /// <param name="x">The first coordinate.</param>
     /// <param name="y">The second coordinate.</param>
@@ -87,4 +74,13 @@ public sealed class BinarySearchComparer : IComparer<Coordinates>, IComparer<dou
 
         throw new ArgumentException(string.Empty, nameof(x));
     }
+
+    /// <summary>Gets the default comparer for the specified type.</summary>
+    /// <typeparam name="T">The type compared by the returned comparer.</typeparam>
+    /// <returns>
+    /// The standard .NET comparer for primitive types, <see cref="Instance"/> for the types it supports, or the standard comparer for types that implement <see cref="IComparable{T}"/>.
+    /// </returns>
+    /// <exception cref="TypeInitializationException"><typeparamref name="T"/> is not a supported type.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static IComparer<T> GetComparer<T>() => GenericComparer<T>.Default;
 }

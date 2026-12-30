@@ -27,17 +27,23 @@ public sealed class ColorStatePropertyTests
     /// <summary>The offsets of red, green and blue in the HSL formula.</summary>
     private static readonly double[] HslOffsets = [0, 8, 4];
 
+    /// <summary>Makes the ends and the middle of a channel.</summary>
+    private static readonly Gen<double> ChannelEnds = Gen.OneOf(0D, 1D, 0.5);
+
+    /// <summary>Makes a hue where two sectors of the wheel meet, both ends included.</summary>
+    private static readonly Gen<double> HueCorners = Gen.OneOf(0D, 60D, 120D, 180D, 240D, 300D, FullTurn);
+
     /// <summary>Makes a channel from 0 to 1, often at an end or in the middle.</summary>
-    private static readonly Gen<double> Channel = Gen.Frequency((1, Gen.OneOf(0D, 1D, 0.5)), (2, Gen.Double.Unit));
+    private static readonly Gen<double> Channel = Gen.Int[0, 2].SelectMany(static pick => pick < 1 ? ChannelEnds : Gen.Double.Unit);
 
     /// <summary>Makes a hue in degrees, often where two sectors of the wheel meet, both ends included.</summary>
-    private static readonly Gen<double> Hue = Gen.Frequency((1, Gen.OneOf(0D, 60D, 120D, 180D, 240D, 300D, FullTurn)), (2, Gen.Double[0, FullTurn]));
+    private static readonly Gen<double> Hue = Gen.Int[0, 2].SelectMany(static pick => pick < 1 ? HueCorners : Gen.Double[0, FullTurn]);
 
     /// <summary>Checks HSV and HSL colors convert to the red, green and blue the formulas give.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
     public async Task HueColors_MatchThePublishedFormulas() =>
-        await Assert.That(static () => Gen.Select(Hue, Channel, Channel).Sample(static (hue, saturation, level) =>
+        await Assert.That(static () => Gen.Select(Hue, Channel, Channel, Drawn.Of).Sample(static (hue, saturation, level) =>
             AreClose(ColorSpaceHelper.HsvToRgb(hue, saturation, level), HsvFormula(hue, saturation, level))
             && AreClose(ColorSpaceHelper.HslToRgb(hue, saturation, level), HslFormula(hue, saturation, level)))).ThrowsNothing();
 
@@ -45,26 +51,26 @@ public sealed class ColorStatePropertyTests
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
     public async Task RgbColors_SurviveARoundTrip() =>
-        await Assert.That(static () => Gen.Select(Channel, Channel, Channel).Sample(static (red, green, blue) =>
+        await Assert.That(static () => Gen.Select(Channel, Channel, Channel, Drawn.Of).Sample(static (red, green, blue) =>
         {
             var state = CreateState();
             state.SetARGB(1, red, green, blue);
-            return AreClose(HsvFormula(state.HSV_H, state.HSV_S, state.HSV_V), (red, green, blue))
-                && AreClose(HslFormula(state.HSL_H, state.HSL_S, state.HSL_L), (red, green, blue));
+            return AreClose(HsvFormula(state.HSV_H, state.HSV_S, state.HSV_V), new(red, green, blue))
+                && AreClose(HslFormula(state.HSL_H, state.HSL_S, state.HSL_L), new(red, green, blue));
         })).ThrowsNothing();
 
     /// <summary>Checks the three descriptions of a color always agree, whichever channel was edited last.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
     public async Task Edits_KeepEveryDescriptionInStep() =>
-        await Assert.That(static () => Gen.Select(Gen.Int[0, ChannelCount - 1], Channel).Array[1, MaximumEdits].Sample(static edits =>
+        await Assert.That(static () => Gen.Select(Gen.Int[0, ChannelCount - 1], Channel, Drawn.Of).Array[1, MaximumEdits].Sample(static edits =>
         {
             var state = CreateState();
             foreach (var (channel, value) in edits)
             {
                 var written = Edit(state, channel, value);
-                var color = (state.RGB_R, state.RGB_G, state.RGB_B);
-                if (!Exactly.Same(written.Read, written.Expected)
+                var color = new ColorState.RgbColorComponents(state.RGB_R, state.RGB_G, state.RGB_B);
+                if (!Exactly.Same(written.First, written.Second)
                     || !AreClose(HsvFormula(state.HSV_H, state.HSV_S, state.HSV_V), color)
                     || !AreClose(HslFormula(state.HSL_H, state.HSL_S, state.HSL_L), color))
                 {
@@ -105,23 +111,23 @@ public sealed class ColorStatePropertyTests
     /// <param name="channel">The channel's position.</param>
     /// <param name="value">The new value, from 0 to 1. It is scaled to degrees for a hue.</param>
     /// <returns>The value read back and the value that was set.</returns>
-    private static (double Read, double Expected) Edit(ColorState state, int channel, double value)
+    private static Drawn<double, double> Edit(ColorState state, int channel, double value)
     {
-        (Func<double> Read, Action<double> Write, double Scale)[] channels =
+        Drawn<Func<double>, Action<double>, double>[] channels =
         [
-            (() => state.RGB_R, set => state.RGB_R = set, 1),
-            (() => state.RGB_G, set => state.RGB_G = set, 1),
-            (() => state.RGB_B, set => state.RGB_B = set, 1),
-            (() => state.HSV_H, set => state.HSV_H = set, FullTurn),
-            (() => state.HSV_S, set => state.HSV_S = set, 1),
-            (() => state.HSV_V, set => state.HSV_V = set, 1),
-            (() => state.HSL_H, set => state.HSL_H = set, FullTurn),
-            (() => state.HSL_S, set => state.HSL_S = set, 1),
-            (() => state.HSL_L, set => state.HSL_L = set, 1),
+            new(() => state.RGB_R, set => state.RGB_R = set, 1),
+            new(() => state.RGB_G, set => state.RGB_G = set, 1),
+            new(() => state.RGB_B, set => state.RGB_B = set, 1),
+            new(() => state.HSV_H, set => state.HSV_H = set, FullTurn),
+            new(() => state.HSV_S, set => state.HSV_S = set, 1),
+            new(() => state.HSV_V, set => state.HSV_V = set, 1),
+            new(() => state.HSL_H, set => state.HSL_H = set, FullTurn),
+            new(() => state.HSL_S, set => state.HSL_S = set, 1),
+            new(() => state.HSL_L, set => state.HSL_L = set, 1),
         ];
         var (read, write, scale) = channels[channel];
         write(value * scale);
-        return (read(), value * scale);
+        return new(read(), value * scale);
     }
 
     /// <summary>Works out a color with the HSV formula.</summary>
@@ -129,7 +135,7 @@ public sealed class ColorStatePropertyTests
     /// <param name="saturation">The saturation.</param>
     /// <param name="value">The value.</param>
     /// <returns>The red, green and blue channels.</returns>
-    private static (double Red, double Green, double Blue) HsvFormula(double hue, double saturation, double value)
+    private static ColorState.RgbColorComponents HsvFormula(double hue, double saturation, double value)
     {
         const double sectorDegrees = 60;
         const double sectors = 6;
@@ -139,7 +145,7 @@ public sealed class ColorStatePropertyTests
             var position = (offset + (hue / sectorDegrees)) % sectors;
             return value - (value * saturation * Math.Clamp(Math.Min(position, plateau - position), 0, 1));
         });
-        return (channels[0], channels[1], channels[^1]);
+        return new(channels[0], channels[1], channels[^1]);
     }
 
     /// <summary>Works out a color with the HSL formula.</summary>
@@ -147,7 +153,7 @@ public sealed class ColorStatePropertyTests
     /// <param name="saturation">The saturation.</param>
     /// <param name="lightness">The lightness.</param>
     /// <returns>The red, green and blue channels.</returns>
-    private static (double Red, double Green, double Blue) HslFormula(double hue, double saturation, double lightness)
+    private static ColorState.RgbColorComponents HslFormula(double hue, double saturation, double lightness)
     {
         const double stepDegrees = 30;
         const double steps = 12;
@@ -159,13 +165,13 @@ public sealed class ColorStatePropertyTests
             var position = (offset + (hue / stepDegrees)) % steps;
             return lightness - (reach * Math.Clamp(Math.Min(position - rise, fall - position), -1, 1));
         });
-        return (channels[0], channels[1], channels[^1]);
+        return new(channels[0], channels[1], channels[^1]);
     }
 
     /// <summary>Checks two colors match apart from rounding.</summary>
     /// <param name="left">The first color.</param>
     /// <param name="right">The second color.</param>
     /// <returns><see langword="true"/> when every channel matches.</returns>
-    private static bool AreClose((double Red, double Green, double Blue) left, (double Red, double Green, double Blue) right) =>
+    private static bool AreClose(in ColorState.RgbColorComponents left, in ColorState.RgbColorComponents right) =>
         Math.Abs(left.Red - right.Red) < Tolerance && Math.Abs(left.Green - right.Green) < Tolerance && Math.Abs(left.Blue - right.Blue) < Tolerance;
 }

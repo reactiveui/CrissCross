@@ -141,15 +141,6 @@ public class PolarAxis : IPlottable, IManagesAxisLimits, IHasFill
         }
     }
 
-    /// <summary>Retains the obsolete clockwise spoke configuration overload.</summary>
-    /// <param name="labels">The spoke labels.</param>
-    /// <param name="length">The length of each spoke.</param>
-    /// <param name="clockwise">Whether angles increase clockwise.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2310", Justification = "Retained obsolete overload to preserve the existing public API.")]
-    [Obsolete("Set the Clockwise property, then call the other SetSpokes() overload", true)]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public void SetSpokes(string[] labels, double length, bool clockwise) { }
-
     /// <summary>Replaces spokes with evenly spaced spokes carrying the specified labels.</summary>
     /// <param name="labels">The labels of the spokes.</param>
     /// <param name="length">The length of each spoke.</param>
@@ -196,19 +187,6 @@ public class PolarAxis : IPlottable, IManagesAxisLimits, IHasFill
         return point.WithAngle(angleWithRotation).ToCartesian();
     }
 
-    /// <summary>Sets the direction and converts one radius per spoke to Cartesian coordinates.</summary>
-    /// <param name="values">The radii corresponding to the spokes.</param>
-    /// <param name="clockwise">Whether angles increase clockwise.</param>
-    /// <returns>The rotated Cartesian coordinates.</returns>
-    /// <exception cref="ArgumentException">The number of radii differs from the number of spokes.</exception>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2310", Justification = "Retained obsolete overload to preserve the existing public API.")]
-    [Obsolete("Set the Clockwise property then call the GetCoordinates() overload that does not pass it in")]
-    public Coordinates[] GetCoordinates(IReadOnlyList<double> values, bool clockwise)
-    {
-        Clockwise = clockwise;
-        return GetCoordinates(values);
-    }
-
     /// <summary>Converts one radius per spoke to Cartesian coordinates.</summary>
     /// <param name="radiusValues">The radii corresponding to the spokes.</param>
     /// <returns>The rotated Cartesian coordinates.</returns>
@@ -253,19 +231,7 @@ public class PolarAxis : IPlottable, IManagesAxisLimits, IHasFill
 
     /// <summary>Adds a square zoom-out rule if the plot has none.</summary>
     /// <param name="plot">The plot whose axis rules are updated.</param>
-    public virtual void UpdateAxisLimits(Plot plot)
-    {
-        foreach (var rule in plot.Axes.Rules)
-        {
-            if (rule is AxisRules.SquareZoomOut)
-            {
-                return;
-            }
-        }
-
-        AxisRules.SquareZoomOut squareRule = new(Axes.XAxis, Axes.YAxis);
-        plot.Axes.Rules.Add(squareRule);
-    }
+    public virtual void UpdateAxisLimits(Plot plot) => SquareAxisRules.Add(plot, Axes);
 
     /// <summary>Renders the background, spokes, circles, and circle labels.</summary>
     /// <param name="rp">The rendering context.</param>
@@ -285,39 +251,6 @@ public class PolarAxis : IPlottable, IManagesAxisLimits, IHasFill
 
         RenderCircleLabels(rp, rp.Paint);
     }
-
-    /// <summary>Retains the obsolete circle regeneration overload.</summary>
-    /// <param name="count">The number of circles.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2310", Justification = "Retained obsolete overload to preserve the existing public API.")]
-    [Obsolete("use SetCircles()", true)]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public void RegenerateCircles(int count) { }
-
-    /// <summary>Retains the obsolete default circle regeneration overload.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2310", Justification = "Retained obsolete overload to preserve the existing public API.")]
-    [Obsolete("use SetCircles()", true)]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public void RegenerateCircles() { }
-
-    /// <summary>Retains the obsolete spoke regeneration overload.</summary>
-    /// <param name="count">The number of spokes.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2310", Justification = "Retained obsolete overload to preserve the existing public API.")]
-    [Obsolete("use SetSpokes()", true)]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public void RegenerateSpokes(int count) { }
-
-    /// <summary>Retains the obsolete default spoke regeneration overload.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2310", Justification = "Retained obsolete overload to preserve the existing public API.")]
-    [Obsolete("use SetSpokes()", true)]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public void RegenerateSpokes() { }
-
-    /// <summary>Retains the obsolete labeled spoke regeneration overload.</summary>
-    /// <param name="labels">The spoke labels.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2310", Justification = "Retained obsolete overload to preserve the existing public API.")]
-    [Obsolete("use SetSpokes()", true)]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public void RegenerateSpokes(string[] labels) { }
 
     /// <summary>Fills the background within the outermost circle or spoke.</summary>
     /// <param name="rp">The rendering context.</param>
@@ -384,9 +317,7 @@ public class PolarAxis : IPlottable, IManagesAxisLimits, IHasFill
     {
         foreach (var circle in Circles)
         {
-            var c = GetCoordinates(radius: circle.Radius, angle: circle.LabelAngle);
-            var px = Axes.GetPixel(c);
-            circle.LabelStyle.Render(rp.Canvas, px, paint, circle.LabelText);
+            PolarCircleDefaults.RenderLabel(rp, paint, Axes, circle, GetCoordinates(circle.Radius, circle.LabelAngle));
         }
     }
 

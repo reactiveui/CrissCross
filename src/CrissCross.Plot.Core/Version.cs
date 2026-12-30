@@ -1,12 +1,11 @@
 // Copyright (c) ReactiveUI and Contributors. All rights reserved.
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
-using System.Reflection;
 
 namespace CrissCross.Plot;
 
 /// <summary>Provides version information for the CrissCross.Plot assembly.</summary>
-public static class Version
+public static partial class Version
 {
     /// <summary>Gets the major version number.</summary>
     public static int Major => int.Parse(VersionString.Split('-')[0].Split('.')[0]);
@@ -65,15 +64,17 @@ public static class Version
         throw new InvalidOperationException($"CrissCross Plot was expected to be {major}.{minor}.{build} but is actually {VersionString}");
     }
 
-    /// <summary>Reads the informational version from the assembly metadata.</summary>
-    /// <returns>The informational version without build metadata.</returns>
-    private static string GetVersionString()
+    /// <summary>Removes the build metadata that can follow a version number.</summary>
+    /// <param name="version">The version.</param>
+    /// <returns>The version up to the first plus sign.</returns>
+    internal static string WithoutMetadata(string version)
     {
-        var v = Assembly.GetAssembly(typeof(Plot))!
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!
-            .InformationalVersion;
-
-        var metadataIndex = v.IndexOf('+');
-        return metadataIndex >= 0 ? v.Remove(metadataIndex) : v;
+        var metadataIndex = version.IndexOf('+');
+        return metadataIndex >= 0 ? version.Remove(metadataIndex) : version;
     }
+
+    /// <summary>Gets the version the build wrote, without the build metadata.</summary>
+    /// <returns>The version.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static string GetVersionString() => WithoutMetadata(BuildVersion);
 }

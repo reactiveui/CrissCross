@@ -11,7 +11,7 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Shows one item of a <see cref="ListView"/>, either with a template or as a row of cells.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{Content?.ToString() ?? GetType().Name,nq}")]
 public partial class ListViewItem : Microsoft.UI.Xaml.Controls.ListViewItem
 {
     /// <summary>Identifies the <see cref="ViewState"/> dependency property.</summary>
@@ -36,7 +36,7 @@ public partial class ListViewItem : Microsoft.UI.Xaml.Controls.ListViewItem
         new(null));
 
     /// <summary>Initializes a new instance of the <see cref="ListViewItem"/> class.</summary>
-    public ListViewItem() => DefaultStyleKey = typeof(ListViewItem);
+    public ListViewItem() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(ListViewItem));
 
     /// <summary>Gets or sets how the item is shown. The list sets it for its items.</summary>
     public ListViewViewState ViewState
@@ -59,16 +59,12 @@ public partial class ListViewItem : Microsoft.UI.Xaml.Controls.ListViewItem
         set => SetValue(ViewProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => Content?.ToString() ?? GetType().Name;
-
     /// <summary>Applies the template that fits the view state.</summary>
     /// <param name="d">The item that changed.</param>
     /// <param name="e">The property change data.</param>
     private static void OnTemplateChoiceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         var item = (ListViewItem)d;
-        ListView.ApplyViewTemplate(item, item.ViewState, item.GridViewTemplate);
+        ListViewOperations.ApplyViewTemplate(item, item.ViewState, item.GridViewTemplate);
     }
 }

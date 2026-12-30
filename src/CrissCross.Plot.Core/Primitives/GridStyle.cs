@@ -47,10 +47,6 @@ public class GridStyle
     /// <param name="rp">The render pack containing the canvas and plot rectangle.</param>
     /// <param name="axis">The axis used to convert tick positions to pixels.</param>
     /// <param name="ticks">The ticks used to place the grid lines.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "Style",
-        "SST1473",
-        Justification = "Exact equality detects duplicate tick positions and prevents division by zero; a tolerance would alter fill parity for distinct nearby ticks.")]
     public void Render(RenderPack rp, IAxis axis, IEnumerable<Tick> ticks)
     {
         if (!IsVisible)
@@ -134,10 +130,10 @@ public class GridStyle
     /// <param name="edge">The edge that determines the grid orientation.</param>
     /// <param name="dataRect">The plot rectangle.</param>
     /// <returns>The start and end pixels spanning the plot rectangle.</returns>
-    private static (Pixel Start, Pixel End) GetGridLinePixels(float position, Edge edge, PixelRect dataRect) =>
+    private static PixelLine GetGridLinePixels(float position, Edge edge, PixelRect dataRect) =>
         edge.IsHorizontal()
-            ? (new Pixel(position, dataRect.Bottom), new Pixel(position, dataRect.Top))
-            : (new Pixel(dataRect.Left, position), new Pixel(dataRect.Right, position));
+            ? new(position, dataRect.Bottom, position, dataRect.Top)
+            : new(dataRect.Left, position, dataRect.Right, position);
 
     /// <summary>Renders grid lines at the specified pixel positions.</summary>
     /// <param name="rp">The render pack containing the canvas and plot rectangle.</param>
@@ -187,7 +183,9 @@ public class GridStyle
         for (int i = 0; i < starts.Length; i++)
         {
             var position = GetFillPosition(i, positions, axis, rp.DataRect);
-            (starts[i], ends[i]) = GetGridLinePixels(position, axis.Edge, rp.DataRect);
+            var line = GetGridLinePixels(position, axis.Edge, rp.DataRect);
+            starts[i] = line.Pixel1;
+            ends[i] = line.Pixel2;
         }
 
         for (int i = 1; i < starts.Length; i++)

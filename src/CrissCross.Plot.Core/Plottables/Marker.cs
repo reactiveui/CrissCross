@@ -46,11 +46,6 @@ public class Marker : IPlottable, IHasMarker, IHasLegendText
         }
     }
 
-    /// <summary>Gets or sets the legacy legend label.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2310", Justification = "Retained obsolete alias for source compatibility.")]
-    [Obsolete("use LegendText")]
-    public string Label { get => LegendText; set => LegendText = value; }
-
     /// <summary>Gets or sets the text shown for this marker in the legend.</summary>
     public string LegendText { get; set; } = string.Empty;
 

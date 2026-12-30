@@ -4,6 +4,7 @@
 
 using System.Runtime.CompilerServices;
 using System.Windows;
+using CrissCross.WPF.UI.Configuration;
 using CrissCross.WPF.UI.Controls;
 using CrissCross.WPF.UI.Gallery.Views;
 using ReactiveUI.SourceGenerators;
@@ -132,12 +133,6 @@ public partial class MainWindowViewModel : RxObject
             .Id(
                 static w => w.Name,
                 $"[Width={SystemParameters.VirtualScreenWidth},Height{SystemParameters.VirtualScreenHeight}]")
-            .Property(static w => w.Height)
-            .Property(static w => w.Width)
-            .Property(static w => w.Left)
-            .Property(static w => w.Top)
-            .Property(static w => w.WindowState)
-            .PersistOn(static w => nameof(w.Closing))
-            .StopTrackingOn(static w => nameof(w.Closing));
+            .TrackWindowPlacement();
     }
 }

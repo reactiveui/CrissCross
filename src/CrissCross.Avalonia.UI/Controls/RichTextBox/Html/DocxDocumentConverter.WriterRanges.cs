@@ -3,7 +3,6 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Xml.Linq;
-using AngleSharp.Dom;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -24,7 +23,7 @@ internal static partial class DocxDocumentConverter
         private readonly Dictionary<string, int> _commentCounts = [with(StringComparer.Ordinal)];
 
         /// <summary>The assigned bookmark identifiers and remaining leaves.</summary>
-        private readonly Dictionary<string, (string Id, int Remaining)> _bookmarkRanges = [with(StringComparer.Ordinal)];
+        private readonly Dictionary<string, DocxBookmarkRange> _bookmarkRanges = [with(StringComparer.Ordinal)];
 
         /// <summary>The remaining leaves for each assigned native comment identifier.</summary>
         private readonly Dictionary<string, int> _remainingComments = [with(StringComparer.Ordinal)];
@@ -33,9 +32,9 @@ internal static partial class DocxDocumentConverter
         /// <param name="body">The HTML body.</param>
         /// <param name="attribute">The annotation attribute.</param>
         /// <param name="counts">The counts destination.</param>
-        private static void CountRanges(IElement body, string attribute, Dictionary<string, int> counts)
+        private static void CountRanges(HtmlNode body, string attribute, Dictionary<string, int> counts)
         {
-            foreach (var element in body.QuerySelectorAll($"[{attribute}]"))
+            foreach (var element in body.FindAll(new HtmlMatch(null, attribute)))
             {
                 if (element.GetAttribute(attribute) is { } identifier)
                 {
@@ -46,7 +45,7 @@ internal static partial class DocxDocumentConverter
 
         /// <summary>Counts annotation leaves before exporting their boundaries.</summary>
         /// <param name="body">The HTML body.</param>
-        private void PrepareRanges(IElement body)
+        private void PrepareRanges(HtmlNode body)
         {
             CountRanges(body, "data-bookmark", _bookmarkCounts);
             CountRanges(body, "data-comment-id", _commentCounts);
@@ -69,7 +68,7 @@ internal static partial class DocxDocumentConverter
             }
 
             var identifier = NextIdentifier();
-            _bookmarkRanges.Add(name, (identifier, _bookmarkCounts.GetValueOrDefault(name, 1)));
+            _bookmarkRanges.Add(name, new(identifier, _bookmarkCounts.GetValueOrDefault(name, 1)));
             target.Add(new XElement(
                 Word + "bookmarkStart",
                 new XAttribute(Word + AnnotationIdentifier, identifier),
@@ -89,7 +88,7 @@ internal static partial class DocxDocumentConverter
             }
 
             var remaining = _bookmarkRanges[name].Remaining - 1;
-            _bookmarkRanges[name] = (identifier, remaining);
+            _bookmarkRanges[name] = new(identifier, remaining);
             if (remaining != 0)
             {
                 return;

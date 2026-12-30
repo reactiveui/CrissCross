@@ -8,6 +8,9 @@ namespace CrissCross.Plot.Rendering;
 [System.Diagnostics.DebuggerDisplay("RenderManager: {RenderActions}")]
 public class RenderManager(Plot plot)
 {
+    /// <summary>What has been drawn.</summary>
+    private RenderManagerState _state;
+
     /// <summary>Gets the ordered actions used to render a plot; callers may add custom actions.</summary>
     public List<IRenderAction> RenderActions { get; } = [
         new RenderActions.PreRenderLock(),
@@ -38,7 +41,7 @@ public class RenderManager(Plot plot)
     ];
 
     /// <summary>Gets information about the previous render.</summary>
-    public RenderDetails LastRender { get; private set; }
+    public RenderDetails LastRender => _state.LastRender;
 
     /// <summary>Gets or sets the callback invoked before any render action begins.</summary>
     public EventHandler PreRenderLock { get; set; } = static (_, _) => { };
@@ -59,7 +62,7 @@ public class RenderManager(Plot plot)
     public bool DisableAxisLimitsChangedEventOnNextRender { get; set; }
 
     /// <summary>Gets whether this plot is in the process of rendering.</summary>
-    public bool IsRendering { get; private set; }
+    public bool IsRendering => _state.IsRendering;
 
     /// <summary>Gets or sets whether calls to <see cref="Render(SKCanvas, PixelRect)"/> are enabled.</summary>
     public bool EnableRendering { get; set; } = true;
@@ -71,16 +74,10 @@ public class RenderManager(Plot plot)
     public bool ClearCanvasBeforeEachRender { get; set; } = true;
 
     /// <summary>Gets the total number of renders completed.</summary>
-    public int RenderCount { get; private set; }
+    public int RenderCount => _state.RenderCount;
 
     /// <summary>Gets the plot rendered by this manager.</summary>
     private Plot Plot { get; } = plot;
-
-    /// <summary>Removes all render actions of the specified type.</summary>
-    /// <typeparam name="T">The type of render action to remove.</typeparam>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2307", Justification = "The explicit type argument selects the render-action type to remove.")]
-    public void Remove<T>()
-        where T : IRenderAction => _ = RenderActions.RemoveAll(static x => x is T);
 
     /// <summary>Renders the plot to the specified canvas and rectangle.</summary>
     /// <param name="canvas">The canvas to render to.</param>
@@ -100,7 +97,13 @@ public class RenderManager(Plot plot)
     }
 
     /// <summary>Clears the details recorded for the previous render.</summary>
-    public void ForgetLastRender() => LastRender = new();
+    public void ForgetLastRender() => _state = _state with { LastRender = new() };
+
+    /// <summary>Gets whether a figure background lets the last drawing show through.</summary>
+    /// <param name="background">The background, or <see langword="null"/> for none.</param>
+    /// <returns><see langword="true"/> when there is none, or it is not opaque.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static bool IsSeeThrough(BackgroundStyle? background) => background is null || background.Color.A < byte.MaxValue;
 
     /// <summary>Performs one render pass and records its timing and results.</summary>
     /// <param name="canvas">The canvas to render to.</param>
@@ -112,16 +115,18 @@ public class RenderManager(Plot plot)
             return;
         }
 
-        IsRendering = true;
+        _state = _state with { IsRendering = true };
 
         // If the figure background is semi-transparent, clear early in the render pipeline
         // to compensate for WinUI issues.
-        if (ClearCanvasBeforeEachRender && Plot.FigureBackground.Color.A < byte.MaxValue)
+        if (ClearCanvasBeforeEachRender && IsSeeThrough(Plot.FigureBackground))
         {
             canvas.Clear();
         }
 
-        List<(string, TimeSpan)> actionTimes = [];
+        // The list of actions cannot change while it is walked, so there is one time for each.
+        var actionTimes = new TimedAction[RenderActions.Count];
+        var timed = 0;
 
         using RenderPack rp = new(Plot, rect, canvas);
 
@@ -132,12 +137,11 @@ public class RenderManager(Plot plot)
             rp.CanvasState.Save();
             action.Render(rp);
             rp.CanvasState.RestoreAll();
-            actionTimes.Add((action.ToString() ?? string.Empty, sw.Elapsed));
+            actionTimes[timed] = new(string.Concat((object)action), sw.Elapsed);
+            timed++;
         }
 
-        LastRender = new(rp, [.. actionTimes], LastRender);
-        RenderCount++;
-        IsRendering = false;
+        _state = new(new(rp, actionTimes, LastRender), RenderCount + 1, false);
 
         if (EnableEvents)
         {

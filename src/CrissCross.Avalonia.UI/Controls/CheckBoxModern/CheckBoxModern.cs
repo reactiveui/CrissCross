@@ -5,6 +5,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Threading;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -72,6 +73,9 @@ public class CheckBoxModern : global::Avalonia.Controls.CheckBox
         CheckBoxModern,
         Icons
     >(nameof(UncheckedSymbol), Icons.None);
+
+    /// <summary>Delays <see cref="DisabledState"/>; made the first time it is needed.</summary>
+    private DispatcherTimer? _disabledTimer;
 
     /// <summary>Gets or sets the size of the box.</summary>
     public double BoxSize
@@ -141,5 +145,38 @@ public class CheckBoxModern : global::Avalonia.Controls.CheckBox
     {
         get => GetValue(UncheckedSymbolProperty);
         set => SetValue(UncheckedSymbolProperty, value);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        ArgumentExceptionHelper.ThrowIfNull(change);
+        base.OnPropertyChanged(change);
+        if (change.Property != IsEffectivelyEnabledProperty && change.Property != DisabledStateProperty)
+        {
+            return;
+        }
+
+        if (IsEffectivelyEnabled || DisabledState == DisabledState.Ignore)
+        {
+            _disabledTimer?.Stop();
+            return;
+        }
+
+        // The box is only forced once it has stayed unusable, so that a command that runs briefly leaves it alone.
+        if (_disabledTimer is null)
+        {
+            _disabledTimer = new() { Interval = TimeSpan.FromMilliseconds(CrissCross.ControlRules.ControlDefaults.CheckBoxDisabledDelayMilliseconds) };
+            _disabledTimer.Tick += (_, _) => ApplyDisabledState();
+        }
+
+        _disabledTimer.Start();
+    }
+
+    /// <summary>Checks or clears a box that is still unusable, as <see cref="DisabledState"/> asks.</summary>
+    private void ApplyDisabledState()
+    {
+        _disabledTimer!.Stop();
+        SetCurrentValue(IsCheckedProperty, DisabledState == DisabledState.Checked);
     }
 }

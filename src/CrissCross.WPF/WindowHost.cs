@@ -28,7 +28,7 @@ public class WindowHost<TWindow> : HwndHost
     /// <summary>Marks the hosted window as a native child window.</summary>
     private const uint WSCHILD = 0x40000000U;
 
-    /// <summary>Stores the non-owning window handle wrapper.</summary>
+    /// <summary>Stores the wrapper for the window handle that WPF owns.</summary>
     private readonly WindowSafeHandle _windowHandle = new();
 
     /// <summary>Initializes a new instance of the <see cref="WindowHost{TWindow}" /> class.</summary>
@@ -42,7 +42,7 @@ public class WindowHost<TWindow> : HwndHost
     /// <remarks>Sets up and shows the window without a frame or taskbar button.</remarks>
     public WindowHost(string name, TWindow? window)
     {
-        Window = window ??= new();
+        Window = window ?? new();
         Window.Name = name;
         Window.ResizeMode = ResizeMode.NoResize;
         Window.WindowStyle = WindowStyle.None;
@@ -51,11 +51,14 @@ public class WindowHost<TWindow> : HwndHost
         Window.BorderBrush = Brushes.Transparent;
         Window.BorderThickness = new(0);
         Window.Background = Brushes.Transparent;
-        Window.Loaded += HideFromAltTab;
         Window.Show();
+
+        // Show creates the native window, so a layout pass right after construction can already host it.
+        _windowHandle.Initialize(new WindowInteropHelper(Window).Handle);
+        NativeMethods.HideFromAltTab(_windowHandle.GetOpenHandle());
     }
 
-    /// <summary>Gets a safe, non-owning wrapper around the hosted window handle.</summary>
+    /// <summary>Gets a safe wrapper around the hosted window handle, which WPF owns.</summary>
     /// <value>
     /// The window handle.
     /// </value>
@@ -68,37 +71,34 @@ public class WindowHost<TWindow> : HwndHost
     public void Close()
     {
         Window.Close();
-        DestroyWindowCore(new(Window, IntPtr.Zero));
         _windowHandle.Dispose();
     }
 
     /// <summary>Sets the hosted window's native style and parent so it can appear as a child window.</summary>
     /// <param name="hwndParent">The native handle of the parent window.</param>
-    /// <returns>The native child window handle, or a default handle if the child handle is invalid.</returns>
+    /// <returns>The native child window handle, or a default handle if the host is closed.</returns>
     protected override HandleRef BuildWindowCore(HandleRef hwndParent)
     {
-        HandleRef href = default;
-
-        if (!_windowHandle.IsInvalid)
+        if (_windowHandle.IsClosed)
         {
-            _ = NativeMethods.SetWindowLong(_windowHandle, GWLSTYLE, WSCHILD);
-            _ = NativeMethods.SetParent(_windowHandle, hwndParent.Handle);
-            href = _windowHandle.CreateHandleRef(this);
+            return default;
         }
 
-        return href;
+        _ = NativeMethods.SetWindowLong(_windowHandle.GetOpenHandle(), GWLSTYLE, WSCHILD);
+        _ = NativeMethods.SetParent(_windowHandle.GetOpenHandle(), hwndParent.Handle);
+        return _windowHandle.CreateHandleRef(this);
     }
 
     /// <summary>Changes the hosted window's native parent if the supplied handle differs from the hosted window's handle.</summary>
     /// <param name="hwnd">The native handle supplied by the caller.</param>
     protected override void DestroyWindowCore(HandleRef hwnd)
     {
-        if (_windowHandle.Matches(hwnd.Handle))
+        if (_windowHandle.IsClosed || _windowHandle.Matches(hwnd.Handle))
         {
             return;
         }
 
-        _ = NativeMethods.SetParent(_windowHandle, hwnd.Handle);
+        _ = NativeMethods.SetParent(_windowHandle.GetOpenHandle(), hwnd.Handle);
     }
 
     /// <inheritdoc />
@@ -112,27 +112,26 @@ public class WindowHost<TWindow> : HwndHost
         base.Dispose(disposing);
     }
 
-    /// <summary>Captures the native handle and hides the child window from the Alt+Tab switcher after it loads.</summary>
-    /// <param name="sender">The event sender.</param>
-    /// <param name="e">The routed event arguments.</param>
-    private void HideFromAltTab(object sender, RoutedEventArgs e)
-    {
-        Window.Loaded -= HideFromAltTab;
-        _windowHandle.Initialize(new WindowInteropHelper(Window).Handle);
-        NativeMethods.HideFromAltTab(_windowHandle);
-    }
-
-    /// <summary>Provides safe, non-owning access to a WPF-owned window handle.</summary>
+    /// <summary>Provides safe access to a window handle that WPF owns.</summary>
     private sealed class WindowSafeHandle : SafeHandle
     {
         /// <summary>Initializes a new instance of the <see cref="WindowSafeHandle" /> class.</summary>
         public WindowSafeHandle()
-            : base(IntPtr.Zero, ownsHandle: false)
+            : base(IntPtr.Zero, ownsHandle: true)
         {
         }
 
         /// <inheritdoc />
-        public override bool IsInvalid => handle == IntPtr.Zero || handle == new IntPtr(-1);
+        public override bool IsInvalid => handle == IntPtr.Zero;
+
+        /// <summary>Gets the window handle for a native call. WPF owns the window, so there is no reference to hold.</summary>
+        /// <returns>The window handle.</returns>
+        /// <exception cref="ObjectDisposedException">The wrapper is closed.</exception>
+        public IntPtr GetOpenHandle()
+        {
+            ObjectDisposedExceptionHelper.ThrowIf(IsClosed, this);
+            return handle;
+        }
 
         /// <summary>Sets the wrapped handle after WPF creates the hosted window.</summary>
         /// <param name="windowHandle">The WPF-owned window handle.</param>
@@ -150,6 +149,7 @@ public class WindowHost<TWindow> : HwndHost
         public bool Matches(IntPtr windowHandle) => handle == windowHandle;
 
         /// <inheritdoc />
+        /// <remarks>WPF destroys the window, so releasing the wrapper does nothing.</remarks>
         protected override bool ReleaseHandle() => true;
     }
 }

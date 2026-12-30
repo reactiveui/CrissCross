@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using Avalonia;
 using Avalonia.Input;
@@ -23,7 +24,7 @@ namespace CrissCross.Avalonia.UI.Controls;
 /// selection. These features make it suitable for scenarios where enhanced user experience and input customization are
 /// required.</remarks>
 [System.Diagnostics.DebuggerDisplay("TextBox: {Icon}")]
-public class TextBox : global::Avalonia.Controls.TextBox
+public class TextBox : global::Avalonia.Controls.TextBox, IIconTextBox
 {
     /// <summary>Property for <see cref="Icon"/>.</summary>
     public static readonly StyledProperty<object?> IconProperty = AvaloniaProperty.Register<TextBox, object?>(
@@ -144,12 +145,8 @@ public class TextBox : global::Avalonia.Controls.TextBox
     /// <inheritdoc />
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
+        ArgumentExceptionHelper.ThrowIfNull(change);
         base.OnPropertyChanged(change);
-
-        if (change is null)
-        {
-            return;
-        }
 
         if (change.Property == TextProperty)
         {
@@ -169,34 +166,15 @@ public class TextBox : global::Avalonia.Controls.TextBox
     }
 
     /// <summary>Sets the placeholder text visibility.</summary>
-    protected void SetPlaceholderTextVisibility()
-    {
-        var text = Text ?? string.Empty;
-
-        if (PlaceholderEnabled)
-        {
-            if (CurrentPlaceholderEnabled && text.Length > 0)
-            {
-                _ = SetValue(CurrentPlaceholderEnabledProperty, false);
-            }
-
-            if (!CurrentPlaceholderEnabled && text.Length < 1)
-            {
-                _ = SetValue(CurrentPlaceholderEnabledProperty, true);
-            }
-        }
-        else if (CurrentPlaceholderEnabled)
-        {
-            _ = SetValue(CurrentPlaceholderEnabledProperty, false);
-        }
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    protected void SetPlaceholderTextVisibility() => IconTextBoxOperations.SetPlaceholderVisibility(this);
 
     /// <inheritdoc />
     protected override void OnGotFocus(FocusChangedEventArgs e)
     {
         base.OnGotFocus(e);
 
-        CaretIndex = (Text ?? string.Empty).Length;
+        IconTextBoxOperations.MoveCaretToEnd(this);
         RevealClearButton();
     }
 
@@ -208,37 +186,15 @@ public class TextBox : global::Avalonia.Controls.TextBox
     }
 
     /// <summary>Reveals the clear button by <see cref="ShowClearButton"/> property.</summary>
-    protected void RevealClearButton()
-    {
-        if (!ClearButtonEnabled || !IsFocused)
-        {
-            return;
-        }
-
-        _ = SetValue(ShowClearButtonProperty, (Text ?? string.Empty).Length > 0);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    protected void RevealClearButton() => IconTextBoxOperations.RevealClearButton(this);
 
     /// <summary>Hides the clear button by <see cref="ShowClearButton"/> property.</summary>
-    protected void HideClearButton()
-    {
-        if (!ClearButtonEnabled || IsFocused || !ShowClearButton)
-        {
-            return;
-        }
-
-        _ = SetValue(ShowClearButtonProperty, false);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    protected void HideClearButton() => IconTextBoxOperations.HideClearButton(this);
 
     /// <summary>Triggered when the user clicks the clear text button.</summary>
-    protected virtual void OnClearButtonClick()
-    {
-        if ((Text ?? string.Empty).Length == 0)
-        {
-            return;
-        }
-
-        Text = string.Empty;
-    }
+    protected virtual void OnClearButtonClick() => IconTextBoxOperations.Clear(this);
 
     /// <summary>Triggered by clicking a button in the control template.</summary>
     /// <param name="parameter">The parameter.</param>

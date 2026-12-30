@@ -54,20 +54,6 @@ internal static class AvaloniaTestUiThread
         await execution;
     }
 
-    /// <summary>Stops the shared Avalonia UI thread after the test assembly completes.</summary>
-    /// <returns>The dispatcher shutdown task.</returns>
-    internal static async Task ShutdownAsync()
-    {
-        if (!Startup.IsValueCreated)
-        {
-            return;
-        }
-
-        await Startup.Value;
-        Dispatcher.UIThread.BeginInvokeShutdown(DispatcherPriority.Send);
-        await Stopped.Task;
-    }
-
     /// <summary>Creates and starts the dedicated dispatcher thread.</summary>
     /// <returns>The platform initialization task.</returns>
     private static Task StartThread()

@@ -11,6 +11,18 @@ namespace CrissCross.Plot;
 [System.Diagnostics.DebuggerDisplay("Image: {Width}")]
 public class Image : IDisposable
 {
+    /// <summary>The quality used when none is given.</summary>
+    private const int DefaultQuality = 100;
+
+    /// <summary>The quality used when none is given.</summary>
+    private const int DefaultSaveJpegQuality = 85;
+
+    /// <summary>The quality used when none is given.</summary>
+    private const int DefaultSaveWebpQuality = 85;
+
+    /// <summary>The quality used when none is given.</summary>
+    private const int DefaultSaveQuality = 85;
+
     /// <summary>Number of color channels in an RGB pixel.</summary>
     private const int RgbChannelCount = 3;
 
@@ -26,14 +38,17 @@ public class Image : IDisposable
     /// <summary>Byte offset of the green component in a pixel.</summary>
     private const int GreenPixelOffset = 1;
 
-    /// <summary>Byte offset of the blue component in a pixel.</summary>
-    private const int BluePixelOffset = 2;
+    /// <summary>Byte offset of the red component in a pixel.</summary>
+    private const int RedPixelOffset = 2;
 
     /// <summary>Divisor used to calculate the mean of RGB color channels.</summary>
     private const int RgbChannelDivisor = RgbChannelCount;
 
-    /// <summary>Indicates whether this instance has released its image resource.</summary>
-    private bool _isDisposed;
+    /// <summary>The limits this image was made with, or <see langword="null"/> to follow the default.</summary>
+    private readonly PlotResourceLimits? _limits;
+
+    /// <summary>What changes as this is used.</summary>
+    private ImageState _state;
 
     /// <summary>Initializes a new instance of the <see cref="Image"/> class.</summary>
     /// <param name="surface">The surface to snapshot.</param>
@@ -47,6 +62,16 @@ public class Image : IDisposable
     /// <param name="filename">The image file path.</param>
     /// <exception cref="FileNotFoundException">Thrown when <c>!File.Exists(filename)</c>.</exception>
     public Image(string filename)
+        : this(filename, (PlotResourceLimits?)null)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="Image"/> class from a file, within limits of its own.</summary>
+    /// <param name="filename">The image file path.</param>
+    /// <param name="limits">The limits, or <see langword="null"/> to follow <see cref="PlotResourceLimits.Default"/>.</param>
+    /// <exception cref="FileNotFoundException">The file does not exist.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The picture has too many pixels.</exception>
+    public Image(string filename, PlotResourceLimits? limits)
     {
         if (!File.Exists(filename))
         {
@@ -54,15 +79,26 @@ public class Image : IDisposable
         }
 
         var bytes = File.ReadAllBytes(filename);
-        SKImage = Decode(bytes);
+        _limits = limits;
+        SKImage = Decode(bytes, limits);
     }
 
     /// <summary>Initializes a new instance of the <see cref="Image"/> class.</summary>
     /// <param name="bytes">The encoded image data.</param>
     public Image(byte[] bytes)
+        : this(bytes, (PlotResourceLimits?)null)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="Image"/> class from encoded data, within limits of its own.</summary>
+    /// <param name="bytes">The encoded image data.</param>
+    /// <param name="limits">The limits, or <see langword="null"/> to follow <see cref="PlotResourceLimits.Default"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The picture has too many pixels.</exception>
+    public Image(byte[] bytes, PlotResourceLimits? limits)
     {
         ArgumentExceptionHelper.ThrowIfNull(bytes);
-        SKImage = Decode(bytes);
+        _limits = limits;
+        SKImage = Decode(bytes, limits);
     }
 
     /// <summary>Initializes a new instance of the <see cref="Image"/> class.</summary>
@@ -92,9 +128,23 @@ public class Image : IDisposable
     /// <param name="width">The image width in pixels.</param>
     /// <param name="height">The image height in pixels.</param>
     /// <param name="color">The initial fill color.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The image would have too many pixels.</exception>
     public Image(int width, int height, Color color)
+        : this(width, height, color, null)
     {
-        using var surface = SKSurface.Create(new SKImageInfo(width, height));
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="Image"/> class of one color, within limits of its own.</summary>
+    /// <param name="width">The image width in pixels.</param>
+    /// <param name="height">The image height in pixels.</param>
+    /// <param name="color">The initial fill color.</param>
+    /// <param name="limits">The limits, or <see langword="null"/> to follow <see cref="PlotResourceLimits.Default"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The image would have too many pixels.</exception>
+    public Image(int width, int height, Color color, PlotResourceLimits? limits)
+    {
+        (limits ?? PlotResourceLimits.Default).ThrowIfTooManyPixels(width, height, nameof(width));
+        _limits = limits;
+        using var surface = Surfaces.Create(new(width, height));
         surface.Canvas.Clear(color.ToSKColor());
         SKImage = surface.Snapshot();
     }
@@ -104,7 +154,8 @@ public class Image : IDisposable
     public Image(RectangularGrid<byte> pixelArray)
     {
         ArgumentExceptionHelper.ThrowIfNull(pixelArray);
-        var (height, width) = (pixelArray.GetLength(0), pixelArray.GetLength(1));
+        var height = pixelArray.GetLength(0);
+        var width = pixelArray.GetLength(1);
         using var bitmap = CreateBitmap(width, height);
         var pixels = MemoryMarshal.Cast<byte, uint>(bitmap.GetPixelSpan());
         for (int y = 0; y < height; y++)
@@ -124,7 +175,8 @@ public class Image : IDisposable
     public Image(RectangularGrid<Color> pixelArray)
     {
         ArgumentExceptionHelper.ThrowIfNull(pixelArray);
-        var (height, width) = (pixelArray.GetLength(0), pixelArray.GetLength(1));
+        var height = pixelArray.GetLength(0);
+        var width = pixelArray.GetLength(1);
         using var bitmap = CreateBitmap(width, height);
         var pixels = MemoryMarshal.Cast<byte, uint>(bitmap.GetPixelSpan());
         for (int y = 0; y < height; y++)
@@ -137,6 +189,24 @@ public class Image : IDisposable
         }
 
         SKImage = Share(bitmap);
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="Image"/> class that keeps the limits of what drew it.</summary>
+    /// <param name="surface">The surface to snapshot.</param>
+    /// <param name="limits">The limits, or <see langword="null"/> to follow the default.</param>
+    internal Image(SKSurface surface, PlotResourceLimits? limits)
+        : this(surface)
+    {
+        _limits = limits;
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="Image"/> class that keeps the limits of what it came from.</summary>
+    /// <param name="bitmap">The bitmap to copy.</param>
+    /// <param name="limits">The limits, or <see langword="null"/> to follow the default.</param>
+    internal Image(SKBitmap bitmap, PlotResourceLimits? limits)
+        : this(bitmap)
+    {
+        _limits = limits;
     }
 
     /// <summary>Gets the width of the image in pixels.</summary>
@@ -159,24 +229,37 @@ public class Image : IDisposable
         };
 
     /// <summary>Gets the image alpha representation.</summary>
-    public AlphaType AlphaType => SKImage.AlphaType switch
-    {
-        SKAlphaType.Unknown => AlphaType.Unknown,
-        SKAlphaType.Opaque => AlphaType.Opaque,
-        SKAlphaType.Premul => AlphaType.Premultiplied,
-        SKAlphaType.Unpremul => AlphaType.Unpremultiplied,
-        _ => AlphaType.Unknown
-    };
+    public AlphaType AlphaType => ToAlphaType(SKImage.AlphaType);
 
     /// <summary>Gets the underlying Skia image.</summary>
-    internal SKImage SKImage { get; }
+    internal SKImage SKImage
+    {
+        get
+        {
+            // Skia reads freed memory, and ends the process, if a disposed picture is handed to it.
+            ObjectDisposedExceptionHelper.ThrowIf(_state.IsDisposed, this);
+            return field;
+        }
+    }
+
+    /// <summary>Encodes the image as a platform-independent byte array.</summary>
+    /// <returns>The encoded image bytes.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public byte[] GetImageBytes() =>
+        GetImageBytes(ImageFormat.Png, DefaultQuality);
+
+    /// <summary>Encodes the image as a platform-independent byte array.</summary>
+    /// <param name="format">The desired encoded image format.</param>
+    /// <returns>The encoded image bytes.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public byte[] GetImageBytes(ImageFormat format) =>
+        GetImageBytes(format, DefaultQuality);
 
     /// <summary>Encodes the image as a platform-independent byte array.</summary>
     /// <param name="format">The desired encoded image format.</param>
     /// <param name="quality">The quality value used by lossy encoders.</param>
     /// <returns>The encoded image bytes.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "SST2309", Justification = "Optional encoding defaults are part of the established public API.")]
-    public byte[] GetImageBytes(ImageFormat format = ImageFormat.Png, int quality = 100)
+    public byte[] GetImageBytes(ImageFormat format, int quality)
     {
         var encodedFormat = format.ToSKFormat();
 
@@ -191,47 +274,60 @@ public class Image : IDisposable
 
     /// <summary>Saves the image as a JPEG file.</summary>
     /// <param name="path">The destination path.</param>
+    /// <returns>Information about the saved file.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public SavedImageInfo SaveJpeg(string path) =>
+        SaveJpeg(path, DefaultSaveJpegQuality);
+
+    /// <summary>Saves the image as a JPEG file.</summary>
+    /// <param name="path">The destination path.</param>
     /// <param name="quality">The JPEG quality from 0 to 100.</param>
     /// <returns>Information about the saved file.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "SST2309", Justification = "The optional quality default is part of the established public API.")]
-    public SavedImageInfo SaveJpeg(string path, int quality = 85)
-    {
-        var bytes = GetImageBytes(ImageFormat.Jpeg, quality);
-        File.WriteAllBytes(path, bytes);
-        return new(path, bytes.Length);
-    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public SavedImageInfo SaveJpeg(string path, int quality) => Write(path, GetImageBytes(ImageFormat.Jpeg, quality));
 
     /// <summary>Saves the image as a PNG file.</summary>
     /// <param name="path">The destination path.</param>
     /// <returns>Information about the saved file.</returns>
-    public SavedImageInfo SavePng(string path)
-    {
-        var bytes = GetImageBytes();
-        File.WriteAllBytes(path, bytes);
-        return new(path, bytes.Length);
-    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public SavedImageInfo SavePng(string path) => Write(path, GetImageBytes());
 
     /// <summary>Saves the image as a BMP file.</summary>
     /// <param name="path">The destination path.</param>
     /// <returns>Information about the saved file.</returns>
-    public SavedImageInfo SaveBmp(string path)
-    {
-        var bytes = GetImageBytes(ImageFormat.Bmp);
-        File.WriteAllBytes(path, bytes);
-        return new(path, bytes.Length);
-    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public SavedImageInfo SaveBmp(string path) => Write(path, GetImageBytes(ImageFormat.Bmp));
+
+    /// <summary>Saves the image as a WebP file.</summary>
+    /// <param name="path">The destination path.</param>
+    /// <returns>Information about the saved file.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public SavedImageInfo SaveWebp(string path) =>
+        SaveWebp(path, DefaultSaveWebpQuality);
 
     /// <summary>Saves the image as a WebP file.</summary>
     /// <param name="path">The destination path.</param>
     /// <param name="quality">The WebP quality from 0 to 100.</param>
     /// <returns>Information about the saved file.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "SST2309", Justification = "The optional quality default is part of the established public API.")]
-    public SavedImageInfo SaveWebp(string path, int quality = 85)
-    {
-        var bytes = GetImageBytes(ImageFormat.Webp, quality);
-        File.WriteAllBytes(path, bytes);
-        return new(path, bytes.Length);
-    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public SavedImageInfo SaveWebp(string path, int quality) => Write(path, GetImageBytes(ImageFormat.Webp, quality));
+
+    /// <summary>Saves the image using the requested format.</summary>
+    /// <param name="path">The destination path.</param>
+    /// <returns>Information about the saved file.</returns>
+    /// <exception cref="ArgumentException">An argument is not valid.</exception>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public SavedImageInfo Save(string path) =>
+        Save(path, ImageFormat.Png, DefaultSaveQuality);
+
+    /// <summary>Saves the image using the requested format.</summary>
+    /// <param name="path">The destination path.</param>
+    /// <param name="format">The output image format.</param>
+    /// <returns>Information about the saved file.</returns>
+    /// <exception cref="ArgumentException">An argument is not valid.</exception>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public SavedImageInfo Save(string path, ImageFormat format) =>
+        Save(path, format, DefaultSaveQuality);
 
     /// <summary>Saves the image using the requested format.</summary>
     /// <param name="path">The destination path.</param>
@@ -239,8 +335,7 @@ public class Image : IDisposable
     /// <param name="quality">The quality value used by lossy encoders.</param>
     /// <returns>Information about the saved file.</returns>
     /// <exception cref="ArgumentException">An argument is not valid.</exception>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "SST2309", Justification = "Optional output defaults are part of the established public API.")]
-    public SavedImageInfo Save(string path, ImageFormat format = ImageFormat.Png, int quality = 85) => format switch
+    public SavedImageInfo Save(string path, ImageFormat format, int quality) => format switch
         {
             ImageFormat.Png => SavePng(path),
             ImageFormat.Jpeg => SaveJpeg(path, quality),
@@ -282,9 +377,9 @@ public class Image : IDisposable
             for (int x = 0; x < bmp.Width; x++)
             {
                 var offset = ((y * bmp.Width) + x) * bmp.BytesPerPixel;
-                var red = pixelBytes[offset];
+                var blue = pixelBytes[offset];
                 var green = pixelBytes[offset + GreenPixelOffset];
-                var blue = pixelBytes[offset + BluePixelOffset];
+                var red = pixelBytes[offset + RedPixelOffset];
                 grayscaleBytes[y, x] = (byte)((red + green + blue) / RgbChannelDivisor);
             }
         }
@@ -305,10 +400,12 @@ public class Image : IDisposable
             for (int x = 0; x < bmp.Width; x++)
             {
                 var offset = ((y * bmp.Width) + x) * bmp.BytesPerPixel;
-                var red = pixelBytes[offset];
+
+                // The bitmap stores each pixel as blue, green then red.
+                var blue = pixelBytes[offset];
                 var green = pixelBytes[offset + GreenPixelOffset];
-                var blue = pixelBytes[offset + BluePixelOffset];
-                rgbBytes[y, x] = new(blue, green, red);
+                var red = pixelBytes[offset + RedPixelOffset];
+                rgbBytes[y, x] = new(red, green, blue);
             }
         }
 
@@ -353,11 +450,25 @@ public class Image : IDisposable
 
     /// <summary>Returns an image scaled uniformly by the specified factor.</summary>
     /// <param name="scale">The factor applied to both dimensions.</param>
+    /// <returns>The scaled image.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Image Scaled(double scale) =>
+        Scaled(scale, true);
+
+    /// <summary>Returns an image scaled uniformly by the specified factor.</summary>
+    /// <param name="scale">The factor applied to both dimensions.</param>
     /// <param name="antiAlias">Whether to use antialiasing while resizing.</param>
     /// <returns>The scaled image.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "SST2309", Justification = "The optional antialiasing default is part of the established public API.")]
-    public Image Scaled(double scale, bool antiAlias = true) => Scaled(scale, scale, antiAlias);
+    public Image Scaled(double scale, bool antiAlias) => Scaled(scale, scale, antiAlias);
+
+    /// <summary>Returns an image scaled by the specified horizontal and vertical factors.</summary>
+    /// <param name="scaleX">The factor applied to the width.</param>
+    /// <param name="scaleY">The factor applied to the height.</param>
+    /// <returns>The scaled image.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Image Scaled(double scaleX, double scaleY) =>
+        Scaled(scaleX, scaleY, true);
 
     /// <summary>Returns an image scaled by the specified horizontal and vertical factors.</summary>
     /// <param name="scaleX">The factor applied to the width.</param>
@@ -365,17 +476,34 @@ public class Image : IDisposable
     /// <param name="antiAlias">Whether to use antialiasing while resizing.</param>
     /// <returns>The scaled image.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "SST2309", Justification = "The optional antialiasing default is part of the established public API.")]
-    public Image Scaled(double scaleX, double scaleY, bool antiAlias = true) => Resized((int)(scaleX * Width), (int)(scaleY * Height), antiAlias);
+    public Image Scaled(double scaleX, double scaleY, bool antiAlias) => Resized((int)(scaleX * Width), (int)(scaleY * Height), antiAlias);
+
+    /// <summary>Returns an image resized to the specified dimensions.</summary>
+    /// <param name="newWidth">The output width in pixels.</param>
+    /// <param name="newHeight">The output height in pixels.</param>
+    /// <returns>The resized image.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Image Resized(int newWidth, int newHeight) =>
+        Resized(newWidth, newHeight, true);
 
     /// <summary>Returns an image resized to the specified dimensions.</summary>
     /// <param name="newWidth">The output width in pixels.</param>
     /// <param name="newHeight">The output height in pixels.</param>
     /// <param name="antiAlias">Whether to use antialiasing while resizing.</param>
     /// <returns>The resized image.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "SST2309", Justification = "The optional antialiasing default is part of the established public API.")]
-    public Image Resized(int newWidth, int newHeight, bool antiAlias = true)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Image Resized(int newWidth, int newHeight, bool antiAlias) => Resized(newWidth, newHeight, antiAlias, _limits);
+
+    /// <summary>Returns an image resized to the specified dimensions, within limits of its own.</summary>
+    /// <param name="newWidth">The output width in pixels.</param>
+    /// <param name="newHeight">The output height in pixels.</param>
+    /// <param name="antiAlias">Whether to use antialiasing while resizing.</param>
+    /// <param name="limits">The limits, or <see langword="null"/> to follow <see cref="PlotResourceLimits.Default"/>.</param>
+    /// <returns>The resized image.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The image would have too many pixels.</exception>
+    public Image Resized(int newWidth, int newHeight, bool antiAlias, PlotResourceLimits? limits)
     {
+        (limits ?? PlotResourceLimits.Default).ThrowIfTooManyPixels(newWidth, newHeight, nameof(newWidth));
         PixelRect newRect = new(0, newWidth, newHeight, 0);
 
         using var paint = Paint.NewDisposablePaint();
@@ -385,20 +513,41 @@ public class Image : IDisposable
         Drawing.DrawImage(targetCanvas, SKImage, newRect, paint);
 
         targetCanvas.Flush();
-        return new(targetBitmap);
+        return new(targetBitmap, limits);
     }
+
+    /// <summary>Writes encoded image bytes to a file.</summary>
+    /// <param name="path">The destination path.</param>
+    /// <param name="bytes">The encoded image.</param>
+    /// <returns>Information about the saved file.</returns>
+    internal static SavedImageInfo Write(string path, byte[] bytes)
+    {
+        File.WriteAllBytes(path, bytes);
+        return new(path, bytes.Length);
+    }
+
+    /// <summary>Converts a Skia alpha type.</summary>
+    /// <param name="alphaType">The Skia alpha type.</param>
+    /// <returns>The matching alpha type, or unknown.</returns>
+    internal static AlphaType ToAlphaType(SKAlphaType alphaType) => alphaType switch
+    {
+        SKAlphaType.Opaque => AlphaType.Opaque,
+        SKAlphaType.Premul => AlphaType.Premultiplied,
+        SKAlphaType.Unpremul => AlphaType.Unpremultiplied,
+        _ => AlphaType.Unknown
+    };
 
     /// <summary>Releases managed image resources.</summary>
     /// <param name="disposing"><see langword="true"/> when called by <see cref="Dispose()"/>.</param>
     protected virtual void Dispose(bool disposing)
     {
-        if (_isDisposed || !disposing)
+        if (_state.IsDisposed || !disposing)
         {
             return;
         }
 
         SKImage.Dispose();
-        _isDisposed = true;
+        _state = _state with { IsDisposed = true };
     }
 
     /// <summary>Creates bitmap-encoded bytes from a Skia image.</summary>
@@ -449,15 +598,33 @@ public class Image : IDisposable
 
     /// <summary>Decodes a picture file.</summary>
     /// <param name="bytes">The contents of the file.</param>
+    /// <param name="limits">The limits, or <see langword="null"/> to follow the default.</param>
     /// <returns>The image.</returns>
     /// <exception cref="ArgumentException">The bytes are not a picture that can be read.</exception>
-    private static SKImage Decode(byte[] bytes) =>
-        SKImage.FromEncodedData(bytes) ?? throw new ArgumentException("The data is not a picture that can be read.", nameof(bytes));
+    /// <exception cref="ArgumentOutOfRangeException">The picture has too many pixels.</exception>
+    private static SKImage Decode(byte[] bytes, PlotResourceLimits? limits)
+    {
+        var effective = limits ?? PlotResourceLimits.Default;
+        var image = SKImage.FromEncodedData(bytes) ?? throw new ArgumentException("The data is not a picture that can be read.", nameof(bytes));
+
+        // A small file can claim a huge picture; the pixels are only unpacked when first read, so it is refused before then.
+        try
+        {
+            effective.ThrowIfTooManyPixels(image.Width, image.Height, nameof(bytes));
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            image.Dispose();
+            throw;
+        }
+
+        return image;
+    }
 
     /// <summary>Reports that SkiaSharp could not copy pixels.</summary>
     /// <param name="succeeded">Whether it could.</param>
     /// <exception cref="InvalidOperationException">SkiaSharp could not copy the pixels.</exception>
-    [ExcludeFromCodeCoverage(Justification = "SkiaSharp only fails to copy pixels when its graphics device is lost, which a test cannot cause.")]
+    [ExcludeFromCodeCoverage]
     private static void RequireSuccess(bool succeeded)
     {
         if (succeeded)

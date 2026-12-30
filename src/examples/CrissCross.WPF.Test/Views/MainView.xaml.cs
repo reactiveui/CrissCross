@@ -2,7 +2,6 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Windows;
 using ReactiveUI;
 using Splat;
 
@@ -18,15 +17,8 @@ public partial class MainView
     public MainView()
     {
         InitializeComponent();
-        Loaded += OnLoaded;
-    }
 
-    /// <summary>Binds the buttons to the view model commands when the view first loads.</summary>
-    /// <param name="sender">The event source.</param>
-    /// <param name="e">The event data.</param>
-    private void OnLoaded(object sender, RoutedEventArgs e)
-    {
-        Loaded -= OnLoaded;
+        // Activation follows the load event, so it has to be asked for before this loads.
         _ = this.WhenActivated(d =>
         {
             ViewModel ??= AppLocator.Current.GetService<MainViewModel>();

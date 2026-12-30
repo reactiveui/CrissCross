@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using Microsoft.UI.Xaml.Markup;
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WinUI.UI.Controls;
 #else
@@ -23,23 +25,12 @@ namespace CrissCross.WinUI.UI.Controls;
 /// &lt;/controls:FluentWindow&gt;
 /// </code>
 /// </example>
+[ContentProperty(Name = nameof(Content))]
 [DebuggerDisplay("{GetType().Name,nq}: {Name}")]
-public class FluentWindow : Window
+public partial class FluentWindow : Microsoft.UI.Xaml.Window, IFluentWindow
 {
-    /// <summary>The width of a new window.</summary>
-    private const double FluentWidth = 970;
-
-    /// <summary>The height of a new window.</summary>
-    private const double FluentHeight = 600;
-
-    /// <summary>The smallest width of a new window.</summary>
-    private const double FluentMinWidth = 518;
-
-    /// <summary>The smallest height of a new window.</summary>
-    private const double FluentMinHeight = 320;
-
-    /// <summary>Whether the content is shown, so that the window can take its corners and material.</summary>
-    private bool _isLoaded;
+    /// <summary>What has happened to the window.</summary>
+    private FluentWindowState _fluent;
 
     /// <summary>Initializes a new instance of the <see cref="FluentWindow"/> class.</summary>
     public FluentWindow()
@@ -47,129 +38,67 @@ public class FluentWindow : Window
     {
     }
 
-    /// <summary>Initializes a new instance of the <see cref="FluentWindow"/> class with its own root.</summary>
-    /// <param name="chrome">The control that shows the content of the window.</param>
-    protected FluentWindow(WindowChrome chrome)
-        : base(chrome)
+    /// <summary>Initializes a new instance of the <see cref="FluentWindow"/> class with a chrome of a derived window.</summary>
+    /// <param name="chrome">The control at the root of the window.</param>
+    protected FluentWindow(IWindowChrome chrome)
     {
-        MinWidth = FluentMinWidth;
-        MinHeight = FluentMinHeight;
-        Width = FluentWidth;
-        Height = FluentHeight;
+        ArgumentExceptionHelper.ThrowIfNull(chrome);
+
+        Chrome = chrome;
+        Frame.Attach();
+        FluentWindows.SetDefaultSize(Frame);
         HideTitleBar();
-        chrome.Loaded += OnChromeLoaded;
+        chrome.Element.Loaded += OnChromeLoaded;
     }
 
-    /// <summary>Gets or sets the shape of the window corners. The default is round.</summary>
-    public WindowCornerPreference WindowCornerPreference
+    /// <summary>Gets the control at the root of the window.</summary>
+    public IWindowChrome Chrome { get; }
+
+    /// <summary>Gets or sets the background of the window.</summary>
+    public Brush? Background
     {
-        get;
-        set
-        {
-            var oldValue = field;
-            if (oldValue == value)
-            {
-                return;
-            }
-
-            field = value;
-            OnCornerPreferenceChanged(oldValue, value);
-        }
-    } = WindowCornerPreference.Round;
-
-    /// <summary>Gets or sets the material behind the content. The default is none.</summary>
-    /// <remarks>A material needs <see cref="ExtendsContentIntoTitleBar"/>. High contrast shows no material.</remarks>
-    public WindowBackdropType WindowBackdropType
-    {
-        get;
-        set
-        {
-            var oldValue = field;
-            if (oldValue == value)
-            {
-                return;
-            }
-
-            field = value;
-            OnBackdropTypeChanged(oldValue, value);
-        }
-    } = WindowBackdropType.None;
-
-    /// <summary>Gets or sets a value indicating whether a material may extend into the title bar.</summary>
-    /// <remarks>The window never shows the title bar of Windows, whatever the value is.</remarks>
-    public new bool ExtendsContentIntoTitleBar
-    {
-        get;
-        set
-        {
-            var oldValue = field;
-            if (oldValue == value)
-            {
-                return;
-            }
-
-            field = value;
-            OnExtendsContentIntoTitleBarChanged(oldValue, value);
-        }
+        get => Chrome.Element.Background;
+        set => Chrome.Element.Background = value;
     }
 
-    /// <summary>Applies the shape of the window corners once the window shows its content.</summary>
-    /// <param name="oldValue">The earlier shape.</param>
-    /// <param name="newValue">The new shape.</param>
-    protected virtual void OnCornerPreferenceChanged(WindowCornerPreference oldValue, WindowCornerPreference newValue)
+    /// <summary>Gets or sets the content of the window.</summary>
+    public new UIElement? Content
     {
-        if (!_isLoaded)
-        {
-            return;
-        }
-
-        _ = WindowBackdrop.ApplyCornerPreference(this, newValue);
+        get => Chrome.Element.Content as UIElement;
+        set => Chrome.Element.Content = value;
     }
 
-    /// <summary>Applies the material once the window shows its content.</summary>
-    /// <param name="oldValue">The earlier material.</param>
+    /// <inheritdoc/>
+    string ICanShowMessages.Owner => Name;
+
+    /// <summary>Extends the content into the title bar.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    protected void HideTitleBar() => Frame.HideTitleBar();
+
+    /// <summary>Applies new corners to the window.</summary>
+    /// <param name="oldValue">The previous corners.</param>
+    /// <param name="newValue">The new corners.</param>
+    protected virtual void OnCornerPreferenceChanged(WindowCornerPreference oldValue, WindowCornerPreference newValue) =>
+        FluentWindows.ApplyCorners(this, _fluent.IsLoaded, newValue);
+
+    /// <summary>Applies a new backdrop material to the window.</summary>
+    /// <param name="oldValue">The previous material.</param>
     /// <param name="newValue">The new material.</param>
-    /// <exception cref="InvalidOperationException">The window has a material but not <see cref="ExtendsContentIntoTitleBar"/>.</exception>
-    protected virtual void OnBackdropTypeChanged(WindowBackdropType oldValue, WindowBackdropType newValue)
-    {
-        if (!_isLoaded)
-        {
-            return;
-        }
+    protected virtual void OnBackdropTypeChanged(WindowBackdropType oldValue, WindowBackdropType newValue) =>
+        FluentWindows.ApplyBackdrop(this, Chrome.Element, _fluent.IsLoaded, ExtendsContentIntoTitleBar, newValue);
 
-        if (newValue == WindowBackdropType.None || ApplicationThemeManager.GetAppTheme() == ApplicationTheme.HighContrast)
-        {
-            _ = WindowBackdrop.RemoveBackdrop(this);
-            Chrome.ClearValue(Microsoft.UI.Xaml.Controls.Control.BackgroundProperty);
-            return;
-        }
-
-        if (!ExtendsContentIntoTitleBar)
-        {
-            throw new InvalidOperationException(
-                $"Cannot apply backdrop effect if {nameof(ExtendsContentIntoTitleBar)} is false.");
-        }
-
-        if (!WindowBackdrop.IsSupported(newValue) || !WindowBackdrop.RemoveBackground(this))
-        {
-            return;
-        }
-
-        _ = WindowBackdrop.ApplyBackdrop(this, newValue);
-    }
-
-    /// <summary>Hides the title bar of Windows.</summary>
-    /// <param name="oldValue">The earlier value.</param>
-    /// <param name="newValue">The new value. Both values hide the title bar.</param>
+    /// <summary>Moves the title bar when the content starts or stops reaching into it.</summary>
+    /// <param name="oldValue">The previous value.</param>
+    /// <param name="newValue">The new value.</param>
     protected virtual void OnExtendsContentIntoTitleBarChanged(bool oldValue, bool newValue) => HideTitleBar();
 
-    /// <summary>Applies the corners and the material when the content is first shown.</summary>
-    /// <param name="sender">The root of the window.</param>
+    /// <summary>Applies the settings once the content is shown.</summary>
+    /// <param name="sender">The content.</param>
     /// <param name="e">The event data.</param>
     private void OnChromeLoaded(object sender, RoutedEventArgs e)
     {
-        Chrome.Loaded -= OnChromeLoaded;
-        _isLoaded = true;
+        Chrome.Element.Loaded -= OnChromeLoaded;
+        _fluent = _fluent with { IsLoaded = true };
         OnCornerPreferenceChanged(default, WindowCornerPreference);
         OnExtendsContentIntoTitleBarChanged(default, ExtendsContentIntoTitleBar);
         OnBackdropTypeChanged(default, WindowBackdropType);

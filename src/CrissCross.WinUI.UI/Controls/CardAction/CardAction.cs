@@ -11,7 +11,7 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Inherited from the ButtonBase interactive card styled according to Fluent Design.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 [TemplateVisualState(GroupName = "IconStates", Name = "IconAndContent")]
 [TemplateVisualState(GroupName = "IconStates", Name = "IconOnly")]
 [TemplateVisualState(GroupName = "IconStates", Name = "NoIcon")]
@@ -34,7 +34,7 @@ public partial class CardAction : Microsoft.UI.Xaml.Controls.Button
         new(null, static (d, _) => ((CardAction)d).UpdateStates()));
 
     /// <summary>Initializes a new instance of the <see cref="CardAction"/> class.</summary>
-    public CardAction() => DefaultStyleKey = typeof(CardAction);
+    public CardAction() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(CardAction));
 
     /// <summary>Gets or sets a value indicating whether gets or sets information whether to display the chevron icon on
     /// the right side of the card.</summary>
@@ -54,10 +54,6 @@ public partial class CardAction : Microsoft.UI.Xaml.Controls.Button
         get => (IconElement)GetValue(IconProperty);
         set => SetValue(IconProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <inheritdoc />
     protected override void OnApplyTemplate()

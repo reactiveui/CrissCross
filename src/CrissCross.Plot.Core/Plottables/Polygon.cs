@@ -9,34 +9,25 @@ namespace CrissCross.Plot.Plottables;
 [System.Diagnostics.DebuggerDisplay("Polygon: {IsEmpty}")]
 public class Polygon : IPlottable, IHasLine, IHasFill, IHasMarker, IHasLegendText
 {
-    /// <summary>The cached axis limits of the polygon coordinates.</summary>
-    private AxisLimits _limits;
+    /// <summary>The points and what follows from them.</summary>
+    private PolygonState _state = new(default, [], false);
 
     /// <summary>Initializes a new instance of the <see cref="Polygon"/> class.</summary>
     /// <param name="coords">The polygon vertex coordinates.</param>
     public Polygon(Coordinates[] coords) => UpdateCoordinates(coords);
 
     /// <summary>Initializes a new instance of the <see cref="Polygon"/> class without coordinates.</summary>
-    private Polygon()
-    {
-        Coordinates = [];
-        IsEmpty = true;
-    }
+    private Polygon() => _state = _state with { IsEmpty = true };
 
     /// <summary>Gets an empty polygon.</summary>
     public static Polygon Empty => new();
 
     /// <summary>Gets whether this polygon contains no coordinates.</summary>
-    public bool IsEmpty { get; private set; }
+    public bool IsEmpty => _state.IsEmpty;
 
     // TODO: replace with a generic data source
     /// <summary>Gets the polygon vertex coordinates.</summary>
-    public Coordinates[] Coordinates { get; private set; } = Array.Empty<Coordinates>();
-
-    /// <summary>Gets or sets the legacy legend label.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2310", Justification = "Retained obsolete alias for source compatibility.")]
-    [Obsolete("use LegendText")]
-    public string Label { get => LegendText; set => LegendText = value; }
+    public Coordinates[] Coordinates => _state.Coordinates;
 
     /// <summary>Gets or sets the text shown for this polygon in the legend.</summary>
     public string LegendText { get; set; } = string.Empty;
@@ -110,33 +101,19 @@ public class Polygon : IPlottable, IHasLine, IHasFill, IHasMarker, IHasLegendTex
     /// <param name="newCoordinates">The new polygon vertex coordinates.</param>
     public void UpdateCoordinates(Coordinates[] newCoordinates)
     {
-        Coordinates = newCoordinates;
-        _limits = AxisLimits.NoLimits;
-        IsEmpty = Coordinates.Length == 0;
-        if (IsEmpty)
+        var limits = AxisLimits.NoLimits;
+        foreach (var coordinate in newCoordinates)
         {
-            return;
+            limits = limits.Expanded(coordinate);
         }
 
-        var minimumX = Coordinates[0].X;
-        var maximumX = Coordinates[0].X;
-        var minimumY = Coordinates[0].Y;
-        var maximumY = Coordinates[0].Y;
-        foreach (var coordinate in Coordinates)
-        {
-            minimumX = Math.Min(minimumX, coordinate.X);
-            maximumX = Math.Max(maximumX, coordinate.X);
-            minimumY = Math.Min(minimumY, coordinate.Y);
-            maximumY = Math.Max(maximumY, coordinate.Y);
-        }
-
-        _limits = new(minimumX, maximumX, minimumY, maximumY);
+        _state = new(limits, newCoordinates, newCoordinates.Length == 0);
     }
 
     /// <summary>Gets the axis limits occupied by this polygon.</summary>
     /// <returns>The cached axis limits.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public AxisLimits GetAxisLimits() => _limits;
+    public AxisLimits GetAxisLimits() => _state.Limits;
 
     /// <summary>Renders this polygon, its outline, and any configured vertex markers.</summary>
     /// <param name="rp">The render context.</param>

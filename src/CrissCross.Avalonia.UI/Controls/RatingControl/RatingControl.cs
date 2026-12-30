@@ -2,11 +2,13 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Media;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -26,7 +28,8 @@ public class RatingControl : TemplatedControl
     /// <summary>Property for <see cref="MaxRating"/>.</summary>
     public static readonly StyledProperty<int> MaxRatingProperty = AvaloniaProperty.Register<RatingControl, int>(
         nameof(MaxRating),
-        5);
+        5,
+        coerce: static (_, value) => RatingScale.StarCount(value));
 
     /// <summary>Property for <see cref="HalfStarEnabled"/>.</summary>
     public static readonly StyledProperty<bool> HalfStarEnabledProperty = AvaloniaProperty.Register<
@@ -65,8 +68,11 @@ public class RatingControl : TemplatedControl
     /// <summary>The outline of a star, shared by every star.</summary>
     private static readonly Geometry Star = Geometry.Parse("M 12,0 L 15,9 L 24,9 L 17,15 L 20,24 L 12,18 L 4,24 L 7,15 L 0,9 L 9,9 Z");
 
-    /// <summary>The template panel that holds the stars.</summary>
-    private global::Avalonia.Controls.StackPanel? _starsPanel;
+    /// <summary>The template part.</summary>
+    private RatingControlState _state;
+
+    /// <summary>Initializes static members of the <see cref="RatingControl"/> class. The control takes the focus, for the arrow keys.</summary>
+    static RatingControl() => FocusableProperty.OverrideDefaultValue<RatingControl>(true);
 
     /// <summary>Gets or sets the rating, in stars. The default is 0. The property setter limits the value to the range from 0 to <see cref="MaxRating"/>.</summary>
     public double Value
@@ -124,23 +130,23 @@ public class RatingControl : TemplatedControl
         set => SetValue(IsReadOnlyProperty, value);
     }
 
-    /// <summary>Works out the rating at a position. Whole ratings and halves both round up, so the star under the pointer is included.</summary>
+    /// <summary>Works out the rating at a position. A half star counts once the pointer is a fifth of the way into it.</summary>
     /// <param name="position">The distance from the left edge of the first star.</param>
     /// <param name="starWidth">The width of a star and the space after it.</param>
+    /// <param name="starCount">The number of stars.</param>
     /// <param name="allowHalves">Whether half stars can be chosen.</param>
-    /// <returns>The rating, which may be out of range.</returns>
-    internal static double GetRating(double position, double starWidth, bool allowHalves)
-    {
-        const double halvesPerStar = 2;
-        var stars = position / starWidth;
-        return allowHalves ? Math.Ceiling(stars * halvesPerStar) / halvesPerStar : Math.Ceiling(stars);
-    }
+    /// <returns>The rating, from zero to the number of stars.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static double GetRating(double position, double starWidth, int starCount, bool allowHalves) =>
+        RatingScale.Units(RatingScale.Percentage(position, starWidth * starCount), starCount, allowHalves) / (double)RatingScale.UnitsPerStar;
 
     /// <summary>Keeps a rating between zero and the largest one.</summary>
     /// <param name="value">The requested rating.</param>
     /// <param name="largest">The largest rating.</param>
     /// <returns>The rating to use.</returns>
-    internal static double CoerceRating(double value, int largest) => double.IsNaN(value) ? 0 : Math.Clamp(value, 0, Math.Max(0, largest));
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static double CoerceRating(double value, int largest) =>
+        RatingScale.Limit(value, largest);
 
     /// <inheritdoc/>
     protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
@@ -149,7 +155,7 @@ public class RatingControl : TemplatedControl
 
         base.OnApplyTemplate(e);
 
-        _starsPanel = e.NameScope.Find<global::Avalonia.Controls.StackPanel>("PART_StarsPanel");
+        _state = new(e.NameScope.Find<global::Avalonia.Controls.StackPanel>("PART_StarsPanel"));
         CreateStars();
     }
 
@@ -186,12 +192,12 @@ public class RatingControl : TemplatedControl
 
         base.OnPointerPressed(e);
 
-        if (IsReadOnly || _starsPanel is null)
+        if (IsReadOnly || _state.StarsPanel is not { } panel)
         {
             return;
         }
 
-        SetCurrentValue(ValueProperty, GetRating(e.GetPosition(_starsPanel).X, StarSize + StarSpacing, HalfStarEnabled));
+        SetCurrentValue(ValueProperty, GetRating(e.GetPosition(panel).X, StarSize + StarSpacing, MaxRating, HalfStarEnabled));
     }
 
     /// <inheritdoc/>
@@ -201,26 +207,48 @@ public class RatingControl : TemplatedControl
 
         base.OnPointerMoved(e);
 
-        if (IsReadOnly || _starsPanel is null || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        if (IsReadOnly || _state.StarsPanel is not { } panel || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
             return;
         }
 
-        SetCurrentValue(ValueProperty, GetRating(e.GetPosition(_starsPanel).X, StarSize + StarSpacing, HalfStarEnabled));
+        SetCurrentValue(ValueProperty, GetRating(e.GetPosition(panel).X, StarSize + StarSpacing, MaxRating, HalfStarEnabled));
+    }
+
+    /// <inheritdoc/>
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        ArgumentExceptionHelper.ThrowIfNull(e);
+
+        base.OnKeyUp(e);
+
+        var direction = e.Key switch
+        {
+            Key.Right or Key.Up => 1,
+            Key.Left or Key.Down => -1,
+            _ => 0,
+        };
+        if (IsReadOnly || direction == 0)
+        {
+            return;
+        }
+
+        SetCurrentValue(ValueProperty, RatingScale.Step(Value, direction, MaxRating, HalfStarEnabled));
+        e.Handled = true;
     }
 
     /// <summary>Creates every star again, after a change to their number, size or colors.</summary>
     private void CreateStars()
     {
-        if (_starsPanel is null)
+        if (_state.StarsPanel is not { } panel)
         {
             return;
         }
 
-        _starsPanel.Children.Clear();
+        panel.Children.Clear();
         for (var i = 0; i < MaxRating; i++)
         {
-            _starsPanel.Children.Add(new global::Avalonia.Controls.Grid
+            panel.Children.Add(new global::Avalonia.Controls.Grid
             {
                 Width = StarSize,
                 Height = StarSize,
@@ -235,14 +263,14 @@ public class RatingControl : TemplatedControl
     /// <summary>Shows as much of each filled star as the rating covers.</summary>
     private void UpdateFill()
     {
-        if (_starsPanel is null)
+        if (_state.StarsPanel is not { } panel)
         {
             return;
         }
 
-        for (var i = 0; i < _starsPanel.Children.Count; i++)
+        for (var i = 0; i < panel.Children.Count; i++)
         {
-            var filled = ((global::Avalonia.Controls.Grid)_starsPanel.Children[i]).Children[^1];
+            var filled = ((global::Avalonia.Controls.Grid)panel.Children[i]).Children[^1];
             var fraction = Math.Clamp(Value - i, 0, 1);
             filled.IsVisible = fraction > 0;
             filled.Clip = fraction < 1 ? new RectangleGeometry(new(0, 0, StarSize * fraction, StarSize)) : null;

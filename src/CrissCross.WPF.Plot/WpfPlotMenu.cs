@@ -7,6 +7,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
@@ -24,11 +25,11 @@ namespace CrissCross.WPF.Plot;
 public class WpfPlotMenu : IPlotMenu
 {
     /// <summary>The control that owns the menu.</summary>
-    private readonly WpfPlotBase _control;
+    private readonly IWpfPlot _control;
 
     /// <summary>Initializes a new instance of the <see cref="WpfPlotMenu"/> class.</summary>
     /// <param name="control">The control that owns the menu.</param>
-    public WpfPlotMenu(WpfPlotBase control)
+    public WpfPlotMenu(IWpfPlot control)
     {
         ArgumentExceptionHelper.ThrowIfNull(control);
         _control = control;
@@ -43,18 +44,16 @@ public class WpfPlotMenu : IPlotMenu
 
     /// <summary>Copies the plot's most recently rendered size to the clipboard.</summary>
     /// <param name="plot">The plot to copy.</param>
+    /// <remarks>The clipboard is left as it is when the plot has not been drawn, or when another program holds the clipboard.</remarks>
     public static void CopyImageToClipboard(PlotModel plot)
     {
         ArgumentExceptionHelper.ThrowIfNull(plot);
-        var lastRenderSize = plot.RenderManager.LastRender.FigureRect.Size;
-        var bytes = plot.GetImageBytes((int)lastRenderSize.Width, (int)lastRenderSize.Height);
-        using MemoryStream stream = new(bytes);
-        BitmapImage bitmap = new();
-        bitmap.BeginInit();
-        bitmap.CacheOption = BitmapCacheOption.OnLoad;
-        bitmap.StreamSource = stream;
-        bitmap.EndInit();
-        Clipboard.SetImage(bitmap);
+        if (!DrawnPlotSize.TryGet(plot, out var width, out var height))
+        {
+            return;
+        }
+
+        _ = TryWriteClipboard(Clipboard.SetImage, plot.GetBitmapImage(width, height));
     }
 
     /// <summary>Creates the default context-menu items.</summary>
@@ -104,67 +103,25 @@ public class WpfPlotMenu : IPlotMenu
     /// <inheritdoc/>
     public void ShowContextMenu(Pixel pixel)
     {
-        var plot = _control.GetPlotAtPixel(pixel);
-        if (plot is null || ContextMenuItems.Count == 0)
+        if (PlotMenuOperations.PlotForMenu(_control, ContextMenuItems.Count, pixel) is not { } plot)
         {
             return;
         }
 
-        var menu = GetContextMenu(plot);
-        menu.PlacementTarget = _control;
-        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
-        menu.IsOpen = true;
+        PlaceAtPointer(GetContextMenu(plot), _control.Host).IsOpen = true;
     }
 
     /// <summary>Prompts for an image file and saves the plot.</summary>
     /// <param name="plot">The plot to save.</param>
-    public void OpenSaveImageDialog(PlotModel plot)
-    {
-        SaveFileDialog dialog = new()
-        {
-            FileName = DefaultSaveImageFilename,
-            Filter = "PNG Files (*.png)|*.png"
-                     + "|JPEG Files (*.jpg, *.jpeg)|*.jpg;*.jpeg"
-                     + "|BMP Files (*.bmp)|*.bmp"
-                     + "|WebP Files (*.webp)|*.webp"
-                     + "|SVG Files (*.svg)|*.svg"
-                     + "|All files (*.*)|*.*",
-        };
-
-        if (dialog.ShowDialog() is not true || string.IsNullOrEmpty(dialog.FileName))
-        {
-            return;
-        }
-
-        ImageFormat format;
-        try
-        {
-            format = ImageFormats.FromFilename(dialog.FileName);
-        }
-        catch (ArgumentException)
-        {
-            _ = MessageBox.Show("Unsupported image file format", "ERROR", MessageBoxButton.OK, MessageBoxImage.Error);
-            return;
-        }
-
-        try
-        {
-            var lastRenderSize = plot.RenderManager.LastRender.FigureRect.Size;
-            _ = plot.Save(dialog.FileName, (int)lastRenderSize.Width, (int)lastRenderSize.Height, format);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
-        {
-            _ = MessageBox.Show($"Image save failed: {exception.Message}", "ERROR", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-    }
+    [ExcludeFromCodeCoverage]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void OpenSaveImageDialog(PlotModel plot) =>
+        SaveChosenImage(plot, DefaultSaveImageFilename, PromptForImagePath, ShowError);
 
     /// <summary>Autoscales the plot and refreshes the control.</summary>
     /// <param name="plot">The plot to autoscale.</param>
-    public void Autoscale(PlotModel plot)
-    {
-        plot.Axes.AutoScale();
-        _control.Refresh();
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Autoscale(PlotModel plot) => PlotMenuOperations.Autoscale(_control, plot);
 
     /// <summary>Opens the plot in an interactive window.</summary>
     /// <param name="plot">The plot to display.</param>
@@ -175,11 +132,8 @@ public class WpfPlotMenu : IPlotMenu
     }
 
     /// <inheritdoc/>
-    public void Reset()
-    {
-        Clear();
-        ContextMenuItems.AddRange(GetDefaultContextMenuItems());
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Reset() => PlotMenuOperations.Reset(ContextMenuItems, GetDefaultContextMenuItems());
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -187,11 +141,90 @@ public class WpfPlotMenu : IPlotMenu
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [SuppressMessage("Naming", "SST1313:Use camel case parameter names", Justification = "Preserve the existing parameter name for named arguments.")]
-    [SuppressMessage("Naming", "SST1318:Match base member parameter names", Justification = "Preserve the existing parameter name for named arguments.")]
-    public void Add(string Label, Action<PlotModel> action) => ContextMenuItems.Add(new() { Label = Label, OnInvoke = action });
+    public void Add(string label, Action<PlotModel> action) => PlotMenuOperations.Add(ContextMenuItems, label, action);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void AddSeparator() => ContextMenuItems.Add(new() { IsSeparator = true });
+    public void AddSeparator() => PlotMenuOperations.AddSeparator(ContextMenuItems);
+
+    /// <summary>Writes to the clipboard, and reports whether that worked.</summary>
+    /// <typeparam name="T">The kind of value written.</typeparam>
+    /// <param name="write">Writes the value to the clipboard.</param>
+    /// <param name="value">The value to write.</param>
+    /// <returns>False if the clipboard refused, for example while another program holds it.</returns>
+    internal static bool TryWriteClipboard<T>(Action<T> write, T value)
+    {
+        try
+        {
+            write(value);
+            return true;
+        }
+        catch (ExternalException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Saves a plot to the file that the user chooses, and reports a failure.</summary>
+    /// <param name="plot">The plot to save.</param>
+    /// <param name="fileName">The file name offered at first.</param>
+    /// <param name="prompt">Asks for a path, given the file name; returns null if the user cancels.</param>
+    /// <param name="showError">Shows a failure message.</param>
+    internal static void SaveChosenImage(PlotModel plot, string fileName, Func<string, string?> prompt, Action<string> showError)
+    {
+        if (prompt(fileName) is not { } path || PlotMenuOperations.SaveImage(plot, path) is not { } error)
+        {
+            return;
+        }
+
+        showError(error);
+    }
+
+    /// <summary>Creates the save dialog for a plot image without showing it.</summary>
+    /// <param name="fileName">The file name offered at first.</param>
+    /// <returns>The dialog.</returns>
+    internal static SaveFileDialog CreateSaveDialog(string fileName) => new()
+    {
+        FileName = fileName,
+        Filter = "PNG Files (*.png)|*.png"
+                 + "|JPEG Files (*.jpg, *.jpeg)|*.jpg;*.jpeg"
+                 + "|BMP Files (*.bmp)|*.bmp"
+                 + "|WebP Files (*.webp)|*.webp"
+                 + "|SVG Files (*.svg)|*.svg"
+                 + "|All files (*.*)|*.*",
+    };
+
+    /// <summary>Reads the outcome of the save dialog.</summary>
+    /// <param name="result">The dialog result.</param>
+    /// <param name="fileName">The dialog's file name.</param>
+    /// <returns>The chosen path, or null if the user cancels.</returns>
+    internal static string? ChosenPath(bool? result, string fileName) =>
+        result is true && !string.IsNullOrEmpty(fileName) ? fileName : null;
+
+    /// <summary>Places a context menu where the pointer is, without opening it.</summary>
+    /// <param name="menu">The menu to place.</param>
+    /// <param name="target">The control that the menu belongs to.</param>
+    /// <returns>The same menu, placed.</returns>
+    internal static ContextMenu PlaceAtPointer(ContextMenu menu, UIElement target)
+    {
+        menu.PlacementTarget = target;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+        return menu;
+    }
+
+    /// <summary>Asks the user where to save an image.</summary>
+    /// <param name="fileName">The file name offered at first.</param>
+    /// <returns>The chosen path, or null if the user cancels.</returns>
+    [ExcludeFromCodeCoverage]
+    private static string? PromptForImagePath(string fileName)
+    {
+        var dialog = CreateSaveDialog(fileName);
+        return ChosenPath(dialog.ShowDialog(), dialog.FileName);
+    }
+
+    /// <summary>Shows an error message.</summary>
+    /// <param name="message">The message.</param>
+    [ExcludeFromCodeCoverage]
+    private static void ShowError(string message) =>
+        _ = MessageBox.Show(message, "ERROR", MessageBoxButton.OK, MessageBoxImage.Error);
 }

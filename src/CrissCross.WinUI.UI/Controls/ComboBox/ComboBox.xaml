@@ -257,8 +257,8 @@
                   <Storyboard>
                     <SplitOpenThemeAnimation
                       ClosedTargetName="ContentPresenter"
-                      OffsetFromCenter="{Binding TemplateSettings.DropDownOffset, RelativeSource={RelativeSource TemplatedParent}}"
-                      OpenedLength="{Binding TemplateSettings.DropDownOpenedHeight, RelativeSource={RelativeSource TemplatedParent}}"
+                      OffsetFromCenter="{Binding Path=TemplateSettings.DropDownOffset, RelativeSource={RelativeSource TemplatedParent}}"
+                      OpenedLength="{Binding Path=TemplateSettings.DropDownOpenedHeight, RelativeSource={RelativeSource TemplatedParent}}"
                       OpenedTargetName="PopupBorder"
                     />
                     <DoubleAnimation Storyboard.TargetName="ChevronRotation" Storyboard.TargetProperty="Angle" To="180" Duration="0:0:0.167" />
@@ -268,8 +268,8 @@
                   <Storyboard>
                     <SplitCloseThemeAnimation
                       ClosedTargetName="ContentPresenter"
-                      OffsetFromCenter="{Binding TemplateSettings.DropDownOffset, RelativeSource={RelativeSource TemplatedParent}}"
-                      OpenedLength="{Binding TemplateSettings.DropDownOpenedHeight, RelativeSource={RelativeSource TemplatedParent}}"
+                      OffsetFromCenter="{Binding Path=TemplateSettings.DropDownOffset, RelativeSource={RelativeSource TemplatedParent}}"
+                      OpenedLength="{Binding Path=TemplateSettings.DropDownOpenedHeight, RelativeSource={RelativeSource TemplatedParent}}"
                       OpenedTargetName="PopupBorder"
                     />
                     <DoubleAnimation Storyboard.TargetName="ChevronRotation" Storyboard.TargetProperty="Angle" To="0" Duration="0:0:0.167" />
@@ -365,7 +365,7 @@
               Header="{TemplateBinding Header}"
               PlaceholderText="{TemplateBinding PlaceholderText}"
               Style="{TemplateBinding TextBoxStyle}"
-              Text="{Binding Text, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+              Text="{Binding Path=Text, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
               Visibility="Collapsed"
             />
             <Border
@@ -421,7 +421,7 @@
               >
                 <ScrollViewer
                   x:Name="ScrollViewer"
-                  MinWidth="{Binding TemplateSettings.DropDownContentMinWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                  MinWidth="{Binding Path=TemplateSettings.DropDownContentMinWidth, RelativeSource={RelativeSource TemplatedParent}}"
                   AutomationProperties.AccessibilityView="Raw"
                   BringIntoViewOnFocusChange="{TemplateBinding ScrollViewer.BringIntoViewOnFocusChange}"
                   Foreground="{TemplateBinding Foreground}"
@@ -480,7 +480,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="controls:ComboBox">
-          <Grid x:Name="LayoutRoot">
+          <Grid x:DataType="controls:ComboBox" x:Name="LayoutRoot">
             <VisualStateManager.VisualStateGroups>
               <VisualStateGroup x:Name="CommonStates">
                 <VisualState x:Name="Normal" />

@@ -25,7 +25,7 @@ namespace CrissCross.WPF.UI.Markup;
 [TypeConverter(typeof(DynamicResourceExtensionConverter))]
 [ContentProperty(nameof(ResourceKey))]
 [MarkupExtensionReturnType(typeof(object))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class ThemeResourceExtension : DynamicResourceExtension
 {
     /// <summary>Initializes a new instance of the <see cref="ThemeResourceExtension"/> class.</summary>
@@ -43,8 +43,4 @@ public class ThemeResourceExtension : DynamicResourceExtension
 
         ResourceKey = resourceKey.ToString();
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

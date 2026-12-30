@@ -2,7 +2,10 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
+using System.Windows.Input;
 using Avalonia;
+using Avalonia.Input;
 using AvaloniaInteractivity = global::Avalonia.Interactivity;
 using RoutedEventArgs = global::Avalonia.Interactivity.RoutedEventArgs;
 
@@ -17,7 +20,7 @@ namespace CrissCross.Avalonia.UI.Controls;
 /// <see cref="Password"/> and the text always hold the plain password.
 /// </summary>
 [System.Diagnostics.DebuggerDisplay("PasswordBox: IsPasswordRevealed = {IsPasswordRevealed}")]
-public class PasswordBox : TextBox
+public partial class PasswordBox : global::Avalonia.Controls.TextBox, IIconTextBox
 {
     /// <summary>Property for <see cref="Password"/>.</summary>
     public static readonly StyledProperty<string> PasswordProperty = AvaloniaProperty.Register<PasswordBox, string>(
@@ -48,11 +51,45 @@ public class PasswordBox : TextBox
             nameof(PasswordChanged),
             AvaloniaInteractivity.RoutingStrategies.Bubble);
 
+    /// <summary>Property for <see cref="Icon"/>.</summary>
+    public static readonly StyledProperty<object?> IconProperty = TextBox.IconProperty.AddOwner<PasswordBox>();
+
+    /// <summary>Property for <see cref="IconPlacement"/>.</summary>
+    public static readonly StyledProperty<ElementPlacement> IconPlacementProperty = TextBox.IconPlacementProperty.AddOwner<PasswordBox>();
+
+    /// <summary>Property for <see cref="PlaceholderText"/>.</summary>
+    public static new readonly StyledProperty<string?> PlaceholderTextProperty = global::Avalonia.Controls.TextBox.PlaceholderTextProperty;
+
+    /// <summary>Property for <see cref="PlaceholderEnabled"/>.</summary>
+    public static readonly StyledProperty<bool> PlaceholderEnabledProperty = TextBox.PlaceholderEnabledProperty.AddOwner<PasswordBox>();
+
+    /// <summary>Property for <see cref="CurrentPlaceholderEnabled"/>.</summary>
+    public static readonly StyledProperty<bool> CurrentPlaceholderEnabledProperty = TextBox.CurrentPlaceholderEnabledProperty.AddOwner<PasswordBox>();
+
+    /// <summary>Property for <see cref="ClearButtonEnabled"/>.</summary>
+    public static readonly StyledProperty<bool> ClearButtonEnabledProperty = TextBox.ClearButtonEnabledProperty.AddOwner<PasswordBox>();
+
+    /// <summary>Property for <see cref="ShowClearButton"/>.</summary>
+    public static readonly StyledProperty<bool> ShowClearButtonProperty = TextBox.ShowClearButtonProperty.AddOwner<PasswordBox>();
+
+    /// <summary>Property for <see cref="IsTextSelectionEnabled"/>.</summary>
+    public static readonly StyledProperty<bool> IsTextSelectionEnabledProperty = TextBox.IsTextSelectionEnabledProperty.AddOwner<PasswordBox>();
+
+    /// <summary>Property for <see cref="TemplateButtonCommand"/>.</summary>
+    public static readonly StyledProperty<ICommand?> TemplateButtonCommandProperty = TextBox.TemplateButtonCommandProperty.AddOwner<PasswordBox>();
+
     /// <summary>The character shown for each character of the password unless another is chosen.</summary>
     private const char DefaultPasswordChar = '\u25CF';
 
     /// <summary>Initializes static members of the <see cref="PasswordBox"/> class.</summary>
     static PasswordBox() => PasswordCharProperty.OverrideDefaultValue<PasswordBox>(DefaultPasswordChar);
+
+    /// <summary>Initializes a new instance of the <see cref="PasswordBox"/> class.</summary>
+    public PasswordBox()
+    {
+        TemplateButtonCommand = ReactiveCommand.Create<string?>(OnTemplateButtonClick);
+        CurrentPlaceholderEnabled = PlaceholderEnabled;
+    }
 
     /// <summary>Occurs when the password changes, from typing or from code.</summary>
     public event EventHandler<AvaloniaInteractivity.RoutedEventArgs>? PasswordChanged
@@ -99,14 +136,18 @@ public class PasswordBox : TextBox
     /// <inheritdoc />
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
+        ArgumentExceptionHelper.ThrowIfNull(change);
         base.OnPropertyChanged(change);
 
-        if (change is null)
+        if (change.Property == TextProperty)
         {
-            return;
+            OnTextChanged();
         }
-
-        if (change.Property == PasswordProperty)
+        else if (change.Property == PlaceholderEnabledProperty)
+        {
+            OnPlaceholderEnabledChanged();
+        }
+        else if (change.Property == PasswordProperty)
         {
             OnPasswordChanged();
         }
@@ -116,11 +157,12 @@ public class PasswordBox : TextBox
         }
     }
 
-    /// <inheritdoc />
-    protected override void OnTextChanged()
+    /// <summary>Called when text changes.</summary>
+    protected virtual void OnTextChanged()
     {
         SetCurrentValue(PasswordProperty, Text ?? string.Empty);
-        base.OnTextChanged();
+        SetPlaceholderTextVisibility();
+        RevealClearButton();
     }
 
     /// <summary>Copies a changed password to the text and raises <see cref="PasswordChanged"/>.</summary>
@@ -130,12 +172,13 @@ public class PasswordBox : TextBox
         RaiseEvent(new(PasswordChangedEvent));
     }
 
-    /// <inheritdoc />
-    protected override void OnTemplateButtonClick(string? parameter)
+    /// <summary>Triggered by clicking a button in the control template.</summary>
+    /// <param name="parameter">The parameter. <c>reveal</c> shows or hides the password.</param>
+    protected virtual void OnTemplateButtonClick(string? parameter)
     {
         if (parameter != "reveal")
         {
-            base.OnTemplateButtonClick(parameter);
+            OnClearButtonClick();
             return;
         }
 

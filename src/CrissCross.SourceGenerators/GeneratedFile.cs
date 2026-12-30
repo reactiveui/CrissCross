@@ -7,4 +7,4 @@ namespace CrissCross.SourceGenerators;
 /// <summary>A file to add to the compilation. Equal files compare equal, so an unrelated edit adds nothing.</summary>
 /// <param name="HintName">The unique file name.</param>
 /// <param name="Source">The source text.</param>
-internal sealed record GeneratedFile(string HintName, string Source);
+internal readonly record struct GeneratedFile(string HintName, string Source);

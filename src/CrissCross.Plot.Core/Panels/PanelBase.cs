@@ -1,9 +1,11 @@
 // Copyright (c) ReactiveUI and Contributors. All rights reserved.
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
+using CrissCross.Plot.LayoutEngines;
+
 namespace CrissCross.Plot.Panels;
 
-/// <summary>Provides common visibility, sizing, and geometry behavior for plot panels.</summary>
+/// <summary>A base for a panel of your own, with visibility, sizing and geometry.</summary>
 [System.Diagnostics.DebuggerDisplay("PanelBase: {IsVisible}")]
 public abstract class PanelBase : IPanel
 {
@@ -40,28 +42,6 @@ public abstract class PanelBase : IPanel
     /// <param name="paint">The paint object used to measure panel contents.</param>
     /// <returns>The rectangle for the panel.</returns>
     /// <exception cref="ArgumentOutOfRangeException">An argument is outside its allowed range.</exception>
-    public PixelRect GetPanelRect(PixelRect dataRect, float size, float offset, Paint paint) => Edge switch
-    {
-        Edge.Left => new(
-            left: dataRect.Left - size - offset,
-            right: dataRect.Left - offset,
-            bottom: dataRect.Bottom,
-            top: dataRect.Top),
-        Edge.Right => new(
-            left: dataRect.Right + offset,
-            right: dataRect.Right + size + offset,
-            bottom: dataRect.Bottom,
-            top: dataRect.Top),
-        Edge.Bottom => new(
-            left: dataRect.Left,
-            right: dataRect.Right,
-            bottom: dataRect.Bottom + size + offset,
-            top: dataRect.Bottom + offset),
-        Edge.Top => new(
-            left: dataRect.Left,
-            right: dataRect.Right,
-            bottom: dataRect.Top - offset,
-            top: dataRect.Top - size - offset),
-        _ => throw new ArgumentOutOfRangeException(nameof(Edge), Edge, "Unknown plot edge.")
-    };
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public PixelRect GetPanelRect(PixelRect dataRect, float size, float offset, Paint paint) => LayoutPanels.GetRect(Edge, dataRect, size, offset);
 }

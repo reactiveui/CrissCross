@@ -44,6 +44,6 @@ internal static class IndicatorBorder
             return hoverThickness;
         }
 
-        return isFocused ? ButtonBorderGeometry.GetFocusThickness(hoverThickness) : default;
+        return isFocused ? ButtonOutline.Focused(hoverThickness) : default;
     }
 }

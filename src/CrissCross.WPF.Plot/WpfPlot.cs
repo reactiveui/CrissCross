@@ -1,10 +1,15 @@
 // Copyright (c) ReactiveUI and Contributors. All rights reserved.
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
+using System.Runtime.CompilerServices;
 using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
 using SkiaSharp;
 using SkiaSharp.Views.Desktop;
 using SkiaSharp.Views.WPF;
+using PlotCursor = CrissCross.Plot.Cursor;
+using PlotModel = CrissCross.Plot.Plot;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.Plot;
@@ -17,10 +22,13 @@ namespace CrissCross.WPF.Plot;
 [System.ComponentModel.ToolboxItem(true)]
 [System.ComponentModel.DesignTimeVisible(true)]
 [TemplatePart(Name = PartSKElement, Type = typeof(SKElement))]
-public class WpfPlot : WpfPlotBase
+public partial class WpfPlot : System.Windows.Controls.Control, IWpfPlot
 {
     /// <summary>The name of the rendering element in the control template.</summary>
     private const string PartSKElement = "PART_SKElement";
+
+    /// <summary>The lazily initialized input processor.</summary>
+    private Interactivity.UserInputProcessor? _inputProcessor;
 
     /// <summary>The current template's rendering element.</summary>
     private SKElement? _renderElement;
@@ -28,52 +36,48 @@ public class WpfPlot : WpfPlotBase
     /// <summary>Initializes static metadata for the control.</summary>
     static WpfPlot() => DefaultStyleKeyProperty.OverrideMetadata(typeof(WpfPlot), new FrameworkPropertyMetadata(typeof(WpfPlot)));
 
-    /// <inheritdoc/>
-    public override GRContext? GRContext => null;
+    /// <summary>Initializes a new instance of the <see cref="WpfPlot"/> class.</summary>
+    public WpfPlot()
+    {
+        Plot = new() { PlotControl = this };
+        Multiplot = new Multiplot(Plot);
+        DisplayScale = DetectDisplayScale();
+        Focusable = true;
+        Redraw = WpfPlotOperations.CreateRedraw(Dispatcher, Refresh);
+    }
 
     /// <inheritdoc/>
-    protected override FrameworkElement PlotFrameworkElement => _renderElement ?? throw new InvalidOperationException("The plot template has not been applied.");
+    public virtual GRContext? GRContext => null;
+
+    /// <summary>Gets or sets a value indicating whether a menu was created or assigned, so that a null menu stays off.</summary>
+    private bool IsMenuAssigned { get; set; }
 
     /// <inheritdoc/>
     public override void OnApplyTemplate()
     {
-        if (_renderElement is not null)
-        {
-            _renderElement.PaintSurface -= OnPaintSurface;
-            _renderElement.MouseDown -= SKElement_MouseDown;
-            _renderElement.MouseUp -= SKElement_MouseUp;
-            _renderElement.MouseMove -= SKElement_MouseMove;
-            _renderElement.MouseWheel -= SKElement_MouseWheel;
-            _renderElement.KeyDown -= SKElement_KeyDown;
-            _renderElement.KeyUp -= SKElement_KeyUp;
-            _renderElement.LostMouseCapture -= SKElement_LostFocus;
-            _renderElement.LostKeyboardFocus -= SKElement_LostFocus;
-        }
-
+        var previous = _renderElement;
         base.OnApplyTemplate();
         _renderElement = GetTemplateChild(PartSKElement) as SKElement;
+        Input.Move(previous, _renderElement);
+        if (previous is not null)
+        {
+            previous.PaintSurface -= OnPaintSurface;
+        }
+
         if (_renderElement is null)
         {
             return;
         }
 
         _renderElement.PaintSurface += OnPaintSurface;
-        _renderElement.MouseDown += SKElement_MouseDown;
-        _renderElement.MouseUp += SKElement_MouseUp;
-        _renderElement.MouseMove += SKElement_MouseMove;
-        _renderElement.MouseWheel += SKElement_MouseWheel;
-        _renderElement.KeyDown += SKElement_KeyDown;
-        _renderElement.KeyUp += SKElement_KeyUp;
-        _renderElement.LostMouseCapture += SKElement_LostFocus;
-        _renderElement.LostKeyboardFocus += SKElement_LostFocus;
     }
 
     /// <inheritdoc/>
-    public override void Refresh()
+    public virtual void Refresh()
     {
         if (!CheckAccess())
         {
-            _ = Dispatcher.BeginInvoke(Refresh);
+            Redraw.Request();
             return;
         }
 
@@ -83,9 +87,6 @@ public class WpfPlot : WpfPlotBase
     /// <summary>Renders the current multiplot onto the software surface.</summary>
     /// <param name="sender">The rendering element.</param>
     /// <param name="e">The paint event arguments.</param>
-    private void OnPaintSurface(object? sender, SKPaintSurfaceEventArgs e)
-    {
-        var bounds = e.Surface.Canvas.LocalClipBounds;
-        Multiplot.Render(e.Surface.Canvas, new(0, bounds.Width, bounds.Height, 0));
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnPaintSurface(object? sender, SKPaintSurfaceEventArgs e) => WpfPlotOperations.Paint(Multiplot, e.Surface.Canvas);
 }

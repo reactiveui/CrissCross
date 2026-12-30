@@ -19,7 +19,7 @@ public class MultiAxisLimits(Plot plot)
     {
         foreach (var axisAndRange in _axisRanges)
         {
-            axisAndRange.Key.Range.Set(axisAndRange.Value);
+            axisAndRange.Key.Range = axisAndRange.Value;
         }
     }
 
@@ -31,7 +31,7 @@ public class MultiAxisLimits(Plot plot)
         Dictionary<IAxis, CoordinateRange> ranges = [];
         foreach (var axis in plot.Axes.GetAxes())
         {
-            ranges.Add(axis, axis.Range.ToCoordinateRange);
+            ranges.Add(axis, axis.Range);
         }
 
         return ranges;

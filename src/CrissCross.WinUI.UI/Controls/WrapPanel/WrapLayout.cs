@@ -66,16 +66,15 @@ internal static class WrapLayout
     /// <param name="extent">The available length of the line.</param>
     /// <param name="vertical">Whether lines run from top to bottom.</param>
     /// <returns>The end of the line, its length and its thickness.</returns>
-    private static (int End, double Length, double Thickness) MeasureLine(ReadOnlySpan<Size> sizes, int start, double extent, bool vertical)
+    private static LineMeasure MeasureLine(ReadOnlySpan<Size> sizes, int start, double extent, bool vertical)
     {
         var length = 0D;
         var thickness = 0D;
         var index = start;
         for (; index < sizes.Length; index++)
         {
-            var (childLength, childThickness) = vertical
-                ? (sizes[index].Height, sizes[index].Width)
-                : (sizes[index].Width, sizes[index].Height);
+            var childLength = vertical ? sizes[index].Height : sizes[index].Width;
+            var childThickness = vertical ? sizes[index].Width : sizes[index].Height;
             if (index > start && length + childLength > extent + Tolerance)
             {
                 break;
@@ -85,6 +84,6 @@ internal static class WrapLayout
             thickness = Math.Max(thickness, childThickness);
         }
 
-        return (index, length, thickness);
+        return new(index, length, thickness);
     }
 }

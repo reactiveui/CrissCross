@@ -25,12 +25,10 @@ public sealed partial class ProgressThicknessConverter : IValueConverter
     /// <param name="targetType">The unused target property type.</param>
     /// <param name="parameter">The unused converter argument.</param>
     /// <param name="language">The binding language. The converter does not use it.</param>
-    /// <returns>One eighth of the height, or 12 if the source is not a double.</returns>
-    public object Convert(object value, Type targetType, object parameter, string language)
-    {
-        // TODO: It's too hardcoded, we should define better formula.
-        return value is double height ? height / HeightDivisor : DefaultThickness;
-    }
+    /// <returns>One eighth of the height, or 12 if the source is not a finite, non-negative double.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public object Convert(object value, Type targetType, object parameter, string language) =>
+        ConverterValues.ThicknessForHeight(value, HeightDivisor, DefaultThickness);
 
     /// <summary>Leaves the source height unchanged when thickness changes.</summary>
     /// <param name="value">The target thickness. It is ignored.</param>

@@ -23,6 +23,9 @@ public sealed class NavigationRegistry : INavigationRegistry
     /// <summary>Stores registrations keyed by view type and contract.</summary>
     private readonly Dictionary<NavigationLookupKey, NavigationRegistrationDescriptor> _viewRegistrations = [];
 
+    /// <summary>The copy of the registrations that the navigators share; a registration discards it.</summary>
+    private NavigationRegistrationSnapshot? _snapshot;
+
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public INavigationRegistry Register<TViewModel, TView>(
@@ -68,6 +71,7 @@ public sealed class NavigationRegistry : INavigationRegistry
 
         _viewModelRegistrations.Add(viewModelKey, descriptor);
         _viewRegistrations.Add(viewKey, descriptor);
+        _snapshot = null;
         return this;
     }
 
@@ -75,7 +79,7 @@ public sealed class NavigationRegistry : INavigationRegistry
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public IBidirectionalNavigator CreateNavigator(IServiceProvider? serviceProvider) =>
         new BidirectionalNavigator(
-            _viewModelRegistrations.Values,
+            _snapshot ??= new(new(_viewModelRegistrations), new(_viewRegistrations)),
             serviceProvider ?? EmptyServiceProvider.Instance);
 
     /// <summary>Throws when a lookup key is already registered.</summary>

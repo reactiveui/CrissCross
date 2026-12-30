@@ -24,15 +24,8 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Adds GIF playback and load events to a WPF image through attached properties.</summary>
-public static class AnimationBehavior
+public static partial class AnimationBehavior
 {
-    /// <summary>The animate in design mode property.</summary>
-    public static readonly DependencyProperty AnimateInDesignModeProperty = DependencyProperty.RegisterAttached(
-        "AnimateInDesignMode",
-        typeof(bool),
-        typeof(AnimationBehavior),
-        new(false, AnimateInDesignModeChanged));
-
     /// <summary>The animation completed event.</summary>
     public static readonly RoutedEvent AnimationCompletedEvent = EventManager.RegisterRoutedEvent(
         "AnimationCompleted",
@@ -46,27 +39,6 @@ public static class AnimationBehavior
         RoutingStrategy.Bubble,
         typeof(AnimationStartedEventHandler),
         typeof(AnimationBehavior));
-
-    /// <summary>The animator property.</summary>
-    public static readonly DependencyProperty AnimatorProperty = DependencyProperty.RegisterAttached(
-        nameof(Animator),
-        typeof(Animator),
-        typeof(AnimationBehavior),
-        new(null));
-
-    /// <summary>The automatic start property.</summary>
-    public static readonly DependencyProperty AutoStartProperty = DependencyProperty.RegisterAttached(
-        "AutoStart",
-        typeof(bool),
-        typeof(AnimationBehavior),
-        new(true));
-
-    /// <summary>The cache frames in memory property.</summary>
-    public static readonly DependencyProperty CacheFramesInMemoryProperty = DependencyProperty.RegisterAttached(
-        "CacheFramesInMemory",
-        typeof(bool),
-        typeof(AnimationBehavior),
-        new(false, SourceChanged));
 
     /// <summary>The download progress event.</summary>
     public static readonly RoutedEvent DownloadProgressEvent = EventManager.RegisterRoutedEvent(
@@ -89,36 +61,20 @@ public static class AnimationBehavior
         typeof(RoutedEventHandler),
         typeof(AnimationBehavior));
 
-    /// <summary>The repeat behavior property.</summary>
-    public static readonly DependencyProperty RepeatBehaviorProperty = DependencyProperty.RegisterAttached(
-        nameof(RepeatBehavior),
-        typeof(RepeatBehavior),
-        typeof(AnimationBehavior),
-        new(default(RepeatBehavior), RepeatBehaviorChanged));
+    /// <summary>The handler that starts an image once it has loaded.</summary>
+    private static readonly RoutedEventHandler ImageLoadedHandler = Image_Loaded;
 
-    /// <summary>The source stream property.</summary>
-    public static readonly DependencyProperty SourceStreamProperty = DependencyProperty.RegisterAttached(
-        "SourceStream",
-        typeof(Stream),
-        typeof(AnimationBehavior),
-        new(null, SourceChanged));
+    /// <summary>The handler that stops an image once it has unloaded.</summary>
+    private static readonly RoutedEventHandler ImageUnloadedHandler = Image_Unloaded;
 
-    /// <summary>The source URI property.</summary>
-    public static readonly DependencyProperty SourceUriProperty = DependencyProperty.RegisterAttached(
-        "SourceUri",
-        typeof(Uri),
-        typeof(AnimationBehavior),
-        new(null, SourceChanged));
+    /// <summary>The handler that forwards the end of playback.</summary>
+    private static readonly EventHandler<AnimationCompletedEventArgs> CompletedHandler = AnimatorAnimationCompleted;
 
-    /// <summary>The load sequence number used to discard stale animation results.</summary>
-    private static readonly DependencyProperty SeqNumProperty = DependencyProperty.RegisterAttached(
-        "SeqNum",
-        typeof(int),
-        typeof(AnimationBehavior),
-        new(0));
+    /// <summary>The handler that forwards the start of playback.</summary>
+    private static readonly EventHandler<AnimationStartedEventArgs> StartedHandler = AnimatorAnimationStarted;
 
-    /// <summary>Gets the location used to cache downloaded images.</summary>
-    public static string DownloadCacheLocation => UriLoader.DownloadCacheLocation;
+    /// <summary>The handler that forwards a playback error.</summary>
+    private static readonly EventHandler<AnimationErrorEventArgs> ErrorHandler = AnimatorError;
 
     /// <summary>Adds the animation completed handler.</summary>
     /// <param name="d">The UI element that receives the completion event. Other objects are ignored.</param>
@@ -154,17 +110,6 @@ public static class AnimationBehavior
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void AddLoadedHandler(DependencyObject d, RoutedEventHandler handler) =>
         (d as UIElement)?.AddHandler(LoadedEvent, handler);
-
-    /// <summary>Reads whether the image animates in the WPF designer.</summary>
-    /// <param name="obj">The object that carries the attached setting.</param>
-    /// <returns><c>true</c> to animate in the designer; otherwise, <c>false</c>, the default.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="obj"/> is null.</exception>
-    public static bool GetAnimateInDesignMode(DependencyObject obj)
-    {
-        ArgumentExceptionHelper.ThrowIfNull(obj);
-
-        return (bool)obj.GetValue(AnimateInDesignModeProperty);
-    }
 
     /// <summary>Returns the playback controller attached to an image.</summary>
     /// <param name="obj">The object that carries the attached animator.</param>
@@ -274,54 +219,6 @@ public static class AnimationBehavior
     public static void RemoveLoadedHandler(DependencyObject d, RoutedEventHandler handler) =>
         (d as UIElement)?.RemoveHandler(LoadedEvent, handler);
 
-    /// <summary>Sets whether the image animates in the WPF designer.</summary>
-    /// <param name="obj">The object that receives the attached setting.</param>
-    /// <param name="value"><c>true</c> for playback in the designer; otherwise, <c>false</c> for a static preview.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="obj"/> is null.</exception>
-    public static void SetAnimateInDesignMode(DependencyObject obj, bool value)
-    {
-        ArgumentExceptionHelper.ThrowIfNull(obj);
-
-        obj.SetValue(AnimateInDesignModeProperty, value);
-    }
-
-    /// <summary>Sets whether playback starts when the image loads.</summary>
-    /// <param name="obj">The object that receives the attached setting.</param>
-    /// <param name="value"><c>true</c> to start playback after loading; otherwise, <c>false</c> to show the first frame.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="obj"/> is null.</exception>
-    public static void SetAutoStart(DependencyObject obj, bool value)
-    {
-        ArgumentExceptionHelper.ThrowIfNull(obj);
-
-        obj.SetValue(AutoStartProperty, value);
-    }
-
-    /// <summary>Sets how frame data is decoded and reloads the source if the setting changes.</summary>
-    /// <param name="element">The object that receives the attached setting.</param>
-    /// <param name="value"><c>true</c> to preload frame data; otherwise, <c>false</c> to decode frames as needed.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="element"/> is null.</exception>
-    public static void SetCacheFramesInMemory(DependencyObject element, bool value)
-    {
-        ArgumentExceptionHelper.ThrowIfNull(element);
-
-        element.SetValue(CacheFramesInMemoryProperty, value);
-    }
-
-    /// <summary>Changes the shared download cache location.</summary>
-    /// <param name="value">The directory to use for downloaded images.</param>
-    public static void SetDownloadCacheLocation(string value) => UriLoader.DownloadCacheLocation = value;
-
-    /// <summary>Sets playback repetition. The animator rewinds if the effective repeat setting changes.</summary>
-    /// <param name="obj">The object that carries the attached animator.</param>
-    /// <param name="value">The repeat setting. Use the default to follow the source GIF's repeat count.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="obj"/> is null.</exception>
-    public static void SetRepeatBehavior(DependencyObject obj, RepeatBehavior value)
-    {
-        ArgumentExceptionHelper.ThrowIfNull(obj);
-
-        obj.SetValue(RepeatBehaviorProperty, value);
-    }
-
     /// <summary>Sets the source stream and reloads the image when it changes.</summary>
     /// <param name="obj">The object that receives the attached source.</param>
     /// <param name="value">The image stream. A stream takes precedence over a configured URI.</param>
@@ -333,18 +230,12 @@ public static class AnimationBehavior
         obj.SetValue(SourceStreamProperty, value);
     }
 
-    /// <summary>Clears the attached source URI. Use a source stream to supply an image in code.</summary>
-    /// <param name="image">The image whose attached URI should be cleared.</param>
-    /// <param name="value">Pass null to clear the URI.</param>
-    /// <exception cref="ArgumentException">A non-null URI was supplied.</exception>
+    /// <summary>Sets the address the image is loaded from. A source stream takes precedence over it.</summary>
+    /// <param name="image">The image to load into.</param>
+    /// <param name="value">The file, application resource or web address, or null to clear it.</param>
     /// <exception cref="ArgumentNullException"><paramref name="image"/> is null.</exception>
     public static void SetSourceUri(System.Windows.Controls.Image image, Uri value)
     {
-        if (value is not null)
-        {
-            throw new ArgumentException("SourceUri can't be set directly. Use SourceStream instead.");
-        }
-
         ArgumentExceptionHelper.ThrowIfNull(image);
 
         image.SetValue(SourceUriProperty, value);
@@ -365,6 +256,55 @@ public static class AnimationBehavior
     internal static void OnError(System.Windows.Controls.Image image, Exception exception, AnimationErrorKind kind) =>
         image.RaiseEvent(new AnimationErrorEventArgs(image, exception, kind));
 
+    /// <summary>Shows a loaded animation, unless the source changed while it was loading.</summary>
+    /// <param name="image">The image that asked for the animation.</param>
+    /// <param name="seqNum">The number of the request that the animation answers.</param>
+    /// <param name="animator">The loaded animation. It is disposed when the answer comes too late.</param>
+    /// <returns>A task that ends after the configured start behavior is applied.</returns>
+    internal static async Task ShowLoadedAsync(System.Windows.Controls.Image image, int seqNum, Animator animator)
+    {
+        if (GetSeqNum(image) != seqNum)
+        {
+            animator.Dispose();
+            return;
+        }
+
+        SetAnimatorCore(image, animator);
+        OnLoaded(image);
+        await StartAsync(image, animator);
+    }
+
+    /// <summary>Substitutes a static preview when animation is disabled in the designer.</summary>
+    /// <param name="image">The image that would show the animation.</param>
+    /// <param name="sourceUri">The source URI to preview if no stream was supplied.</param>
+    /// <param name="sourceStream">The stream to preview when present.</param>
+    /// <returns><c>true</c> if animated loading should continue; otherwise, <c>false</c>.</returns>
+    internal static bool CheckDesignMode(System.Windows.Controls.Image image, Uri? sourceUri, Stream? sourceStream)
+    {
+        if (!IsInDesignMode(image) || GetAnimateInDesignMode(image))
+        {
+            return true;
+        }
+
+        try
+        {
+            if (sourceStream is not null)
+            {
+                SetStaticImage(image, sourceStream, GetResourceLimits(image) ?? ControlResourceLimits.Default);
+            }
+            else if (sourceUri is not null)
+            {
+                image.Source = new BitmapImage(sourceUri);
+            }
+        }
+        catch
+        {
+            image.Source = null!;
+        }
+
+        return false;
+    }
+
     /// <summary>Reinitializes the image when its design-mode playback setting changes.</summary>
     /// <param name="d">The object whose attached setting changed. Non-image objects are ignored.</param>
     /// <param name="e">The property change data.</param>
@@ -384,58 +324,20 @@ public static class AnimationBehavior
     /// <param name="e">The completion data, including the source image.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void AnimatorAnimationCompleted(object? sender, AnimationCompletedEventArgs e) =>
-        (e.Source as System.Windows.Controls.Image)?.RaiseEvent(e);
+        ((UIElement)e.Source).RaiseEvent(e);
 
     /// <summary>Forwards playback start through the source image's routed events.</summary>
     /// <param name="sender">The animator reporting playback start.</param>
     /// <param name="e">The start data, including the source image.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void AnimatorAnimationStarted(object? sender, AnimationStartedEventArgs e) =>
-        RaiseAnimationEvent(e.Source as System.Windows.Controls.Image, e);
-
-    /// <summary>Raises an animation routed event on its image source.</summary>
-    /// <param name="image">The image source.</param>
-    /// <param name="eventArgs">The routed event arguments.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void RaiseAnimationEvent(System.Windows.Controls.Image? image, RoutedEventArgs eventArgs) =>
-        image?.RaiseEvent(eventArgs);
+        ((UIElement)e.Source).RaiseEvent(e);
 
     /// <summary>Forwards an animator error through the source element's routed events.</summary>
     /// <param name="sender">The animator reporting the error.</param>
     /// <param name="e">The error data, including the source element.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void AnimatorError(object? sender, AnimationErrorEventArgs e) => (e.Source as UIElement)?.RaiseEvent(e);
-
-    /// <summary>Substitutes a static preview when animation is disabled in the designer.</summary>
-    /// <param name="image">The image that would show the animation.</param>
-    /// <param name="sourceUri">The source URI to preview if no stream was supplied.</param>
-    /// <param name="sourceStream">The stream to preview when present.</param>
-    /// <returns><c>true</c> if animated loading should continue; otherwise, <c>false</c>.</returns>
-    private static bool CheckDesignMode(System.Windows.Controls.Image image, Uri? sourceUri, Stream? sourceStream)
-    {
-        if (!IsInDesignMode(image) || GetAnimateInDesignMode(image))
-        {
-            return true;
-        }
-
-        try
-        {
-            if (sourceStream is not null)
-            {
-                SetStaticImage(image, sourceStream);
-            }
-            else if (sourceUri is not null)
-            {
-                image.Source = new BitmapImage { UriSource = sourceUri };
-            }
-        }
-        catch
-        {
-            image.Source = null!;
-        }
-
-        return false;
-    }
+    private static void AnimatorError(object? sender, AnimationErrorEventArgs e) => ((UIElement)e.Source).RaiseEvent(e);
 
     /// <summary>Detaches, disposes and clears the image's current animator, if present.</summary>
     /// <param name="image">The image that owns the attached animator.</param>
@@ -447,9 +349,9 @@ public static class AnimationBehavior
             return;
         }
 
-        animator.AnimationCompleted -= AnimatorAnimationCompleted;
-        animator.AnimationStarted -= AnimatorAnimationStarted;
-        animator.Error -= AnimatorError;
+        animator.AnimationCompleted -= CompletedHandler;
+        animator.AnimationStarted -= StartedHandler;
+        animator.Error -= ErrorHandler;
         animator.Dispose();
         SetAnimator(image, null);
     }
@@ -493,7 +395,7 @@ public static class AnimationBehavior
     private static void Image_Loaded(object sender, RoutedEventArgs e)
     {
         var image = (System.Windows.Controls.Image)sender;
-        image.Loaded -= Image_Loaded;
+        image.Loaded -= ImageLoadedHandler;
         InitAnimation(image);
     }
 
@@ -503,8 +405,8 @@ public static class AnimationBehavior
     private static void Image_Unloaded(object sender, RoutedEventArgs e)
     {
         var image = (System.Windows.Controls.Image)sender;
-        image.Unloaded -= Image_Unloaded;
-        image.Loaded += Image_Loaded;
+        image.Unloaded -= ImageUnloadedHandler;
+        image.Loaded += ImageLoadedHandler;
         var seqNum = GetSeqNum(image) + 1;
         SetSeqNum(image, seqNum);
         image.Source = null!;
@@ -517,13 +419,16 @@ public static class AnimationBehavior
     /// <param name="image">The image to initialize. Its stream takes precedence over its URI.</param>
     private static void InitAnimation(System.Windows.Controls.Image image)
     {
+        // Removing first keeps one handler however many settings change, so the source is loaded once.
         if (IsLoaded(image))
         {
-            image.Unloaded += Image_Unloaded;
+            image.Unloaded -= ImageUnloadedHandler;
+            image.Unloaded += ImageUnloadedHandler;
         }
         else
         {
-            image.Loaded += Image_Loaded;
+            image.Loaded -= ImageLoadedHandler;
+            image.Loaded += ImageLoadedHandler;
             return;
         }
 
@@ -533,6 +438,8 @@ public static class AnimationBehavior
         image.Source = null!;
         ClearAnimatorCore(image);
 
+        // Read once, so one load keeps to one set of limits.
+        var limits = GetResourceLimits(image) ?? ControlResourceLimits.Default;
         try
         {
             var stream = GetSourceStream(image);
@@ -543,14 +450,15 @@ public static class AnimationBehavior
                     stream.AsBuffered(),
                     GetRepeatBehavior(image),
                     seqNum,
-                    GetCacheFramesInMemory(image));
+                    GetCacheFramesInMemory(image),
+                    limits);
                 return;
             }
 
             var uri = GetAbsoluteUri(image);
             if (uri is not null)
             {
-                _ = InitAnimationAsync(image, uri, GetRepeatBehavior(image), seqNum, GetCacheFramesInMemory(image));
+                _ = InitAnimationAsync(image, uri, GetRepeatBehavior(image), seqNum, GetCacheFramesInMemory(image), limits);
             }
         }
         catch (Exception ex)
@@ -565,13 +473,15 @@ public static class AnimationBehavior
     /// <param name="repeatBehavior">The repeat rule to apply if the source is a GIF.</param>
     /// <param name="seqNum">The request number used to discard a GIF result after the source changes.</param>
     /// <param name="cacheFrameDataInMemory">Whether to keep decoded frame data for playback.</param>
+    /// <param name="limits">The limits on this load.</param>
     /// <returns>A task that ends after loading and applying the configured start behavior.</returns>
     private static async Task InitAnimationAsync(
         System.Windows.Controls.Image image,
         Uri sourceUri,
         RepeatBehavior repeatBehavior,
         int seqNum,
-        bool cacheFrameDataInMemory)
+        bool cacheFrameDataInMemory,
+        ControlResourceLimits limits)
     {
         if (!CheckDesignMode(image, sourceUri, null))
         {
@@ -586,22 +496,14 @@ public static class AnimationBehavior
                 repeatBehavior,
                 progress,
                 image,
-                cacheFrameDataInMemory);
+                cacheFrameDataInMemory,
+                limits);
 
-            // Check that the source hasn't changed while we were loading the animation
-            if (GetSeqNum(image) != seqNum)
-            {
-                animator.Dispose();
-                return;
-            }
-
-            SetAnimatorCore(image, animator);
-            OnLoaded(image);
-            await StartAsync(image, animator);
+            await ShowLoadedAsync(image, seqNum, animator);
         }
         catch (InvalidSignatureException)
         {
-            await SetStaticImageAsync(image, sourceUri);
+            await SetStaticImageAsync(image, sourceUri, limits);
             OnLoaded(image);
         }
         catch (Exception ex)
@@ -616,13 +518,15 @@ public static class AnimationBehavior
     /// <param name="repeatBehavior">The repeat rule to apply if the source is a GIF.</param>
     /// <param name="seqNum">The request number used to discard a GIF result after the source changes.</param>
     /// <param name="cacheFrameDataInMemory">Whether to keep decoded frame data for playback.</param>
+    /// <param name="limits">The limits on this load.</param>
     /// <returns>A task that ends after loading and applying the configured start behavior.</returns>
     private static async Task InitAnimationAsync(
         System.Windows.Controls.Image image,
         Stream stream,
         RepeatBehavior repeatBehavior,
         int seqNum,
-        bool cacheFrameDataInMemory)
+        bool cacheFrameDataInMemory,
+        ControlResourceLimits limits)
     {
         if (!CheckDesignMode(image, null, stream))
         {
@@ -631,22 +535,13 @@ public static class AnimationBehavior
 
         try
         {
-            var animator = await ImageAnimator.CreateAsync(stream, repeatBehavior, image, cacheFrameDataInMemory);
+            var animator = await ImageAnimator.CreateAsync(stream, repeatBehavior, image, cacheFrameDataInMemory, limits);
 
-            // Check that the source hasn't changed while we were loading the animation
-            if (GetSeqNum(image) != seqNum)
-            {
-                animator.Dispose();
-                return;
-            }
-
-            SetAnimatorCore(image, animator);
-            OnLoaded(image);
-            await StartAsync(image, animator);
+            await ShowLoadedAsync(image, seqNum, animator);
         }
         catch (InvalidSignatureException)
         {
-            SetStaticImage(image, stream);
+            SetStaticImage(image, stream, limits);
             OnLoaded(image);
         }
         catch (Exception ex)
@@ -694,9 +589,9 @@ public static class AnimationBehavior
     private static void SetAnimatorCore(System.Windows.Controls.Image image, Animator animator)
     {
         SetAnimator(image, animator);
-        animator.Error += AnimatorError;
-        animator.AnimationStarted += AnimatorAnimationStarted;
-        animator.AnimationCompleted += AnimatorAnimationCompleted;
+        animator.Error += ErrorHandler;
+        animator.AnimationStarted += StartedHandler;
+        animator.AnimationCompleted += CompletedHandler;
         image.Source = animator.Bitmap;
     }
 
@@ -709,11 +604,12 @@ public static class AnimationBehavior
     /// <summary>Displays a static bitmap from a stream and reports failures through the error event.</summary>
     /// <param name="image">The image that receives the bitmap.</param>
     /// <param name="stream">The seekable stream to read from the beginning.</param>
-    private static void SetStaticImage(System.Windows.Controls.Image image, Stream stream)
+    /// <param name="limits">The limits on this load.</param>
+    private static void SetStaticImage(System.Windows.Controls.Image image, Stream stream, ControlResourceLimits limits)
     {
         try
         {
-            SetStaticImageCore(image, stream);
+            SetStaticImageCore(image, stream, limits);
         }
         catch (Exception ex)
         {
@@ -724,18 +620,22 @@ public static class AnimationBehavior
     /// <summary>Loads a static bitmap from a URI and reports download progress or errors.</summary>
     /// <param name="image">The image that receives the bitmap.</param>
     /// <param name="sourceUri">The URI of the static source.</param>
+    /// <param name="limits">The limits on this load.</param>
     /// <returns>A task that ends when the bitmap is displayed or a load error is reported.</returns>
-    private static async Task SetStaticImageAsync(System.Windows.Controls.Image image, Uri sourceUri)
+    private static async Task SetStaticImageAsync(System.Windows.Controls.Image image, Uri sourceUri, ControlResourceLimits limits)
     {
         try
         {
             var progress = new Progress<int>(percentage => OnDownloadProgress(image, percentage));
-#if NET8_0_OR_GREATER
-            await using var stream = await UriLoader.GetStreamFromUriAsync(sourceUri, progress);
-#else
-            using var stream = await UriLoader.GetStreamFromUriAsync(sourceUri, progress);
-#endif
-            SetStaticImageCore(image, stream);
+            var stream = await UriLoader.GetStreamFromUriAsync(sourceUri, progress, limits);
+            try
+            {
+                SetStaticImageCore(image, stream, limits);
+            }
+            finally
+            {
+                await stream.DisposeAsync();
+            }
         }
         catch (Exception ex)
         {
@@ -746,16 +646,9 @@ public static class AnimationBehavior
     /// <summary>Decodes the full static bitmap before assigning it to the image.</summary>
     /// <param name="image">The image that receives the decoded bitmap.</param>
     /// <param name="stream">The seekable stream. The method rewinds it before decoding.</param>
-    private static void SetStaticImageCore(System.Windows.Controls.Image image, Stream stream)
-    {
-        _ = stream.Seek(0, SeekOrigin.Begin);
-        var bmp = new BitmapImage();
-        bmp.BeginInit();
-        bmp.CacheOption = BitmapCacheOption.OnLoad;
-        bmp.StreamSource = stream;
-        bmp.EndInit();
-        image.Source = bmp;
-    }
+    /// <param name="limits">The limits on this load.</param>
+    private static void SetStaticImageCore(System.Windows.Controls.Image image, Stream stream, ControlResourceLimits limits) =>
+        image.Source = StillImage.Decode(stream, limits.MaximumImagePixels);
 
     /// <summary>Reloads the image after its source or frame cache setting changes.</summary>
     /// <param name="o">The object with the changed setting. Non-image objects are ignored.</param>

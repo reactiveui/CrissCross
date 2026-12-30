@@ -32,14 +32,9 @@ public class Wipe : IDataStreamerView
 
     /// <summary>Renders the visible streamed data.</summary>
     /// <param name="rp">The render pack to draw into.</param>
-    public void Render(RenderPack rp)
-    {
-        foreach (var seg in GetSegments(rp))
-        {
-            Drawing.DrawLines(rp.Canvas, rp.Paint, seg, Streamer.LineStyle);
-            Drawing.DrawMarkers(rp.Canvas, rp.Paint, seg, Streamer.MarkerStyle);
-        }
-    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void Render(RenderPack rp) =>
+        DataViewDrawing.Draw(rp, GetSegments(rp), Streamer);
 
     /// <summary>Gets the pixel segments representing the current buffer contents.</summary>
     /// <param name="rp">The render pack containing the plot state.</param>
@@ -103,7 +98,7 @@ public class Wipe : IDataStreamerView
         {
             var dataIndex = firstDataIndex + i;
             var horizontalCoordinate = (dataIndex * Streamer.Data.SamplePeriod) + Streamer.Data.OffsetX;
-            var displayedCoordinate = _wipeRight ? horizontalCoordinate : maximumHorizontalCoordinate - horizontalCoordinate;
+            var displayedCoordinate = _wipeRight ? horizontalCoordinate : maximumHorizontalCoordinate + Streamer.Data.OffsetX - horizontalCoordinate;
             pixels[i] = new(
                 Streamer.Axes.GetPixelX(displayedCoordinate),
                 Streamer.Axes.GetPixelY(Streamer.Data.Data[dataIndex] + Streamer.Data.OffsetY));

@@ -7,6 +7,7 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using Avalonia;
 using Avalonia.Interactivity;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -53,9 +54,9 @@ public class NavigationViewItem : global::Avalonia.Controls.Button, INavigationV
     >(nameof(IsExpanded), false);
 
     /// <summary>Property for <see cref="Icon"/>.</summary>
-    public static readonly StyledProperty<IconElement?> IconProperty = AvaloniaProperty.Register<
+    public static readonly StyledProperty<IIconElement?> IconProperty = AvaloniaProperty.Register<
         NavigationViewItem,
-        IconElement?
+        IIconElement?
     >(nameof(Icon));
 
     /// <summary>Property for <see cref="TargetPageTag"/>.</summary>
@@ -80,7 +81,7 @@ public class NavigationViewItem : global::Avalonia.Controls.Button, INavigationV
     public static readonly StyledProperty<string?> TargetHostNameProperty = AvaloniaProperty.Register<
         NavigationViewItem,
         string?
-    >(nameof(TargetHostName));
+    >(nameof(TargetHostName), string.Empty);
 
     /// <summary>Property for <see cref="InfoBadge"/>.</summary>
     public static readonly StyledProperty<InfoBadge?> InfoBadgeProperty = AvaloniaProperty.Register<
@@ -175,7 +176,7 @@ public class NavigationViewItem : global::Avalonia.Controls.Button, INavigationV
     }
 
     /// <inheritdoc/>
-    public IconElement? Icon
+    public IIconElement? Icon
     {
         get => GetValue(IconProperty);
         set => SetValue(IconProperty, value);
@@ -278,20 +279,25 @@ public class NavigationViewItem : global::Avalonia.Controls.Button, INavigationV
     /// <summary>Replaces the items in a menu with the ones from a source.</summary>
     /// <param name="source">A sequence of items, a single item, or <see langword="null"/> for none. Text is a single item.</param>
     /// <param name="target">The menu's items.</param>
-    internal static void CopyItems(object? source, IList target)
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal static void CopyItems(object? source, IList target) => ListContents.Replace(target, source);
+
+    /// <summary>Takes the page tag from the content, when the item has content and no tag.</summary>
+    internal void EnsureTargetPageTag()
     {
-        target.Clear();
-        if (source is IEnumerable items and not string)
+        if (!string.IsNullOrWhiteSpace(TargetPageTag) || Content is null)
         {
-            foreach (var item in items)
-            {
-                _ = target.Add(item);
-            }
+            return;
         }
-        else if (source is not null)
-        {
-            _ = target.Add(source);
-        }
+
+        TargetPageTag = PageTags.FromContent(Content);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        EnsureTargetPageTag();
     }
 
     /// <summary>Updates <see cref="HasMenuItems"/> and sets this item as the parent of each child item.</summary>

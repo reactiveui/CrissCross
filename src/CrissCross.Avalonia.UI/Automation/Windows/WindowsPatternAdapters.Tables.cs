@@ -5,6 +5,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using System.Runtime.Versioning;
 
 #if REACTIVELIST_REACTIVE
@@ -42,30 +43,44 @@ internal static partial class WindowsPatternAdapters
     {
         if (patternId == WindowPatternId && node.Peer is global::Avalonia.Automation.Peers.ControlAutomationPeer { Owner: global::Avalonia.Controls.Window window })
         {
-            return new WindowAdapter(node, window);
+            return Adapt(node, patternId, window, static (n, w) => new WindowAdapter(n, w));
         }
 
         if (patternId == ScrollItemPatternId)
         {
-            return new ScrollItemAdapter(node);
+            return Adapt(node, patternId, node, static (n, _) => new ScrollItemAdapter(n));
         }
 
-        return node.Peer is RichTextSemanticAutomationPeer peer ? patternId switch
+        return node.Peer is RichTextSemanticAutomationPeer peer ? GetDocumentProvider(node, peer, patternId) : null;
+    }
+
+    /// <summary>Gets the table pattern of a document element.</summary>
+    /// <param name="node">The associated node.</param>
+    /// <param name="peer">The document element.</param>
+    /// <param name="patternId">The pattern identifier.</param>
+    /// <returns>The adapter, or <see langword="null"/> when the element has no such pattern.</returns>
+    [SupportedOSPlatform("windows")]
+    private static object? GetDocumentProvider(WindowsAutomationNode node, RichTextSemanticAutomationPeer peer, int patternId)
+    {
+        // A cell keeps its table's segment, so only a peer with no cell is the table itself.
+        if (patternId is GridPatternId or TablePatternId)
         {
-            GridPatternId or TablePatternId when peer.CellModel is null && peer.TableModel is not null => new TableAdapter(node),
-            GridItemPatternId or TableItemPatternId when peer.CellModel is not null => new CellAdapter(node),
-            _ => null,
-        } : null;
+            // Grid and table are one object, so both are kept under the grid's number.
+            return peer.CellModel is null && peer.TableModel is { } table
+                ? Adapt(node, GridPatternId, table, static (n, _) => new TableAdapter(n))
+                : null;
+        }
+
+        return patternId is GridItemPatternId or TableItemPatternId && peer.CellModel is { } cell
+            ? Adapt(node, GridItemPatternId, cell, static (n, _) => new CellAdapter(n))
+            : null;
     }
 
     /// <summary>Brings an Avalonia peer into view through its public contract.</summary>
     /// <param name="node">The associated node.</param>
     [SupportedOSPlatform("windows")]
-    [RequiresDynamicCode("Native UI Automation uses runtime COM callable wrappers.")]
-    [RequiresUnreferencedCode("Native COM callable wrappers require provider metadata.")]
-    [ComVisible(true)]
-    [ClassInterface(ClassInterfaceType.None)]
-    private sealed class ScrollItemAdapter(WindowsAutomationNode node) : IWindowsScrollItemProvider
+    [GeneratedComClass]
+    private sealed partial class ScrollItemAdapter(WindowsAutomationNode node) : IWindowsScrollItemProvider
     {
         /// <summary>The associated node.</summary>
         private readonly WindowsAutomationNode _node = node;
@@ -78,11 +93,8 @@ internal static partial class WindowsPatternAdapters
     /// <summary>Exposes the logical rows, columns and headers of a rich table.</summary>
     /// <param name="node">The associated node.</param>
     [SupportedOSPlatform("windows")]
-    [RequiresDynamicCode("Native UI Automation uses runtime COM callable wrappers.")]
-    [RequiresUnreferencedCode("Native COM callable wrappers require provider metadata.")]
-    [ComVisible(true)]
-    [ClassInterface(ClassInterfaceType.None)]
-    private sealed class TableAdapter(WindowsAutomationNode node) : IWindowsGridProvider, IWindowsTableProvider
+    [GeneratedComClass]
+    private sealed partial class TableAdapter(WindowsAutomationNode node) : IWindowsGridProvider, IWindowsTableProvider
     {
         /// <summary>The associated table node.</summary>
         private readonly WindowsAutomationNode _node = node;
@@ -114,8 +126,7 @@ internal static partial class WindowsPatternAdapters
         /// <summary>Gets the associated table model.</summary>
         /// <returns>The table model.</returns>
         /// <exception cref="InvalidOperationException">Thrown when <c>((RichTextSemanticAutomationPeer)_node.Peer).TableModel</c> is <see langword="null"/>.</exception>
-        private RichTextTable GetModel() => ((RichTextSemanticAutomationPeer)_node.Peer).TableModel
-            ?? throw new InvalidOperationException("The document element no longer represents a table.");
+        private RichTextTable GetModel() => ((RichTextSemanticAutomationPeer)_node.Peer).TableModel!;
 
         /// <summary>Gets the cell covering the specified logical grid coordinate.</summary>
         /// <param name="row">The logical row.</param>
@@ -164,11 +175,8 @@ internal static partial class WindowsPatternAdapters
     /// <summary>Exposes a cell's logical position, spans and header relationships.</summary>
     /// <param name="node">The associated node.</param>
     [SupportedOSPlatform("windows")]
-    [RequiresDynamicCode("Native UI Automation uses runtime COM callable wrappers.")]
-    [RequiresUnreferencedCode("Native COM callable wrappers require provider metadata.")]
-    [ComVisible(true)]
-    [ClassInterface(ClassInterfaceType.None)]
-    private sealed class CellAdapter(WindowsAutomationNode node) : IWindowsGridItemProvider, IWindowsTableItemProvider
+    [GeneratedComClass]
+    private sealed partial class CellAdapter(WindowsAutomationNode node) : IWindowsGridItemProvider, IWindowsTableItemProvider
     {
         /// <summary>The associated cell node.</summary>
         private readonly WindowsAutomationNode _node = node;
@@ -205,8 +213,7 @@ internal static partial class WindowsPatternAdapters
         /// <summary>Gets the associated cell model.</summary>
         /// <returns>The cell model.</returns>
         /// <exception cref="InvalidOperationException">Thrown when <c>((RichTextSemanticAutomationPeer)_node.Peer).CellModel</c> is <see langword="null"/>.</exception>
-        private RichTextTableCell GetModel() => ((RichTextSemanticAutomationPeer)_node.Peer).CellModel
-            ?? throw new InvalidOperationException("The document element no longer represents a table cell.");
+        private RichTextTableCell GetModel() => ((RichTextSemanticAutomationPeer)_node.Peer).CellModel!;
 
         /// <summary>Gets the headers whose spans overlap this cell's row or column.</summary>
         /// <param name="columns">Whether to get column headers.</param>
@@ -215,6 +222,8 @@ internal static partial class WindowsPatternAdapters
         private IWindowsRawElementProviderSimple[] Headers(bool columns)
         {
             var result = new List<IWindowsRawElementProviderSimple>();
+
+            // A screen reader can hold a cell after the editor has left its window, which takes the cell's parent away.
             var parent = _node.Peer.GetParent() ?? throw new InvalidOperationException("The table cell has no parent.");
             foreach (var child in parent.GetChildren())
             {

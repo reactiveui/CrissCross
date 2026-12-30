@@ -42,8 +42,7 @@ public readonly struct PixelLength(float length) : IEquatable<PixelLength>
     /// <param name="other">The distance to compare.</param>
     /// <returns><see langword="true"/> when the distances are equal.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1473", Justification = "Exact equality is required to remain consistent with the hash code.")]
-    public bool Equals(PixelLength other) => Length.Equals(other.Length);
+    public bool Equals(PixelLength other) => ExactComparison.AreSameValue(Length, other.Length);
 
     /// <summary>Determines whether this distance equals the specified object.</summary>
     /// <param name="obj">The object to compare.</param>

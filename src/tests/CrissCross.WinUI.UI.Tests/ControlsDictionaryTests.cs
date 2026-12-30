@@ -19,14 +19,14 @@ namespace CrissCross.WinUI.UI.Tests;
 #endif
 
 /// <summary>Checks the markup that ships in <see cref="ControlsDictionary"/>.</summary>
-public sealed class ControlsDictionaryTests
+public sealed partial class ControlsDictionaryTests
 {
     /// <summary>Every resource can be created. WinUI creates them on first use, so an error in the markup is otherwise found late.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
     public async Task EveryResource_CanBeCreated()
     {
-        var failures = await WinUiThread.Run(static () => FindFailures(new ControlsDictionary()));
+        var failures = FindFailures(new ControlsDictionary());
 
         await Assert.That(failures).IsEqualTo(string.Empty);
     }
@@ -43,7 +43,7 @@ public sealed class ControlsDictionaryTests
     [Arguments("HC2")]
     public async Task EveryThemeResource_CanBeCreated(string theme)
     {
-        var failures = await WinUiThread.Run(() => FindFailures(new() { Source = LibraryResources.GetThemeUri(theme) }));
+        var failures = FindFailures(new() { Source = LibraryResources.GetThemeUri(theme) });
 
         await Assert.That(failures).IsEqualTo(string.Empty);
     }
@@ -53,13 +53,10 @@ public sealed class ControlsDictionaryTests
     [Test]
     public async Task ThemesDictionary_HasEachTheme()
     {
-        var found = await WinUiThread.Run(static () =>
-        {
-            var themes = new ThemesDictionary { Theme = LibraryTheme.Dark }.ThemeDictionaries;
-            return (themes.ContainsKey("Default"), themes.ContainsKey("Light"), themes.ContainsKey("HighContrast"));
-        });
+        var themes = new ThemesDictionary { Theme = LibraryTheme.Dark }.ThemeDictionaries;
+        var found = new ThemeKeys(themes.ContainsKey("Default"), themes.ContainsKey("Light"), themes.ContainsKey("HighContrast"));
 
-        await Assert.That(found).IsEqualTo((true, true, true));
+        await Assert.That(found).IsEqualTo(new (true, true, true));
     }
 
     /// <summary>Creates each resource and lists the ones that fail.</summary>

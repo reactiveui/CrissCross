@@ -18,36 +18,42 @@ namespace CrissCross.WPF.UI.Controls;
 /// <summary>Inherited from the Expander control which can hide the collapsible content.</summary>
 [ToolboxItem(true)]
 [ToolboxBitmap(typeof(CardExpander), "CardExpander.bmp")]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class CardExpander : System.Windows.Controls.Expander
 {
     /// <summary>Property for <see cref="Icon"/>.</summary>
     public static readonly DependencyProperty IconProperty = DependencyProperty.Register(
         nameof(Icon),
-        typeof(IconElement),
+        typeof(IIconElement),
         typeof(CardExpander),
         new(null, null, IconSourceElementConverter.ConvertToIconElement));
 
     /// <summary>Property for <see cref="CornerRadius"/>.</summary>
     public static readonly DependencyProperty CornerRadiusProperty = DependencyProperty.Register(
         nameof(CornerRadius),
-        typeof(CornerRadius),
+        typeof(CornerRadius?),
         typeof(CardExpander),
-        new(new CornerRadius(4)));
+        new((CornerRadius?)new CornerRadius(4)));
 
     /// <summary>Property for <see cref="ContentPadding"/>.</summary>
     public static readonly DependencyProperty ContentPaddingProperty = DependencyProperty.Register(
         nameof(ContentPadding),
         typeof(Thickness),
         typeof(CardExpander),
-        new FrameworkPropertyMetadata(default(Thickness), FrameworkPropertyMetadataOptions.AffectsParentMeasure));
+        new FrameworkPropertyMetadata(
+            new Thickness(
+                CrissCross.ControlRules.ControlDefaults.CardExpanderPaddingX,
+                CrissCross.ControlRules.ControlDefaults.CardExpanderPaddingY,
+                CrissCross.ControlRules.ControlDefaults.CardExpanderPaddingX,
+                CrissCross.ControlRules.ControlDefaults.CardExpanderPaddingY),
+            FrameworkPropertyMetadataOptions.AffectsParentMeasure));
 
     /// <summary>Gets or sets displayed <see cref="IconElement"/>.</summary>
     [Bindable(true)]
     [Category("Appearance")]
-    public IconElement? Icon
+    public IIconElement? Icon
     {
-        get => (IconElement)GetValue(IconProperty);
+        get => (IIconElement)GetValue(IconProperty);
         set => SetValue(IconProperty, value);
     }
 
@@ -56,7 +62,7 @@ public class CardExpander : System.Windows.Controls.Expander
     [Category("Appearance")]
     public CornerRadius? CornerRadius
     {
-        get => (CornerRadius)GetValue(CornerRadiusProperty);
+        get => (CornerRadius?)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
@@ -68,8 +74,4 @@ public class CardExpander : System.Windows.Controls.Expander
         get => (Thickness)GetValue(ContentPaddingProperty);
         set => SetValue(ContentPaddingProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

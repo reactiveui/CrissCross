@@ -1,0 +1,10 @@
+// Copyright (c) ReactiveUI and Contributors. All rights reserved.
+// ReactiveUI and Contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+namespace CrissCross.Plot;
+
+/// <summary>The string of a set that draws highest.</summary>
+/// <param name="Text">The string.</param>
+/// <param name="Height">Its height in pixels.</param>
+[System.Diagnostics.DebuggerDisplay("TallestText: {Text}")]
+public readonly record struct TallestText(string Text, float Height);

@@ -19,7 +19,7 @@ public class BusyOverlay : ContentView
         nameof(Operation),
         typeof(BusyOperation),
         typeof(BusyOverlay),
-        propertyChanged: static (bindable, _, newValue) => OnOperationChanged(bindable, newValue));
+        propertyChanged: static (bindable, _, newValue) => ((BusyOverlay)bindable).OnOperationChanged((BusyOperation?)newValue));
 
     /// <summary>Bindable property for <see cref="IsBusy"/>.</summary>
     public static readonly BindableProperty IsBusyProperty = BindableProperty.Create(
@@ -76,8 +76,8 @@ public class BusyOverlay : ContentView
     /// <summary>The resource key for the main text color.</summary>
     private const string TextColorResourceKey = "CrissCrossTextColor";
 
-    /// <summary>The activity indicator of the default template, or <see langword="null"/> before the template is created.</summary>
-    private ActivityIndicator? _activity;
+    /// <summary>The template parts that change when the template is applied.</summary>
+    private BusyOverlayParts _state;
 
     /// <summary>Initializes a new instance of the <see cref="BusyOverlay"/> class.</summary>
     public BusyOverlay()
@@ -101,18 +101,25 @@ public class BusyOverlay : ContentView
         set => SetValue(IsBusyProperty, value);
     }
 
-    /// <summary>Updates the busy state and accessibility text when the operation changes.</summary>
-    /// <param name="bindable">The control whose operation changed. Other object types are ignored.</param>
-    /// <param name="newValue">The new operation, which may be null.</param>
-    private static void OnOperationChanged(BindableObject bindable, object newValue)
+    /// <summary>Gets the title to show for an operation title.</summary>
+    /// <param name="title">The operation title, which may be null or blank.</param>
+    /// <returns>The title, or "Working" when it is blank.</returns>
+    internal static string DisplayTitle(string? title) => string.IsNullOrWhiteSpace(title) ? FallbackTitle : title!;
+
+    /// <summary>Builds the screen reader description of the overlay.</summary>
+    /// <param name="isBusy">Whether the overlay is busy.</param>
+    /// <param name="operation">The operation, or <see langword="null"/>.</param>
+    /// <returns>The idle text, or the title and message of the operation.</returns>
+    internal static string Describe(bool isBusy, BusyOperation? operation)
     {
-        if (bindable is not BusyOverlay overlay)
+        if (!isBusy)
         {
-            return;
+            return IdleDescription;
         }
 
-        overlay.SetValue(IsBusyProperty, newValue is BusyOperation { IsActive: true });
-        overlay.RefreshAccessibility();
+        var title = DisplayTitle(operation?.Title);
+        var message = operation?.Message;
+        return string.IsNullOrWhiteSpace(message) ? title : $"{title} {message}";
     }
 
     /// <summary>Creates the centered card that shows the busy details.</summary>
@@ -156,7 +163,7 @@ public class BusyOverlay : ContentView
         var isDeterminate = operation?.IsDeterminate == true;
         var isCancellable = operation?.IsCancellable == true;
         var message = operation?.Message ?? string.Empty;
-        var title = string.IsNullOrWhiteSpace(operation?.Title) ? FallbackTitle : operation!.Title;
+        var title = DisplayTitle(operation?.Title);
         var presenter = new ContentPresenter();
         var activity = CreateActivityIndicator(isDeterminate);
         var progress = CreateProgressBar(operation, isDeterminate);
@@ -185,9 +192,9 @@ public class BusyOverlay : ContentView
             ActivityIndicator.IsVisibleProperty,
             new Binding(
                 $"{nameof(Operation)}.{nameof(BusyOperation.IsDeterminate)}",
-                converter: InvertedBooleanConverter.Instance,
+                converter: OneWayConverter.IsNotTrue,
                 source: this));
-        _activity = activity;
+        _state = _state with { Activity = activity };
         return activity;
     }
 
@@ -223,7 +230,7 @@ public class BusyOverlay : ContentView
         label.Text = title;
         label.SetDynamicResource(Label.TextColorProperty, TextColorResourceKey);
 
-        var textBinding = new Binding($"{nameof(Operation)}.{nameof(BusyOperation.Title)}", source: this);
+        var textBinding = new Binding($"{nameof(Operation)}.{nameof(BusyOperation.Title)}", converter: OneWayConverter.Title, source: this);
         textBinding.FallbackValue = FallbackTitle;
         textBinding.TargetNullValue = FallbackTitle;
         label.SetBinding(Label.TextProperty, textBinding);
@@ -246,7 +253,7 @@ public class BusyOverlay : ContentView
         label.SetBinding(Label.TextProperty, messageBinding);
         var visibilityBinding = new Binding(
             $"{nameof(Operation)}.{nameof(BusyOperation.Message)}",
-            converter: HasTextConverter.Instance,
+            converter: OneWayConverter.HasText,
             source: this);
         label.SetBinding(
             Label.IsVisibleProperty,
@@ -295,48 +302,34 @@ public class BusyOverlay : ContentView
     /// <summary>Updates the activity indicator and the accessibility description to match the busy state.</summary>
     private void RefreshAccessibility()
     {
-        if (_activity is not null)
-        {
-            _activity.IsRunning = IsBusy && Operation?.IsDeterminate != true;
-        }
-
-        if (!IsBusy)
-        {
-            SemanticProperties.SetDescription(this, IdleDescription);
-            return;
-        }
-
-        var operation = Operation;
-        var title = string.IsNullOrWhiteSpace(operation?.Title) ? FallbackTitle : operation!.Title;
-        var message = operation?.Message;
-        var description = string.IsNullOrWhiteSpace(message) ? title : $"{title} {message}";
-        SemanticProperties.SetDescription(this, description);
+        _state.Activity.IsRunning = IsBusy && Operation?.IsDeterminate != true;
+        SemanticProperties.SetDescription(this, Describe(IsBusy, Operation));
     }
 
-    /// <summary>Converts text to a visibility value that is <see langword="true"/> when the text is not blank.</summary>
-    private sealed class HasTextConverter : IValueConverter
+    /// <summary>Takes the busy state from a new operation.</summary>
+    /// <param name="operation">The new operation, which may be null.</param>
+    private void OnOperationChanged(BusyOperation? operation)
     {
-        /// <summary>Gets the shared converter instance.</summary>
-        internal static readonly HasTextConverter Instance = new();
-
-        /// <inheritdoc />
-        public object Convert(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) =>
-            !string.IsNullOrWhiteSpace(value as string);
-
-        /// <inheritdoc />
-        public object ConvertBack(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) =>
-            throw new NotSupportedException();
+        SetValue(IsBusyProperty, operation?.IsActive == true);
+        RefreshAccessibility();
     }
 
-    /// <summary>Converts <see langword="true"/> to <see langword="false"/> and any other value to <see langword="true"/>.</summary>
-    private sealed class InvertedBooleanConverter : IValueConverter
+    /// <summary>A binding converter that only converts from the source to the view.</summary>
+    /// <param name="convert">The conversion.</param>
+    internal sealed class OneWayConverter(Func<object?, object> convert) : IValueConverter
     {
-        /// <summary>Gets the shared converter instance.</summary>
-        internal static readonly InvertedBooleanConverter Instance = new();
+        /// <summary>Converts text to <see langword="true"/> when it is not blank.</summary>
+        internal static readonly OneWayConverter HasText = new(static value => !string.IsNullOrWhiteSpace(value as string));
+
+        /// <summary>Converts <see langword="true"/> to <see langword="false"/> and any other value to <see langword="true"/>.</summary>
+        internal static readonly OneWayConverter IsNotTrue = new(static value => value is not true);
+
+        /// <summary>Converts an operation title to the title to show.</summary>
+        internal static readonly OneWayConverter Title = new(static value => DisplayTitle(value as string));
 
         /// <inheritdoc />
-        public object Convert(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) =>
-            value is not true;
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+        public object Convert(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) => convert(value);
 
         /// <inheritdoc />
         public object ConvertBack(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) =>

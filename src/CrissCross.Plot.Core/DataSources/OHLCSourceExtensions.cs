@@ -30,7 +30,8 @@ internal static class OHLCSourceExtensions
                 return new(-Half, items.Count - Half, prices.Min, prices.Max);
             }
 
-            var (left, right) = (double.PositiveInfinity, double.NegativeInfinity);
+            var left = double.PositiveInfinity;
+            var right = double.NegativeInfinity;
             for (var i = 0; i < items.Count; i++)
             {
                 var range = items[i].GetItemRange(i, isSequential, 1);
@@ -45,7 +46,7 @@ internal static class OHLCSourceExtensions
         /// <param name="x">The position.</param>
         /// <param name="isSequential">Whether items are placed by their order and not their date.</param>
         /// <returns>The index and item, or <see langword="null"/> when the position is outside every item's limits.</returns>
-        internal (int Index, OHLC Ohlc)? GetNearestItem(double x, bool isSequential)
+        internal IndexedOhlc? GetNearestItem(double x, bool isSequential)
         {
             var limits = source.GetItemLimits(isSequential);
             if (!limits.XRange.Contains(x))
@@ -57,7 +58,7 @@ internal static class OHLCSourceExtensions
             if (isSequential)
             {
                 var index = Math.Min(items.Count - 1, (int)Math.Max(0, Math.Round(x)));
-                return (index, items[index]);
+                return new IndexedOhlc(index, items[index]);
             }
 
             var nearest = 0;
@@ -65,13 +66,16 @@ internal static class OHLCSourceExtensions
             for (var i = 0; i < items.Count; i++)
             {
                 var distance = Math.Abs(NumericConversion.ToNumber(items[i].DateTime) - x);
-                if (distance < shortest)
+                if (!(distance < shortest))
                 {
-                    (nearest, shortest) = (i, distance);
+                    continue;
                 }
+
+                nearest = i;
+                shortest = distance;
             }
 
-            return (nearest, items[nearest]);
+            return new IndexedOhlc(nearest, items[nearest]);
         }
 
         /// <summary>Gets the prices of the items in part of the axis.</summary>
@@ -81,7 +85,8 @@ internal static class OHLCSourceExtensions
         internal CoordinateRange GetPriceRange(in CoordinateRange view, bool isSequential)
         {
             var items = source.GetOHLCs();
-            var (low, high) = (double.PositiveInfinity, double.NegativeInfinity);
+            var low = double.PositiveInfinity;
+            var high = double.NegativeInfinity;
             for (var i = 0; i < items.Count; i++)
             {
                 var item = items[i];
@@ -90,8 +95,8 @@ internal static class OHLCSourceExtensions
                     continue;
                 }
 
-                low = Math.Min(low, item.Low);
-                high = Math.Max(high, item.High);
+                low = NumericConversion.IsReal(item.Low) ? Math.Min(low, item.Low) : low;
+                high = NumericConversion.IsReal(item.High) ? Math.Max(high, item.High) : high;
             }
 
             return low > high ? CoordinateRange.NoLimits : new(low, high);

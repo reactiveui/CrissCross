@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using NativeToggleButton = Microsoft.UI.Xaml.Controls.Primitives.ToggleButton;
 
@@ -16,29 +17,65 @@ namespace CrissCross.WinUI.UI;
 [TemplatePart(Name = TogglePart, Type = typeof(NativeToggleButton))]
 [TemplatePart(Name = PopupPart, Type = typeof(Popup))]
 [TemplatePart(Name = PickerPart, Type = typeof(StandardColorPicker))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class PortableColorPicker : DualPickerControlBase
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
+[Microsoft.UI.Xaml.Data.Bindable]
+public partial class PortableColorPicker : Control, IDualColorPickerHost
 {
-    /// <summary>Property for <see cref="SmallChange"/>.</summary>
-    public static readonly DependencyProperty SmallChangeProperty = DependencyProperty.Register(
-        nameof(SmallChange),
-        typeof(double),
+    /// <summary>Property for <see cref="ColorState"/>.</summary>
+    public static readonly DependencyProperty ColorStateProperty = DependencyProperty.Register(
+        nameof(ColorState),
+        typeof(ColorState),
         typeof(PortableColorPicker),
-        new(1.0));
+        ColorPickers.ColorStateMetadata());
 
-    /// <summary>Property for <see cref="ShowAlpha"/>.</summary>
-    public static readonly DependencyProperty ShowAlphaProperty = DependencyProperty.Register(
-        nameof(ShowAlpha),
+    /// <summary>Property for <see cref="SelectedColor"/>.</summary>
+    public static readonly DependencyProperty SelectedColorProperty = DependencyProperty.Register(
+        nameof(SelectedColor),
+        typeof(Color),
+        typeof(PortableColorPicker),
+        ColorPickers.SelectedColorMetadata());
+
+    /// <summary>Property for <see cref="Color"/>.</summary>
+    public static readonly DependencyProperty ColorProperty = DependencyProperty.Register(
+        nameof(Color),
+        typeof(NotifyableColor),
+        typeof(PortableColorPicker),
+        new(null));
+
+    /// <summary>Property for <see cref="SecondColorState"/>.</summary>
+    public static readonly DependencyProperty SecondColorStateProperty = DependencyProperty.Register(
+        nameof(SecondColorState),
+        typeof(ColorState),
+        typeof(PortableColorPicker),
+        ColorPickers.SecondColorStateMetadata());
+
+    /// <summary>Property for <see cref="SecondaryColor"/>.</summary>
+    public static readonly DependencyProperty SecondaryColorProperty = DependencyProperty.Register(
+        nameof(SecondaryColor),
+        typeof(Color),
+        typeof(PortableColorPicker),
+        ColorPickers.SecondaryColorMetadata());
+
+    /// <summary>Property for <see cref="HintColorState"/>.</summary>
+    public static readonly DependencyProperty HintColorStateProperty = DependencyProperty.Register(
+        nameof(HintColorState),
+        typeof(ColorState),
+        typeof(PortableColorPicker),
+        ColorPickers.HintColorStateMetadata());
+
+    /// <summary>Property for <see cref="HintColor"/>.</summary>
+    public static readonly DependencyProperty HintColorProperty = DependencyProperty.Register(
+        nameof(HintColor),
+        typeof(Color),
+        typeof(PortableColorPicker),
+        ColorPickers.HintColorMetadata());
+
+    /// <summary>Property for <see cref="UseHintColor"/>.</summary>
+    public static readonly DependencyProperty UseHintColorProperty = DependencyProperty.Register(
+        nameof(UseHintColor),
         typeof(bool),
         typeof(PortableColorPicker),
-        new(true));
-
-    /// <summary>Property for <see cref="PickerType"/>.</summary>
-    public static readonly DependencyProperty PickerTypeProperty = DependencyProperty.Register(
-        nameof(PickerType),
-        typeof(PickerType),
-        typeof(PortableColorPicker),
-        new(PickerType.HSV));
+        ColorPickers.UseHintColorMetadata());
 
     /// <summary>The name of the button in the template.</summary>
     private const string TogglePart = "PART_Toggle";
@@ -52,73 +89,66 @@ public partial class PortableColorPicker : DualPickerControlBase
     /// <summary>Shares the colors with the full picker.</summary>
     private readonly ColorStateLinks _links = new();
 
-    /// <summary>The button in the current template.</summary>
-    private NativeToggleButton? _toggle;
+    /// <summary>The values that change.</summary>
+    private PickerControlBaseState _picker = ColorPickers.NewState();
 
-    /// <summary>The popup in the current template.</summary>
-    private Popup? _popup;
+    /// <summary>The values that change.</summary>
+    private PortableColorPickerState _state;
 
     /// <summary>Initializes a new instance of the <see cref="PortableColorPicker"/> class.</summary>
-    public PortableColorPicker() => DefaultStyleKey = typeof(PortableColorPicker);
-
-    /// <summary>Gets or sets the step of an arrow key or a wheel notch, in the units of each slider. The default is 1.</summary>
-    public double SmallChange
-    {
-        get => (double)GetValue(SmallChangeProperty);
-        set => SetValue(SmallChangeProperty, value);
-    }
-
-    /// <summary>Gets or sets a value indicating whether the user can see and edit the opacity. The default is true.</summary>
-    public bool ShowAlpha
-    {
-        get => (bool)GetValue(ShowAlphaProperty);
-        set => SetValue(ShowAlphaProperty, value);
-    }
-
-    /// <summary>Gets or sets the color model of the full picker. The default is HSV.</summary>
-    public PickerType PickerType
-    {
-        get => (PickerType)GetValue(PickerTypeProperty);
-        set => SetValue(PickerTypeProperty, value);
-    }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    public PortableColorPicker() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(PortableColorPicker));
 
     /// <inheritdoc />
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        if (_toggle is not null)
+
+        // Reading the model creates it, which connects the bindings of the template.
+        _ = Color;
+        if (_state.Toggle is not null)
         {
-            _toggle.Checked -= OnToggleChecked;
+            _state.Toggle.Checked -= OnToggleChecked;
         }
 
-        if (_popup is not null)
+        if (_state.Popup is not null)
         {
-            _popup.Closed -= OnPopupClosed;
-            _popup.IsOpen = false;
+            _state.Popup.Closed -= OnPopupClosed;
+            _state.Popup.IsOpen = false;
         }
 
-        _toggle = GetTemplateChild(TogglePart) as NativeToggleButton;
-        _popup = GetTemplateChild(PopupPart) as Popup;
-        if (_toggle is not null)
+        _state = _state with { Toggle = GetTemplateChild(TogglePart) as NativeToggleButton, Popup = GetTemplateChild(PopupPart) as Popup };
+        if (_state.Toggle is not null)
         {
-            _toggle.Checked += OnToggleChecked;
+            _state.Toggle.Checked += OnToggleChecked;
         }
 
-        if (_popup is not null)
+        if (_state.Popup is not null)
         {
-            _popup.PlacementTarget = this;
-            _popup.Closed += OnPopupClosed;
+            _state.Popup.PlacementTarget = this;
+            _state.Popup.Closed += OnPopupClosed;
         }
 
         var picker = GetTemplateChild(PickerPart);
         _links.Clear();
-        _links.Add(this, picker, ColorStateProperty);
-        _links.Add(this, picker, SecondColorStateProperty);
-        _links.Add(this, picker, HintColorStateProperty);
+        _links.Add(this, ColorStateProperty, picker, StandardColorPicker.ColorStateProperty);
+        _links.Add(this, SecondColorStateProperty, picker, StandardColorPicker.SecondColorStateProperty);
+        _links.Add(this, HintColorStateProperty, picker, StandardColorPicker.HintColorStateProperty);
+    }
+
+    /// <inheritdoc/>
+    void IColorPickerHost.OnComponentsChanged()
+    {
+        // Nothing but the channel model follows the channels.
+    }
+
+    /// <inheritdoc/>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    void IColorPickerHost.RaiseColorChanged(Windows.UI.Color color) => ColorChanged?.Invoke(this, new(color));
+
+    /// <inheritdoc/>
+    void IDualColorPickerHost.OnUseHintColorChanged()
+    {
+        // This picker shows nothing for the setting.
     }
 
     /// <summary>Opens the full picker. The button stays off until it closes.</summary>
@@ -126,13 +156,14 @@ public partial class PortableColorPicker : DualPickerControlBase
     /// <param name="e">The check data. The handler does not use it.</param>
     private void OnToggleChecked(object sender, RoutedEventArgs e)
     {
-        if (_popup is null || _toggle is null)
+        if (_state.Popup is null)
         {
             return;
         }
 
-        _toggle.IsEnabled = false;
-        _popup.IsOpen = true;
+        // Only the button of the current template reports here.
+        ((NativeToggleButton)sender).IsEnabled = false;
+        _state.Popup.IsOpen = true;
     }
 
     /// <summary>Resets the button when the full picker closes.</summary>
@@ -140,12 +171,12 @@ public partial class PortableColorPicker : DualPickerControlBase
     /// <param name="e">The event data. The handler does not use it.</param>
     private void OnPopupClosed(object? sender, object e)
     {
-        if (_toggle is null)
+        if (_state.Toggle is null)
         {
             return;
         }
 
-        _toggle.IsEnabled = true;
-        _toggle.IsChecked = false;
+        _state.Toggle.IsEnabled = true;
+        _state.Toggle.IsChecked = false;
     }
 }

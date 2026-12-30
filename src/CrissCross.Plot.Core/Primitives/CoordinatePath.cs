@@ -12,11 +12,7 @@ namespace CrissCross.Plot;
 public readonly struct CoordinatePath(Coordinates[] points, bool close) : IEquatable<CoordinatePath>
 {
     /// <summary>Gets the coordinate points in the path.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2322",
-        Justification = "The mutable array preserves existing public API and mutation behavior.")]
-    public Coordinates[] Points { get; } = points;
+    public IReadOnlyList<Coordinates> Points { get; } = points;
 
     /// <summary>Gets whether the path connects its last point to its first.</summary>
     public bool Close { get; } = close;

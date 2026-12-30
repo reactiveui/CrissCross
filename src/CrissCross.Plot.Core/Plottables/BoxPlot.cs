@@ -7,20 +7,17 @@ namespace CrissCross.Plot.Plottables;
 [System.Diagnostics.DebuggerDisplay("BoxPlot: {IsVisible}")]
 public class BoxPlot : IPlottable, IHasLegendText
 {
+    /// <summary>The boxes, in the order they were added.</summary>
+    private readonly List<Box> _boxes = [];
+
     /// <summary>Gets the mutable collection of boxes in this plot.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2322", Justification = "Callers intentionally mutate this public collection to configure the plot.")]
-    public List<Box> Boxes { get; } = [];
+    public IReadOnlyList<Box> Boxes => _boxes;
 
     /// <summary>Gets or sets whether this plot is visible.</summary>
     public bool IsVisible { get; set; } = true;
 
     /// <summary>Gets or sets the axes used to render and measure this plot.</summary>
     public IAxes Axes { get; set; } = new Axes();
-
-    /// <summary>Gets or sets the legacy legend label.</summary>
-    [Obsolete("use LegendText")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2310", Justification = "Retained obsolete alias for source compatibility.")]
-    public string Label { get => LegendText; set => LegendText = value; }
 
     /// <summary>Gets or sets the text shown for this plot in the legend.</summary>
     public string LegendText { get; set; } = string.Empty;
@@ -67,25 +64,19 @@ public class BoxPlot : IPlottable, IHasLegendText
         }
     }
 
-    /// <summary>Gets or sets the obsolete stroke color alias.</summary>
-    [Obsolete("use LineColor", true)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2310", Justification = "Retained obsolete alias for source and binary compatibility.")]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public Color StrokeColor
-    {
-        get => LineColor;
-        set => LineColor = value;
-    }
+    /// <summary>Adds a box.</summary>
+    /// <param name="box">The box.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void AddBox(Box box) => _boxes.Add(box);
 
-    /// <summary>Gets or sets the obsolete stroke width alias.</summary>
-    [Obsolete("use LineWidth", true)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2310", Justification = "Retained obsolete alias for source and binary compatibility.")]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public float StrokeWidth
-    {
-        get => LineWidth;
-        set => LineWidth = value;
-    }
+    /// <summary>Adds several boxes.</summary>
+    /// <param name="boxes">The boxes.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void AddBoxes(IEnumerable<Box> boxes) => _boxes.AddRange(boxes);
+
+    /// <summary>Removes every box.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void ClearBoxes() => _boxes.Clear();
 
     /// <summary>Gets the axis limits occupied by the boxes.</summary>
     /// <returns>The combined axis limits of the boxes.</returns>
@@ -95,7 +86,7 @@ public class BoxPlot : IPlottable, IHasLegendText
 
         foreach (var box in Boxes)
         {
-            limits.Expand(box.GetAxisLimits());
+            limits = limits.Including(box.GetAxisLimits());
         }
 
         return limits.AxisLimits;

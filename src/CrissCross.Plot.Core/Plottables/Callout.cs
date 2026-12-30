@@ -5,13 +5,16 @@ namespace CrissCross.Plot.Plottables;
 
 /// <summary>Displays a text label connected to a coordinate by an arrow.</summary>
 [System.Diagnostics.DebuggerDisplay("Callout: {LabelPlottable}")]
-public class Callout : LabelStyleProperties, IPlottable, IHasArrow
+public partial class Callout : IHasLabel, IPlottable, IHasArrow
 {
     /// <summary>The padding applied to the label in pixels.</summary>
     private const float DefaultLabelPadding = 5;
 
     /// <summary>The divisor used to calculate half of a dimension.</summary>
     private const double HalfDivisor = 2;
+
+    /// <summary>Where the callout was last drawn.</summary>
+    private CalloutState _state;
 
     /// <summary>Gets the text plottable used to render the callout label.</summary>
     public Text LabelPlottable { get; } = new() { LabelPadding = DefaultLabelPadding };
@@ -20,7 +23,7 @@ public class Callout : LabelStyleProperties, IPlottable, IHasArrow
     public Arrow ArrowPlottable { get; } = new();
 
     /// <summary>Gets or sets the label style used to render the callout text.</summary>
-    public sealed override LabelStyle LabelStyle { get => LabelPlottable.LabelStyle; set => LabelPlottable.LabelStyle = value; }
+    public LabelStyle LabelStyle { get => LabelPlottable.LabelStyle; set => LabelPlottable.LabelStyle = value; }
 
     /// <summary>Gets or sets the callout text.</summary>
     public string Text { get => LabelStyle.Text; set => LabelStyle.Text = value; }
@@ -30,42 +33,6 @@ public class Callout : LabelStyleProperties, IPlottable, IHasArrow
 
     /// <summary>Gets or sets the arrow line color.</summary>
     public Color ArrowLineColor { get => ArrowStyle.LineStyle.Color; set => ArrowStyle.LineStyle.Color = value; }
-
-    /// <summary>Gets or sets the arrow line width.</summary>
-    public float ArrowLineWidth { get => ArrowStyle.LineStyle.Width; set => ArrowStyle.LineStyle.Width = value; }
-
-    /// <summary>Gets or sets the arrow fill color.</summary>
-    public Color ArrowFillColor { get => ArrowStyle.FillStyle.Color; set => ArrowStyle.FillStyle.Color = value; }
-
-    /// <summary>Gets or sets the minimum arrow length.</summary>
-    public float ArrowMinimumLength { get => ArrowStyle.MinimumLength; set => ArrowStyle.MinimumLength = value; }
-
-    /// <summary>Gets or sets the maximum arrow length.</summary>
-    public float ArrowMaximumLength { get => ArrowStyle.MaximumLength; set => ArrowStyle.MaximumLength = value; }
-
-    /// <summary>Gets or sets the offset applied to the arrow.</summary>
-    public float ArrowOffset { get => ArrowStyle.Offset; set => ArrowStyle.Offset = value; }
-
-    /// <summary>Gets or sets the anchor point for the arrow.</summary>
-    public ArrowAnchor ArrowAnchor { get => ArrowStyle.Anchor; set => ArrowStyle.Anchor = value; }
-
-    /// <summary>Gets or sets the width of the arrow body.</summary>
-    public float ArrowWidth { get => ArrowStyle.ArrowWidth; set => ArrowStyle.ArrowWidth = value; }
-
-    /// <summary>Gets or sets the length of the arrowhead axis.</summary>
-    public float ArrowheadAxisLength { get => ArrowStyle.ArrowheadAxisLength; set => ArrowStyle.ArrowheadAxisLength = value; }
-
-    /// <summary>Gets or sets the arrowhead length.</summary>
-    public float ArrowheadLength { get => ArrowStyle.ArrowheadLength; set => ArrowStyle.ArrowheadLength = value; }
-
-    /// <summary>Gets or sets the arrowhead width.</summary>
-    public float ArrowheadWidth { get => ArrowStyle.ArrowheadWidth; set => ArrowStyle.ArrowheadWidth = value; }
-
-    /// <summary>Gets or sets the obsolete combined arrow color.</summary>
-    [Obsolete("use ArrowLineColor and ArrowFillColor", true)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("RoslynCommonAnalyzers", "SST2310:Deprecated public API", Justification = "Retained as an obsolete error to preserve the established public API.")]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public Color ArrowColor { get; set; }
 
     /// <summary>Gets or sets the callout text color.</summary>
     public Color TextColor
@@ -113,13 +80,13 @@ public class Callout : LabelStyleProperties, IPlottable, IHasArrow
     public Coordinates TextCoordinates { get; set; }
 
     /// <summary>Gets the pixel coordinate of the text from the last render.</summary>
-    public Pixel TextPixel { get; private set; }
+    public Pixel TextPixel => _state.TextPixel;
 
     /// <summary>Gets or sets the data coordinate indicated by the arrow tip.</summary>
     public Coordinates TipCoordinates { get; set; }
 
     /// <summary>Gets the pixel coordinate of the arrow tip from the last render.</summary>
-    public Pixel TipPixel { get; private set; }
+    public Pixel TipPixel => _state.TipPixel;
 
     /// <summary>Gets the pixel rectangle occupied by the text during the last render.</summary>
     public PixelRect LastRenderRect => LabelPlottable.LabelStyle.LastRenderPixelRect;
@@ -127,19 +94,13 @@ public class Callout : LabelStyleProperties, IPlottable, IHasArrow
     /// <summary>Gets or sets whether the callout is visible.</summary>
     public bool IsVisible { get; set; } = true;
 
-    /// <summary>Gets or sets the axes used to position and render the callout.</summary>
-    public IAxes Axes { get; set; } = new Axes();
-
-    /// <summary>Gets the legend items associated with this callout.</summary>
-    public IEnumerable<LegendItem> LegendItems => LegendItem.None;
-
     /// <summary>Gets the axis limits occupied by the arrow tip and label.</summary>
     /// <returns>The limits required to display both the tip and text coordinates.</returns>
     public AxisLimits GetAxisLimits()
     {
         ExpandingAxisLimits expandingLimits = new();
-        expandingLimits.Expand(TipCoordinates);
-        expandingLimits.Expand(TextCoordinates);
+        expandingLimits = expandingLimits.Including(TipCoordinates);
+        expandingLimits = expandingLimits.Including(TextCoordinates);
         return expandingLimits.AxisLimits;
     }
 
@@ -183,9 +144,7 @@ public class Callout : LabelStyleProperties, IPlottable, IHasArrow
     /// <param name="rp">The render pack containing the canvas and paint.</param>
     public virtual void Render(RenderPack rp)
     {
-        TextPixel = Axes.GetPixel(TextCoordinates);
-
-        TipPixel = Axes.GetPixel(TipCoordinates);
+        _state = new(Axes.GetPixel(TextCoordinates), Axes.GetPixel(TipCoordinates));
 
         LabelPlottable.LabelText = LabelStyle.Text;
         LabelPlottable.Axes = Axes;

@@ -3,37 +3,32 @@
 // See the LICENSE file in the project root for full license information.
 namespace CrissCross.Plot.Plottables;
 
-/// <summary>Provides shared behavior for plottable spans drawn across axes.</summary>
+/// <summary>A base for an axis span of your own: supply the limits, the drawing and the dragging.</summary>
 [System.Diagnostics.DebuggerDisplay("AxisSpan: {IsVisible}")]
-public abstract class AxisSpan : IPlottable, IHasLine, IHasFill, IHasLegendText
+public abstract class AxisSpan : IAxisSpan
 {
-    /// <summary>Gets or sets whether this span is visible.</summary>
+    /// <inheritdoc/>
     public bool IsVisible { get; set; } = true;
 
-    /// <summary>Gets or sets the axes used to render and measure this span.</summary>
+    /// <inheritdoc/>
     public IAxes Axes { get; set; } = new Axes();
 
-    /// <summary>Gets or sets the legacy label style.</summary>
-    [Obsolete("set LegendText")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2310", Justification = "Retained obsolete alias for source compatibility.")]
-    public LabelStyle Label { get => field; set => LegendText = value.Text; } = new();
-
-    /// <summary>Gets or sets the text shown for this span in the legend.</summary>
+    /// <inheritdoc/>
     public string LegendText { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the line style used to draw this span.</summary>
+    /// <inheritdoc/>
     public LineStyle LineStyle { get; set; } = new();
 
-    /// <summary>Gets or sets the line width.</summary>
+    /// <summary>Gets or sets the width of the outline.</summary>
     public float LineWidth { get => LineStyle.Width; set => LineStyle.Width = value; }
 
-    /// <summary>Gets or sets the line pattern.</summary>
+    /// <summary>Gets or sets the pattern of the outline.</summary>
     public LinePattern LinePattern { get => LineStyle.Pattern; set => LineStyle.Pattern = value; }
 
-    /// <summary>Gets or sets the line color.</summary>
+    /// <summary>Gets or sets the color of the outline.</summary>
     public Color LineColor { get => LineStyle.Color; set => LineStyle.Color = value; }
 
-    /// <summary>Gets or sets the fill style used to draw this span.</summary>
+    /// <inheritdoc/>
     public FillStyle FillStyle { get; set; } = new();
 
     /// <summary>Gets or sets the fill color.</summary>
@@ -45,47 +40,37 @@ public abstract class AxisSpan : IPlottable, IHasLine, IHasFill, IHasLegendText
     /// <summary>Gets or sets the fill hatch.</summary>
     public IHatch? FillHatch { get => FillStyle.Hatch; set => FillStyle.Hatch = value; }
 
-    /// <summary>Gets the legend items for this span.</summary>
+    /// <inheritdoc/>
     public IEnumerable<LegendItem> LegendItems => LegendItem.Single(this, LegendText, FillStyle);
 
-    /// <summary>Gets or sets whether this span contributes to axis autoscaling.</summary>
+    /// <inheritdoc/>
     public bool EnableAutoscale { get; set; } = true;
 
-    /// <summary>Gets or sets whether this span can be dragged.</summary>
+    /// <inheritdoc/>
     public bool IsDraggable { get; set; }
 
-    /// <summary>Gets or sets whether this span can be resized.</summary>
+    /// <inheritdoc/>
     public bool IsResizable { get; set; }
 
-    /// <summary>Gets the axis limits occupied by this span.</summary>
-    /// <returns>The axis limits occupied by this span.</returns>
+    /// <inheritdoc/>
     public abstract AxisLimits GetAxisLimits();
 
-    /// <summary>Renders this span.</summary>
-    /// <param name="rp">The render context.</param>
+    /// <inheritdoc/>
     public abstract void Render(RenderPack rp);
 
-    /// <summary>Gets the span under the specified coordinate position, if any.</summary>
-    /// <param name="rect">The coordinate rectangle to inspect.</param>
-    /// <returns>The span hit, or <see langword="null"/> if no span is hit.</returns>
+    /// <inheritdoc/>
     public abstract AxisSpanUnderMouse? UnderMouse(CoordinateRect rect);
 
-    /// <summary>Determines whether this span is under the specified coordinate position.</summary>
-    /// <param name="rect">The coordinate rectangle to inspect.</param>
-    /// <returns><see langword="true"/> if this span is under the position; otherwise, <see langword="false"/>.</returns>
+    /// <inheritdoc/>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     public bool IsUnderMouse(CoordinateRect rect) => UnderMouse(rect) is not null;
 
-    /// <summary>Moves this span from the starting hit position to the specified coordinate.</summary>
-    /// <param name="start">The initial span hit information.</param>
-    /// <param name="mouseNow">The current mouse coordinate.</param>
+    /// <inheritdoc/>
     public abstract void DragTo(AxisSpanUnderMouse start, Coordinates mouseNow);
 
-    /// <summary>Renders the span within the specified pixel rectangle.</summary>
-    /// <param name="rp">The render context.</param>
-    /// <param name="rect">The pixel rectangle to draw.</param>
-    protected void Render(RenderPack rp, PixelRect rect)
-    {
-        Drawing.FillRectangle(rp.Canvas, rect, rp.Paint, FillStyle);
-        Drawing.DrawRectangle(rp.Canvas, rect, rp.Paint, LineStyle);
-    }
+    /// <summary>Fills and outlines the rectangle of the span.</summary>
+    /// <param name="rp">The render pack.</param>
+    /// <param name="rect">The rectangle.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    protected void Render(RenderPack rp, PixelRect rect) => AxisSpans.Draw(rp, rect, FillStyle, LineStyle);
 }

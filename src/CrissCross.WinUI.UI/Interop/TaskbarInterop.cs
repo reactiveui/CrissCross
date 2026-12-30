@@ -81,14 +81,29 @@ internal static partial class TaskbarInterop
             return false;
         }
 
-        var nativeState = GetNativeState(state);
+        var (nativeState, completed, full) = BoundProgress(GetNativeState(state), current, total);
         taskbar.SetProgressState(windowHandle, nativeState);
         if (nativeState is not (NoProgress or Indeterminate))
         {
-            taskbar.SetProgressValue(windowHandle, (ulong)Math.Max(0, current), (ulong)Math.Max(0, total));
+            taskbar.SetProgressValue(windowHandle, (ulong)completed, (ulong)full);
         }
 
         return true;
+    }
+
+    /// <summary>Keeps the amounts in the range the taskbar can show.</summary>
+    /// <param name="nativeState">The native progress state.</param>
+    /// <param name="current">The completed amount.</param>
+    /// <param name="total">The full amount.</param>
+    /// <returns>The state and amounts to send. A full amount of zero or less shows no progress.</returns>
+    internal static TaskbarProgress BoundProgress(int nativeState, int current, int total)
+    {
+        if (nativeState is NoProgress or Indeterminate)
+        {
+            return new(nativeState, 0, 0);
+        }
+
+        return total <= 0 ? new(NoProgress, 0, 0) : new(nativeState, Math.Max(0, Math.Min(current, total)), total);
     }
 
     /// <summary>Creates the taskbar object for a window.</summary>

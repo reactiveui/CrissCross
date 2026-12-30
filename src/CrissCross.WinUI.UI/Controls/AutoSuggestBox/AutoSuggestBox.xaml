@@ -127,7 +127,6 @@
                 <ListView
                   x:Name="PART_SuggestionsList"
                   MaxHeight="{TemplateBinding MaxSuggestionListHeight}"
-                  DisplayMemberPath="{TemplateBinding DisplayMemberPath}"
                   IsItemClickEnabled="True"
                   ItemContainerStyle="{TemplateBinding ItemContainerStyle}"
                   ItemTemplate="{TemplateBinding ItemTemplate}"

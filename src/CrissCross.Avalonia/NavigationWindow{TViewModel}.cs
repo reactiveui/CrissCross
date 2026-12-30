@@ -3,6 +3,9 @@
 // See the LICENSE file in the project root for full license information.
 
 using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
 using ReactiveUI;
 using Splat;
 
@@ -12,37 +15,76 @@ namespace CrissCross.Reactive.Avalonia;
 namespace CrissCross.Avalonia;
 #endif
 
-/// <summary>Navigation Window.</summary>
+/// <summary>Hosts Avalonia navigation content in a window with a typed view model.</summary>
 /// <typeparam name="TViewModel">The type of the view model.</typeparam>
-/// <seealso cref="NavigationWindow" />
-/// <seealso cref="IViewFor&lt;TViewModel&gt;" />
+/// <remarks>
+/// It behaves as <see cref="NavigationWindow"/> does, and takes its view model from the service locator, or creates
+/// one, when it opens.
+/// </remarks>
 [System.Diagnostics.DebuggerDisplay("NavigationWindow: {BindingRoot}")]
-public class NavigationWindow<TViewModel> : NavigationWindow, IViewFor<TViewModel>
+public partial class NavigationWindow<TViewModel> : Window, INavigationHostWindow, IViewFor<TViewModel>
     where TViewModel : class, IRxObject, new()
 {
-    /// <summary>Initializes a new instance of the <see cref="NavigationWindow{TViewModel}"/> class.</summary>
-    public NavigationWindow() => AttachedToVisualTree += OnAttachedToVisualTree;
+    /// <inheritdoc cref="NavigationWindow.ViewModelProperty"/>
+    public static readonly StyledProperty<object?> ViewModelProperty = NavigationWindow.ViewModelProperty;
 
-    /// <summary>Gets the binding root view model.</summary>
-    public TViewModel? BindingRoot => ViewModel;
+    /// <inheritdoc cref="NavigationWindow.NavigateBackIsEnabledProperty"/>
+    public static readonly StyledProperty<bool?> NavigateBackIsEnabledProperty = NavigationWindow.NavigateBackIsEnabledProperty;
 
-    /// <inheritdoc/>
-    public new TViewModel? ViewModel
+    /// <inheritdoc cref="NavigationWindow.NavigationFrameProperty"/>
+    public static readonly StyledProperty<ViewModelRoutedViewHost?> NavigationFrameProperty = NavigationWindow.NavigationFrameProperty;
+
+    /// <summary>The navigation host name and whether it was generated.</summary>
+    private NavigationHostNameState _state;
+
+    /// <inheritdoc cref="NavigationWindow.CanNavigateBack"/>
+    public IObservable<bool?>? CanNavigateBack => NavigationFrame?.CanNavigateBackObservable;
+
+    /// <inheritdoc cref="NavigationWindow.HostName"/>
+    public string? HostName
     {
-        get => (TViewModel?)base.ViewModel;
-        set => base.ViewModel = value;
+        get
+        {
+            UseWindowName();
+            return _state.Name ?? Name;
+        }
+
+        set
+        {
+            _state = new(string.IsNullOrWhiteSpace(value) ? null : value, false);
+
+            // Closing disposes the frame, and a disposed frame cannot be set up again.
+            if (NavigationFrame is not { IsDisposed: false } host)
+            {
+                return;
+            }
+
+            NavigationHosting.Register(this, host, ref _state, nameof(NavigationWindow));
+        }
     }
 
     /// <inheritdoc/>
-    object? IViewFor.ViewModel
+    protected override void OnOpened(EventArgs e)
     {
-        get => ViewModel;
-        set => ViewModel = (TViewModel?)value;
-    }
-
-    /// <summary>Initializes the view model when the window enters a visual tree.</summary>
-    /// <param name="sender">The event sender.</param>
-    /// <param name="eventArgs">The visual-tree attachment event arguments.</param>
-    private void OnAttachedToVisualTree(object? sender, VisualTreeAttachmentEventArgs eventArgs) =>
         ViewModel ??= AppLocator.Current.GetService<TViewModel>() ?? new();
+        base.OnOpened(e);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnClosed(EventArgs e)
+    {
+        NavigationFrame?.Dispose();
+        base.OnClosed(e);
+    }
+
+    /// <summary>Replaces a generated host name with the window name, once the window has one.</summary>
+    private void UseWindowName()
+    {
+        if (!_state.IsGenerated || string.IsNullOrWhiteSpace(Name))
+        {
+            return;
+        }
+
+        HostName = Name;
+    }
 }

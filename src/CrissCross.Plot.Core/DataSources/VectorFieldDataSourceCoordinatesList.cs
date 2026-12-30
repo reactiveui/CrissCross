@@ -45,7 +45,7 @@ public class VectorFieldDataSourceCoordinatesList(IList<RootedCoordinateVector> 
         ExpandingAxisLimits limits = new();
         foreach (var vector in GetRootedVectors())
         {
-            limits.Expand(vector.Point);
+            limits = limits.Including(vector.Point);
         }
 
         return limits.AxisLimits;

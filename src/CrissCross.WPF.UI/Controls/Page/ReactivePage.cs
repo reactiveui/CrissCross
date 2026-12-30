@@ -42,35 +42,8 @@ namespace CrissCross.WPF.UI.Controls;
 /// </code>
 /// </para>
 /// </remarks>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public class ReactivePage<TViewModel> : Page, IViewFor<TViewModel>
+[DebuggerDisplay("{ToString(),nq}")]
+public partial class ReactivePage<TViewModel> : System.Windows.Controls.Page, IViewFor<TViewModel>
     where TViewModel : class
 {
-    /// <summary>The view model dependency property.</summary>
-    public static readonly DependencyProperty ViewModelProperty = DependencyProperty.Register(
-        nameof(ViewModel),
-        typeof(TViewModel),
-        typeof(ReactivePage<TViewModel>),
-        new(null));
-
-    /// <summary>Gets the binding root view model.</summary>
-    public TViewModel? BindingRoot => ViewModel;
-
-    /// <inheritdoc/>
-    public TViewModel? ViewModel
-    {
-        get => (TViewModel)GetValue(ViewModelProperty);
-        set => SetValue(ViewModelProperty, value);
-    }
-
-    /// <inheritdoc/>
-    object? IViewFor.ViewModel
-    {
-        get => ViewModel;
-        set => ViewModel = (TViewModel?)value;
-    }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

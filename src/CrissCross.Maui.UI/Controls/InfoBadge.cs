@@ -32,6 +32,18 @@ public class InfoBadge : Label
         set => SetValue(SeverityProperty, value);
     }
 
+    /// <inheritdoc />
+    protected override void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+    {
+        base.OnPropertyChanged(propertyName);
+        if (propertyName != nameof(Text))
+        {
+            return;
+        }
+
+        RefreshDescription();
+    }
+
     /// <summary>Updates the accessibility description from the semantic state.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void RefreshDescription() => SemanticProperties.SetDescription(this, $"{Severity}: {Text}");

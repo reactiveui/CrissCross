@@ -20,91 +20,14 @@ namespace CrissCross.WinUI.UI.Controls;
 [TemplatePart(Name = DialogButtons.ClosePart, Type = typeof(Button))]
 [TemplatePart(Name = TitlePart, Type = typeof(FrameworkElement))]
 [DebuggerDisplay("MessageBoxChrome: {Title}")]
-public partial class MessageBoxChrome : WindowChrome
+public partial class MessageBoxChrome : ContentControl, IWindowChrome
 {
-    /// <summary>Property for <see cref="ShowTitle"/>.</summary>
-    public static readonly DependencyProperty ShowTitleProperty = DependencyProperty.Register(
-        nameof(ShowTitle),
-        typeof(bool),
-        typeof(MessageBoxChrome),
-        new(true, static (d, _) => ((MessageBoxChrome)d).UpdateButtons()));
-
-    /// <summary>Property for <see cref="PrimaryButtonText"/>.</summary>
-    public static readonly DependencyProperty PrimaryButtonTextProperty = DependencyProperty.Register(
-        nameof(PrimaryButtonText),
+    /// <summary>Property for <see cref="Title"/>.</summary>
+    public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(
+        nameof(Title),
         typeof(string),
         typeof(MessageBoxChrome),
-        new(string.Empty, static (d, _) => ((MessageBoxChrome)d).UpdateButtons()));
-
-    /// <summary>Property for <see cref="SecondaryButtonText"/>.</summary>
-    public static readonly DependencyProperty SecondaryButtonTextProperty = DependencyProperty.Register(
-        nameof(SecondaryButtonText),
-        typeof(string),
-        typeof(MessageBoxChrome),
-        new(string.Empty, static (d, _) => ((MessageBoxChrome)d).UpdateButtons()));
-
-    /// <summary>Property for <see cref="CloseButtonText"/>.</summary>
-    public static readonly DependencyProperty CloseButtonTextProperty = DependencyProperty.Register(
-        nameof(CloseButtonText),
-        typeof(string),
-        typeof(MessageBoxChrome),
-        new("Close"));
-
-    /// <summary>Property for <see cref="PrimaryButtonIcon"/>.</summary>
-    public static readonly DependencyProperty PrimaryButtonIconProperty = DependencyProperty.Register(
-        nameof(PrimaryButtonIcon),
-        typeof(IconElement),
-        typeof(MessageBoxChrome),
-        new(null));
-
-    /// <summary>Property for <see cref="SecondaryButtonIcon"/>.</summary>
-    public static readonly DependencyProperty SecondaryButtonIconProperty = DependencyProperty.Register(
-        nameof(SecondaryButtonIcon),
-        typeof(IconElement),
-        typeof(MessageBoxChrome),
-        new(null));
-
-    /// <summary>Property for <see cref="CloseButtonIcon"/>.</summary>
-    public static readonly DependencyProperty CloseButtonIconProperty = DependencyProperty.Register(
-        nameof(CloseButtonIcon),
-        typeof(IconElement),
-        typeof(MessageBoxChrome),
-        new(null));
-
-    /// <summary>Property for <see cref="PrimaryButtonAppearance"/>.</summary>
-    public static readonly DependencyProperty PrimaryButtonAppearanceProperty = DependencyProperty.Register(
-        nameof(PrimaryButtonAppearance),
-        typeof(ControlAppearance),
-        typeof(MessageBoxChrome),
-        new(ControlAppearance.Primary));
-
-    /// <summary>Property for <see cref="SecondaryButtonAppearance"/>.</summary>
-    public static readonly DependencyProperty SecondaryButtonAppearanceProperty = DependencyProperty.Register(
-        nameof(SecondaryButtonAppearance),
-        typeof(ControlAppearance),
-        typeof(MessageBoxChrome),
-        new(ControlAppearance.Secondary));
-
-    /// <summary>Property for <see cref="CloseButtonAppearance"/>.</summary>
-    public static readonly DependencyProperty CloseButtonAppearanceProperty = DependencyProperty.Register(
-        nameof(CloseButtonAppearance),
-        typeof(ControlAppearance),
-        typeof(MessageBoxChrome),
-        new(ControlAppearance.Secondary));
-
-    /// <summary>Property for <see cref="IsPrimaryButtonEnabled"/>.</summary>
-    public static readonly DependencyProperty IsPrimaryButtonEnabledProperty = DependencyProperty.Register(
-        nameof(IsPrimaryButtonEnabled),
-        typeof(bool),
-        typeof(MessageBoxChrome),
-        new(true, static (d, _) => ((MessageBoxChrome)d).UpdateButtons()));
-
-    /// <summary>Property for <see cref="IsSecondaryButtonEnabled"/>.</summary>
-    public static readonly DependencyProperty IsSecondaryButtonEnabledProperty = DependencyProperty.Register(
-        nameof(IsSecondaryButtonEnabled),
-        typeof(bool),
-        typeof(MessageBoxChrome),
-        new(true, static (d, _) => ((MessageBoxChrome)d).UpdateButtons()));
+        new(string.Empty));
 
     /// <summary>Property for <see cref="TemplateButtonCommand"/>.</summary>
     public static readonly DependencyProperty TemplateButtonCommandProperty = DependencyProperty.Register(
@@ -116,11 +39,18 @@ public partial class MessageBoxChrome : WindowChrome
     /// <summary>The name of the title in the template.</summary>
     private const string TitlePart = "PART_Title";
 
-    /// <summary>The buttons of the message box.</summary>
-    private DialogButtons? _buttons;
+    /// <summary>The values that change.</summary>
+    private MessageBoxChromeState _state;
 
     /// <summary>Initializes a new instance of the <see cref="MessageBoxChrome"/> class.</summary>
-    public MessageBoxChrome() => DefaultStyleKey = typeof(MessageBoxChrome);
+    public MessageBoxChrome() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(MessageBoxChrome));
+
+    /// <inheritdoc/>
+    public string Title
+    {
+        get => (string)GetValue(TitleProperty);
+        set => SetValue(TitleProperty, value);
+    }
 
     /// <summary>Gets the command that takes the clicked button and closes the message box.</summary>
     public IReactiveCommand? TemplateButtonCommand
@@ -132,6 +62,9 @@ public partial class MessageBoxChrome : WindowChrome
     /// <summary>Gets a value indicating whether the primary button is shown.</summary>
     private bool HasPrimaryButton => DialogButtons.IsShown(IsPrimaryButtonEnabled, PrimaryButtonText);
 
+    /// <inheritdoc/>
+    ContentControl IWindowChrome.Element => this;
+
     /// <summary>Gets the message box button for a button of the template.</summary>
     /// <param name="button">The button of the template.</param>
     /// <returns>The message box button.</returns>
@@ -142,40 +75,57 @@ public partial class MessageBoxChrome : WindowChrome
         _ => MessageBoxButton.Close,
     };
 
+    /// <summary>Presses the button of the message box that a key stands for.</summary>
+    /// <param name="chrome">The root of the message box.</param>
+    /// <param name="key">The key.</param>
+    /// <param name="handled">Whether the key was already used.</param>
+    /// <returns><see langword="true"/> when a button was pressed.</returns>
+    internal static bool HandleKey(MessageBoxChrome chrome, Windows.System.VirtualKey key, bool handled)
+    {
+        if (handled)
+        {
+            return false;
+        }
+
+        if (key == Windows.System.VirtualKey.Enter && chrome.HasPrimaryButton)
+        {
+            chrome.RunButtonCommand(ContentDialogButton.Primary);
+            return true;
+        }
+
+        if (key != Windows.System.VirtualKey.Escape)
+        {
+            return false;
+        }
+
+        chrome.RunButtonCommand(ContentDialogButton.Close);
+        return true;
+    }
+
     /// <inheritdoc />
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        _buttons?.Detach();
-        _buttons = new(GetTemplateChild, RunButtonCommand);
-        _buttons.Attach();
+        _state.Buttons?.Detach();
+        DialogButtons? buttons = new(GetTemplateChild, RunButtonCommand);
+        _state = _state with { Buttons = buttons };
+        _state.Buttons.Attach();
         UpdateButtons();
     }
 
     /// <inheritdoc />
+    [ExcludeFromCodeCoverage]
     protected override void OnKeyDown(KeyRoutedEventArgs e)
     {
         base.OnKeyDown(e);
-        if (e.Handled)
-        {
-            return;
-        }
-
-        if (e.Key == Windows.System.VirtualKey.Enter && HasPrimaryButton)
-        {
-            e.Handled = true;
-            RunButtonCommand(ContentDialogButton.Primary);
-            return;
-        }
-
-        if (e.Key != Windows.System.VirtualKey.Escape)
-        {
-            return;
-        }
-
-        e.Handled = true;
-        RunButtonCommand(ContentDialogButton.Close);
+        e.Handled |= HandleKey(this, e.Key, e.Handled);
     }
+
+    /// <summary>The metadata of a property the footer buttons depend on.</summary>
+    /// <param name="value">The default.</param>
+    /// <returns>New metadata that updates the buttons on a change.</returns>
+    private static PropertyMetadata ButtonMetadata(object value) =>
+        new(value, static (d, _) => ((MessageBoxChrome)d).UpdateButtons());
 
     /// <summary>Runs the command with the clicked button.</summary>
     /// <param name="button">The clicked button.</param>
@@ -191,6 +141,6 @@ public partial class MessageBoxChrome : WindowChrome
             title.Visibility = ShowTitle ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        _buttons?.Update(HasPrimaryButton, DialogButtons.IsShown(IsSecondaryButtonEnabled, SecondaryButtonText));
+        _state.Buttons?.Update(HasPrimaryButton, DialogButtons.IsShown(IsSecondaryButtonEnabled, SecondaryButtonText));
     }
 }

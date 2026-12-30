@@ -12,13 +12,9 @@ namespace CrissCross.WPF.UI;
 /// <param name="routedEvent">The event that reports the color, such as a picker's color change event.</param>
 /// <param name="color">The color to report to event handlers.</param>
 /// <seealso cref="RoutedEventArgs" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class ColorRoutedEventArgs(RoutedEvent routedEvent, Color color) : RoutedEventArgs(routedEvent)
 {
     /// <summary>Gets the color carried by the event, including its opacity.</summary>
     public Color Color { get; } = color;
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

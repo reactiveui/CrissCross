@@ -22,16 +22,13 @@ namespace CrissCross.WPF.UI.Controls;
 /// <seealso cref="System.Windows.DependencyObject" />
 /// <seealso cref="System.IDisposable" />
 [System.Diagnostics.DebuggerDisplay("Animator: {CurrentFrameIndex}")]
-public abstract partial class Animator : DependencyObject, IDisposable
+public sealed partial class Animator : DependencyObject, IAnimator
 {
     /// <summary>The BGRA bytes per pixel.</summary>
     private const int BgraBytesPerPixel = 4;
 
     /// <summary>The bitmap DPI used for decoded GIF frames.</summary>
     private const int BitmapDpi = 96;
-
-    /// <summary>The default GIF frame delay in milliseconds.</summary>
-    private const int DefaultFrameDelayMilliseconds = 100;
 
     /// <summary>The one-based Green channel offset in BGRA pixels.</summary>
     private const int BgraGreenOffset = 1;
@@ -90,8 +87,14 @@ public abstract partial class Animator : DependencyObject, IDisposable
     /// <summary>Tracks frame delays, the pause state, and when the repeat limit is reached.</summary>
     private readonly TimingManager _timingManager;
 
-    /// <summary>Signals the active playback loop to stop.</summary>
-    private CancellationTokenSource? _cancellationTokenSource;
+    /// <summary>Canceled when the animator is disposed, which stops loading frames.</summary>
+    private readonly CancellationTokenSource _lifetime = new();
+
+    /// <summary>What the animator plays for.</summary>
+    private readonly AnimatorHost _host;
+
+    /// <summary>The values that change while the instance is in use.</summary>
+    private AnimatorState _state;
 
     /// <summary>Prevents disposal from running more than once.</summary>
     private int _disposed;
@@ -99,57 +102,57 @@ public abstract partial class Animator : DependencyObject, IDisposable
     /// <summary>Prevents playback from reporting errors that occur during cleanup.</summary>
     private volatile bool _disposing;
 
-    /// <summary>Indicates whether a playback loop has been started for the current run.</summary>
-    private bool _isStarted;
-
-    /// <summary>The last rendered frame, whose disposal rule the renderer applies before drawing the next frame.</summary>
-    private GifFrame? _previousFrame;
-
-    /// <summary>The last rendered frame index, used to detect a return to the start of the sequence.</summary>
-    private int _previousFrameIndex;
-
     /// <summary>Initializes a new instance of the <see cref="Animator"/> class.</summary>
     /// <param name="sourceStream">The seekable stream that contains the GIF.</param>
     /// <param name="sourceUri">The URI used to open the stream. Pass null if the caller owns the stream.</param>
     /// <param name="metadata">The parsed header and frames for this stream.</param>
     /// <param name="repeatBehavior">How often to play. Use the default setting to follow the GIF's repeat count.</param>
     /// <param name="cacheFrameDataInMemory">True to decode and keep every frame's palette indexes before playback. False to decode on demand.</param>
+    /// <param name="limits">The limits on this animation.</param>
+    /// <param name="host">What the animator plays for.</param>
     internal Animator(
         Stream sourceStream,
         Uri? sourceUri,
-        GifDataStream metadata,
+        in GifDataStream metadata,
         RepeatBehavior repeatBehavior,
-        bool cacheFrameDataInMemory)
+        bool cacheFrameDataInMemory,
+        ControlResourceLimits limits,
+        AnimatorHost host)
     {
+        _host = host;
         _sourceStream = sourceStream;
         _sourceUri = sourceUri;
         _isSourceStreamOwner = sourceUri is not null; // stream opened from URI, should close it
         _metadata = metadata;
+        var desc = metadata.Header.LogicalScreenDescriptor;
+
+        // The sizes come from the file, so they are checked before anything is allocated from them.
+        var maxPixels = limits.MaximumAnimationPixels;
+        GifLimits.EnsurePixels(desc!.Width, desc.Height, maxPixels);
+        foreach (var frame in metadata.Frames!)
+        {
+            GifLimits.EnsurePixels(frame.Descriptor!.Width, frame.Descriptor.Height, maxPixels);
+        }
+
         _palettes = CreatePalettes(metadata);
         _bitmap = CreateBitmap(metadata);
-        var desc = metadata.Header?.LogicalScreenDescriptor;
-        _stride =
+        _stride = checked(
             BgraBytesPerPixel
-            * (((desc!.Width * BitmapStrideAlignmentBits) + BitmapStrideAlignmentMask) / BitmapStrideAlignmentBits);
-        _previousBackBuffer = new byte[desc.Height * _stride];
+            * (((desc.Width * BitmapStrideAlignmentBits) + BitmapStrideAlignmentMask) / BitmapStrideAlignmentBits));
+        _previousBackBuffer = new byte[checked(desc.Height * _stride)];
         _indexStreamBuffer = CreateIndexStreamBuffer(metadata, _sourceStream);
         _timingManager = CreateTimingManager(metadata, repeatBehavior);
 
-        _cacheFrameDataInMemory = cacheFrameDataInMemory;
+        _cacheFrameDataInMemory = CachesFramesFor(cacheFrameDataInMemory, metadata.Frames, limits.MaximumFrameCacheBytes);
 
-        if (!cacheFrameDataInMemory)
+        if (!_cacheFrameDataInMemory)
         {
             return;
         }
 
         _cachedFrameBytes = new byte[_metadata.Frames!.Count][];
-        _loadFramesDataTask = Task.Run(LoadFrames);
-    }
-
-    /// <summary>Finalizes an instance of the <see cref="Animator"/> class.</summary>
-    ~Animator()
-    {
-        Dispose(false);
+        var cancellationToken = _lifetime.Token;
+        _loadFramesDataTask = Task.Run(() => LoadFrames(cancellationToken), cancellationToken);
     }
 
     /// <summary>Occurs when playback reaches the configured repeat limit.</summary>
@@ -168,10 +171,10 @@ public abstract partial class Animator : DependencyObject, IDisposable
     /// <value>A zero-based index in the GIF's frame list.</value>
     public int CurrentFrameIndex
     {
-        get => field;
+        get => _state.CurrentFrameIndex;
         private set
         {
-            field = value;
+            _state = _state with { CurrentFrameIndex = value };
             OnCurrentFrameChanged();
         }
     }
@@ -180,7 +183,7 @@ public abstract partial class Animator : DependencyObject, IDisposable
     public int FrameCount => _metadata.Frames!.Count;
 
     /// <summary>Gets a value indicating whether playback has started and reached its repeat limit.</summary>
-    public bool IsComplete => _isStarted && _timingManager.IsComplete;
+    public bool IsComplete => _state.IsStarted && _timingManager.IsComplete;
 
     /// <summary>Gets a value indicating whether the playback timer is paused.</summary>
     public bool IsPaused => _timingManager.IsPaused;
@@ -188,15 +191,12 @@ public abstract partial class Animator : DependencyObject, IDisposable
     /// <summary>Gets the bitmap that displays the latest rendered frame.</summary>
     internal BitmapSource Bitmap => _bitmap;
 
-    /// <summary>Gets the animation target reported as the source of playback events.</summary>
-    protected abstract object AnimationSource { get; }
+    /// <summary>Gets what events report as their sender.</summary>
+    private object Sender => _host.Owner ?? this;
 
     /// <summary>Stops playback and closes the GIF stream if the animator opened it.</summary>
-    public void Dispose()
-    {
-        Dispose(true);
-        GC.SuppressFinalize(this);
-    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void Dispose() => Release();
 
     /// <summary>Pauses the playback timer without changing the current frame index.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -222,28 +222,32 @@ public abstract partial class Animator : DependencyObject, IDisposable
     /// <param name="sourceUri">The file, application resource, or web URI to open.</param>
     /// <param name="progress">The optional download progress receiver. A report of -1 means the download size is unknown.</param>
     /// <param name="create">The factory that receives the open stream and parsed metadata.</param>
+    /// <param name="limits">The limits on the download.</param>
     /// <returns>A task that supplies the new animator. The stream stays open after a successful call.</returns>
     /// <remarks>If reading or construction fails, this method closes the stream.</remarks>
     internal static async Task<TAnimator> CreateAsyncCore<TAnimator>(
         Uri sourceUri,
         IProgress<int>? progress,
-        Func<Stream, GifDataStream, TAnimator> create)
-        where TAnimator : Animator
+        Func<Stream, GifDataStream, TAnimator> create,
+        ControlResourceLimits limits)
+        where TAnimator : class, IAnimator
     {
-        var stream = await UriLoader.GetStreamFromUriAsync(sourceUri, progress);
+        var stream = await UriLoader.GetStreamFromUriAsync(sourceUri, progress, limits);
+        var created = false;
         try
         {
             // ReSharper disable once AccessToDisposedClosure
-            return await CreateAsyncCore(stream, metadata => create(stream, metadata));
+            var animator = await CreateAsyncCore(stream, metadata => create(stream, metadata));
+            created = true;
+            return animator;
         }
-        catch
+        finally
         {
-#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_0_OR_GREATER
-            await stream.DisposeAsync().ConfigureAwait(false);
-#else
-            DisposeStream(stream);
-#endif
-            throw;
+            // The animator owns the stream once it exists.
+            if (!created)
+            {
+                await stream.DisposeAsync().ConfigureAwait(false);
+            }
         }
     }
 
@@ -256,7 +260,7 @@ public abstract partial class Animator : DependencyObject, IDisposable
     internal static async Task<TAnimator> CreateAsyncCore<TAnimator>(
         Stream sourceStream,
         Func<GifDataStream, TAnimator> create)
-        where TAnimator : Animator
+        where TAnimator : class, IAnimator
     {
         if (!sourceStream.CanSeek)
         {
@@ -268,15 +272,37 @@ public abstract partial class Animator : DependencyObject, IDisposable
         return create(metadata);
     }
 
+    /// <summary>Decides whether the decoded frames are kept in memory.</summary>
+    /// <param name="requested">Whether the caller asked for them to be kept.</param>
+    /// <param name="frames">The frames of the image.</param>
+    /// <param name="maximumBytes">The most memory the kept frames may use.</param>
+    /// <returns>True when they were asked for and fit.</returns>
+    internal static bool CachesFramesFor(bool requested, IEnumerable<GifFrame> frames, long maximumBytes) =>
+        requested
+        && GifLimits.FitsCache(frames, static frame => new(frame.Descriptor!.Width, frame.Descriptor.Height), maximumBytes);
+
+    /// <summary>Runs a load, reporting a failure that follows a cancellation as a cancellation.</summary>
+    /// <param name="load">The load.</param>
+    /// <param name="cancellationToken">The token that disposing the animator cancels.</param>
+    /// <returns>A task that ends as the load does, except that a canceled load never faults.</returns>
+    /// <exception cref="OperationCanceledException">The token is canceled while the load runs.</exception>
+    internal static async Task LoadUnlessCanceledAsync(Func<CancellationToken, Task> load, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await load(cancellationToken);
+        }
+        catch (Exception exception) when (cancellationToken.IsCancellationRequested && exception is not OperationCanceledException)
+        {
+            // Disposing closes the stream under a read. A canceled task is never reported as an unobserved exception.
+            throw new OperationCanceledException(exception.Message, exception, cancellationToken);
+        }
+    }
+
     /// <summary>Updates playback timing and rewinds only when the effective repeat behavior changes.</summary>
     internal void OnRepeatBehaviorChanged()
     {
-        if (_timingManager is null)
-        {
-            return;
-        }
-
-        var newValue = GetSpecifiedRepeatBehavior();
+        var newValue = _host.Repeat();
         var newActualValue = GetActualRepeatBehavior(_metadata, newValue);
         if (_timingManager.RepeatBehavior == newActualValue)
         {
@@ -302,15 +328,39 @@ public abstract partial class Animator : DependencyObject, IDisposable
             CurrentFrameIndex = 0;
             _timingManager.Pause();
         }
+        catch (OperationCanceledException)
+        {
+            // The animator was disposed while its frames were loading, so there is nothing left to draw.
+        }
         catch (Exception ex)
         {
             OnError(ex, AnimationErrorKind.Rendering);
         }
     }
 
+    /// <summary>Reports that the animation has reached its repeat limit.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal void OnAnimationCompleted() =>
+        AnimationCompleted?.Invoke(Sender, new AnimationCompletedEventArgs(_host.Source()));
+
+    /// <summary>Reports that a new playback run has started.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal void OnAnimationStarted() =>
+        AnimationStarted?.Invoke(Sender, new AnimationStartedEventArgs(_host.Source()));
+
+    /// <summary>Reports an assignment to the current frame index.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal void OnCurrentFrameChanged() => CurrentFrameChanged?.Invoke(Sender, EventArgs.Empty);
+
+    /// <summary>Reports an animation failure and identifies the affected target.</summary>
+    /// <param name="ex">The exception that caused the failure.</param>
+    /// <param name="kind">The stage at which the failure occurred.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal void OnError(Exception ex, AnimationErrorKind kind) =>
+        Error?.Invoke(Sender, new AnimationErrorEventArgs(_host.Source(), ex, kind));
+
     /// <summary>Cancels playback, removes the timer callback, and closes the source stream if owned.</summary>
-    /// <param name="disposing">True for an explicit dispose call. False when invoked by the finalizer.</param>
-    protected virtual void Dispose(bool disposing)
+    private void Release()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
@@ -318,18 +368,15 @@ public abstract partial class Animator : DependencyObject, IDisposable
         }
 
         _disposing = true;
-        if (_timingManager is not null)
-        {
-            _timingManager.Completed -= TimingManagerCompleted;
-        }
-
-        _cancellationTokenSource?.Cancel();
-        _cancellationTokenSource?.Dispose();
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+        _state.CancellationTokenSource?.Cancel();
+        _state.CancellationTokenSource?.Dispose();
         if (_isSourceStreamOwner)
         {
             try
             {
-                _sourceStream?.Dispose();
+                _sourceStream.Dispose();
             }
             catch (Exception exception)
             {
@@ -337,27 +384,6 @@ public abstract partial class Animator : DependencyObject, IDisposable
             }
         }
     }
-
-    /// <summary>Reads the playback repeat setting from the animation target.</summary>
-    /// <returns>The requested repeat behavior. The default lets the GIF choose.</returns>
-    protected abstract RepeatBehavior GetSpecifiedRepeatBehavior();
-
-    /// <summary>Reports that the animation has reached its repeat limit.</summary>
-    protected virtual void OnAnimationCompleted() =>
-        AnimationCompleted?.Invoke(this, new AnimationCompletedEventArgs(AnimationSource));
-
-    /// <summary>Reports that a new playback run has started.</summary>
-    protected virtual void OnAnimationStarted() =>
-        AnimationStarted?.Invoke(this, new AnimationStartedEventArgs(AnimationSource));
-
-    /// <summary>Reports an assignment to the current frame index.</summary>
-    protected virtual void OnCurrentFrameChanged() => CurrentFrameChanged?.Invoke(this, EventArgs.Empty);
-
-    /// <summary>Reports an animation failure and identifies the affected target.</summary>
-    /// <param name="ex">The exception that caused the failure.</param>
-    /// <param name="kind">The stage at which the failure occurred.</param>
-    protected virtual void OnError(Exception ex, AnimationErrorKind kind) =>
-        Error?.Invoke(this, new AnimationErrorEventArgs(AnimationSource, ex, kind));
 
     /// <summary>Starts a playback loop or resumes the timer for the existing loop.</summary>
     /// <returns>A task that waits for any run it starts. It completes after resuming an existing run.</returns>
@@ -368,21 +394,20 @@ public abstract partial class Animator : DependencyObject, IDisposable
             if (_timingManager.IsComplete)
             {
                 _timingManager.Reset();
-                _isStarted = false;
+                _state = _state with { IsStarted = false };
             }
 
-            if (!_isStarted)
+            if (!_state.IsStarted)
             {
-                _cancellationTokenSource?.Dispose();
-                _cancellationTokenSource = new();
-                _isStarted = true;
+                StopLastLoop();
+                _state = _state with { CancellationTokenSource = new(), IsStarted = true };
                 OnAnimationStarted();
                 if (_timingManager.IsPaused)
                 {
                     _timingManager.Resume();
                 }
 
-                await RunAsync(_cancellationTokenSource.Token);
+                await RunAsync(_state.CancellationTokenSource.Token);
             }
             else if (_timingManager.IsPaused)
             {
@@ -400,6 +425,13 @@ public abstract partial class Animator : DependencyObject, IDisposable
         }
     }
 
+    /// <summary>Cancels the last playback loop, which a rewind while paused leaves waiting, so only one loop plays.</summary>
+    private void StopLastLoop()
+    {
+        _state.CancellationTokenSource?.Cancel();
+        _state.CancellationTokenSource?.Dispose();
+    }
+
     /// <summary>Resets the frame index and timer. It redraws the first frame if playback was stopped.</summary>
     /// <returns>A task that completes once the reset and any first-frame draw finish.</returns>
     private async Task RewindAsync()
@@ -413,7 +445,7 @@ public abstract partial class Animator : DependencyObject, IDisposable
         }
 
         _timingManager.Pause();
-        _isStarted = false;
+        _state = _state with { IsStarted = false };
         try
         {
             await RenderFrameAsync(0, CancellationToken.None);

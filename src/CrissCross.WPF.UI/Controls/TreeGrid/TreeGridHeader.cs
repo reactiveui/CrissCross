@@ -2,6 +2,9 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
 #else
@@ -9,7 +12,7 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Describes a tree grid column's label and group.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class TreeGridHeader : FrameworkElement
 {
     /// <summary>Property for <see cref="Title"/>.</summary>
@@ -26,11 +29,11 @@ public class TreeGridHeader : FrameworkElement
         typeof(TreeGridHeader),
         new(string.Empty));
 
-    /// <summary>Gets or sets the label stored in the element's WPF name.</summary>
+    /// <summary>Gets or sets the label of the column. It names the group when no group is set.</summary>
     public string Title
     {
-        get => (string)GetValue(NameProperty);
-        set => SetValue(NameProperty, value);
+        get => (string)GetValue(TitleProperty);
+        set => SetValue(TitleProperty, value);
     }
 
     /// <summary>Gets or sets the name that identifies the column group.</summary>
@@ -42,10 +45,6 @@ public class TreeGridHeader : FrameworkElement
         set => SetValue(GroupProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Uses the trimmed, lowercase title as the group if no group is set and the title is nonempty.</summary>
     protected virtual void OnTitleChanged()
     {
@@ -56,19 +55,13 @@ public class TreeGridHeader : FrameworkElement
             return;
         }
 
-        Group = title.ToLower().Trim();
+        Group = TreeGridGroups.Resolve(Group, title);
     }
 
     /// <summary>Notifies the header when its registered title property changes.</summary>
     /// <param name="d">The object on which the registered title changed.</param>
     /// <param name="_">Unused event arguments required by the dependency property callback.</param>
-    private static void OnTitleChanged(DependencyObject d, DependencyPropertyChangedEventArgs _)
-    {
-        if (d is not TreeGridHeader header)
-        {
-            return;
-        }
-
-        header.OnTitleChanged();
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void OnTitleChanged(DependencyObject d, DependencyPropertyChangedEventArgs _) =>
+        ((TreeGridHeader)d).OnTitleChanged();
 }

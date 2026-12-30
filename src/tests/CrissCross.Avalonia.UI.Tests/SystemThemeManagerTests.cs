@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using Avalonia.Platform;
 #if REACTIVELIST_REACTIVE
 using CrissCross.Reactive.Avalonia.UI.Appearance;
 #else
@@ -25,41 +26,16 @@ public sealed class SystemThemeManagerTests
         }
     }
 
-    /// <summary>Checks the stored theme is a detected one, and the shortcuts use it.</summary>
-    /// <returns>A task representing the asynchronous test.</returns>
-    [Test]
-    public async Task StoredTheme_IsDetected()
-    {
-        SystemThemeManager.UpdateSystemThemeCache();
-        var theme = SystemThemeManager.GetSystemTheme();
-        await Assert.That(theme is SystemTheme.Light or SystemTheme.Dark).IsTrue();
-        await Assert.That(SystemThemeManager.IsLight()).IsEqualTo(theme == SystemTheme.Light);
-        await Assert.That(SystemThemeManager.IsDark()).IsEqualTo(theme == SystemTheme.Dark);
-        await Assert.That(SystemThemeManager.IsHighContrast()).IsFalse();
-    }
-
-    /// <summary>Checks the name of a GTK theme decides the theme on Linux.</summary>
-    /// <param name="name">The name.</param>
+    /// <summary>Checks the light or dark variant and the contrast preference decide the theme.</summary>
+    /// <param name="variant">The variant.</param>
+    /// <param name="contrast">The contrast preference.</param>
     /// <param name="expected">The theme.</param>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
-    [Arguments(null, SystemTheme.Light)]
-    [Arguments("", SystemTheme.Light)]
-    [Arguments("Adwaita", SystemTheme.Light)]
-    [Arguments("Adwaita:dark", SystemTheme.Dark)]
-    [Arguments("Yaru-Dark", SystemTheme.Dark)]
-    public async Task GtkTheme_DecidesTheTheme(string? name, SystemTheme expected) =>
-        await Assert.That(SystemThemeManager.FromGtkTheme(name)).IsEqualTo(expected);
-
-    /// <summary>Checks only a setting of zero turns the dark theme on in Windows.</summary>
-    /// <param name="setting">The setting.</param>
-    /// <param name="expected">The theme.</param>
-    /// <returns>A task representing the asynchronous test.</returns>
-    [Test]
-    [Arguments(null, SystemTheme.Light)]
-    [Arguments(0, SystemTheme.Dark)]
-    [Arguments(1, SystemTheme.Light)]
-    [Arguments("0", SystemTheme.Light)]
-    public async Task WindowsSetting_DecidesTheTheme(object? setting, SystemTheme expected) =>
-        await Assert.That(SystemThemeManager.FromWindowsSetting(setting)).IsEqualTo(expected);
+    [Arguments(PlatformThemeVariant.Light, ColorContrastPreference.NoPreference, SystemTheme.Light)]
+    [Arguments(PlatformThemeVariant.Dark, ColorContrastPreference.NoPreference, SystemTheme.Dark)]
+    [Arguments(PlatformThemeVariant.Light, ColorContrastPreference.High, SystemTheme.HCWhite)]
+    [Arguments(PlatformThemeVariant.Dark, ColorContrastPreference.High, SystemTheme.HCBlack)]
+    public async Task PlatformValues_DecideTheTheme(PlatformThemeVariant variant, ColorContrastPreference contrast, SystemTheme expected) =>
+        await Assert.That(SystemThemeManager.FromPlatformValues(new() { ThemeVariant = variant, ContrastPreference = contrast })).IsEqualTo(expected);
 }

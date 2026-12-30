@@ -4,6 +4,8 @@
 
 using System;
 using Avalonia;
+using Avalonia.Media;
+using CrissCross.ControlRules;
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
 #else
@@ -12,7 +14,7 @@ namespace CrissCross.Avalonia.UI.Controls;
 
 /// <summary>Represents a command-aware button that can project execution state, progress, and error content.</summary>
 [System.Diagnostics.DebuggerDisplay("CommandButton: {State}")]
-public class CommandButton : Button
+public partial class CommandButton : global::Avalonia.Controls.Button, IInteractiveButton, ICommandStateButton
 {
     /// <summary>Property for <see cref="State"/>.</summary>
     public static readonly StyledProperty<CommandButtonState> StateProperty = AvaloniaProperty.Register<
@@ -40,53 +42,30 @@ public class CommandButton : Button
         object?
     >(nameof(ErrorContent));
 
-    /// <summary>Gets or sets the command execution state displayed by the button.</summary>
-    public CommandButtonState State
-    {
-        get => GetValue(StateProperty);
-        set => SetValue(StateProperty, value);
-    }
+    /// <summary>Property for <see cref="Icon"/>.</summary>
+    public static readonly StyledProperty<object?> IconProperty = Button.IconProperty.AddOwner<CommandButton>(new(coerce: IconElement.Coerce));
 
-    /// <summary>Gets or sets a value indicating whether the command is executing.</summary>
-    public bool IsExecuting
-    {
-        get => GetValue(IsExecutingProperty);
-        set => SetValue(IsExecutingProperty, value);
-    }
+    /// <summary>Property for <see cref="Appearance"/>.</summary>
+    public static readonly StyledProperty<ControlAppearance> AppearanceProperty = Button.AppearanceProperty.AddOwner<CommandButton>();
 
-    /// <summary>Gets or sets optional normalized progress from 0.0 to 1.0.</summary>
-    public double? Progress
-    {
-        get => GetValue(ProgressProperty);
-        set => SetValue(ProgressProperty, value);
-    }
+    /// <summary>Property for <see cref="MouseOverBackground"/>.</summary>
+    public static readonly StyledProperty<IBrush?> MouseOverBackgroundProperty = Button.MouseOverBackgroundProperty.AddOwner<CommandButton>();
 
-    /// <summary>Gets or sets the content shown while the command is executing.</summary>
-    public object? ExecutingContent
-    {
-        get => GetValue(ExecutingContentProperty);
-        set => SetValue(ExecutingContentProperty, value);
-    }
+    /// <summary>Property for <see cref="MouseOverBorderBrush"/>.</summary>
+    public static readonly StyledProperty<IBrush?> MouseOverBorderBrushProperty = Button.MouseOverBorderBrushProperty.AddOwner<CommandButton>();
 
-    /// <summary>Gets or sets optional content shown for a failed command.</summary>
-    public object? ErrorContent
-    {
-        get => GetValue(ErrorContentProperty);
-        set => SetValue(ErrorContentProperty, value);
-    }
+    /// <summary>Property for <see cref="MouseOverForeground"/>.</summary>
+    public static readonly StyledProperty<IBrush?> MouseOverForegroundProperty = Button.MouseOverForegroundProperty.AddOwner<CommandButton>();
 
-    /// <inheritdoc />
-    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
-    {
-        ArgumentExceptionHelper.ThrowIfNull(change);
+    /// <summary>Property for <see cref="PressedForeground"/>.</summary>
+    public static readonly StyledProperty<IBrush?> PressedForegroundProperty = Button.PressedForegroundProperty.AddOwner<CommandButton>();
 
-        base.OnPropertyChanged(change);
+    /// <summary>Property for <see cref="PressedBackground"/>.</summary>
+    public static readonly StyledProperty<IBrush?> PressedBackgroundProperty = Button.PressedBackgroundProperty.AddOwner<CommandButton>();
 
-        if (change.Property != IsExecutingProperty || !change.GetNewValue<bool>())
-        {
-            return;
-        }
+    /// <summary>Property for <see cref="PressedBorderBrush"/>.</summary>
+    public static readonly StyledProperty<IBrush?> PressedBorderBrushProperty = Button.PressedBorderBrushProperty.AddOwner<CommandButton>();
 
-        SetCurrentValue(StateProperty, CommandButtonState.Executing);
-    }
+    /// <summary>Property for <see cref="CornerRadius"/>.</summary>
+    public static new readonly StyledProperty<CornerRadius> CornerRadiusProperty = Button.CornerRadiusProperty.AddOwner<CommandButton>();
 }

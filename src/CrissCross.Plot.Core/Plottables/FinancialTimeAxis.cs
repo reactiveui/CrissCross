@@ -12,7 +12,7 @@ namespace CrissCross.Plot.Plottables;
 /// </summary>
 /// <param name="dateTimes">The date values represented by this financial time axis.</param>
 [System.Diagnostics.DebuggerDisplay("FinancialTimeAxis: {DateTimes}")]
-public class FinancialTimeAxis(DateTime[] dateTimes) : IPlottable
+public class FinancialTimeAxis(DateTimeOffset[] dateTimes) : IPlottable
 {
     /// <summary>The format used to measure time tick labels.</summary>
     private const string LabelFormat = "   HH:mm:ss   ";
@@ -20,17 +20,28 @@ public class FinancialTimeAxis(DateTime[] dateTimes) : IPlottable
     /// <summary>The default label font size.</summary>
     private const float DefaultLabelFontSize = 14;
 
-    /// <summary>The first tick index used by the current generator.</summary>
-    private int _startIndex = -1;
+    /// <summary>The spacing last chosen for the labels.</summary>
+    private FinancialTimeAxisState _state = new(0, -1, 0);
 
-    /// <summary>The number of data points skipped between generated ticks.</summary>
-    private int _candlesToSkip;
+    /// <summary>Initializes a new instance of the <see cref="FinancialTimeAxis"/> class from clock times.</summary>
+    /// <param name="dateTimes">The date of each value on the axis.</param>
+    [OverloadResolutionPriority(1)]
+    public FinancialTimeAxis(DateTime[] dateTimes)
+        : this(dateTimes.ToDateTimeOffsets())
+    {
+    }
 
-    /// <summary>The width of one candle in pixels.</summary>
-    private double _widthOfCandleInPixels;
+#if NET
+    /// <summary>Initializes a new instance of the <see cref="FinancialTimeAxis"/> class from days, one for each value on the axis.</summary>
+    /// <param name="dates">The day of each value on the axis.</param>
+    public FinancialTimeAxis(DateOnly[] dates)
+        : this(dates.ToDateTimeOffsets())
+    {
+    }
+#endif
 
     /// <summary>Gets the date values represented by the axis.</summary>
-    public DateTime[] DateTimes { get; } = dateTimes;
+    public DateTimeOffset[] DateTimes { get; } = dateTimes;
 
     /// <summary>Gets or sets whether this plottable is visible.</summary>
     public bool IsVisible { get; set; } = true;
@@ -62,14 +73,14 @@ public class FinancialTimeAxis(DateTime[] dateTimes) : IPlottable
         rp.CanvasState.DisableClipping();
 
         // get the best tick generator given the field of view
-        var minIndexInView = (int)(Math.Max(0, Axes.XAxis.Range.Min));
-        var maxIndexInView = (int)(Math.Min(DateTimes.Length - 1, Axes.XAxis.Range.Max));
+        var minIndexInView = (int)(Math.Max(0, Axes.XAxis.Range.Value1));
+        var maxIndexInView = (int)(Math.Min(DateTimes.Length - 1, Axes.XAxis.Range.Value2));
         if (maxIndexInView <= minIndexInView)
         {
             return;
         }
 
-        _widthOfCandleInPixels = rp.DataRect.Width / Axes.XAxis.Range.Span;
+        _state = _state with { WidthOfCandle = rp.DataRect.Width / Axes.XAxis.Range.Span };
         var tickGenerator = GetBestTickGenerator(rp.Paint);
         var ticks = tickGenerator.GetTicks(DateTimes, minIndexInView, maxIndexInView);
         if (ticks.Count == 0)
@@ -77,13 +88,13 @@ public class FinancialTimeAxis(DateTime[] dateTimes) : IPlottable
             return;
         }
 
-        _startIndex = ticks[0].Index;
+        _state = _state with { StartIndex = ticks[0].Index };
 
         // render each tick label
-        foreach ((int index, string label) in ticks)
+        foreach (var tick in ticks)
         {
-            Pixel px = new(Axes.XAxis.GetPixel(index, rp.DataRect), rp.DataRect.Bottom);
-            LabelStyle.Render(rp.Canvas, px, rp.Paint, label);
+            Pixel px = new(Axes.XAxis.GetPixel(tick.Index, rp.DataRect), rp.DataRect.Bottom);
+            LabelStyle.Render(rp.Canvas, px, rp.Paint, tick.Label);
         }
     }
 
@@ -93,13 +104,12 @@ public class FinancialTimeAxis(DateTime[] dateTimes) : IPlottable
     private TickGenerators.Financial.EveryNthUnit GetBestTickGenerator(Paint paint)
     {
         var maxWidth = LabelStyle.Measure(LabelFormat, paint).Size.Width;
-        var newCandlesToSkip = (int)Math.Ceiling(maxWidth / _widthOfCandleInPixels);
-        if (_candlesToSkip != newCandlesToSkip)
+        var newCandlesToSkip = (int)Math.Ceiling(maxWidth / _state.WidthOfCandle);
+        if (_state.CandlesToSkip != newCandlesToSkip)
         {
-            _startIndex = -1;
-            _candlesToSkip = newCandlesToSkip;
+            _state = _state with { StartIndex = -1, CandlesToSkip = newCandlesToSkip };
         }
 
-        return new(_candlesToSkip, _startIndex);
+        return new(_state.CandlesToSkip, _state.StartIndex);
     }
 }

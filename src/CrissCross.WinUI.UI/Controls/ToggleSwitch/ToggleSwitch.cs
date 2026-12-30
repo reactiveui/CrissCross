@@ -14,7 +14,7 @@ namespace CrissCross.WinUI.UI.Controls;
 [TemplateVisualState(Name = OnState, GroupName = "SwitchStates")]
 [TemplateVisualState(Name = HasContentState, GroupName = "ContentStates")]
 [TemplateVisualState(Name = NoContentState, GroupName = "ContentStates")]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public partial class ToggleSwitch : Microsoft.UI.Xaml.Controls.Primitives.ToggleButton
 {
     /// <summary>Property for <see cref="OffContent"/>.</summary>
@@ -46,13 +46,13 @@ public partial class ToggleSwitch : Microsoft.UI.Xaml.Controls.Primitives.Toggle
     /// <summary>The state without content, which needs no space.</summary>
     private const string NoContentState = "NoContent";
 
-    /// <summary>The presenter beside the switch.</summary>
-    private Microsoft.UI.Xaml.Controls.ContentPresenter? _presenter;
+    /// <summary>The values that change.</summary>
+    private ToggleSwitchState _state;
 
     /// <summary>Initializes a new instance of the <see cref="ToggleSwitch"/> class.</summary>
     public ToggleSwitch()
     {
-        DefaultStyleKey = typeof(ToggleSwitch);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(ToggleSwitch));
         _ = RegisterPropertyChangedCallback(
             IsCheckedProperty,
             static (d, _) =>
@@ -79,10 +79,6 @@ public partial class ToggleSwitch : Microsoft.UI.Xaml.Controls.Primitives.Toggle
         set => SetValue(OnContentProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Selects the content of a position.</summary>
     /// <param name="content">The content for both positions.</param>
     /// <param name="onContent">The content for on.</param>
@@ -108,7 +104,7 @@ public partial class ToggleSwitch : Microsoft.UI.Xaml.Controls.Primitives.Toggle
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        _presenter = GetTemplateChild(ContentPart) as Microsoft.UI.Xaml.Controls.ContentPresenter;
+        _state = _state with { Presenter = GetTemplateChild(ContentPart) as Microsoft.UI.Xaml.Controls.ContentPresenter };
         UpdateSwitch(false);
         UpdateContent();
     }
@@ -128,7 +124,7 @@ public partial class ToggleSwitch : Microsoft.UI.Xaml.Controls.Primitives.Toggle
     /// <summary>Shows the content of the current position.</summary>
     private void UpdateContent()
     {
-        _presenter?.Content = SelectContent(Content, OnContent, OffContent, IsChecked);
+        _state.Presenter?.Content = SelectContent(Content, OnContent, OffContent, IsChecked);
         var isEmpty = IsEmpty(Content) && IsEmpty(OnContent) && IsEmpty(OffContent);
         _ = VisualStateManager.GoToState(this, isEmpty ? NoContentState : HasContentState, false);
     }

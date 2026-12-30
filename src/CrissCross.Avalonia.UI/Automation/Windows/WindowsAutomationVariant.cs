@@ -48,6 +48,15 @@ internal readonly struct WindowsAutomationVariant(
     /// <summary>The native record pointer payload.</summary>
     private readonly nint _recordInformation = recordInformation;
 
+    /// <summary>Gets the code that says which kind of data the value holds.</summary>
+    internal ushort Type => _type;
+
+    /// <summary>Gets the pointer of a value that is one.</summary>
+    internal nint Data => _data;
+
+    /// <summary>Gets the first 64 bits of the value.</summary>
+    internal long Bits => ReadBits(_data, _recordInformation, IntPtr.Size);
+
     /// <summary>Checks whether two VARIANT values have identical fields. Pointers are compared, not the data they point to.</summary>
     /// <param name="left">The first value.</param>
     /// <param name="right">The second value.</param>
@@ -75,4 +84,12 @@ internal readonly struct WindowsAutomationVariant(
 
     /// <inheritdoc/>
     public override int GetHashCode() => HashCode.Combine(_type, _reserved1, _reserved2, _reserved3, _data, _recordInformation);
+
+    /// <summary>Gets the first 64 bits of a value, which a 32-bit layout splits over both parts of the union.</summary>
+    /// <param name="data">The first part.</param>
+    /// <param name="recordInformation">The second part.</param>
+    /// <param name="pointerSize">The size of a pointer in bytes.</param>
+    /// <returns>The bits.</returns>
+    internal static long ReadBits(nint data, nint recordInformation, int pointerSize) =>
+        pointerSize == sizeof(long) ? data : (long)(((ulong)(uint)recordInformation << 32) | (uint)data);
 }

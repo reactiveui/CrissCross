@@ -10,18 +10,15 @@
     <WinUiCoreNamespace>$(WinUiNamespace.Substring(0, $([MSBuild]::Subtract($(WinUiNamespace.Length), 3))))</WinUiCoreNamespace>
   </PropertyGroup>
 
-  <!-- The symbol catalogs, fonts and app bar icons are the WPF ones, so both packages always offer the same set. -->
+  <!-- The symbol catalogs, fonts and app bar icons are the WPF ones, so both libraries always offer the same set. -->
   <ItemGroup>
     <AdditionalFiles Include="$(WpfUiSource)Controls\Symbols\*.symbols" Link="Controls\Symbols\%(Filename)%(Extension)" />
     <Compile Include="$(WpfUiSource)Controls\AppBarButton\AppBarIcons.cs" Link="Controls\AppBarButton\AppBarIcons.cs" />
     <Content Include="$(WpfUiSource)Resources\Fonts\*.ttf" Link="Resources\Fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="$(WpfUiSource)Controls\Gauges\RedCross.png" Link="Controls\Gauges\RedCross.png" CopyToOutputDirectory="PreserveNewest" />
-    <EmbeddedResource Include="$(WpfUiSource)Controls\AppBarButton\Assets\AppBar\*.xaml"
-                      LogicalName="$(WinUiNamespace).Controls.AppBarButton.Assets.AppBar.%(Filename)%(Extension)"
-                      WithCulture="false" />
-    <EmbeddedResource Include="$(WpfUiSource)Controls\AppBarButton\Assets\svg\*.svg"
-                      LogicalName="$(WinUiNamespace).Controls.AppBarButton.Assets.svg.%(Filename)%(Extension)"
-                      WithCulture="false" />
+    <!-- The source generator writes the path data of these into a table, so nothing reads them at run time. -->
+    <AdditionalFiles Include="$(WpfUiSource)Controls\AppBarButton\Assets\AppBar\*.xaml" />
+    <AdditionalFiles Include="$(WpfUiSource)Controls\AppBarButton\Assets\svg\*.svg" />
     <EmbeddedResource Include="$(WpfUiSource)Controls\PersonPicture\Strings\*.resx"
                       Link="Controls\PersonPicture\Strings\%(Filename)%(Extension)"
                       LogicalName="$(AssemblyName).Controls.PersonPicture.Strings.%(Filename).resources" />
@@ -140,7 +137,9 @@
             visit(file);
         }
 
-        var merged = new XElement(xaml + "ResourceDictionary");
+        // The XAML compiler removes x:DataType, which the trim-safe bindings need and the binary format cannot hold,
+        // only from markup that has a class.
+        var merged = new XElement(xaml + "ResourceDictionary", new XAttribute(x + "Class", UiNamespace + ".Themes.GenericResources"));
         foreach (var prefix in prefixes.Where(prefix => prefix.Key != "xmlns"))
         {
             merged.Add(new XAttribute(XNamespace.Xmlns + prefix.Key, prefix.Value));

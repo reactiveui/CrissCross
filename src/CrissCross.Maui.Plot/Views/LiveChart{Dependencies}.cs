@@ -30,8 +30,24 @@ public partial class LiveChart
             nameof(NumberPointsPlotted),
             typeof(int),
             typeof(LiveChart),
-            600,
+            DefaultPointsPlotted,
             propertyChanged: static (source, oldValue, newValue) => ((LiveChart)source).InputChanged(nameof(NumberPointsPlotted)));
+
+    /// <summary>Identifies MaximumTypedCount.</summary>
+    public static readonly BindableProperty MaximumTypedCountProperty =
+        BindableProperty.Create(
+            nameof(MaximumTypedCount),
+            typeof(int),
+            typeof(LiveChart),
+            DefaultMaximumTypedCount);
+
+    /// <summary>Identifies MaximumTypedBatchWindowMilliseconds.</summary>
+    public static readonly BindableProperty MaximumTypedBatchWindowMillisecondsProperty =
+        BindableProperty.Create(
+            nameof(MaximumTypedBatchWindowMilliseconds),
+            typeof(int),
+            typeof(LiveChart),
+            DefaultMaximumTypedBatchWindowMilliseconds);
 
     /// <summary>Identifies TitleContent.</summary>
     public static readonly BindableProperty TitleProperty =
@@ -91,9 +107,9 @@ public partial class LiveChart
     public static readonly BindableProperty ObservablesProperty =
         BindableProperty.Create(
             nameof(Observables),
-            typeof(IEnumerable<IObservable<(string Name, double Value)>>),
+            typeof(IEnumerable<IObservable<PlotNamedValue>>),
             typeof(LiveChart),
-            default(IEnumerable<IObservable<(string Name, double Value)>>),
+            default(IEnumerable<IObservable<PlotNamedValue>>),
             propertyChanged: static (source, oldValue, newValue) => ((LiveChart)source).InputChanged(nameof(Observables)));
 
     /// <summary>Identifies ReactivePlotSources.</summary>
@@ -109,89 +125,89 @@ public partial class LiveChart
     public static readonly BindableProperty SignalObservablesWithTimeStampProperty =
         BindableProperty.Create(
             nameof(SignalObservablesWithTimeStamp),
-            typeof(IEnumerable<IObservable<(string? Name, IList<double>? Value, IList<double> DateTime, int Axis)>>),
+            typeof(IEnumerable<IObservable<PlotSeriesPoints>>),
             typeof(LiveChart),
-            default(IEnumerable<IObservable<(string? Name, IList<double>? Value, IList<double> DateTime, int Axis)>>),
+            default(IEnumerable<IObservable<PlotSeriesPoints>>),
             propertyChanged: static (source, oldValue, newValue) => ((LiveChart)source).InputChanged(nameof(SignalObservablesWithTimeStamp)));
 
     /// <summary>Identifies DataLoggerObservablesWithPoints.</summary>
     public static readonly BindableProperty DataLoggerObservablesWithPointsProperty =
         BindableProperty.Create(
             nameof(DataLoggerObservablesWithPoints),
-            typeof(IEnumerable<IObservable<(string? Name, IList<double>? Value, int Axis, int NMaxPoints)>>),
+            typeof(IEnumerable<IObservable<CappedSeriesValues>>),
             typeof(LiveChart),
-            default(IEnumerable<IObservable<(string? Name, IList<double>? Value, int Axis, int NMaxPoints)>>),
+            default(IEnumerable<IObservable<CappedSeriesValues>>),
             propertyChanged: static (source, oldValue, newValue) => ((LiveChart)source).InputChanged(nameof(DataLoggerObservablesWithPoints)));
 
     /// <summary>Identifies DataWithTimeStamp.</summary>
     public static readonly BindableProperty DataWithTimeStampProperty =
         BindableProperty.Create(
             nameof(DataWithTimeStamp),
-            typeof((string? Name, IList<double>? Value, IList<double> DateTime, int Axis)),
+            typeof(PlotSeriesPoints),
             typeof(LiveChart),
-            default((string? Name, IList<double>? Value, IList<double> DateTime, int Axis)),
+            default(PlotSeriesPoints),
             propertyChanged: static (source, oldValue, newValue) => ((LiveChart)source).InputChanged(nameof(DataWithTimeStamp)));
 
     /// <summary>Identifies SignalWithPoints.</summary>
     public static readonly BindableProperty SignalWithPointsProperty =
         BindableProperty.Create(
             nameof(SignalWithPoints),
-            typeof((string? Name, IList<double>? Value, IList<double> DateTime, int Axis)),
+            typeof(PlotSeriesPoints),
             typeof(LiveChart),
-            default((string? Name, IList<double>? Value, IList<double> DateTime, int Axis)),
+            default(PlotSeriesPoints),
             propertyChanged: static (source, oldValue, newValue) => ((LiveChart)source).InputChanged(nameof(SignalWithPoints)));
 
     /// <summary>Identifies SignalsWithPoints.</summary>
     public static readonly BindableProperty SignalsWithPointsProperty =
         BindableProperty.Create(
             nameof(SignalsWithPoints),
-            typeof(IEnumerable<(string? Name, IList<double>? Value, IList<double> DateTime, int Axis)>),
+            typeof(IEnumerable<PlotSeriesPoints>),
             typeof(LiveChart),
-            default(IEnumerable<(string? Name, IList<double>? Value, IList<double> DateTime, int Axis)>),
+            default(IEnumerable<PlotSeriesPoints>),
             propertyChanged: static (source, oldValue, newValue) => ((LiveChart)source).InputChanged(nameof(SignalsWithPoints)));
 
     /// <summary>Identifies SignalObservablesWithPoints.</summary>
     public static readonly BindableProperty SignalObservablesWithPointsProperty =
         BindableProperty.Create(
             nameof(SignalObservablesWithPoints),
-            typeof(IEnumerable<IObservable<(string? Name, IList<double>? Y, IList<double> X, int Axis)>>),
+            typeof(IEnumerable<IObservable<PlotSeriesPoints>>),
             typeof(LiveChart),
-            default(IEnumerable<IObservable<(string? Name, IList<double>? Y, IList<double> X, int Axis)>>),
+            default(IEnumerable<IObservable<PlotSeriesPoints>>),
             propertyChanged: static (source, oldValue, newValue) => ((LiveChart)source).InputChanged(nameof(SignalObservablesWithPoints)));
 
     /// <summary>Identifies ScatterObservablesWithTimeStamp.</summary>
     public static readonly BindableProperty ScatterObservablesWithTimeStampProperty =
         BindableProperty.Create(
             nameof(ScatterObservablesWithTimeStamp),
-            typeof(IEnumerable<IObservable<(string? Name, IList<double>? Value, IList<double> DateTime, int Axis)>>),
+            typeof(IEnumerable<IObservable<PlotSeriesPoints>>),
             typeof(LiveChart),
-            default(IEnumerable<IObservable<(string? Name, IList<double>? Value, IList<double> DateTime, int Axis)>>),
+            default(IEnumerable<IObservable<PlotSeriesPoints>>),
             propertyChanged: static (source, oldValue, newValue) => ((LiveChart)source).InputChanged(nameof(ScatterObservablesWithTimeStamp)));
 
     /// <summary>Identifies ScatterWithPoints.</summary>
     public static readonly BindableProperty ScatterWithPointsProperty =
         BindableProperty.Create(
             nameof(ScatterWithPoints),
-            typeof((string? Name, IList<double>? X, IList<double> Y, int Axis)),
+            typeof(PlotSeriesPoints),
             typeof(LiveChart),
-            default((string? Name, IList<double>? X, IList<double> Y, int Axis)),
+            default(PlotSeriesPoints),
             propertyChanged: static (source, oldValue, newValue) => ((LiveChart)source).InputChanged(nameof(ScatterWithPoints)));
 
     /// <summary>Identifies YAxisName.</summary>
     public static readonly BindableProperty YAxisNameProperty =
         BindableProperty.Create(
             nameof(YAxisName),
-            typeof((IList<string> YNames, IList<string> HexColors)),
+            typeof(YAxisLabels),
             typeof(LiveChart),
-            default((IList<string> YNames, IList<string> HexColors)),
+            default(YAxisLabels),
             propertyChanged: static (source, oldValue, newValue) => ((LiveChart)source).InputChanged(nameof(YAxisName)));
 
     /// <summary>Identifies ControlMenu.</summary>
     public static readonly BindableProperty ControlMenuProperty =
         BindableProperty.Create(
             nameof(ControlMenu),
-            typeof(QuaternaryList<ChartObjects>),
+            typeof(ReactiveList<ChartObjects>),
             typeof(LiveChart),
-            default(QuaternaryList<ChartObjects>),
+            default(ReactiveList<ChartObjects>),
             propertyChanged: static (source, oldValue, newValue) => ((LiveChart)source).InputChanged(nameof(ControlMenu)));
 }

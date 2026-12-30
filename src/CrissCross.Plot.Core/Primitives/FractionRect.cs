@@ -141,11 +141,10 @@ public readonly struct FractionRect : IEquatable<FractionRect>
     /// <summary>Determines whether this fractional rectangle equals another rectangle.</summary>
     /// <param name="other">The rectangle to compare.</param>
     /// <returns><see langword="true"/> when all values are equal.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1473", Justification = "Exact value equality is required to remain consistent with the hash code.")]
-    public bool Equals(FractionRect other) => Left.Equals(other.Left)
-        && Top.Equals(other.Top)
-        && Width.Equals(other.Width)
-        && Height.Equals(other.Height);
+    public bool Equals(FractionRect other) => ExactComparison.AreSameValue(Left, other.Left)
+        && ExactComparison.AreSameValue(Top, other.Top)
+        && ExactComparison.AreSameValue(Width, other.Width)
+        && ExactComparison.AreSameValue(Height, other.Height);
 
     /// <summary>Determines whether this fractional rectangle equals the specified object.</summary>
     /// <param name="obj">The object to compare.</param>

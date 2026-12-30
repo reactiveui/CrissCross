@@ -173,6 +173,16 @@ public partial class RichTextBox
         set => SetValue(MaxDroppedTextFileBytesProperty, Math.Max(0, value));
     }
 
+    /// <summary>
+    /// Gets or sets the limits of this editor, or <see langword="null"/> to follow <see cref="ControlResourceLimits.Default"/>. Input
+    /// over a limit is refused and the document is kept. A new value applies to the next operation.
+    /// </summary>
+    public ControlResourceLimits? ResourceLimits
+    {
+        get => GetValue(ResourceLimitsProperty);
+        set => SetValue(ResourceLimitsProperty, value);
+    }
+
     /// <summary>Gets or sets the clipboard adapter used by copy, cut, and paste operations.</summary>
     /// <value>When <see langword="null"/>, the default, the control uses the platform clipboard, or an in-memory adapter when none is available.</value>
     public IRichTextClipboardAdapter? ClipboardAdapter { get; set; }
@@ -189,10 +199,10 @@ public partial class RichTextBox
         && (RichTextSystemClipboard.IsAvailable(GetSystemClipboard()) || HasPasteContent(GetClipboardAdapter()));
 
     /// <summary>Gets a value indicating whether undo history is available.</summary>
-    public bool CanUndo => !IsReadOnlyInternal && _undoStack.Count > 0;
+    public bool CanUndo => !IsReadOnlyInternal && _history.UndoCount > 0;
 
     /// <summary>Gets a value indicating whether redo history is available.</summary>
-    public bool CanRedo => !IsReadOnlyInternal && _redoStack.Count > 0;
+    public bool CanRedo => !IsReadOnlyInternal && _history.RedoCount > 0;
 
     /// <summary>Gets a value indicating whether character formatting can be applied to the selection or insertion position.</summary>
     public bool CanApplyFormatting => IsFormattingEnabled && !IsReadOnlyInternal;
@@ -256,7 +266,7 @@ public partial class RichTextBox
         set => SetValue(SelectionEndProperty, value);
     }
 
-    /// <summary>Gets or sets the zero-based position of the caret in the visible text.</summary>
+    /// <summary>Gets or sets the zero-based position of the caret in the visible text. Moving it away from both ends of the selection collapses the selection to it.</summary>
     public int CaretIndex
     {
         get => GetValue(CaretIndexProperty);
@@ -339,19 +349,14 @@ public partial class RichTextBox
     /// <returns>The nearest document position, or <see langword="null"/> when <paramref name="snapToText"/> is <see langword="false"/> and the point is outside the content.</returns>
     public TextPointer? GetPositionFromPoint(in Point point, bool snapToText)
     {
-        var textBounds = GetTextHitTestBounds();
-        if (!snapToText && !textBounds.Contains(point))
+        if (!snapToText && !GetTextHitTestBounds().Contains(point))
         {
             return null;
         }
 
-        if (Document.Length == 0)
-        {
-            return Document.GetTextPointer(0);
-        }
-
-        return TryGetRenderedDocumentOffsetFromPoint(point, out var renderedOffset)
-            ? Document.GetTextPointer(renderedOffset)
-            : Document.GetTextPointer(EstimateDocumentOffsetFromPoint(point, textBounds));
+        var offset = GetShownTextView() is { } view && this.TranslatePoint(point, view) is { } local
+            ? RichTextViewGeometry.GetPosition(view, local)
+            : RichTextViewGeometry.EstimatePosition(Document.PlainText, point, FontSize);
+        return Document.GetTextPointer(Math.Clamp(offset, 0, Document.Length));
     }
 }

@@ -12,26 +12,18 @@ namespace CrissCross.WPF.UI.Converters;
 #endif
 
 /// <summary>Converts a navigation back-button setting to a visibility value for a binding.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public sealed class BackButtonVisibilityToVisibilityConverter : IValueConverter
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Collapses the button for unsupported input or an explicit collapsed setting.</summary>
     /// <param name="value">The back-button visibility setting.</param>
     /// <param name="targetType">The expected binding target type. The converter does not use it.</param>
     /// <param name="parameter">The unused converter argument.</param>
     /// <param name="culture">The binding culture. Visibility does not depend on it.</param>
     /// <returns>Collapsed for an invalid input or a collapsed setting; visible for all other settings.</returns>
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => value is not NavigationViewBackButtonVisible backButtonVisibility
-        ? Visibility.Collapsed
-        : backButtonVisibility switch
-            {
-                NavigationViewBackButtonVisible.Collapsed => Visibility.Collapsed,
-                _ => (object)Visibility.Visible,
-            };
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        ConverterValues.BackButtonVisibility(value);
 
     /// <summary>Leaves the back-button setting unchanged when the target changes.</summary>
     /// <param name="value">The target visibility. It is ignored.</param>

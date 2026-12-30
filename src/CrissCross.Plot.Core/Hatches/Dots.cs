@@ -30,12 +30,8 @@ public class Dots : IHatch
     /// <param name="rect">The plot rectangle.</param>
     /// <returns>The tiled dotted shader.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public SKShader GetShader(Color backgroundColor, Color hatchColor, PixelRect rect) => SKShader.CreateBitmap(
-            _bmp,
-            SKShaderTileMode.Repeat,
-            SKShaderTileMode.Repeat,
-            SKMatrix.CreateScale(ShaderScale, ShaderScale))
-                .WithColorFilter(Drawing.GetMaskColorFilter(hatchColor, backgroundColor));
+    public SKShader GetShader(Color backgroundColor, Color hatchColor, PixelRect rect) =>
+        HatchTile.CreateShader(_bmp, SKMatrix.CreateScale(ShaderScale, ShaderScale), hatchColor, backgroundColor);
 
     /// <summary>Creates the bitmap containing the dotted pattern.</summary>
     /// <returns>The dotted bitmap.</returns>

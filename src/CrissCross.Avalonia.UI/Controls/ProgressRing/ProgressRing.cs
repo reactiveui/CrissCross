@@ -2,9 +2,11 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls.Primitives;
 using Avalonia.Media;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -53,21 +55,6 @@ public class ProgressRing : TemplatedControl
         ProgressRing,
         bool
     >(nameof(CoverRingVisibility), true);
-
-    /// <summary>Minimum accepted progress percentage.</summary>
-    private const double MinimumProgress = 0D;
-
-    /// <summary>Maximum accepted progress percentage.</summary>
-    private const double MaximumProgress = 100D;
-
-    /// <summary>Degrees represented by one percentage point.</summary>
-    private const double DegreesPerPercent = 3.6D;
-
-    /// <summary>Degrees in a full circle.</summary>
-    private const double FullCircleDegrees = 360D;
-
-    /// <summary>Maximum rendered arc angle.</summary>
-    private const double MaximumArcDegrees = 359D;
 
     /// <summary>Initializes static members of the <see cref="ProgressRing"/> class.</summary>
     static ProgressRing()
@@ -132,25 +119,6 @@ public class ProgressRing : TemplatedControl
     }
 
     /// <summary>Sets <see cref="EngAngle"/> from <see cref="Progress"/>. A full circle is limited to 359 degrees.</summary>
-    protected void UpdateProgressAngle()
-    {
-        var percentage = Progress;
-        if (percentage > MaximumProgress)
-        {
-            percentage = MaximumProgress;
-        }
-
-        if (percentage < MinimumProgress)
-        {
-            percentage = MinimumProgress;
-        }
-
-        var endAngle = DegreesPerPercent * percentage;
-        if (endAngle >= FullCircleDegrees)
-        {
-            endAngle = MaximumArcDegrees;
-        }
-
-        EngAngle = endAngle;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    protected void UpdateProgressAngle() => EngAngle = ProgressArc.EndAngle(Progress);
 }

@@ -6,7 +6,6 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 using System.Xml.Linq;
-using AngleSharp.Html.Parser;
 #if REACTIVELIST_REACTIVE
 using CrissCross.Reactive.Avalonia.UI.Controls;
 #else
@@ -16,7 +15,7 @@ using CrissCross.Avalonia.UI.Controls;
 namespace CrissCross.Avalonia.UI.Tests;
 
 /// <summary>Verifies real Word ZIP/XML interoperability and import validation.</summary>
-public sealed class DocxDocumentConverterTests
+public sealed partial class DocxDocumentConverterTests
 {
     /// <summary>The maximum accepted compressed DOCX size.</summary>
     private const int ImportLimitBytes = 64 * 1_024 * 1_024;
@@ -46,8 +45,8 @@ public sealed class DocxDocumentConverterTests
     {
         var bytes = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "WordNativeSample.docx"));
         var html = DocxDocumentConverter.ToHtml(bytes);
-        var document = await new HtmlParser().ParseDocumentAsync(html);
-        await Assert.That(document.Body!.TextContent).Contains("日本語");
+        var document = HtmlDocumentParser.Parse(html);
+        await Assert.That(document.Body!.TextContent).Contains("\u65E5\u672C\u8A9E"); // Japanese: nihongo
         await Assert.That(html).Contains("Times New Roman");
         await Assert.That(html).Contains("Consolas");
         await Assert.That(html).Contains("font-weight:bold");
@@ -64,7 +63,8 @@ public sealed class DocxDocumentConverterTests
     [Test]
     public async Task ToDocx_FormattedDocument_ProducesWordPackageAndPreservesContent()
     {
-        const string htmlPrefix = "<p><strong>日本語 😀 café</strong><span style='font-family:Times New Roman;font-size:18pt;color:#123456;background-color:yellow'> styled</span>";
+        const string htmlPrefix = "<p><strong>\u65E5\u672C\u8A9E \U0001F600 caf\u00E9</strong>"
+            + "<span style='font-family:Times New Roman;font-size:18pt;color:#123456;background-color:yellow'> styled</span>";
         const string htmlLinkPrefix = "<a href='https://example.com'>link</a>\n<img src='";
         const string htmlSuffix = "' width='24' height='12'></p><p style='break-before:page'>next</p>";
         const string html = $"{htmlPrefix}{htmlLinkPrefix}{ImageData}{htmlSuffix}";
@@ -74,8 +74,8 @@ public sealed class DocxDocumentConverterTests
         await Assert.That(CountElements(xml, Word + "drawing")).IsEqualTo(1);
         await Assert.That(CountElements(xml, Word + "pageBreakBefore")).IsEqualTo(1);
         await Assert.That(ReadPart(bytes, "word/_rels/document.xml.rels").ToString()).Contains("https://example.com");
-        var imported = await new HtmlParser().ParseDocumentAsync(DocxDocumentConverter.ToHtml(bytes));
-        await Assert.That(imported.Body!.TextContent).Contains("日本語 😀 café styledlink");
+        var imported = HtmlDocumentParser.Parse(DocxDocumentConverter.ToHtml(bytes));
+        await Assert.That(imported.Body!.TextContent).Contains("\u65E5\u672C\u8A9E \U0001F600 caf\u00E9 styledlink"); // grinning face emoji
         await Assert.That(imported.QuerySelector("img")?.GetAttribute("src")).IsEqualTo(ImageData);
         await Assert.That(imported.QuerySelector("a")?.GetAttribute("href")).IsEqualTo("https://example.com");
         await Assert.That(imported.Body.InnerHtml).Contains("Times New Roman");
@@ -93,8 +93,8 @@ public sealed class DocxDocumentConverterTests
         var xml = ReadPart(bytes, DocumentPart);
         await Assert.That(CountElements(xml, Word + "tbl")).IsEqualTo(TwoElements);
         await Assert.That(CountElements(xml, Word + "vMerge")).IsEqualTo(TwoElements);
-        var imported = await new HtmlParser().ParseDocumentAsync(DocxDocumentConverter.ToHtml(bytes));
-        await Assert.That(imported.QuerySelectorAll("table").Length).IsEqualTo(TwoElements);
+        var imported = HtmlDocumentParser.Parse(DocxDocumentConverter.ToHtml(bytes));
+        await Assert.That(imported.QuerySelectorAll("table").Count).IsEqualTo(TwoElements);
         await Assert.That(imported.QuerySelector("td[rowspan]")?.GetAttribute("rowspan")).IsEqualTo("2");
         await Assert.That(imported.QuerySelector("td[colspan]")?.GetAttribute("colspan")).IsEqualTo("2");
         var again = ReadPart(DocxDocumentConverter.ToDocx(imported.Body!.InnerHtml), DocumentPart);
@@ -112,7 +112,7 @@ public sealed class DocxDocumentConverterTests
         await Assert.That(CountElements(xml, Word + "numPr")).IsEqualTo(ThreeElements);
         var numbering = ReadPart(bytes, "word/numbering.xml");
         await Assert.That(HasAttributeValue(numbering, Word + "numFmt", Word + "val", "bullet")).IsTrue();
-        var imported = await new HtmlParser().ParseDocumentAsync(DocxDocumentConverter.ToHtml(bytes));
+        var imported = HtmlDocumentParser.Parse(DocxDocumentConverter.ToHtml(bytes));
         await Assert.That(imported.QuerySelector("ol ul li")?.TextContent).IsEqualTo("nested");
         await Assert.That(imported.Body!.TextContent).IsEqualTo("firstnestedsecond");
     }

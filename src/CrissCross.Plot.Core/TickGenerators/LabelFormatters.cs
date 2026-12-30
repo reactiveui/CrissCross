@@ -24,16 +24,12 @@ public static class LabelFormatters
     /// <summary>Formats a numeric axis value using the current culture.</summary>
     /// <param name="value">The value to format.</param>
     /// <returns>The formatted numeric label.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST1473",
-        Justification = "Exact comparison with the integer conversion identifies integral values and preserves existing formatting behavior.")]
     public static string Numeric(double value)
     {
         // use system culture
         // if the number is round or large, use the numeric format
         // https://docs.microsoft.com/en-us/dotnet/standard/base-types/standard-numeric-format-strings#the-numeric-n-format-specifier
-        var isRoundNumber = (int)value == value;
+        var isRoundNumber = ExactComparison.AreEqual(value, (int)value);
         var isLargeNumber = Math.Abs(value) > LargeNumberThreshold;
         if (isRoundNumber || isLargeNumber)
         {

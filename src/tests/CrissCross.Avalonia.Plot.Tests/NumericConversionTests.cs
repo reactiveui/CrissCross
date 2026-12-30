@@ -21,10 +21,10 @@ public sealed class NumericConversionTests
     [Arguments(double.NaN, 1D)]
     public async Task DoubleOperators_PreserveArithmetic(double a, double b)
     {
-        await Assert.That(BitConverter.DoubleToInt64Bits(NumericConversion.CreateAddFunction<double>()(a, b))).IsEqualTo(BitConverter.DoubleToInt64Bits(a + b));
-        await Assert.That(BitConverter.DoubleToInt64Bits(NumericConversion.CreateMultFunction<double>()(a, b))).IsEqualTo(BitConverter.DoubleToInt64Bits(a * b));
-        await Assert.That(BitConverter.DoubleToInt64Bits(NumericConversion.CreateSubtractFunction<double>()(a, b))).IsEqualTo(BitConverter.DoubleToInt64Bits(a - b));
-        await Assert.That(NumericConversion.CreateLessThanOrEqualFunction<double>()(a, b)).IsEqualTo(a <= b);
+        await Assert.That(BitConverter.DoubleToInt64Bits(OutFunctions.Add<double>()(a, b))).IsEqualTo(BitConverter.DoubleToInt64Bits(a + b));
+        await Assert.That(BitConverter.DoubleToInt64Bits(OutFunctions.Mult<double>()(a, b))).IsEqualTo(BitConverter.DoubleToInt64Bits(a * b));
+        await Assert.That(BitConverter.DoubleToInt64Bits(OutFunctions.Subtract<double>()(a, b))).IsEqualTo(BitConverter.DoubleToInt64Bits(a - b));
+        await Assert.That(OutFunctions.LessThanOrEqual<double>()(a, b)).IsEqualTo(a <= b);
     }
 
     /// <summary>Verifies byte operators retain unchecked wrapping rather than integer promotion.</summary>
@@ -39,10 +39,10 @@ public sealed class NumericConversionTests
     [Arguments((byte)0, byte.MaxValue)]
     public async Task ByteOperators_PreserveWrapping(byte a, byte b)
     {
-        await Assert.That(NumericConversion.CreateAddFunction<byte>()(a, b)).IsEqualTo(unchecked((byte)(a + b)));
-        await Assert.That(NumericConversion.CreateMultFunction<byte>()(a, b)).IsEqualTo(unchecked((byte)(a * b)));
-        await Assert.That(NumericConversion.CreateSubtractFunction<byte>()(a, b)).IsEqualTo(unchecked((byte)(a - b)));
-        await Assert.That(NumericConversion.CreateLessThanOrEqualFunction<byte>()(a, b)).IsEqualTo(a <= b);
+        await Assert.That(OutFunctions.Add<byte>()(a, b)).IsEqualTo(unchecked((byte)(a + b)));
+        await Assert.That(OutFunctions.Mult<byte>()(a, b)).IsEqualTo(unchecked((byte)(a * b)));
+        await Assert.That(OutFunctions.Subtract<byte>()(a, b)).IsEqualTo(unchecked((byte)(a - b)));
+        await Assert.That(OutFunctions.LessThanOrEqual<byte>()(a, b)).IsEqualTo(a <= b);
     }
 
     /// <summary>Verifies integer operators preserve unchecked arithmetic, including overflow.</summary>
@@ -57,10 +57,10 @@ public sealed class NumericConversionTests
     [Arguments(int.MaxValue, int.MaxValue)]
     public async Task IntegerOperators_PreserveArithmetic(int a, int b)
     {
-        await Assert.That(NumericConversion.CreateAddFunction<int>()(a, b)).IsEqualTo(unchecked(a + b));
-        await Assert.That(NumericConversion.CreateMultFunction<int>()(a, b)).IsEqualTo(unchecked(a * b));
-        await Assert.That(NumericConversion.CreateSubtractFunction<int>()(a, b)).IsEqualTo(unchecked(a - b));
-        await Assert.That(NumericConversion.CreateLessThanOrEqualFunction<int>()(a, b)).IsEqualTo(a <= b);
+        await Assert.That(OutFunctions.Add<int>()(a, b)).IsEqualTo(unchecked(a + b));
+        await Assert.That(OutFunctions.Mult<int>()(a, b)).IsEqualTo(unchecked(a * b));
+        await Assert.That(OutFunctions.Subtract<int>()(a, b)).IsEqualTo(unchecked(a - b));
+        await Assert.That(OutFunctions.LessThanOrEqual<int>()(a, b)).IsEqualTo(a <= b);
     }
 
     /// <summary>Verifies single-precision operators preserve floating-point special values.</summary>
@@ -75,10 +75,10 @@ public sealed class NumericConversionTests
     [Arguments(float.NaN, 1F)]
     public async Task FloatOperators_PreserveArithmetic(float a, float b)
     {
-        await Assert.That(BitConverter.SingleToInt32Bits(NumericConversion.CreateAddFunction<float>()(a, b))).IsEqualTo(BitConverter.SingleToInt32Bits(a + b));
-        await Assert.That(BitConverter.SingleToInt32Bits(NumericConversion.CreateMultFunction<float>()(a, b))).IsEqualTo(BitConverter.SingleToInt32Bits(a * b));
-        await Assert.That(BitConverter.SingleToInt32Bits(NumericConversion.CreateSubtractFunction<float>()(a, b))).IsEqualTo(BitConverter.SingleToInt32Bits(a - b));
-        await Assert.That(NumericConversion.CreateLessThanOrEqualFunction<float>()(a, b)).IsEqualTo(a <= b);
+        await Assert.That(BitConverter.SingleToInt32Bits(OutFunctions.Add<float>()(a, b))).IsEqualTo(BitConverter.SingleToInt32Bits(a + b));
+        await Assert.That(BitConverter.SingleToInt32Bits(OutFunctions.Mult<float>()(a, b))).IsEqualTo(BitConverter.SingleToInt32Bits(a * b));
+        await Assert.That(BitConverter.SingleToInt32Bits(OutFunctions.Subtract<float>()(a, b))).IsEqualTo(BitConverter.SingleToInt32Bits(a - b));
+        await Assert.That(OutFunctions.LessThanOrEqual<float>()(a, b)).IsEqualTo(a <= b);
     }
 
     /// <summary>Verifies expression fallback arithmetic remains available for other numeric types.</summary>
@@ -88,10 +88,10 @@ public sealed class NumericConversionTests
     {
         const long Multiplier = 2;
         const long WrappedProduct = -2;
-        await Assert.That(NumericConversion.CreateAddFunction<long>()(long.MaxValue, 1)).IsEqualTo(long.MinValue);
-        await Assert.That(NumericConversion.CreateMultFunction<long>()(long.MaxValue, Multiplier)).IsEqualTo(WrappedProduct);
-        await Assert.That(NumericConversion.CreateSubtractFunction<long>()(long.MinValue, 1)).IsEqualTo(long.MaxValue);
-        await Assert.That(NumericConversion.CreateLessThanOrEqualFunction<long>()(-1, 0)).IsTrue();
+        await Assert.That(OutFunctions.Add<long>()(long.MaxValue, 1)).IsEqualTo(long.MinValue);
+        await Assert.That(OutFunctions.Mult<long>()(long.MaxValue, Multiplier)).IsEqualTo(WrappedProduct);
+        await Assert.That(OutFunctions.Subtract<long>()(long.MinValue, 1)).IsEqualTo(long.MaxValue);
+        await Assert.That(OutFunctions.LessThanOrEqual<long>()(-1, 0)).IsTrue();
     }
 
     /// <summary>Verifies decimal arithmetic uses its native operators without changing results.</summary>
@@ -106,10 +106,10 @@ public sealed class NumericConversionTests
     {
         decimal a = first;
         decimal b = second;
-        await Assert.That(NumericConversion.CreateAddFunction<decimal>()(a, b)).IsEqualTo(a + b);
-        await Assert.That(NumericConversion.CreateMultFunction<decimal>()(a, b)).IsEqualTo(a * b);
-        await Assert.That(NumericConversion.CreateSubtractFunction<decimal>()(a, b)).IsEqualTo(a - b);
-        await Assert.That(NumericConversion.CreateLessThanOrEqualFunction<decimal>()(a, b)).IsEqualTo(a <= b);
+        await Assert.That(OutFunctions.Add<decimal>()(a, b)).IsEqualTo(a + b);
+        await Assert.That(OutFunctions.Mult<decimal>()(a, b)).IsEqualTo(a * b);
+        await Assert.That(OutFunctions.Subtract<decimal>()(a, b)).IsEqualTo(a - b);
+        await Assert.That(OutFunctions.LessThanOrEqual<decimal>()(a, b)).IsEqualTo(a <= b);
     }
 
     /// <summary>Verifies nullable decimal operators preserve lifted arithmetic and comparison semantics.</summary>
@@ -127,10 +127,10 @@ public sealed class NumericConversionTests
     {
         decimal? a = first;
         decimal? b = second;
-        await Assert.That(NumericConversion.CreateAddFunction<decimal?>()(a, b)).IsEqualTo(a + b);
-        await Assert.That(NumericConversion.CreateMultFunction<decimal?>()(a, b)).IsEqualTo(a * b);
-        await Assert.That(NumericConversion.CreateSubtractFunction<decimal?>()(a, b)).IsEqualTo(a - b);
-        await Assert.That(NumericConversion.CreateLessThanOrEqualFunction<decimal?>()(a, b)).IsEqualTo(a <= b);
+        await Assert.That(OutFunctions.Add<decimal?>()(a, b)).IsEqualTo(a + b);
+        await Assert.That(OutFunctions.Mult<decimal?>()(a, b)).IsEqualTo(a * b);
+        await Assert.That(OutFunctions.Subtract<decimal?>()(a, b)).IsEqualTo(a - b);
+        await Assert.That(OutFunctions.LessThanOrEqual<decimal?>()(a, b)).IsEqualTo(a <= b);
     }
 
     /// <summary>Verifies lifted decimal arithmetic still reports overflow when both operands are present.</summary>
@@ -138,9 +138,9 @@ public sealed class NumericConversionTests
     [Test]
     public async Task NullableDecimalOperators_OverflowIsChecked()
     {
-        var add = NumericConversion.CreateAddFunction<decimal?>();
-        var multiply = NumericConversion.CreateMultFunction<decimal?>();
-        var subtract = NumericConversion.CreateSubtractFunction<decimal?>();
+        var add = OutFunctions.Add<decimal?>();
+        var multiply = OutFunctions.Mult<decimal?>();
+        var subtract = OutFunctions.Subtract<decimal?>();
         await Assert.That(() => add(decimal.MaxValue, 1)).Throws<OverflowException>();
         await Assert.That(() => multiply(decimal.MaxValue, decimal.MaxValue)).Throws<OverflowException>();
         await Assert.That(() => subtract(decimal.MinValue, 1)).Throws<OverflowException>();
@@ -149,16 +149,15 @@ public sealed class NumericConversionTests
         await Assert.That(subtract(decimal.MinValue, null)).IsNull();
     }
 
-    /// <summary>Verifies nullable double expressions still use lifted arithmetic.</summary>
+    /// <summary>Verifies a nullable type has no built-in operator.</summary>
     /// <returns>The asynchronous test.</returns>
     [Test]
-    public async Task NullableOperators_PreserveLiftedSemantics()
+    public async Task NullableOperators_AreNotBuiltIn()
     {
-        await Assert.That(NumericConversion.CreateAddFunction<double?>()(null, 1)).IsNull();
-        await Assert.That(NumericConversion.CreateMultFunction<double?>()(1, null)).IsNull();
-        await Assert.That(NumericConversion.CreateSubtractFunction<double?>()(null, null)).IsNull();
-        await Assert.That(NumericConversion.CreateLessThanOrEqualFunction<double?>()(null, 1)).IsFalse();
-        await Assert.That(NumericConversion.CreateAddFunction<double?>()(1, 1)).IsEqualTo(1D + 1D);
+        await Assert.That(static () => OutFunctions.Add<double?>()).Throws<InvalidOperationException>();
+        await Assert.That(static () => OutFunctions.Mult<double?>()).Throws<InvalidOperationException>();
+        await Assert.That(static () => OutFunctions.Subtract<double?>()).Throws<InvalidOperationException>();
+        await Assert.That(static () => OutFunctions.LessThanOrEqual<double?>()).Throws<InvalidOperationException>();
     }
 
     /// <summary>Verifies unsupported operators fail explicitly and decimal overflow remains checked.</summary>
@@ -166,17 +165,17 @@ public sealed class NumericConversionTests
     [Test]
     public async Task OperatorFactories_PreserveUnsupportedAndOverflowErrors()
     {
-        await Assert.That(static () => NumericConversion.CreateAddFunction<object>()).Throws<InvalidOperationException>();
-        await Assert.That(static () => NumericConversion.CreateMultFunction<object>()).Throws<InvalidOperationException>();
-        await Assert.That(static () => NumericConversion.CreateSubtractFunction<object>()).Throws<InvalidOperationException>();
-        await Assert.That(static () => NumericConversion.CreateLessThanOrEqualFunction<object>()).Throws<InvalidOperationException>();
-        var add = NumericConversion.CreateAddFunction<decimal>();
-        var multiply = NumericConversion.CreateMultFunction<decimal>();
-        var subtract = NumericConversion.CreateSubtractFunction<decimal>();
+        await Assert.That(static () => OutFunctions.Add<object>()).Throws<InvalidOperationException>();
+        await Assert.That(static () => OutFunctions.Mult<object>()).Throws<InvalidOperationException>();
+        await Assert.That(static () => OutFunctions.Subtract<object>()).Throws<InvalidOperationException>();
+        await Assert.That(static () => OutFunctions.LessThanOrEqual<object>()).Throws<InvalidOperationException>();
+        var add = OutFunctions.Add<decimal>();
+        var multiply = OutFunctions.Mult<decimal>();
+        var subtract = OutFunctions.Subtract<decimal>();
         await Assert.That(() => add(decimal.MaxValue, 1)).Throws<OverflowException>();
         await Assert.That(() => multiply(decimal.MaxValue, decimal.MaxValue)).Throws<OverflowException>();
         await Assert.That(() => subtract(decimal.MinValue, 1)).Throws<OverflowException>();
-        await Assert.That(NumericConversion.CreateLessThanOrEqualFunction<decimal>()(1, 1)).IsTrue();
+        await Assert.That(OutFunctions.LessThanOrEqual<decimal>()(1, 1)).IsTrue();
     }
 
     /// <summary>Verifies every primitive conversion and the IConvertible fallback.</summary>
@@ -197,7 +196,7 @@ public sealed class NumericConversionTests
         await VerifyConversion((sbyte)1);
         var text = "1";
         await Assert.That(NumericConversion.GenericToDouble(ref text)).IsEqualTo(1D);
-        await Assert.That(NumericConversion.DoubleToGeneric<string>(1)).IsEqualTo(text);
+        await Assert.That(OutFunctions.Typed<string>(1)).IsEqualTo(text);
     }
 
     /// <summary>Verifies sequence conversions preserve order and matching coordinate lengths.</summary>
@@ -209,8 +208,8 @@ public sealed class NumericConversionTests
         int[] values = [NegativeValue, 0, 1];
         var converted = NumericConversion.GenericToDoubleArray(values);
         var enumerable = NumericConversion.GenericToDoubleArray((IEnumerable<int>)values);
-        var restored = converted.ToGenericArray<int>();
-        var restoredAlias = converted.DoubleToGeneric<int>();
+        var restored = new int[converted.Length];
+        converted.ConvertTo(restored);
         var coordinates = NumericConversion.GenericToCoordinates(values, values);
         await Assert.That(converted.Length).IsEqualTo(values.Length);
         await Assert.That(enumerable.Length).IsEqualTo(values.Length);
@@ -219,7 +218,6 @@ public sealed class NumericConversionTests
             await Assert.That(converted[i]).IsEqualTo((double)values[i]);
             await Assert.That(enumerable[i]).IsEqualTo(converted[i]);
             await Assert.That(restored[i]).IsEqualTo(values[i]);
-            await Assert.That(restoredAlias[i]).IsEqualTo(values[i]);
             await Assert.That(coordinates[i].X).IsEqualTo(converted[i]);
             await Assert.That(coordinates[i].Y).IsEqualTo(converted[i]);
             await Assert.That(NumericConversion.GenericToDouble((IReadOnlyList<int>)values, i)).IsEqualTo(converted[i]);
@@ -291,12 +289,12 @@ public sealed class NumericConversionTests
         var date = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
         var maximum = new DateTime(MaximumYear, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
         var number = NumericConversion.ToNumber(date);
-        await Assert.That(NumericConversion.ToDateTime(number)).IsEqualTo(date);
-        await Assert.That(NumericConversion.ToDateTime(double.NegativeInfinity)).IsEqualTo(minimum);
-        await Assert.That(NumericConversion.ToDateTime(double.PositiveInfinity)).IsEqualTo(maximum);
-        await Assert.That(NumericConversion.ToNumber(DateTime.MinValue)).IsEqualTo(minimum.ToOADate());
+        await Assert.That(NumericConversion.ToDateTime(number).DateTime).IsEqualTo(date);
+        await Assert.That(NumericConversion.ToDateTime(double.NegativeInfinity).DateTime).IsEqualTo(minimum);
+        await Assert.That(NumericConversion.ToDateTime(double.PositiveInfinity).DateTime).IsEqualTo(maximum);
+        await Assert.That(NumericConversion.ToNumber(DateTimeOffset.MinValue)).IsEqualTo(minimum.ToOADate());
         await Assert.That(NumericConversion.GenericToDouble(ref date)).IsEqualTo(number);
-        await Assert.That(NumericConversion.DoubleToGeneric<DateTime>(number)).IsEqualTo(date);
+        await Assert.That(OutFunctions.Typed<DateTime>(number)).IsEqualTo(date);
     }
 
     /// <summary>Checks that stepping by one bit pattern in either direction can be reversed.</summary>
@@ -324,6 +322,6 @@ public sealed class NumericConversionTests
         await Assert.That(NumericConversion.GenericToDouble(ref value)).IsEqualTo(1D);
         NumericConversion.DoubleToGeneric(1, out T restored);
         await Assert.That(restored).IsEqualTo(value);
-        await Assert.That(NumericConversion.DoubleToGeneric<T>(1)).IsEqualTo(value);
+        await Assert.That(OutFunctions.Typed<T>(1)).IsEqualTo(value);
     }
 }

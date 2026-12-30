@@ -40,7 +40,7 @@ internal static class RichTextMenuItemFactory
     internal static global::Avalonia.Controls.MenuItem CreateChoiceMenuItem(
         string header,
         ICommand command,
-        (string Header, object Parameter)[] choices)
+        MenuChoice[] choices)
     {
         var items = new global::Avalonia.Controls.MenuItem[choices.Length];
         for (var index = 0; index < choices.Length; index++)

@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
+
 #if REACTIVE_SHIM
 namespace CrissCross.Reactive.Maui.UI.Controls;
 #else
@@ -131,37 +133,24 @@ public class Stepper : ContentView
         set => SetValue(StepCommandProperty, value);
     }
 
-    /// <summary>Creates a label for one step descriptor.</summary>
-    /// <param name="step">The step descriptor.</param>
-    /// <param name="isCurrent">A value indicating whether the row represents the current step.</param>
-    /// <returns>The configured row.</returns>
-    private static HorizontalStackLayout CreateStepRow(StepDescriptor step, bool isCurrent)
-    {
-        Label glyph = new() { FontAttributes = FontAttributes.Bold, HorizontalTextAlignment = TextAlignment.Center, Text = GetStatusGlyph(step.Status, isCurrent), WidthRequest = GlyphWidth };
-        Label title = new() { FontAttributes = isCurrent ? FontAttributes.Bold : FontAttributes.None, Text = step.DisplayTitle };
-        glyph.SetDynamicResource(Label.TextColorProperty, GetStatusResource(step.Status, isCurrent));
-        title.SetDynamicResource(Label.TextColorProperty, step.IsAvailable ? TextColorResourceKey : MutedTextColorResourceKey);
-        return new() { Spacing = StepSpacing, Children = { glyph, title } };
-    }
-
     /// <summary>Gets the glyph for a step status.</summary>
     /// <param name="status">The step status.</param>
     /// <param name="isCurrent">A value indicating whether the step is current.</param>
     /// <returns>The visible glyph.</returns>
-    private static string GetStatusGlyph(StepStatus status, bool isCurrent) => status switch
+    internal static string GetStatusGlyph(StepStatus status, bool isCurrent) => status switch
     {
-        StepStatus.Completed => "✓",
-        StepStatus.Skipped => "−",
+        StepStatus.Completed => "\u2713",
+        StepStatus.Skipped => "\u2212",
         StepStatus.Warning => "!",
-        StepStatus.Error => "×",
-        _ => isCurrent ? "●" : "○",
+        StepStatus.Error => "\u00D7",
+        _ => isCurrent ? "\u25CF" : "\u25CB",
     };
 
     /// <summary>Gets the semantic resource key for a step status.</summary>
     /// <param name="status">The step status.</param>
     /// <param name="isCurrent">A value indicating whether the step is current.</param>
     /// <returns>The dynamic resource key.</returns>
-    private static string GetStatusResource(StepStatus status, bool isCurrent) => status switch
+    internal static string GetStatusResource(StepStatus status, bool isCurrent) => status switch
     {
         StepStatus.Completed => SuccessColorResourceKey,
         StepStatus.Warning => CautionColorResourceKey,
@@ -169,104 +158,91 @@ public class Stepper : ContentView
         _ => isCurrent ? AccentColorResourceKey : MutedTextColorResourceKey,
     };
 
-    /// <summary>Gets a value indicating whether a relative move is allowed by current state.</summary>
-    /// <param name="state">The current stepper state.</param>
-    /// <param name="offset">The requested movement offset.</param>
-    /// <returns><c>true</c> when movement is allowed.</returns>
-    private static bool CanMove(StepperState state, int offset) => offset switch
+    /// <summary>Creates an empty row for one step.</summary>
+    /// <returns>The row, holding a status glyph and a title.</returns>
+    private static HorizontalStackLayout CreateStepRow()
     {
-        PreviousStepOffset => state.CanGoPrevious,
-        NextStepOffset => state.CanGoNext,
-        _ => false,
-    };
+        Label glyph = new() { FontAttributes = FontAttributes.Bold, HorizontalTextAlignment = TextAlignment.Center, WidthRequest = GlyphWidth };
+        return new() { Spacing = StepSpacing, Children = { glyph, new Label() } };
+    }
+
+    /// <summary>Shows a step in a row.</summary>
+    /// <param name="row">The row.</param>
+    /// <param name="step">The step.</param>
+    /// <param name="isCurrent">Whether the step is the current one.</param>
+    private static void UpdateStepRow(HorizontalStackLayout row, StepDescriptor step, bool isCurrent)
+    {
+        var glyph = (Label)row.Children[0];
+        var title = (Label)row.Children[1];
+        glyph.Text = GetStatusGlyph(step.Status, isCurrent);
+        title.FontAttributes = isCurrent ? FontAttributes.Bold : FontAttributes.None;
+        title.Text = step.DisplayTitle;
+        glyph.SetDynamicResource(Label.TextColorProperty, GetStatusResource(step.Status, isCurrent));
+        title.SetDynamicResource(Label.TextColorProperty, step.IsAvailable ? TextColorResourceKey : MutedTextColorResourceKey);
+    }
 
     /// <summary>Emits a finish request through the external command.</summary>
     private void Finish()
     {
         var state = StepperState;
-        if (state?.CanFinish != true || state.CurrentStep is null)
+        if (state?.CanFinish != true)
         {
             return;
         }
 
-        EmitStep(state.CurrentStep);
+        EmitStep(state.CurrentStep!);
     }
 
     /// <summary>Moves relative to the current step when that movement is allowed.</summary>
     /// <param name="offset">The relative step offset.</param>
     private void MoveBy(int offset)
     {
+        // The state only allows a move to an existing and available step.
         var state = StepperState;
-        if (state is null)
+        if ((offset == PreviousStepOffset ? state?.CanGoPrevious : state?.CanGoNext) != true)
         {
             return;
         }
 
-        var requestedIndex = state.CurrentIndex + offset;
-        if (!CanMove(state, offset) || requestedIndex < 0 || requestedIndex >= state.Steps.Count)
-        {
-            return;
-        }
-
-        EmitAvailableStep(state.Steps[requestedIndex]);
-    }
-
-    /// <summary>Emits a step only when it is available.</summary>
-    /// <param name="step">The requested step.</param>
-    private void EmitAvailableStep(StepDescriptor step)
-    {
-        if (!step.IsAvailable)
-        {
-            return;
-        }
-
-        EmitStep(step);
+        EmitStep(state!.Steps[state.CurrentIndex + offset]);
     }
 
     /// <summary>Emits an allowed step through per-step and aggregate commands.</summary>
     /// <param name="step">The emitted step.</param>
     private void EmitStep(StepDescriptor step)
     {
-        var current = StepperState?.CurrentStep;
-        if (current?.LeaveCommand?.CanExecute(current) == true)
-        {
-            current.LeaveCommand.Execute(current);
-        }
-
-        if (step.EnterCommand?.CanExecute(step) == true)
-        {
-            step.EnterCommand.Execute(step);
-        }
-
-        if (StepCommand?.CanExecute(step) != true)
-        {
-            return;
-        }
-
-        StepCommand.Execute(step);
+        // A step is only emitted from a state that allows it, so that state has a current step.
+        StepTransitions.Run(StepperState!.CurrentStep, step);
+        _ = CommandExecution.TryExecute(StepCommand, step);
     }
 
     /// <summary>Updates the composed native content from the current stepper snapshot.</summary>
     private void Refresh()
     {
         var state = StepperState;
-        _progress.Text = state?.ProgressText ?? "No steps";
-        _steps.Children.Clear();
-
-        if (state is null)
+        var progressText = state?.ProgressText ?? "No steps";
+        _progress.Text = progressText;
+        var steps = state?.Steps;
+        var count = steps?.Count ?? 0;
+        while (_steps.Children.Count > count)
         {
-            RefreshCommandAvailability();
-            SemanticProperties.SetDescription(this, _progress.Text ?? string.Empty);
-            return;
+            _steps.Children.RemoveAt(_steps.Children.Count - 1);
         }
 
-        foreach (var step in state.Steps)
+        // The rows are kept, so moving between steps only changes what they show.
+        for (var index = 0; index < count; index++)
         {
-            _steps.Children.Add(CreateStepRow(step, ReferenceEquals(step, state.CurrentStep)));
+            if (index == _steps.Children.Count)
+            {
+                _steps.Children.Add(CreateStepRow());
+            }
+
+            var step = steps![index];
+            UpdateStepRow((HorizontalStackLayout)_steps.Children[index], step, ReferenceEquals(step, state!.CurrentStep));
         }
 
         RefreshCommandAvailability();
-        SemanticProperties.SetDescription(this, _progress.Text ?? string.Empty);
+        SemanticProperties.SetDescription(this, progressText);
     }
 
     /// <summary>Updates command availability and button enabled states.</summary>

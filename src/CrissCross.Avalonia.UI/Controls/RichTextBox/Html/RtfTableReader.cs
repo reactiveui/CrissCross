@@ -13,11 +13,9 @@ namespace CrissCross.Avalonia.UI.Controls;
 #endif
 
 /// <summary>Buffers native RTF table rows until their merge and nested row properties are known.</summary>
-internal sealed class RtfTableReader
+/// <param name="maximumDepth">The deepest table nesting that is accepted.</param>
+internal sealed class RtfTableReader(int maximumDepth)
 {
-    /// <summary>The maximum supported table depth.</summary>
-    private const int MaximumDepth = 64;
-
     /// <summary>The number of twips in one CSS pixel.</summary>
     private const double TwipsPerPixel = 15D;
 
@@ -59,8 +57,9 @@ internal sealed class RtfTableReader
     /// <summary>Begins a row definition, including Word's trailing nested table destination.</summary>
     internal void BeginDefinition()
     {
-        _definition = InRow ? _tables[_depth - 1].Current : new();
-        _definition?.Cells.Clear();
+        var definition = InRow ? _tables[_depth - 1].Current! : new();
+        definition.Cells.Clear();
+        _definition = definition;
         _cellDefinition = new();
         _border = null;
     }
@@ -68,10 +67,10 @@ internal sealed class RtfTableReader
     /// <summary>Changes table nesting, completing nested tables before returning to their parent.</summary>
     /// <param name="depth">The requested nesting level.</param>
     /// <param name="document">The document output.</param>
-    /// <exception cref="FormatException">Thrown when <c>depth is &lt; 0 or &gt; MaximumDepth</c>.</exception>
+    /// <exception cref="FormatException">The level is negative or over the limit.</exception>
     internal void SetDepth(int depth, StringBuilder document)
     {
-        if (depth is < 0 or > MaximumDepth)
+        if (depth < 0 || depth > maximumDepth)
         {
             throw new FormatException("The RTF table nesting level is invalid.");
         }
@@ -237,9 +236,9 @@ internal sealed class RtfTableReader
     /// <param name="row">The physical row.</param>
     /// <param name="previous">The previous row's active vertical origins.</param>
     /// <returns>The origins available to the next row.</returns>
-    private static Dictionary<(int Left, int Right), Cell> MergeRow(Row row, Dictionary<(int Left, int Right), Cell> previous)
+    private static Dictionary<RtfCellBoundaries, Cell> MergeRow(Row row, Dictionary<RtfCellBoundaries, Cell> previous)
     {
-        var current = new Dictionary<(int Left, int Right), Cell>();
+        var current = new Dictionary<RtfCellBoundaries, Cell>();
         Cell? horizontal = null;
         for (var index = 0; index < row.Contents.Count; index++)
         {
@@ -300,9 +299,9 @@ internal sealed class RtfTableReader
     /// <param name="previous">The previous row's origins.</param>
     /// <param name="current">The next row's origins.</param>
     /// <exception cref="FormatException">Thrown when <c>!previous.TryGetValue(key, out var origin)</c>.</exception>
-    private static void MergeVertical(Cell cell, Cell? horizontal, Dictionary<(int Left, int Right), Cell> previous, Dictionary<(int Left, int Right), Cell> current)
+    private static void MergeVertical(Cell cell, Cell? horizontal, Dictionary<RtfCellBoundaries, Cell> previous, Dictionary<RtfCellBoundaries, Cell> current)
     {
-        var key = (cell.Left, cell.PhysicalRight);
+        var key = new RtfCellBoundaries(cell.Left, cell.PhysicalRight);
         if (cell.VerticalContinue)
         {
             if (!previous.TryGetValue(key, out var origin))
@@ -345,10 +344,10 @@ internal sealed class RtfTableReader
 
     /// <summary>Returns or creates the cell receiving content.</summary>
     /// <returns>The current physical cell.</returns>
-    /// <exception cref="FormatException">Thrown when <c>_tables[_depth - 1].Current</c> is <see langword="null"/>.</exception>
     private Cell EnsureCell()
     {
-        var row = _tables[_depth - 1].Current ?? throw new FormatException("An RTF cell has no row.");
+        // Every caller is inside a row, or has just made one.
+        var row = _tables[_depth - 1].Current!;
         if (row.Contents.Count <= row.Index)
         {
             row.Contents.Add(new());
@@ -551,7 +550,7 @@ internal sealed class RtfTableReader
     /// <returns>The table markup.</returns>
     private string RenderTable(Table table)
     {
-        var previous = new Dictionary<(int Left, int Right), Cell>();
+        var previous = new Dictionary<RtfCellBoundaries, Cell>();
         foreach (var row in table.Rows)
         {
             previous = MergeRow(row, previous);

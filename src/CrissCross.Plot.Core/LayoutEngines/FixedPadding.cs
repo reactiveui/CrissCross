@@ -6,7 +6,7 @@ namespace CrissCross.Plot.LayoutEngines;
 /// <summary>Generates layouts where the data area has fixed padding from the figure edges.</summary>
 /// <param name="padding">The padding around the data area.</param>
 [System.Diagnostics.DebuggerDisplay("FixedPadding: {Padding}")]
-public class FixedPadding(PixelPadding padding) : LayoutEngineBase, ILayoutEngine
+public class FixedPadding(PixelPadding padding) : ILayoutEngine
 {
     /// <summary>Gets the padding around the data area.</summary>
     private PixelPadding Padding { get; } = padding;
@@ -24,22 +24,22 @@ public class FixedPadding(PixelPadding padding) : LayoutEngineBase, ILayoutEngin
         // NOTE: the actual ticks will be regenerated later, after the layout is determined
         foreach (var panel in panels)
         {
-            if (panel is IXAxis xAxis)
+            if (panel is IXAxis horizontalAxis)
             {
-                xAxis.RegenerateTicks(figureRect.Width, paint);
+                horizontalAxis.RegenerateTicks(figureRect.Width, paint);
             }
         }
 
         foreach (var panel in panels)
         {
-            if (panel is IYAxis yAxis)
+            if (panel is IYAxis verticalAxis)
             {
-                yAxis.RegenerateTicks(figureRect.Height, paint);
+                verticalAxis.RegenerateTicks(figureRect.Height, paint);
             }
         }
 
-        var panelSizes = MeasurePanels(panels, paint);
-        var panelOffsets = GetPanelOffsets(panels, panelSizes);
+        var panelSizes = LayoutPanels.Measure(panels, paint);
+        var panelOffsets = LayoutPanels.GetOffsets(panels, panelSizes);
 
         PixelRect dataRect = new(
             left: figureRect.Left + Padding.Left,

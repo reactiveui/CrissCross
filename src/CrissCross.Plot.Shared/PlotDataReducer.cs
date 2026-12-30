@@ -10,6 +10,10 @@ namespace CrissCross.Maui.Plot;
 namespace CrissCross.Reactive.Avalonia.Plot;
 #elif PLOT_AVALONIA
 namespace CrissCross.Avalonia.Plot;
+#elif PLOT_WINUI && REACTIVELIST_REACTIVE
+namespace CrissCross.Reactive.WinUI.Plot;
+#elif PLOT_WINUI
+namespace CrissCross.WinUI.Plot;
 #elif REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.Plot;
 #else
@@ -52,14 +56,26 @@ public static class PlotDataReducer
         sampledX[0] = series.X[0];
         sampledY[0] = series.Y[0];
 
-        var bucketSize = (series.X.Count - EndpointCount) / (double)(targetPointCount - EndpointCount);
-        var selectedIndex = 0;
-        for (var bucket = 0; bucket < targetPointCount - EndpointCount; bucket++)
+        var interiorCount = series.X.Count - EndpointCount;
+        var bucketCount = targetPointCount - EndpointCount;
+
+        // A gap cannot be a corner of a triangle, so the anchor stays on the last point that has a value.
+        var anchorX = series.X[0];
+        var anchorY = IsFinite(series.Y[0]) ? series.Y[0] : 0;
+        for (var bucket = 0; bucket < bucketCount; bucket++)
         {
-            var average = CalculateNextBucketAverage(series, bucket, bucketSize);
-            selectedIndex = SelectLargestTrianglePoint(series, bucket, bucketSize, selectedIndex, average);
+            var nextStart = BucketStart(bucket + 1, interiorCount, bucketCount);
+            var average = CalculateBucketAverage(series, nextStart, BucketStart(bucket + EndpointCount, interiorCount, bucketCount), anchorY);
+            var selectedIndex = SelectLargestTrianglePoint(series, new(BucketStart(bucket, interiorCount, bucketCount), nextStart), new(anchorX, anchorY), average);
             sampledX[bucket + 1] = series.X[selectedIndex];
             sampledY[bucket + 1] = series.Y[selectedIndex];
+            if (!IsFinite(series.Y[selectedIndex]))
+            {
+                continue;
+            }
+
+            anchorX = series.X[selectedIndex];
+            anchorY = series.Y[selectedIndex];
         }
 
         sampledX[targetPointCount - 1] = series.X[series.X.Count - 1];
@@ -67,52 +83,66 @@ public static class PlotDataReducer
         return new(series.Key, sampledX, sampledY, series.XAxisKind);
     }
 
+    /// <summary>Gets the index of the first point in a bucket. The first and last points of the series are in no bucket.</summary>
+    /// <param name="bucket">The bucket index.</param>
+    /// <param name="interiorCount">The number of points between the first and the last.</param>
+    /// <param name="bucketCount">The number of buckets those points are split into.</param>
+    /// <returns>The index in the series. The bucket ends where the next one starts.</returns>
+    /// <remarks>Whole number arithmetic keeps a rounding error from leaving a point out of every bucket.</remarks>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal static int BucketStart(int bucket, int interiorCount, int bucketCount) =>
+        (int)((long)bucket * interiorCount / bucketCount) + 1;
+
     /// <summary>Calculates the centroid of the next LTTB bucket.</summary>
     /// <param name="series">The source series.</param>
-    /// <param name="bucket">The current bucket index.</param>
-    /// <param name="bucketSize">The fractional bucket size.</param>
+    /// <param name="start">The index of the first point of that bucket.</param>
+    /// <param name="end">The index after its last point.</param>
+    /// <param name="fallbackY">The Y value to use when the bucket holds only gaps.</param>
     /// <returns>The next bucket centroid.</returns>
-    private static (double X, double Y) CalculateNextBucketAverage(PlotSeriesData series, int bucket, double bucketSize)
+    private static PlotDataPoint CalculateBucketAverage(PlotSeriesData series, int start, int end, double fallbackY)
     {
-        var averageStart = Math.Min(series.X.Count - 1, (int)Math.Floor((bucket + 1) * bucketSize) + 1);
-        var averageEnd = Math.Min(series.X.Count, (int)Math.Floor((bucket + EndpointCount) * bucketSize) + 1);
+        var averageStart = Math.Min(series.X.Count - 1, start);
+        var averageEnd = Math.Min(series.X.Count, end);
         var averageCount = Math.Max(1, averageEnd - averageStart);
         var averageX = 0D;
-        var averageY = 0D;
+        var sumY = 0D;
+        var valueCount = 0;
         for (var i = averageStart; i < averageEnd; i++)
         {
             averageX += series.X[i];
-            averageY += series.Y[i];
+            if (!IsFinite(series.Y[i]))
+            {
+                continue;
+            }
+
+            sumY += series.Y[i];
+            valueCount++;
         }
 
-        return (averageX / averageCount, averageY / averageCount);
+        return new(averageX / averageCount, valueCount == 0 ? fallbackY : sumY / valueCount);
     }
 
     /// <summary>Selects the point that forms the largest triangle for one LTTB bucket.</summary>
     /// <param name="series">The source series.</param>
-    /// <param name="bucket">The current bucket index.</param>
-    /// <param name="bucketSize">The fractional bucket size.</param>
-    /// <param name="selectedIndex">The previously selected point index.</param>
+    /// <param name="range">The first index of the bucket and the index after its last.</param>
+    /// <param name="anchor">The previously selected point.</param>
     /// <param name="average">The next bucket centroid.</param>
     /// <returns>The selected source point index.</returns>
     private static int SelectLargestTrianglePoint(
         PlotSeriesData series,
-        int bucket,
-        double bucketSize,
-        int selectedIndex,
-        (double X, double Y) average)
+        BucketRange range,
+        PlotDataPoint anchor,
+        PlotDataPoint average)
     {
-        var rangeStart = Math.Min(series.X.Count - EndpointCount, (int)Math.Floor(bucket * bucketSize) + 1);
-        var rangeEnd = Math.Min(series.X.Count - 1, (int)Math.Floor((bucket + 1) * bucketSize) + 1);
-        var pointAx = series.X[selectedIndex];
-        var pointAy = series.Y[selectedIndex];
         var maximumArea = double.MinValue;
-        var nextIndex = rangeStart;
-        for (var i = rangeStart; i <= rangeEnd; i++)
+        var nextIndex = range.Start;
+        for (var i = range.Start; i < range.End; i++)
         {
             var area = Math.Abs(
-                ((pointAx - average.X) * (series.Y[i] - pointAy)) - ((pointAx - series.X[i]) * (average.Y - pointAy)));
-            if (area <= maximumArea)
+                ((anchor.X - average.X) * (series.Y[i] - anchor.Y)) - ((anchor.X - series.X[i]) * (average.Y - anchor.Y)));
+
+            // A gap has no area, and never compares greater.
+            if (double.IsNaN(area) || area <= maximumArea)
             {
                 continue;
             }
@@ -123,4 +153,9 @@ public static class PlotDataReducer
 
         return nextIndex;
     }
+
+    /// <summary>Determines whether a value is neither NaN nor infinite.</summary>
+    /// <param name="value">The value to inspect.</param>
+    /// <returns><see langword="true"/> when the value is finite.</returns>
+    private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
 }

@@ -4,6 +4,7 @@
 
 using System.Windows.Controls;
 using System.Windows.Shapes;
+using CrissCross.ControlRules;
 using Path = System.Windows.Shapes.Path;
 
 #if REACTIVELIST_REACTIVE
@@ -16,7 +17,7 @@ namespace CrissCross.WPF.UI.Controls;
 /// CircularGauge displays a value within a specified range using a radial scale and a needle.
 /// It supports theming via dynamic resources present in CrissCross (accent, stroke and text brushes).
 /// </summary>
-[TemplatePart(Name = "LayoutRoot", Type = typeof(Grid))]
+[TemplatePart(Name = "LayoutRoot", Type = typeof(System.Windows.Controls.Grid))]
 [TemplatePart(Name = Pointer, Type = typeof(Path))]
 [TemplatePart(Name = "PointerCap", Type = typeof(Ellipse))]
 [TemplatePart(Name = "RangeIndicatorLight", Type = typeof(Ellipse))]
@@ -41,7 +42,7 @@ public sealed partial class CircularGauge : Control
         nameof(Decimals),
         typeof(int),
         typeof(CircularGauge),
-        new(2));
+        new(ControlDefaults.GaugeDecimals));
 
     /// <summary>Dependency property to Get/Set the image source.</summary>
     public static readonly DependencyProperty ImageSourceProperty = DependencyProperty.Register(
@@ -69,7 +70,7 @@ public sealed partial class CircularGauge : Control
         nameof(MaxValue),
         typeof(double),
         typeof(CircularGauge),
-        new(1000D, AMajorValueHasChanged));
+        new(ControlDefaults.GaugeMaximum, AMajorValueHasChanged));
 
     /// <summary>Dependency property to Get/Set the number of minor divisions on the scale.</summary>
     public static readonly DependencyProperty MinorDivisionsCountProperty = DependencyProperty.Register(
@@ -104,28 +105,28 @@ public sealed partial class CircularGauge : Control
         nameof(OptimalRangeEndValue),
         typeof(double),
         typeof(CircularGauge),
-        new(0.9D, OnOptimalRangeEndValuePropertyChanged));
+        new(ControlDefaults.GaugeOptimalEnd, OnOptimalRangePropertyChanged));
 
     /// <summary>Dependency property to Get/Set Optimal Range Start Value.</summary>
     public static readonly DependencyProperty OptimalRangeStartValueProperty = DependencyProperty.Register(
         nameof(OptimalRangeStartValue),
         typeof(double),
         typeof(CircularGauge),
-        new(0.1D, OnOptimalRangeStartValuePropertyChanged));
+        new(ControlDefaults.GaugeOptimalStart, OnOptimalRangePropertyChanged));
 
     /// <summary>Dependency property to Get/Set the pointer length.</summary>
     public static readonly DependencyProperty PointerLengthProperty = DependencyProperty.Register(
         nameof(PointerLength),
         typeof(double),
         typeof(CircularGauge),
-        new(85D));
+        new(ControlDefaults.GaugePointerLength));
 
     /// <summary>Dependency property to Get/Set the Radius of the gauge.</summary>
     public static readonly DependencyProperty RadiusProperty = DependencyProperty.Register(
         nameof(Radius),
         typeof(double),
         typeof(CircularGauge),
-        new(150D));
+        new(ControlDefaults.GaugeRadius));
 
     /// <summary>Dependency property to Get/Set the Range Indicator Radius.</summary>
     public static readonly DependencyProperty RangeIndicatorRadiusProperty = DependencyProperty.Register(
@@ -160,7 +161,7 @@ public sealed partial class CircularGauge : Control
         nameof(ScaleLabelRadius),
         typeof(double),
         typeof(CircularGauge),
-        new(90D));
+        new(ControlDefaults.GaugeScaleLabelRadius));
 
     /// <summary>Dependency property to Get/Set the Scale Label Size.</summary>
     public static readonly DependencyProperty ScaleLabelSizeProperty = DependencyProperty.Register(
@@ -174,7 +175,7 @@ public sealed partial class CircularGauge : Control
         nameof(ScaleRadius),
         typeof(double),
         typeof(CircularGauge),
-        new(110D));
+        new(ControlDefaults.GaugeScaleRadius));
 
     /// <summary>Dependency property to Get/Set the starting angle of scale.</summary>
     public static readonly DependencyProperty ScaleStartAngleProperty = DependencyProperty.Register(
@@ -195,5 +196,15 @@ public sealed partial class CircularGauge : Control
         nameof(ScaleValuePrecision),
         typeof(int),
         typeof(CircularGauge),
-        new(5));
+        new(ControlDefaults.GaugeScalePrecision));
+
+    /// <summary>Identifies the <see cref="ResourceLimits"/> property.</summary>
+    public static readonly DependencyProperty ResourceLimitsProperty = DependencyProperty.Register(
+        nameof(ResourceLimits),
+        typeof(ControlResourceLimits),
+        typeof(CircularGauge),
+        new(null, ScalePropertyChanged));
+
+    /// <summary>The values that change while the instance is in use.</summary>
+    private CircularGaugeState _state;
 }

@@ -9,27 +9,27 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Holds the animation event handlers of one element.</summary>
-internal sealed class AnimationEventHandlers
+internal sealed record AnimationEventHandlers
 {
-    /// <summary>Gets or sets the handlers for the end of playback.</summary>
-    internal AnimationCompletedEventHandler? Completed { get; set; }
+    /// <summary>Gets the handlers for the end of playback.</summary>
+    internal AnimationCompletedEventHandler? Completed { get; init; }
 
-    /// <summary>Gets or sets the handlers for the start of playback.</summary>
-    internal AnimationStartedEventHandler? Started { get; set; }
+    /// <summary>Gets the handlers for the start of playback.</summary>
+    internal AnimationStartedEventHandler? Started { get; init; }
 
-    /// <summary>Gets or sets the handlers for download updates.</summary>
-    internal DownloadProgressEventHandler? DownloadProgress { get; set; }
+    /// <summary>Gets the handlers for download updates.</summary>
+    internal DownloadProgressEventHandler? DownloadProgress { get; init; }
 
-    /// <summary>Gets or sets the handlers for failures.</summary>
-    internal AnimationErrorEventHandler? Error { get; set; }
+    /// <summary>Gets the handlers for failures.</summary>
+    internal AnimationErrorEventHandler? Error { get; init; }
 
-    /// <summary>Gets or sets the handlers for a loaded source.</summary>
-    internal AnimationLoadedEventHandler? Loaded { get; set; }
+    /// <summary>Gets the handlers for a loaded source.</summary>
+    internal AnimationLoadedEventHandler? Loaded { get; init; }
 
     /// <summary>Calls the handlers that match the event data.</summary>
     /// <param name="element">The element that holds the handlers.</param>
     /// <param name="e">The event data. Its type decides which handlers run.</param>
-    internal void Invoke(DependencyObject element, AnimationEventArgs e)
+    internal void Invoke(DependencyObject element, IAnimationEventArgs e)
     {
         switch (e)
         {

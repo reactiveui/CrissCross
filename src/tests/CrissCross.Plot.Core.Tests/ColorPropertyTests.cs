@@ -4,11 +4,13 @@
 
 using CrissCross.Tests;
 using CsCheck;
+using static CrissCross.Plot.Core.Tests.ColorCases;
+using static CrissCross.Plot.Core.Tests.ValueCases;
 
 namespace CrissCross.Plot.Core.Tests;
 
 /// <summary>Checks colors survive each conversion, and that mixing stays between the two colors.</summary>
-public sealed class ColorPropertyTests
+public sealed partial class ColorPropertyTests
 {
     /// <summary>The number of equal parts in the color circle at which a pure color sits.</summary>
     private const float CircleParts = 6;
@@ -31,7 +33,7 @@ public sealed class ColorPropertyTests
         from green in Gen.Byte
         from blue in Gen.Byte
         from alpha in Gen.Byte
-        from isGray in Gen.Frequency((1, true), (ColorsForEachGray, false))
+        from isGray in Weighted.Choose(Weighted.Of(1, Gen.Const(true)), Weighted.Of(ColorsForEachGray, Gen.Const(false)))
         select isGray ? new Color(red, red, red, alpha) : new Color(red, green, blue, alpha);
 
     /// <summary>Checks a color is unchanged by a trip through hue, saturation and luminance.</summary>
@@ -102,7 +104,7 @@ public sealed class ColorPropertyTests
     [Test]
     public async Task Mixes_MoveEvenlyBetweenTheirColors()
     {
-        var checks = PropertyCheck.Holds(Gen.Select(_colors, _colors, Gen.Double[-1, 1 + 1]), static input =>
+        var checks = PropertyCheck.Holds(Gen.Select(_colors, _colors, Gen.Double[-1, 1 + 1], Drawn.Of), static input =>
         {
             var (first, second, fraction) = input;
             var mix = first.MixedWith(second, fraction);
@@ -122,7 +124,7 @@ public sealed class ColorPropertyTests
     [Test]
     public async Task MixLists_StartAndEndAtTheirColors()
     {
-        var checks = PropertyCheck.Holds(Gen.Select(_colors, _colors, Gen.Int[1, byte.MaxValue]), static input =>
+        var checks = PropertyCheck.Holds(Gen.Select(_colors, _colors, Gen.Int[1, byte.MaxValue], Drawn.Of), static input =>
         {
             var (first, second, count) = input;
             var mixes = first.InterpolateArrayRgb(second, count);
@@ -138,7 +140,7 @@ public sealed class ColorPropertyTests
     [Test]
     public async Task LighterAndDarker_AreOpposites()
     {
-        var checks = PropertyCheck.Holds(Gen.Select(_colors, Gen.Double[0, 1 + 1]), static input =>
+        var checks = PropertyCheck.Holds(Gen.Select(_colors, Gen.Double[0, 1 + 1], Drawn.Of), static input =>
         {
             var (color, amount) = input;
             var lighter = color.Lighten(amount);
@@ -159,7 +161,7 @@ public sealed class ColorPropertyTests
     [Test]
     public async Task ReplacedParts_LeaveTheOthers()
     {
-        var checks = PropertyCheck.Holds(Gen.Select(_colors, Gen.Byte), static input =>
+        var checks = PropertyCheck.Holds(Gen.Select(_colors, Gen.Byte, Drawn.Of), static input =>
         {
             var (color, part) = input;
             var share = part / (double)byte.MaxValue;
@@ -195,6 +197,147 @@ public sealed class ColorPropertyTests
         await Assert.That(checks).IsGreaterThan(0);
         await Assert.That(Color.RandomHue().Luminance).IsBetween(Half - (float)Tolerance, Half + (1F / byte.MaxValue));
         await Assert.That(Color.Gray(HalfChannel)).IsEqualTo(new(HalfChannel, HalfChannel, HalfChannel));
+    }
+
+    /// <summary>Checks a color made from fractions holds each fraction of the full channel, held between none and full.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task ColorsFromFractions_TakeThatShareOfEachChannel()
+    {
+        var share = Weighted.Choose(
+            Weighted.Of(1, Gen.OneOf(-1F, 0F, 1F, 1F + Half, float.NaN)),
+            Weighted.Of(1 + 1 + 1, Gen.Single[-1F - 1F, 1F + 1F + 1F]));
+
+        var checks = PropertyCheck.Holds(Gen.Select(share, share, share, share, Drawn.Of), static input =>
+        {
+            var (red, green, blue, alpha) = input;
+            var color = new Color(red, green, blue, alpha);
+            var faded = Colors.White.WithAlpha((double)alpha);
+            var veiled = Colors.White.WithOpacity(alpha);
+            return color.R == Channel(red) && color.G == Channel(green) && color.B == Channel(blue) && color.A == Channel(alpha)
+                && faded.A == Channel(alpha) && veiled.A == Channel(alpha);
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+
+        static byte Channel(float share) => float.IsNaN(share) ? (byte)0 : (byte)MathF.Truncate(MathF.Min(MathF.Max(share * byte.MaxValue, 0), byte.MaxValue));
+    }
+
+    /// <summary>Checks two colors are unequal exactly when their bits differ.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Inequality_FollowsTheBits()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(Gen.UInt, Gen.UInt, Gen.Bool, Drawn.Of), static input =>
+        {
+            var (first, second, same) = input;
+            var other = same ? first : second;
+            return (Color.FromARGB(first) != Color.FromARGB(other)) == (first != other);
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks a random hue is a pure one: one channel full and one empty, and opaque.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task RandomHues_ArePureAndOpaque()
+    {
+        var checks = PropertyCheck.Holds(Gen.Int[1, ColorsForEachGray], static count =>
+        {
+            for (var index = 0; index < count; index++)
+            {
+                var color = Color.RandomHue();
+                if (Math.Max(color.R, Math.Max(color.G, color.B)) != byte.MaxValue
+                    || Math.Min(color.R, Math.Min(color.G, color.B)) != 0
+                    || color.A != byte.MaxValue)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks every way in and out of a color keeps its channels.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Channels_SurviveEveryForm()
+    {
+        var checks = PropertyCheck.Holds(ColorCases.SampleColors, static channels => Packs(channels) && ColorCases.Converts(channels) && Replaces(channels));
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks text that is not a color gives a clear black.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task HexThatIsNotAColor_IsClear()
+    {
+        var checks = PropertyCheck.Holds(Gen.Char['g', 'z'].Array[1, ColorCases.Steps], static letters => Color.FromHex(new string(letters)) == new Color(0U));
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks changes of hue, saturation and lightness against the CSS conversions.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Hsl_MatchesTheCssConversions()
+    {
+        var share = Gen.Int[0, ColorCases.Parts].Select(static parts => parts / (float)ColorCases.Parts);
+        var checks = PropertyCheck.Holds(Gen.Select(ColorCases.SampleColors, ColorCases.Fraction, share, share, share, Drawn.Of), static input =>
+        {
+            var ((r, g, b, a), turn, saturation, light, alpha) = input;
+            var color = new Color(r, g, b, a);
+            var (hue, chroma, lightness) = ToCss(r, g, b);
+            var (h, s, l) = color.ToHSL();
+            var made = Color.FromHSL(turn, saturation, light, alpha);
+            var lightened = color.WithLightness(turn);
+            var turned = color.InvertedHue();
+            return ColorCases.Near(h, hue) && ColorCases.Near(s, chroma) && ColorCases.Near(l, lightness)
+                && ColorCases.Near(color.Hue, hue) && ColorCases.Near(color.Saturation, chroma) && ColorCases.Near(color.Luminance, lightness)
+                && ColorCases.Matches(made, FromCss(turn, saturation, light), (byte)Math.Round(alpha * ColorCases.Full))
+                && ColorCases.Matches(lightened, FromCss(h, s, Math.Max(0, Math.Min(1, turn))), ColorCases.Full)
+                && ColorCases.Matches(turned, FromCss(h + ColorCases.Half, s, l), a, a < ColorCases.Full && turned.R <= 1 && turned.G <= 1 && turned.B <= 1);
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks lightening, darkening, mixing and fading each move a channel by its share.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Shades_MoveEachChannelByItsShare()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(ColorCases.SampleColors, ColorCases.SampleColors, ColorCases.Fraction, Gen.Int[1, ColorCases.Steps], Drawn.Of), static input =>
+        {
+            var (first, second, amount, steps) = input;
+            var color = new Color(first.First, first.Second, first.Third, first.Fourth);
+            var other = new Color(second.First, second.Second, second.Third, second.Fourth);
+            return Lightens(color, amount) && Mixes(color, other, amount, steps) && Fades(color, amount);
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks colors made and mixed in every way agree with their parts.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Colors_AgreeWithTheirParts()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(Gen.Byte, Gen.Byte, Gen.Byte, Gen.Byte, Drawn.Of), static input =>
+        {
+            var (red, green, blue, alpha) = input;
+            Color color = new(red, green, blue, alpha);
+            const float full = byte.MaxValue;
+            Color fractions = new(red / full, green / full, blue / full, alpha / full);
+            var drawing = System.Drawing.Color.FromArgb(alpha, red, green, blue);
+            var halfway = Color.InterpolateRgb(color, Colors.Black, Midway);
+            return Math.Abs(fractions.R - red) <= 1 && Math.Abs(fractions.A - alpha) <= 1
+                && new Color(color.ToStringRGBA()).Equals(color) && new Color(color.ARGB).Equals(color) && Color.FromSDColor(drawing).Equals(color)
+                && halfway.Equals(color.InterpolateRgb(Colors.Black, Midway)) && Color.InterpolateRgb(color, Colors.Black, 0).Equals(color)
+                && halfway.R <= color.R && halfway.G <= color.G && halfway.B <= color.B;
+        });
+        await Assert.That(checks).IsGreaterThan(0);
     }
 
     /// <summary>Checks a channel is a mix of two others, to within one step.</summary>

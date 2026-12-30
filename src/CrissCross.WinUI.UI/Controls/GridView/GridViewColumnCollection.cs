@@ -12,4 +12,4 @@ namespace CrissCross.WinUI.UI.Controls;
 
 /// <summary>Holds the columns of a <see cref="GridView"/> in display order.</summary>
 [DebuggerDisplay("Count = {Count}")]
-public sealed class GridViewColumnCollection : ObservableCollection<GridViewColumn>;
+public sealed partial class GridViewColumnCollection : ObservableCollection<GridViewColumn>;

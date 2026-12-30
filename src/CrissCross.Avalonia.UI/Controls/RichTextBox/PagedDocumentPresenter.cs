@@ -71,6 +71,10 @@ public sealed partial class PagedDocumentPresenter : Panel
     /// <summary>Identifies the caret brush property.</summary>
     public static readonly StyledProperty<IBrush?> CaretBrushProperty = AvaloniaProperty.Register<PagedDocumentPresenter, IBrush?>(nameof(CaretBrush));
 
+    /// <summary>Identifies the <see cref="ResourceLimits"/> property.</summary>
+    public static readonly StyledProperty<ControlResourceLimits?> ResourceLimitsProperty =
+        AvaloniaProperty.Register<PagedDocumentPresenter, ControlResourceLimits?>(nameof(ResourceLimits));
+
     /// <summary>The fraction used to center sheets and divide inter-sheet hit regions.</summary>
     private const double Half = 0.5;
 
@@ -98,6 +102,9 @@ public sealed partial class PagedDocumentPresenter : Panel
     /// <summary>The committed document retained while previewing composition.</summary>
     private FlowDocument? _preeditSource;
 
+    /// <summary>The limits of the current layout.</summary>
+    private ControlResourceLimits _limits = ControlResourceLimits.Default;
+
     /// <summary>Raised after the measured sheet collection changes.</summary>
     public event EventHandler? PaginationChanged;
 
@@ -106,6 +113,12 @@ public sealed partial class PagedDocumentPresenter : Panel
 
     /// <summary>Gets or sets the document rendered on the sheets.</summary>
     public FlowDocument? Document { get => GetValue(DocumentProperty); set => SetValue(DocumentProperty, value); }
+
+    /// <summary>
+    /// Gets or sets the limits of this presenter, or <see langword="null"/> to follow those of the document, and then
+    /// <see cref="ControlResourceLimits.Default"/>. No sheets are shown for a document that is over them.
+    /// </summary>
+    public ControlResourceLimits? ResourceLimits { get => GetValue(ResourceLimitsProperty); set => SetValue(ResourceLimitsProperty, value); }
 
     /// <summary>Gets or sets the nominal sheet size in device independent pixels.</summary>
     public Size PageSize { get => GetValue(PageSizeProperty); set => SetValue(PageSizeProperty, value); }
@@ -148,6 +161,9 @@ public sealed partial class PagedDocumentPresenter : Panel
 
     /// <summary>Gets whether an indivisible line or object required an expanded sheet.</summary>
     public bool HasOverflow { get; private set; }
+
+    /// <summary>Gets the limits of this presenter or, without them, of its document.</summary>
+    private ControlResourceLimits? DocumentLimits => ResourceLimits ?? Document?.ResourceLimits;
 
     /// <summary>Invalidates pagination after changing document content or image dimensions.</summary>
     public void RefreshDocument()
@@ -312,7 +328,7 @@ public sealed partial class PagedDocumentPresenter : Panel
         }
 
         _preeditSource ??= Document;
-        var preview = new FlowDocument();
+        var preview = new FlowDocument { ResourceLimits = DocumentLimits };
         preview.SetText(_preeditSource?.Text);
         preview.Replace(offset, selectionLength, html ?? HtmlClipboardUtilities.EncodePlainText(text));
         Document = preview;
@@ -398,7 +414,7 @@ public sealed partial class PagedDocumentPresenter : Panel
     private static bool IsLayoutProperty(AvaloniaProperty property) =>
         property == DocumentProperty || property == PageSizeProperty || property == PagePaddingProperty
         || property == PageSpacingProperty || property == DefaultFontSizeProperty || property == DefaultForegroundProperty
-        || property == DefaultFontFamilyProperty;
+        || property == DefaultFontFamilyProperty || property == ResourceLimitsProperty;
 
     /// <summary>Identifies properties that change selection rendering.</summary>
     /// <param name="property">The changed property.</param>
@@ -434,12 +450,25 @@ public sealed partial class PagedDocumentPresenter : Panel
         _automationStories.Clear();
         ClearImageCache();
         HasOverflow = false;
-        foreach (var section in RichDocumentStructure.ReadSections(Document?.Text ?? string.Empty, PageSize, PagePadding))
+        _limits = DocumentLimits ?? ControlResourceLimits.Default;
+        try
         {
-            AddSectionPages(section);
+            foreach (var section in RichDocumentStructure.ReadSections(Document?.Text ?? string.Empty, PageSize, PagePadding, _limits))
+            {
+                AddSectionPages(section);
+            }
+
+            UpdatePageFields();
+        }
+        catch (InvalidDataException)
+        {
+            // The document is over a limit of this presenter, which may be lower than the one it was loaded within.
+            Children.Clear();
+            _pages.Clear();
+            _pageFieldRegions.Clear();
+            _automationStories.Clear();
         }
 
-        UpdatePageFields();
         _dirty = false;
         PaginationChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -467,20 +496,25 @@ public sealed partial class PagedDocumentPresenter : Panel
     }
 
     /// <summary>Creates an identically configured rich document presenter.</summary>
+    /// <param name="document">The document to lay out.</param>
+    /// <param name="width">The width the presenter will be measured with.</param>
+    /// <param name="window">The paragraphs to lay out, or <see langword="null"/> for the whole document.</param>
     /// <returns>The configured presenter.</returns>
-    private FormattedTextPresenter CreatePresenter()
+    private FormattedTextPresenter CreatePresenter(FlowDocument? document, double width, SegmentWindow? window)
     {
         var presenter = new FormattedTextPresenter
         {
             ImageSourceLoader = LoadCachedImage,
+            ResourceLimits = _limits,
             DefaultFontSize = DefaultFontSize,
             FontSize = DefaultFontSize,
             FontFamily = DefaultFontFamily,
             DefaultForeground = DefaultForeground,
             Foreground = DefaultForeground ?? Brushes.Black,
             TextWrapping = TextWrapping.Wrap,
-            Document = Document,
         };
+        presenter.Prepare(width, window);
+        presenter.Document = document;
         presenter.HyperlinkActivated += OnHyperlinkActivated;
         return presenter;
     }
@@ -495,7 +529,7 @@ public sealed partial class PagedDocumentPresenter : Panel
             return image;
         }
 
-        image = new FormattedTextPresenter().LoadUncachedImage(source);
+        image = new FormattedTextPresenter { ResourceLimits = _limits }.LoadUncachedImage(source);
         _imageCache.Add(source, image);
         return image;
     }
@@ -659,10 +693,12 @@ public sealed partial class PagedDocumentPresenter : Panel
                     context.DrawRectangle(owner.SelectionBrush, null, rectangle);
                 }
             }
-            else if (owner.ShowCaret)
+            else if (owner.ShowCaret && presenter.Covers(owner.CaretIndex))
             {
                 var caret = presenter.GetDocumentCaretRect(owner.CaretIndex);
-                var caretTop = isEmpty && owner.CaretIndex == owner.Document?.Length ? documentTop : caret.Y;
+
+                // A change of document lays the pages out again before they are drawn, so a drawn page has its document.
+                var caretTop = isEmpty && owner.CaretIndex == owner.Document!.Length ? documentTop : caret.Y;
                 context.DrawRectangle(owner.CaretBrush ?? owner.DefaultForeground ?? Brushes.Black, null, new(caret.X, caretTop, 1, Math.Max(1, caret.Height)));
             }
         }
@@ -672,7 +708,7 @@ public sealed partial class PagedDocumentPresenter : Panel
         private void RenderComposition(DrawingContext context)
         {
             var pen = new Pen(owner.CaretBrush ?? owner.DefaultForeground ?? Brushes.Black);
-            foreach (var rectangle in presenter.GetDocumentRangeRectangles(owner._preeditOffset, owner._preeditText?.Length ?? 0))
+            foreach (var rectangle in presenter.GetDocumentRangeRectangles(owner._preeditOffset, owner._preeditText!.Length))
             {
                 context.DrawLine(pen, rectangle.BottomLeft, rectangle.BottomRight);
             }

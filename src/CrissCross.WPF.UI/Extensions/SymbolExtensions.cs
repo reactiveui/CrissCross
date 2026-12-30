@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Extensions;
@@ -23,9 +24,9 @@ public static class SymbolExtensions
         public SymbolRegular Swap() => SymbolGlyph.Parse(icon.ToString());
 
         /// <summary>Converts the filled icon's numeric ID to text for the symbol font.</summary>
-        /// <returns>The glyph string without trailing null characters.</returns>
+        /// <returns>The glyph, or an empty string for no icon.</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public string GetString() => Encoding.UTF32.GetString(BitConverter.GetBytes((int)icon)).TrimEnd('\0');
+        public string GetString() => SymbolText.FromCodePoint((int)icon);
     }
 
     /// <summary>Adds conversions for regular icons.</summary>
@@ -38,8 +39,8 @@ public static class SymbolExtensions
         public SymbolFilled Swap() => SymbolGlyph.ParseFilled(icon.ToString());
 
         /// <summary>Converts the regular icon's numeric ID to text for the symbol font.</summary>
-        /// <returns>The glyph string without trailing null characters.</returns>
+        /// <returns>The glyph, or an empty string for no icon.</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public string GetString() => Encoding.UTF32.GetString(BitConverter.GetBytes((int)icon)).TrimEnd('\0');
+        public string GetString() => SymbolText.FromCodePoint((int)icon);
     }
 }

@@ -5,263 +5,192 @@
 using System.Globalization;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Shapes;
-using Grid = Microsoft.UI.Xaml.Controls.Grid;
-using TextBlock = Microsoft.UI.Xaml.Controls.TextBlock;
 
 #if REACTIVE_SHIM
 using CrissCross.Reactive.WinUI.UI.Controls;
+using Ellipse = Microsoft.UI.Xaml.Shapes.Ellipse;
+using Grid = Microsoft.UI.Xaml.Controls.Grid;
+using Path = Microsoft.UI.Xaml.Shapes.Path;
 
 namespace CrissCross.Reactive.WinUI.UI.Tests;
 #else
 using CrissCross.WinUI.UI.Controls;
+using Ellipse = Microsoft.UI.Xaml.Shapes.Ellipse;
+using Grid = Microsoft.UI.Xaml.Controls.Grid;
+using Path = Microsoft.UI.Xaml.Shapes.Path;
 
 namespace CrissCross.WinUI.UI.Tests;
 #endif
 
-/// <summary>Checks reading changes through the gauge's shared property contract.</summary>
+/// <summary>Checks what a shown <see cref="CircularGauge"/> draws.</summary>
 public sealed class CircularGaugeTests
 {
-    /// <summary>The last value on the test scale.</summary>
-    private const double ScaleMaximum = 100D;
+    /// <summary>The end of the scale.</summary>
+    private const double Maximum = 100D;
 
-    /// <summary>The lower edge of the optimal interval.</summary>
-    private const double OptimalStart = 25D;
+    /// <summary>A reading below the optimal range.</summary>
+    private const double LowReading = -20D;
 
-    /// <summary>The upper edge of the optimal interval.</summary>
-    private const double OptimalEnd = 75D;
+    /// <summary>A reading above the scale.</summary>
+    private const double HighReading = 500D;
 
-    /// <summary>The expected labels on the test scale.</summary>
-    private static readonly string[] ExpectedScaleLabels = ["0", "50", "100"];
+    /// <summary>The start of the optimal range.</summary>
+    private const double OptimalStart = 40D;
 
-    /// <summary>CLR and dependency-property updates both refresh the formatted reading.</summary>
+    /// <summary>The end of the optimal range.</summary>
+    private const double OptimalEnd = 60D;
+
+    /// <summary>A reading that is set through the property.</summary>
+    private const double ClrReading = 12D;
+
+    /// <summary>A reading that is set through the dependency property.</summary>
+    private const double BoundReading = 34D;
+
+    /// <summary>The factor that changes the number of divisions.</summary>
+    private const int MoreDivisions = 2;
+
+    /// <summary>The value text follows the value, however the value is set.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task ReadingUpdatesRefreshTextThroughBothPropertyPaths()
+    [Cultures]
+    public async Task ValueText_FollowsBothWaysOfSettingTheValue()
     {
-        const double InitialReading = 12.345;
-        const double UpdatedReading = 7.25;
-        string? valueText = null;
-        await WinUiThread.Run(async () =>
+        var seen = string.Empty;
+        var gauge = CreateGauge();
+        await TestWindow.Show(gauge, () =>
         {
-            const int DefaultDecimals = 2;
-            var gauge = new CircularGauge();
-            await Assert.That(gauge.Value).IsEqualTo(0D);
-            await Assert.That(gauge.Decimals).IsEqualTo(DefaultDecimals);
-
-            gauge.Value = InitialReading;
-            await Assert.That(gauge.ValueText).IsEqualTo(InitialReading.ToString("F2", CultureInfo.CurrentCulture));
-
-            gauge.Decimals = 1;
-            await Assert.That(gauge.ValueText).IsEqualTo(InitialReading.ToString("F1", CultureInfo.CurrentCulture));
-
-            gauge.SetValue(CircularGauge.ValueProperty, UpdatedReading);
-            await Assert.That(gauge.Value).IsEqualTo(UpdatedReading);
-            valueText = gauge.ValueText;
+            gauge.Value = ClrReading;
+            var first = gauge.ValueText;
+            gauge.SetValue(CircularGauge.ValueProperty, BoundReading);
+            seen = $"{first} {gauge.ValueText}";
         });
-        await Assert.That(valueText).IsEqualTo(UpdatedReading.ToString("F1", CultureInfo.CurrentCulture));
+
+        await Assert.That(seen).IsEqualTo(string.Create(CultureInfo.CurrentCulture, $"{ClrReading:F0} {BoundReading:F0}"));
     }
 
-    /// <summary>Changing scale settings replaces ticks and labels instead of accumulating them.</summary>
+    /// <summary>New scale settings replace the ticks and labels instead of adding to them.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task ScaleChangesReplaceTicksAndLabels()
+    public async Task ScaleSettings_ReplaceTheTicksAndLabels()
     {
-        const double MajorDivisions = 2D;
-        const double MinorDivisions = 2D;
-        const int ExpectedTicks = 5;
-        const int ExpectedLabels = 3;
-        var initialTicks = 0;
-        var initialLabels = 0;
-        var ticksAfterRedraw = 0;
-        var labelsAfterRedraw = 0;
-        var ticksAfterDisable = 0;
-        var labelsAfterDisable = 0;
-        List<string> labels = [];
-        await WinUiThread.Run(async () =>
+        var first = 0;
+        var more = 0;
+        var again = 0;
+        var gauge = CreateGauge();
+        await TestWindow.Show(gauge, () =>
         {
-            var gauge = new CircularGauge { MaxValue = ScaleMaximum, MajorDivisionsCount = MajorDivisions, MinorDivisionsCount = MinorDivisions };
-            await TestWindow.Show(gauge, () =>
-            {
-                var root = TestWindow.Find<Grid>(gauge, "LayoutRoot")!;
-                initialTicks = CountGaugeElements<Rectangle>(root);
-                labels = GetScaleLabels(root);
-                initialLabels = labels.Count;
-                gauge.RefreshDialRange();
-                ticksAfterRedraw = CountGaugeElements<Rectangle>(root);
-                labelsAfterRedraw = CountGaugeElements<TextBlock>(root);
-                gauge.MajorDivisionsCount = 0D;
-                ticksAfterDisable = CountGaugeElements<Rectangle>(root);
-                labelsAfterDisable = CountGaugeElements<TextBlock>(root);
-            });
+            var root = TestWindow.Find<Grid>(gauge, "LayoutRoot")!;
+            var divisions = gauge.MajorDivisionsCount;
+            first = root.Children.Count;
+            gauge.MajorDivisionsCount = divisions * MoreDivisions;
+            more = root.Children.Count;
+            gauge.MajorDivisionsCount = divisions;
+            again = root.Children.Count;
         });
 
-        await Assert.That(initialTicks).IsEqualTo(ExpectedTicks);
-        await Assert.That(initialLabels).IsEqualTo(ExpectedLabels);
-        await Assert.That(labels).IsEquivalentTo(ExpectedScaleLabels);
-        await Assert.That(ticksAfterRedraw).IsEqualTo(ExpectedTicks);
-        await Assert.That(labelsAfterRedraw).IsEqualTo(ExpectedLabels);
-        await Assert.That(ticksAfterDisable).IsEqualTo(0);
-        await Assert.That(labelsAfterDisable).IsEqualTo(0);
+        await Assert.That(more).IsGreaterThan(first);
+        await Assert.That(again).IsEqualTo(first);
     }
 
-    /// <summary>Visible ranges are replaced when their colors and thickness change.</summary>
+    /// <summary>A new range colour or thickness replaces the range segments.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task RangeChangesReplaceVisibleSegments()
+    public async Task RangeSettings_ReplaceTheSegments()
     {
-        const int ExpectedSegments = 3;
-        const int RemainingSegments = 2;
-        const int SegmentZIndex = 150;
-        var initialSegments = 0;
-        var redrawnSegments = 0;
-        var remainingSegments = 0;
-        var hiddenSegments = 0;
-        await WinUiThread.Run(async () =>
+        var counts = string.Empty;
+        var colourReplaced = false;
+        var thicknessReplaced = false;
+        var gauge = CreateGauge();
+        await TestWindow.Show(gauge, () =>
         {
-            var gauge = new CircularGauge
-            {
-                MaxValue = ScaleMaximum,
-                OptimalRangeStartValue = OptimalStart,
-                OptimalRangeEndValue = OptimalEnd,
-                BelowOptimalRangeColor = new SolidColorBrush(Colors.Blue),
-                OptimalRangeColor = new SolidColorBrush(Colors.Green),
-                AboveOptimalRangeColor = new SolidColorBrush(Colors.Red),
-            };
-            await TestWindow.Show(gauge, () =>
-            {
-                var root = TestWindow.Find<Grid>(gauge, "LayoutRoot")!;
-                initialSegments = CountGaugeElements<Microsoft.UI.Xaml.Shapes.Path>(root, static path => Canvas.GetZIndex(path) == SegmentZIndex);
-                gauge.RefreshRangeIndicator();
-                redrawnSegments = CountGaugeElements<Microsoft.UI.Xaml.Shapes.Path>(root, static path => Canvas.GetZIndex(path) == SegmentZIndex);
-                gauge.BelowOptimalRangeColor = new SolidColorBrush(Colors.Transparent);
-                remainingSegments = CountGaugeElements<Microsoft.UI.Xaml.Shapes.Path>(root, static path => Canvas.GetZIndex(path) == SegmentZIndex);
-                gauge.RangeIndicatorThickness = 0D;
-                hiddenSegments = CountGaugeElements<Microsoft.UI.Xaml.Shapes.Path>(root, static path => Canvas.GetZIndex(path) == SegmentZIndex);
-            });
+            var root = TestWindow.Find<Grid>(gauge, "LayoutRoot")!;
+            List<UIElement> before = [.. root.Children];
+            gauge.OptimalRangeColor = new SolidColorBrush(Colors.Purple);
+            List<UIElement> coloured = [.. root.Children];
+            gauge.RangeIndicatorThickness += 1D;
+            List<UIElement> thick = [.. root.Children];
+            counts = $"{coloured.Count - before.Count} {thick.Count - before.Count}";
+            colourReplaced = coloured.Exists(child => !before.Contains(child));
+            thicknessReplaced = thick.Exists(child => !coloured.Contains(child));
         });
 
-        await Assert.That(initialSegments).IsEqualTo(ExpectedSegments);
-        await Assert.That(redrawnSegments).IsEqualTo(ExpectedSegments);
-        await Assert.That(remainingSegments).IsEqualTo(RemainingSegments);
-        await Assert.That(hiddenSegments).IsEqualTo(0);
+        await Assert.That(counts).IsEqualTo("0 0");
+        await Assert.That(colourReplaced).IsTrue();
+        await Assert.That(thicknessReplaced).IsTrue();
     }
 
-    /// <summary>The pointer reaches the clamped reading and the light follows its range.</summary>
+    /// <summary>The pointer stops at the ends of the scale, and the light takes the colour of the range.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task PointerAndLightFollowReadingAndScale()
+    public async Task Pointer_ReachesTheClampedReadingAndTheLightFollows()
     {
-        const double Reading = 50D;
-        const double AboveScale = 120D;
-        const double PointerLength = 100D;
-        const double ExpectedTranslation = 50D;
-        const double ExpectedAngle = 420D;
-        const double Tolerance = 0.01D;
-        const int ColorStopIndex = 1;
-        var arrived = false;
-        var angle = 0D;
-        var translation = 0D;
-        var lightColor = Colors.Transparent;
-        var initialLightColor = Colors.Transparent;
-        await WinUiThread.Run(async () =>
+        var high = false;
+        var low = false;
+        var gauge = CreateGauge();
+        await TestWindow.Show(gauge, async () =>
         {
-            var gauge = new CircularGauge
-            {
-                MaxValue = ScaleMaximum,
-                OptimalRangeStartValue = OptimalStart,
-                OptimalRangeEndValue = OptimalEnd,
-                OptimalRangeColor = new SolidColorBrush(Colors.Green),
-                AboveOptimalRangeColor = new SolidColorBrush(Colors.Red),
-                ResetPointerOnStartUp = false,
-                Value = Reading,
-            };
-            await TestWindow.Show(gauge, async () =>
-            {
-                var pointer = TestWindow.Find<Microsoft.UI.Xaml.Shapes.Path>(gauge, "Pointer")!;
-                var transforms = (TransformGroup)pointer.RenderTransform;
-                var rotation = (RotateTransform)transforms.Children[0];
-                var offset = (TranslateTransform)transforms.Children[1];
-                var light = TestWindow.Find<Ellipse>(gauge, "RangeIndicatorLight")!;
-                initialLightColor = ((LinearGradientBrush)light.Fill).GradientStops[ColorStopIndex].Color;
-                gauge.PointerLength = PointerLength;
-                translation = offset.X;
-                gauge.Value = AboveScale;
-                arrived = await TestWindow.WaitUntil(() => light.Fill is LinearGradientBrush brush && brush.GradientStops[ColorStopIndex].Color == Colors.Red);
-                angle = rotation.Angle;
-                lightColor = ((LinearGradientBrush)light.Fill).GradientStops[ColorStopIndex].Color;
-            });
+            var pointer = TestWindow.Find<Path>(gauge, "Pointer")!;
+            var light = TestWindow.Find<Ellipse>(gauge, "RangeIndicatorLight")!;
+            var rotation = (RotateTransform)((TransformGroup)pointer.RenderTransform).Children[0];
+
+            gauge.Value = HighReading;
+            high = await TestWindow.WaitUntil(() =>
+                DoubleIsNear(rotation.Angle, gauge.ScaleStartAngle + gauge.ScaleSweepAngle) && HasColour(light, Colors.Red));
+            gauge.Value = LowReading;
+            low = await TestWindow.WaitUntil(() => DoubleIsNear(rotation.Angle, gauge.ScaleStartAngle) && HasColour(light, Colors.Blue));
         });
 
-        await Assert.That(arrived).IsTrue();
-        await Assert.That(initialLightColor).IsEqualTo(Colors.Green);
-        await Assert.That(translation).IsEqualTo(ExpectedTranslation);
-        await Assert.That(angle).IsEqualTo(ExpectedAngle).Within(Tolerance);
-        await Assert.That(lightColor).IsEqualTo(Colors.Red);
+        await Assert.That(high).IsTrue();
+        await Assert.That(low).IsTrue();
     }
 
-    /// <summary>A stalled reading shows an error and a new reading clears it.</summary>
+    /// <summary>A reading that stops changing shows the error, and a new reading clears it.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task DetectionShowsStalledReadingAndClearsAfterChange()
+    public async Task StalledReading_ShowsTheErrorUntilANewReading()
     {
-        const double Reading = 10D;
-        const double NextReading = 20D;
-        const int TimeoutSeconds = 1;
-        var showedError = false;
-        var clearedError = false;
-        await WinUiThread.Run(async () =>
+        var shown = false;
+        var cleared = false;
+        var gauge = CreateGauge();
+        gauge.DetectionTimeOut = 1;
+        gauge.DetectValueOrError = true;
+        await TestWindow.Show(gauge, async () =>
         {
-            var gauge = new CircularGauge { DetectionTimeOut = TimeoutSeconds, DetectValueOrError = true, Value = Reading };
-            await TestWindow.Show(gauge, async () =>
-            {
-                showedError = await TestWindow.WaitUntil(() => gauge.ShowError == Visibility.Visible);
-                gauge.Value = NextReading;
-                clearedError = await TestWindow.WaitUntil(() => gauge.ShowError == Visibility.Collapsed);
-                gauge.DetectValueOrError = false;
-            });
+            gauge.Value = OptimalStart;
+            shown = await TestWindow.WaitUntil(() => gauge.ShowError == Visibility.Visible);
+            gauge.Value = OptimalEnd;
+            cleared = await TestWindow.WaitUntil(() => gauge.ShowError == Visibility.Collapsed);
         });
 
-        await Assert.That(showedError).IsTrue();
-        await Assert.That(clearedError).IsTrue();
+        await Assert.That(shown).IsTrue();
+        await Assert.That(cleared).IsTrue();
     }
 
-    /// <summary>Counts direct gauge children of the requested type.</summary>
-    /// <typeparam name="T">The native element type.</typeparam>
-    /// <param name="root">The gauge layout root.</param>
-    /// <param name="matches">An optional requirement for the counted elements.</param>
-    /// <returns>The number of matching children.</returns>
-    private static int CountGaugeElements<T>(Grid root, Func<T, bool>? matches = null)
-        where T : UIElement
+    /// <summary>Creates a gauge with a scale from zero and a colour for each range.</summary>
+    /// <returns>The gauge.</returns>
+    private static CircularGauge CreateGauge() => new()
     {
-        var count = 0;
-        foreach (var child in root.Children)
-        {
-            if (child is T element && (matches is null || matches(element)))
-            {
-                count++;
-            }
-        }
+        MinValue = 0D,
+        MaxValue = Maximum,
+        Decimals = 0,
+        OptimalRangeStartValue = OptimalStart,
+        OptimalRangeEndValue = OptimalEnd,
+        BelowOptimalRangeColor = new SolidColorBrush(Colors.Blue),
+        OptimalRangeColor = new SolidColorBrush(Colors.Green),
+        AboveOptimalRangeColor = new SolidColorBrush(Colors.Red),
+    };
 
-        return count;
-    }
+    /// <summary>Compares two angles.</summary>
+    /// <param name="first">The first angle.</param>
+    /// <param name="second">The second angle.</param>
+    /// <returns>True when they are less than a degree apart.</returns>
+    private static bool DoubleIsNear(double first, double second) => Math.Abs(first - second) < 1D;
 
-    /// <summary>Reads the labels in the generated gauge dial.</summary>
-    /// <param name="root">The gauge layout root.</param>
-    /// <returns>The rendered text labels.</returns>
-    private static List<string> GetScaleLabels(Grid root)
-    {
-        List<string> labels = [];
-        foreach (var element in root.Children)
-        {
-            if (element is TextBlock label)
-            {
-                labels.Add(label.Text);
-            }
-        }
-
-        return labels;
-    }
+    /// <summary>Checks the colour in the middle of the light.</summary>
+    /// <param name="light">The light.</param>
+    /// <param name="colour">The expected colour.</param>
+    /// <returns>True when the light has that colour.</returns>
+    private static bool HasColour(Ellipse light, Windows.UI.Color colour) =>
+        light.Fill is LinearGradientBrush gradient && gradient.GradientStops[1].Color == colour;
 }

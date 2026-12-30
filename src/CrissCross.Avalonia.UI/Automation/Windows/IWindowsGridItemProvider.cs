@@ -2,18 +2,13 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Runtime.InteropServices;
-
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls.Automation.Windows;
 #else
 namespace CrissCross.Avalonia.UI.Controls.Automation.Windows;
 #endif
 
-/// <summary>Declares the native UI Automation GridItemProvider ABI.</summary>
-[ComVisible(true)]
-[Guid("d02541f1-fb81-4d64-ae32-f520f8a6dbd1")]
-[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+/// <summary>The managed contract of the UI Automation GridItemProvider pattern.</summary>
 public interface IWindowsGridItemProvider
 {
     /// <summary>Exposes the corresponding native UI Automation operation.</summary>

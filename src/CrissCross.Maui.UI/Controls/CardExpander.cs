@@ -36,7 +36,12 @@ public class CardExpander : ContentView
         propertyChanged: static (view, _, _) => ((CardExpander)view).Refresh());
 
     /// <summary>Bindable property for <see cref="ContentPadding"/>.</summary>
-    public static readonly BindableProperty ContentPaddingProperty = BindableProperty.Create(nameof(ContentPadding), typeof(Thickness), typeof(CardExpander), new Thickness(12));
+    public static readonly BindableProperty ContentPaddingProperty = BindableProperty.Create(
+        nameof(ContentPadding),
+        typeof(Thickness),
+        typeof(CardExpander),
+        new Thickness(CrissCross.ControlRules.ControlDefaults.CardExpanderPaddingX, CrissCross.ControlRules.ControlDefaults.CardExpanderPaddingY),
+        propertyChanged: static (view, _, _) => ((CardExpander)view).Refresh());
 
     /// <summary>Spacing between header and expanded content.</summary>
     private const double ExpansionSpacing = 8;
@@ -50,8 +55,7 @@ public class CardExpander : ContentView
     /// <summary>Initializes a new instance of the <see cref="CardExpander"/> class.</summary>
     public CardExpander()
     {
-        var toggle = new TapGestureRecognizer();
-        toggle.Tapped += (_, _) => IsExpanded = !IsExpanded;
+        var toggle = new TapGestureRecognizer { Command = new Command(() => IsExpanded = !IsExpanded) };
         _headerHost.GestureRecognizers.Add(toggle);
         Content = new VerticalStackLayout { Spacing = ExpansionSpacing, Children = { _headerHost, _expandedHost } };
         Refresh();

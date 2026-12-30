@@ -1,7 +1,6 @@
 // Copyright (c) ReactiveUI and Contributors. All rights reserved.
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 
@@ -18,9 +17,6 @@ public class SegmentedTree<T>
 {
     /// <summary>The number of child nodes per segment-tree parent.</summary>
     private const int TreeBranchingFactor = 2;
-
-    /// <summary>The largest supported power-of-two tree capacity.</summary>
-    private const int MaximumTreeCapacity = 0x40_00_00_00;
 
     /// <summary>Combines two values by selecting the smaller value.</summary>
     private static readonly Func<T, T, T> _minExp = static (left, right) =>
@@ -45,13 +41,7 @@ public class SegmentedTree<T>
     private T[] _sourceArray = [];
 
     /// <summary>Minimum values stored at each segment-tree node.</summary>
-    private T[] _treeMin = [];
-
-    /// <summary>Maximum values stored at each segment-tree node.</summary>
-    private T[] _treeMax = [];
-
-    /// <summary>Number of leaves in the padded segment-tree representation.</summary>
-    private int _n;
+    private SegmentedTreeNodes<T> _nodes = SegmentedTreeNodes<T>.Empty;
 
     /// <summary>Initializes a new instance of the <see cref="SegmentedTree{T}"/> class. The source array starts empty, so set it before you query the tree.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><typeparamref name="T"/> cannot be converted to a <see cref="double"/>.</exception>
@@ -68,27 +58,28 @@ public class SegmentedTree<T>
         }
     }
 
+    /// <summary>Initializes a new instance of the <see cref="SegmentedTree{T}"/> class that summarizes an array.</summary>
+    /// <param name="values">The values. The array is used as it is.</param>
+    public SegmentedTree(T[] values)
+        : this() => SetSourceArray(values);
+
     /// <summary>
     /// Gets or sets a value indicating whether the segment tree is built and range queries may use it. It is <see langword="false"/> before the first build and while a rebuild runs.
     /// When it is <see langword="false"/>, range queries read the source array directly.
     /// </summary>
     public bool TreesReady { get; set; }
 
-    /// <summary>
-    /// Gets or sets the array of values that the tree covers. Setting it rebuilds the tree on the calling thread.
-    /// The array is not copied, so the update methods change it.
-    /// </summary>
-    /// <exception cref="ArgumentNullException">The assigned array is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The assigned array is empty or has more than 1,073,741,824 values.</exception>
-    [SuppressMessage("StyleSharp", "SST2305", Justification = "The settable property is part of the existing public API and remains the supported way to replace the source array.")]
-    public T[] SourceArray
+    /// <summary>Gets the values the trees summarize. Change the whole set with <see cref="SetSourceArray"/>.</summary>
+    public IReadOnlyList<T> SourceArray => _sourceArray;
+
+    /// <summary>Summarizes another array. The array is used as it is.</summary>
+    /// <param name="values">The values.</param>
+    /// <exception cref="ArgumentNullException">The array is <see langword="null"/>.</exception>
+    public void SetSourceArray(T[] values)
     {
-        get => _sourceArray;
-        set
-        {
-            _sourceArray = value ?? throw new ArgumentNullException(nameof(value));
-            UpdateTrees();
-        }
+        ArgumentExceptionHelper.ThrowIfNull(values);
+        _sourceArray = values;
+        UpdateTrees();
     }
 
     /// <summary>Replaces the source array and rebuilds the segment tree on a thread pool thread.</summary>
@@ -116,22 +107,23 @@ public class SegmentedTree<T>
         }
 
         _sourceArray[index] = newValue;
-        var nodeIndex = (_n / TreeBranchingFactor) + (index / TreeBranchingFactor);
+        var nodes = _nodes;
+        var nodeIndex = (nodes.Size / TreeBranchingFactor) + (index / TreeBranchingFactor);
 
         if (index == _sourceArray.Length - 1 && index % TreeBranchingFactor == 0)
         {
-            _treeMin[nodeIndex] = _sourceArray[index];
-            _treeMax[nodeIndex] = _sourceArray[index];
+            nodes.Minimums[nodeIndex] = _sourceArray[index];
+            nodes.Maximums[nodeIndex] = _sourceArray[index];
         }
         else if (index % TreeBranchingFactor == 0)
         {
-            _treeMin[nodeIndex] = _minExp(_sourceArray[index], _sourceArray[index + 1]);
-            _treeMax[nodeIndex] = _maxExp(_sourceArray[index], _sourceArray[index + 1]);
+            nodes.Minimums[nodeIndex] = _minExp(_sourceArray[index], _sourceArray[index + 1]);
+            nodes.Maximums[nodeIndex] = _maxExp(_sourceArray[index], _sourceArray[index + 1]);
         }
         else
         {
-            _treeMin[nodeIndex] = _minExp(_sourceArray[index], _sourceArray[index - 1]);
-            _treeMax[nodeIndex] = _maxExp(_sourceArray[index], _sourceArray[index - 1]);
+            nodes.Minimums[nodeIndex] = _minExp(_sourceArray[index], _sourceArray[index - 1]);
+            nodes.Maximums[nodeIndex] = _maxExp(_sourceArray[index], _sourceArray[index - 1]);
         }
 
         UpdateAncestors(nodeIndex / TreeBranchingFactor, updateMinimum: true);
@@ -142,11 +134,20 @@ public class SegmentedTree<T>
     /// <param name="from">The first source index to replace. This index is included.</param>
     /// <param name="to">The index where replacement stops. This index is not replaced.</param>
     /// <param name="newData">The array that holds the new values.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="newData"/> is <see langword="null"/>.</exception>
+    /// <exception cref="IndexOutOfRangeException">The requested range does not fit in the source array, <paramref name="newData"/> or the tree.</exception>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void UpdateRange(int from, int to, T[] newData) =>
+        UpdateRange(from, to, newData, 0);
+
+    /// <summary>Copies new values into part of the source array and updates the affected parts of the tree. Build the tree before you call this method.</summary>
+    /// <param name="from">The first source index to replace. This index is included.</param>
+    /// <param name="to">The index where replacement stops. This index is not replaced.</param>
+    /// <param name="newData">The array that holds the new values.</param>
     /// <param name="fromData">The index in <paramref name="newData"/> of the first value to copy. The default is 0.</param>
     /// <exception cref="ArgumentNullException"><paramref name="newData"/> is <see langword="null"/>.</exception>
     /// <exception cref="IndexOutOfRangeException">The requested range does not fit in the source array, <paramref name="newData"/> or the tree.</exception>
-    [SuppressMessage("StyleSharp", "SST2309", Justification = "The optional parameter default is part of the existing public API and is retained for source compatibility.")]
-    public void UpdateRange(int from, int to, T[] newData, int fromData = 0)
+    public void UpdateRange(int from, int to, T[] newData, int fromData)
     {
         ArgumentExceptionHelper.ThrowIfNull(newData);
         if (to <= from)
@@ -159,22 +160,24 @@ public class SegmentedTree<T>
             _sourceArray[i] = newData[i - from + fromData];
         }
 
-        for (int i = (_n / TreeBranchingFactor) + (from / TreeBranchingFactor); i < (_n / TreeBranchingFactor) + (to / TreeBranchingFactor); i++)
+        var nodes = _nodes;
+        var size = nodes.Size;
+        for (int i = (size / TreeBranchingFactor) + (from / TreeBranchingFactor); i < (size / TreeBranchingFactor) + (to / TreeBranchingFactor); i++)
         {
-            _treeMin[i] = _minExp(_sourceArray[(i * TreeBranchingFactor) - _n], _sourceArray[(i * TreeBranchingFactor) + 1 - _n]);
-            _treeMax[i] = _maxExp(_sourceArray[(i * TreeBranchingFactor) - _n], _sourceArray[(i * TreeBranchingFactor) + 1 - _n]);
+            nodes.Minimums[i] = _minExp(_sourceArray[(i * TreeBranchingFactor) - size], _sourceArray[(i * TreeBranchingFactor) + 1 - size]);
+            nodes.Maximums[i] = _maxExp(_sourceArray[(i * TreeBranchingFactor) - size], _sourceArray[(i * TreeBranchingFactor) + 1 - size]);
         }
 
         if (to % TreeBranchingFactor != 0)
         {
             // The last value of an odd-length array has no partner, so it is paired with itself.
             var partner = _sourceArray[to == _sourceArray.Length ? to - 1 : to];
-            _treeMin[(_n / TreeBranchingFactor) + (to / TreeBranchingFactor)] = _minExp(_sourceArray[to - 1], partner);
-            _treeMax[(_n / TreeBranchingFactor) + (to / TreeBranchingFactor)] = _maxExp(_sourceArray[to - 1], partner);
+            nodes.Minimums[(size / TreeBranchingFactor) + (to / TreeBranchingFactor)] = _minExp(_sourceArray[to - 1], partner);
+            nodes.Maximums[(size / TreeBranchingFactor) + (to / TreeBranchingFactor)] = _maxExp(_sourceArray[to - 1], partner);
         }
 
-        var firstAncestor = ((_n / TreeBranchingFactor) + (from / TreeBranchingFactor)) / TreeBranchingFactor;
-        var lastAncestor = ((_n / TreeBranchingFactor) + ((to - 1) / TreeBranchingFactor)) / TreeBranchingFactor;
+        var firstAncestor = ((size / TreeBranchingFactor) + (from / TreeBranchingFactor)) / TreeBranchingFactor;
+        var lastAncestor = ((size / TreeBranchingFactor) + ((to - 1) / TreeBranchingFactor)) / TreeBranchingFactor;
         UpdateRangeAncestors(firstAncestor, lastAncestor);
     }
 
@@ -191,7 +194,7 @@ public class SegmentedTree<T>
 
     /// <summary>
     /// Copies <paramref name="newData"/> over the source array, starting at index 0, and updates the tree.
-    /// A shorter array replaces only the first values. To change the array length, set <see cref="SourceArray"/>.
+    /// A shorter array replaces only the first values. To change the array length, set <see cref="SetSourceArray"/>.
     /// </summary>
     /// <param name="newData">The new values.</param>
     /// <exception cref="ArgumentNullException"><paramref name="newData"/> is <see langword="null"/>.</exception>
@@ -209,18 +212,10 @@ public class SegmentedTree<T>
         TreesReady = false;
         var sourceArray = _sourceArray;
 
-        if (sourceArray.Length == 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(SourceArray), "The source array cannot be empty.");
-        }
-
-        if (sourceArray.Length > MaximumTreeCapacity)
-        {
-            throw new ArgumentOutOfRangeException(nameof(SourceArray), sourceArray.Length, $"The source array cannot exceed {MaximumTreeCapacity} elements.");
-        }
+        SegmentedTreeCapacity.Validate(sourceArray.Length);
 
         var treeSize = 1;
-        while (treeSize < MaximumTreeCapacity && treeSize < sourceArray.Length)
+        while (treeSize < SegmentedTreeCapacity.Maximum && treeSize < sourceArray.Length)
         {
             treeSize *= TreeBranchingFactor;
         }
@@ -257,9 +252,7 @@ public class SegmentedTree<T>
             treeMax[i] = _maxExp(treeMax[TreeBranchingFactor * i], treeMax[(TreeBranchingFactor * i) + 1]);
         }
 
-        _n = treeSize;
-        _treeMin = treeMin;
-        _treeMax = treeMax;
+        _nodes = new(treeMin, treeMax, treeSize);
         TreesReady = true;
     }
 
@@ -336,21 +329,22 @@ public class SegmentedTree<T>
             highestValueT = _maxExp(highestValueT, _sourceArray[r]);
         }
 
-        l = (l + _n + 1) / TreeBranchingFactor;
-        r = (r + _n - 1) / TreeBranchingFactor;
+        var nodes = _nodes;
+        l = (l + nodes.Size + 1) / TreeBranchingFactor;
+        r = (r + nodes.Size - 1) / TreeBranchingFactor;
 
         while (l <= r)
         {
             if ((l & 1) == 1)
             {
-                lowestValueT = _minExp(lowestValueT, _treeMin[l]);
-                highestValueT = _maxExp(highestValueT, _treeMax[l]);
+                lowestValueT = _minExp(lowestValueT, nodes.Minimums[l]);
+                highestValueT = _maxExp(highestValueT, nodes.Maximums[l]);
             }
 
             if ((r & 1) != 1)
             {
-                lowestValueT = _minExp(lowestValueT, _treeMin[r]);
-                highestValueT = _maxExp(highestValueT, _treeMax[r]);
+                lowestValueT = _minExp(lowestValueT, nodes.Minimums[r]);
+                highestValueT = _maxExp(highestValueT, nodes.Maximums[r]);
             }
 
             l = (l + 1) / TreeBranchingFactor;
@@ -366,7 +360,7 @@ public class SegmentedTree<T>
     /// <param name="updateMinimum"><see langword="true"/> to update minimum nodes; otherwise update maximum nodes.</param>
     private void UpdateAncestors(int nodeIndex, bool updateMinimum)
     {
-        var tree = updateMinimum ? _treeMin : _treeMax;
+        var tree = updateMinimum ? _nodes.Minimums : _nodes.Maximums;
         var combine = updateMinimum ? _minExp : _maxExp;
 
         for (int i = nodeIndex; i > 0; i /= TreeBranchingFactor)
@@ -409,7 +403,10 @@ public class SegmentedTree<T>
     /// <param name="nodeIndex">The node to recalculate from its children.</param>
     private void RecalculateNode(int nodeIndex)
     {
-        _treeMin[nodeIndex] = _minExp(_treeMin[nodeIndex * TreeBranchingFactor], _treeMin[(nodeIndex * TreeBranchingFactor) + 1]);
-        _treeMax[nodeIndex] = _maxExp(_treeMax[nodeIndex * TreeBranchingFactor], _treeMax[(nodeIndex * TreeBranchingFactor) + 1]);
+        var nodes = _nodes;
+        var minimums = nodes.Minimums;
+        var maximums = nodes.Maximums;
+        minimums[nodeIndex] = _minExp(minimums[nodeIndex * TreeBranchingFactor], minimums[(nodeIndex * TreeBranchingFactor) + 1]);
+        maximums[nodeIndex] = _maxExp(maximums[nodeIndex * TreeBranchingFactor], maximums[(nodeIndex * TreeBranchingFactor) + 1]);
     }
 }

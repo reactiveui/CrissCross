@@ -8,14 +8,8 @@ namespace CrissCross.Plot.Interactivity.UserActionResponses;
 [System.Diagnostics.DebuggerDisplay("MouseInteractWithPlottables: {MouseButton}")]
 public class MouseInteractWithPlottables(MouseButton button) : IUserActionResponse
 {
-    /// <summary>The handle currently under the pointer.</summary>
-    private InteractiveHandle? _hoveredHandle;
-
-    /// <summary>The handle currently being moved.</summary>
-    private InteractiveHandle? _interactingHandle;
-
-    /// <summary>The plot that owns the handle being moved.</summary>
-    private Plot? _interactingPlot;
+    /// <summary>What changes as this is used.</summary>
+    private HandleState _state;
 
     /// <summary>Gets which mouse button to watch to engage with interactive plottables.</summary>
     public MouseButton MouseButton { get; } = button;
@@ -24,9 +18,8 @@ public class MouseInteractWithPlottables(MouseButton button) : IUserActionRespon
     /// <param name="plotControl">The plot control whose input state is reset.</param>
     public void ResetState(IPlotControl plotControl)
     {
-        _interactingHandle?.Parent.ReleaseHandle(_interactingHandle);
-        _interactingHandle = null;
-        _interactingPlot = null;
+        _state.Interacting?.Parent.ReleaseHandle(_state.Interacting);
+        _state = _state with { Interacting = null, InteractingPlot = null };
     }
 
     /// <summary>Processes pointer actions for interactive plottables.</summary>
@@ -69,8 +62,8 @@ public class MouseInteractWithPlottables(MouseButton button) : IUserActionRespon
     private bool TryReleaseHandle(IUserAction userActions, out ResponseInfo response)
     {
         response = ResponseInfo.NoActionRequired;
-        if (_interactingHandle is not { } handle
-            || _interactingPlot is not { } plot
+        if (_state.Interacting is not { } handle
+            || _state.InteractingPlot is not { } plot
             || userActions is not IMouseButtonAction buttonAction
             || buttonAction.Button != MouseButton
             || buttonAction.IsPressed)
@@ -80,8 +73,7 @@ public class MouseInteractWithPlottables(MouseButton button) : IUserActionRespon
 
         handle.Parent.ReleaseHandle(handle);
         plot.HandleReleased?.Invoke(this, handle);
-        _interactingHandle = null;
-        _interactingPlot = null;
+        _state = _state with { Interacting = null, InteractingPlot = null };
         response = new() { RefreshNeeded = true, IsPrimary = false };
         return true;
     }
@@ -93,8 +85,8 @@ public class MouseInteractWithPlottables(MouseButton button) : IUserActionRespon
     private bool TryMoveHandle(IUserAction userActions, out ResponseInfo response)
     {
         response = ResponseInfo.NoActionRequired;
-        if (_interactingHandle is not { } handle
-            || _interactingPlot is not { } plot
+        if (_state.Interacting is not { } handle
+            || _state.InteractingPlot is not { } plot
             || userActions is not IMouseAction mouseAction)
         {
             return false;
@@ -136,8 +128,7 @@ public class MouseInteractWithPlottables(MouseButton button) : IUserActionRespon
 
         handle.Parent.PressHandle(handle);
         plot.HandlePressed?.Invoke(this, handle);
-        _interactingHandle = handle;
-        _interactingPlot = plot;
+        _state = _state with { Interacting = handle, InteractingPlot = plot };
         response = new() { RefreshNeeded = true, IsPrimary = true };
         return true;
     }
@@ -159,13 +150,13 @@ public class MouseInteractWithPlottables(MouseButton button) : IUserActionRespon
         }
 
         var hoveredHandle = plot.GetInteractiveHandle(mouseAction.Pixel.X, mouseAction.Pixel.Y);
-        if (IsSameHandle(hoveredHandle, _hoveredHandle))
+        if (IsSameHandle(hoveredHandle, _state.Hovered))
         {
             return;
         }
 
         plot.HandleHoverChanged?.Invoke(this, hoveredHandle);
         plot.PlotControl?.SetCursor(hoveredHandle?.Cursor ?? Cursor.Arrow);
-        _hoveredHandle = hoveredHandle;
+        _state = _state with { Hovered = hoveredHandle };
     }
 }

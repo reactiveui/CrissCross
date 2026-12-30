@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI;
 #else
@@ -16,38 +18,8 @@ namespace CrissCross.Avalonia.UI;
 [System.Diagnostics.DebuggerDisplay("ColorState: {A}")]
 public sealed class ColorState
 {
-    /// <summary>The special value that means a color component cannot be worked out.</summary>
-    private const double UndefinedChannel = -1D;
-
-    /// <summary>The largest difference at which a value counts as equal to <see cref="UndefinedChannel"/>.</summary>
-    private const double ComparisonTolerance = 1E-10D;
-
-    /// <summary>The RGB red component.</summary>
-    private double _rgbR;
-
-    /// <summary>The RGB green component.</summary>
-    private double _rgbG;
-
-    /// <summary>The RGB blue component.</summary>
-    private double _rgbB;
-
-    /// <summary>The HSV hue, in degrees.</summary>
-    private double _hsvH;
-
-    /// <summary>The HSV saturation.</summary>
-    private double _hsvS;
-
-    /// <summary>The HSV value.</summary>
-    private double _hsvV;
-
-    /// <summary>The HSL hue, in degrees.</summary>
-    private double _hslH;
-
-    /// <summary>The HSL saturation.</summary>
-    private double _hslS;
-
-    /// <summary>The HSL lightness.</summary>
-    private double _hslL;
+    /// <summary>The color in all three color spaces.</summary>
+    private ColorChannelsState _state;
 
     /// <summary>Initializes a new instance of the <see cref="ColorState"/> class. The values are stored as given and are not checked against each other.</summary>
     /// <param name="rgb">The red, green and blue components, each from 0 to 1.</param>
@@ -56,16 +28,8 @@ public sealed class ColorState
     /// <param name="hsl">The hue (0 to 360), saturation and lightness (0 to 1) of the same color.</param>
     public ColorState(RgbColorComponents rgb, double a, HsvColorComponents hsv, HslColorComponents hsl)
     {
-        _rgbR = rgb.Red;
-        _rgbG = rgb.Green;
-        _rgbB = rgb.Blue;
         A = a;
-        _hsvH = hsv.Hue;
-        _hsvS = hsv.Saturation;
-        _hsvV = hsv.Value;
-        _hslH = hsl.Hue;
-        _hslS = hsl.Saturation;
-        _hslL = hsl.Lightness;
+        _state = new(rgb.Red, rgb.Green, rgb.Blue, hsv.Hue, hsv.Saturation, hsv.Value, hsl.Hue, hsl.Saturation, hsl.Lightness);
     }
 
     /// <summary>Gets or sets the alpha, or opacity, from 0 (transparent) to 1 (opaque).</summary>
@@ -74,109 +38,64 @@ public sealed class ColorState
     /// <summary>Gets or sets the RGB red component, from 0 to 1. Setting it recalculates the HSV and HSL values.</summary>
     public double RGB_R
     {
-        get => _rgbR;
-        set
-        {
-            _rgbR = value;
-            RecalculateHSVFromRGB();
-            RecalculateHSLFromRGB();
-        }
+        get => _state.Red;
+        set => _state = FromRgb(_state with { Red = value });
     }
 
     /// <summary>Gets or sets the RGB green component, from 0 to 1. Setting it recalculates the HSV and HSL values.</summary>
     public double RGB_G
     {
-        get => _rgbG;
-        set
-        {
-            _rgbG = value;
-            RecalculateHSVFromRGB();
-            RecalculateHSLFromRGB();
-        }
+        get => _state.Green;
+        set => _state = FromRgb(_state with { Green = value });
     }
 
     /// <summary>Gets or sets the RGB blue component, from 0 to 1. Setting it recalculates the HSV and HSL values.</summary>
     public double RGB_B
     {
-        get => _rgbB;
-        set
-        {
-            _rgbB = value;
-            RecalculateHSVFromRGB();
-            RecalculateHSLFromRGB();
-        }
+        get => _state.Blue;
+        set => _state = FromRgb(_state with { Blue = value });
     }
 
     /// <summary>Gets or sets the HSV hue, from 0 to 360 degrees. Setting it recalculates the RGB and HSL values.</summary>
     public double HSV_H
     {
-        get => _hsvH;
-        set
-        {
-            _hsvH = value;
-            RecalculateRGBFromHSV();
-            RecalculateHSLFromHSV();
-        }
+        get => _state.HsvHue;
+        set => _state = FromHsv(_state with { HsvHue = value });
     }
 
     /// <summary>Gets or sets the HSV saturation, from 0 to 1. Setting it recalculates the RGB and HSL values.</summary>
     public double HSV_S
     {
-        get => _hsvS;
-        set
-        {
-            _hsvS = value;
-            RecalculateRGBFromHSV();
-            RecalculateHSLFromHSV();
-        }
+        get => _state.HsvSaturation;
+        set => _state = FromHsv(_state with { HsvSaturation = value });
     }
 
     /// <summary>Gets or sets the HSV value, or brightness, from 0 to 1. Setting it recalculates the RGB and HSL values.</summary>
     public double HSV_V
     {
-        get => _hsvV;
-        set
-        {
-            _hsvV = value;
-            RecalculateRGBFromHSV();
-            RecalculateHSLFromHSV();
-        }
+        get => _state.HsvValue;
+        set => _state = FromHsv(_state with { HsvValue = value });
     }
 
     /// <summary>Gets or sets the HSL hue, from 0 to 360 degrees. Setting it recalculates the RGB and HSV values.</summary>
     public double HSL_H
     {
-        get => _hslH;
-        set
-        {
-            _hslH = value;
-            RecalculateRGBFromHSL();
-            RecalculateHSVFromHSL();
-        }
+        get => _state.HslHue;
+        set => _state = FromHsl(_state with { HslHue = value });
     }
 
     /// <summary>Gets or sets the HSL saturation, from 0 to 1. Setting it recalculates the RGB and HSV values.</summary>
     public double HSL_S
     {
-        get => _hslS;
-        set
-        {
-            _hslS = value;
-            RecalculateRGBFromHSL();
-            RecalculateHSVFromHSL();
-        }
+        get => _state.HslSaturation;
+        set => _state = FromHsl(_state with { HslSaturation = value });
     }
 
     /// <summary>Gets or sets the HSL lightness, from 0 (black) to 1 (white). Setting it recalculates the RGB and HSV values.</summary>
     public double HSL_L
     {
-        get => _hslL;
-        set
-        {
-            _hslL = value;
-            RecalculateRGBFromHSL();
-            RecalculateHSVFromHSL();
-        }
+        get => _state.HslLightness;
+        set => _state = FromHsl(_state with { HslLightness = value });
     }
 
     /// <summary>Sets alpha, red, green and blue together, then recalculates the HSV and HSL values once.</summary>
@@ -187,89 +106,61 @@ public sealed class ColorState
     public void SetARGB(double a, double r, double g, double b)
     {
         A = a;
-        _rgbR = r;
-        _rgbG = g;
-        _rgbB = b;
-        RecalculateHSVFromRGB();
-        RecalculateHSLFromRGB();
+        _state = FromRgb(_state with { Red = r, Green = g, Blue = b });
     }
 
-    /// <summary>Updates the HSL values from RGB. An undefined hue or saturation keeps its last value.</summary>
-    private void RecalculateHSLFromRGB()
+    /// <summary>Updates the HSV and HSL values from the RGB values. An undefined hue or saturation keeps its last value.</summary>
+    /// <param name="state">The channels whose RGB values are new.</param>
+    /// <returns>The channels in step with them.</returns>
+    private static ColorChannelsState FromRgb(in ColorChannelsState state)
     {
-        var (h, s, l) = ColorSpaceHelper.RgbToHsl(_rgbR, _rgbG, _rgbB);
-        if (Math.Abs(h - UndefinedChannel) > ComparisonTolerance)
+        var (hsvHue, hsvSaturation, hsvValue) = ColorSpaceHelper.RgbToHsv(state.Red, state.Green, state.Blue);
+        var (hslHue, hslSaturation, hslLightness) = ColorSpaceHelper.RgbToHsl(state.Red, state.Green, state.Blue);
+        return state with
         {
-            _hslH = h;
-        }
-
-        if (Math.Abs(s - UndefinedChannel) > ComparisonTolerance)
-        {
-            _hslS = s;
-        }
-
-        _hslL = l;
+            HsvHue = ColorConversions.Or(hsvHue, state.HsvHue),
+            HsvSaturation = ColorConversions.Or(hsvSaturation, state.HsvSaturation),
+            HsvValue = hsvValue,
+            HslHue = ColorConversions.Or(hslHue, state.HslHue),
+            HslSaturation = ColorConversions.Or(hslSaturation, state.HslSaturation),
+            HslLightness = hslLightness,
+        };
     }
 
-    /// <summary>Updates the HSL values from HSV. An undefined saturation keeps its last value.</summary>
-    private void RecalculateHSLFromHSV()
+    /// <summary>Updates the RGB and HSL values from the HSV values. An undefined saturation keeps its last value.</summary>
+    /// <param name="state">The channels whose HSV values are new.</param>
+    /// <returns>The channels in step with them.</returns>
+    private static ColorChannelsState FromHsv(in ColorChannelsState state)
     {
-        var (h, s, l) = ColorSpaceHelper.HsvToHsl(_hsvH, _hsvS, _hsvV);
-        _hslH = h;
-        if (Math.Abs(s - UndefinedChannel) > ComparisonTolerance)
+        var (red, green, blue) = ColorSpaceHelper.HsvToRgb(state.HsvHue, state.HsvSaturation, state.HsvValue);
+        var (hue, saturation, lightness) = ColorSpaceHelper.HsvToHsl(state.HsvHue, state.HsvSaturation, state.HsvValue);
+        return state with
         {
-            _hslS = s;
-        }
-
-        _hslL = l;
+            Red = red,
+            Green = green,
+            Blue = blue,
+            HslHue = hue,
+            HslSaturation = ColorConversions.Or(saturation, state.HslSaturation),
+            HslLightness = lightness,
+        };
     }
 
-    /// <summary>Updates the HSV values from RGB. An undefined hue or saturation keeps its last value.</summary>
-    private void RecalculateHSVFromRGB()
+    /// <summary>Updates the RGB and HSV values from the HSL values. An undefined saturation keeps its last value.</summary>
+    /// <param name="state">The channels whose HSL values are new.</param>
+    /// <returns>The channels in step with them.</returns>
+    private static ColorChannelsState FromHsl(in ColorChannelsState state)
     {
-        var (h, s, v) = ColorSpaceHelper.RgbToHsv(_rgbR, _rgbG, _rgbB);
-        if (Math.Abs(h - UndefinedChannel) > ComparisonTolerance)
+        var (red, green, blue) = ColorSpaceHelper.HslToRgb(state.HslHue, state.HslSaturation, state.HslLightness);
+        var (hue, saturation, value) = ColorSpaceHelper.HslToHsv(state.HslHue, state.HslSaturation, state.HslLightness);
+        return state with
         {
-            _hsvH = h;
-        }
-
-        if (Math.Abs(s - UndefinedChannel) > ComparisonTolerance)
-        {
-            _hsvS = s;
-        }
-
-        _hsvV = v;
-    }
-
-    /// <summary>Updates the HSV values from HSL. An undefined saturation keeps its last value.</summary>
-    private void RecalculateHSVFromHSL()
-    {
-        var (h, s, v) = ColorSpaceHelper.HslToHsv(_hslH, _hslS, _hslL);
-        _hsvH = h;
-        if (Math.Abs(s - UndefinedChannel) > ComparisonTolerance)
-        {
-            _hsvS = s;
-        }
-
-        _hsvV = v;
-    }
-
-    /// <summary>Updates the RGB values from the HSL values.</summary>
-    private void RecalculateRGBFromHSL()
-    {
-        var (r, g, b) = ColorSpaceHelper.HslToRgb(_hslH, _hslS, _hslL);
-        _rgbR = r;
-        _rgbG = g;
-        _rgbB = b;
-    }
-
-    /// <summary>Updates the RGB values from the HSV values.</summary>
-    private void RecalculateRGBFromHSV()
-    {
-        var (r, g, b) = ColorSpaceHelper.HsvToRgb(_hsvH, _hsvS, _hsvV);
-        _rgbR = r;
-        _rgbG = g;
-        _rgbB = b;
+            Red = red,
+            Green = green,
+            Blue = blue,
+            HsvHue = hue,
+            HsvSaturation = ColorConversions.Or(saturation, state.HsvSaturation),
+            HsvValue = value,
+        };
     }
 
     /// <summary>Holds the red, green and blue components of a color, scaled from 0 to 1.</summary>

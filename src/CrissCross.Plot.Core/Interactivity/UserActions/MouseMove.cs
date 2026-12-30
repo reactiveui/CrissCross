@@ -15,5 +15,5 @@ public record struct MouseMove(Pixel Pixel) : IMouseAction
     public readonly string Description => $"mouse moved to {Pixel}";
 
     /// <summary>Gets or sets the time when the action occurred.</summary>
-    public DateTime DateTime { get; set; } = UserActionTimestamp.UtcNow;
+    public DateTimeOffset DateTime { get; set; } = UserActionTimestamp.UtcNow;
 }

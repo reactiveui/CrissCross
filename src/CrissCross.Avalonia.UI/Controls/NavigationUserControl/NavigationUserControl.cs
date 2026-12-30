@@ -30,7 +30,7 @@ namespace CrissCross.Avalonia.UI.Controls;
 /// <seealso cref="IUseNavigation" />
 /// <seealso cref="IActivatableView" />
 [DebuggerDisplay("{DebuggerDisplay,nq}")]
-public class NavigationUserControl : UserControl, ISetNavigation, IUseNavigation, IActivatableView, IDisposable
+public class NavigationUserControl : UserControl, ISetNavigation, IUseNavigation, IActivatableView, IDisposable, INavigationFrameOwner
 {
     /// <summary>Identifies the XAML-addressable view-model property shared by all navigation control types.</summary>
     public static readonly StyledProperty<object?> ViewModelProperty =
@@ -46,11 +46,8 @@ public class NavigationUserControl : UserControl, ISetNavigation, IUseNavigation
     public static readonly StyledProperty<CoreViewModelRoutedViewHost?> NavigationFrameProperty =
         AvaloniaProperty.Register<NavigationUserControl, CoreViewModelRoutedViewHost?>(nameof(NavigationFrame));
 
-    /// <summary>The name of the navigation host, or null if no name has been set or chosen.</summary>
-    private string? _navigationHostName;
-
-    /// <summary>True while the control is changing its own content, so that the change is not handled again.</summary>
-    private bool _isUpdatingContent;
+    /// <summary>The host name and whether the control is changing its own content.</summary>
+    private NavigationUserControlState _state;
 
     /// <summary>Set to 1 once the control has been disposed; otherwise, 0.</summary>
     private int _disposedValue;
@@ -60,14 +57,12 @@ public class NavigationUserControl : UserControl, ISetNavigation, IUseNavigation
         _ = NavigationFrameProperty.Changed.Subscribe(
             static (e) =>
             {
-                if (
-                    e.Sender is not NavigationUserControl navigationControl
-                    || e.NewValue.Value is not CoreViewModelRoutedViewHost host)
+                if (e.Sender is not INavigationFrameOwner owner || e.NewValue.Value is not CoreViewModelRoutedViewHost host)
                 {
                     return;
                 }
 
-                navigationControl.ConfigureNavigationHost(host, nameof(NavigationUserControl));
+                owner.ConfigureNavigationHost(host);
             });
 
     /// <summary>Gets an observable that reports whether the frame can navigate back. It is null if there is no navigation frame.</summary>
@@ -80,17 +75,8 @@ public class NavigationUserControl : UserControl, ISetNavigation, IUseNavigation
     /// </summary>
     public string? HostName
     {
-        get => _navigationHostName ?? Name;
-        set
-        {
-            _navigationHostName = string.IsNullOrWhiteSpace(value) ? null : value;
-            if (NavigationFrame is not { } host)
-            {
-                return;
-            }
-
-            ConfigureNavigationHost(host, nameof(NavigationUserControl));
-        }
+        get => _state.HostName ?? Name;
+        set => NavigationUserControlOperations.SetHostName(this, NavigationFrame, ref _state, value);
     }
 
     /// <summary>Gets or sets a value indicating whether back navigation is enabled. The default is true. The value is passed to the navigation frame.</summary>
@@ -125,6 +111,7 @@ public class NavigationUserControl : UserControl, ISetNavigation, IUseNavigation
 
     /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
+    [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
     private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <summary>Disposes the composed navigation frame and unregisters its navigation host aliases.</summary>
@@ -163,31 +150,21 @@ public class NavigationUserControl : UserControl, ISetNavigation, IUseNavigation
             return;
         }
 
-        HandleContentChanged(change.NewValue);
+        NavigationUserControlOperations.HandleContentChanged(this, NavigationFrame, ref _state, change.NewValue);
     }
 
     /// <summary>Removes and disposes the navigation frame. Only the first call has any effect.</summary>
     /// <param name="disposing">True to dispose managed resources; false to only mark the control as disposed.</param>
     protected virtual void Dispose(bool disposing)
     {
-        if (Interlocked.Exchange(ref _disposedValue, 1) != 0)
-        {
-            return;
-        }
-
-        if (!disposing)
+        if (!NavigationUserControlOperations.BeginDispose(ref _disposedValue, disposing))
         {
             return;
         }
 
         var frame = NavigationFrame;
         NavigationFrame = null;
-        if (ReferenceEquals(Content, frame))
-        {
-            Content = null;
-        }
-
-        frame?.Dispose();
+        NavigationUserControlOperations.Release(this, frame);
     }
 
     /// <summary>Ensures the composed navigation frame exists and owns the visible content.</summary>
@@ -198,104 +175,13 @@ public class NavigationUserControl : UserControl, ISetNavigation, IUseNavigation
             return;
         }
 
-        NavigationFrame ??= CreateNavigationFrame();
-        MoveConsumerContentIntoNavigationFrame(NavigationFrame);
-        ConfigureNavigationHost(NavigationFrame, nameof(NavigationUserControl));
+        NavigationFrame ??= NavigationUserControlOperations.CreateHost(this, ref _state, NavigateBackIsEnabled);
+        NavigationUserControlOperations.MoveContentIntoHost(this, NavigationFrame, ref _state);
+        NavigationUserControlOperations.Configure(this, NavigationFrame, ref _state);
     }
 
-    /// <summary>Creates a routed navigation frame using the current control state.</summary>
-    /// <returns>The created navigation frame.</returns>
-    private CoreViewModelRoutedViewHost CreateNavigationFrame()
-    {
-        var hostName = ResolveNavigationHostName(nameof(NavigationUserControl));
-        _navigationHostName = hostName;
-        return new()
-        {
-            Name = hostName,
-            HostName = hostName,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
-            NavigateBackIsEnabled = NavigateBackIsEnabled,
-        };
-    }
-
-    /// <summary>Moves content supplied by consumers into the composed navigation frame.</summary>
-    /// <param name="host">The composed navigation host.</param>
-    private void MoveConsumerContentIntoNavigationFrame(CoreViewModelRoutedViewHost host)
-    {
-        if (ReferenceEquals(Content, host))
-        {
-            return;
-        }
-
-        var consumerContent = Content;
-        _isUpdatingContent = true;
-        try
-        {
-            if (consumerContent is not null)
-            {
-                Content = null;
-            }
-
-            if (consumerContent is not null && host.Content is null)
-            {
-                host.Content = consumerContent;
-            }
-
-            Content = host;
-        }
-        finally
-        {
-            _isUpdatingContent = false;
-        }
-    }
-
-    /// <summary>Handles content set after the navigation frame has been created.</summary>
-    /// <param name="newValue">The new content value.</param>
-    private void HandleContentChanged(object? newValue)
-    {
-        if (_isUpdatingContent || NavigationFrame is not { } host || ReferenceEquals(newValue, host))
-        {
-            return;
-        }
-
-        _isUpdatingContent = true;
-        try
-        {
-            Content = null;
-            host.Content = newValue;
-            Content = host;
-        }
-        finally
-        {
-            _isUpdatingContent = false;
-        }
-    }
-
-    /// <summary>Configures and registers the composed navigation host.</summary>
-    /// <param name="host">The navigation host.</param>
-    /// <param name="fallbackPrefix">The fallback host-name prefix.</param>
-    private void ConfigureNavigationHost(CoreViewModelRoutedViewHost host, string fallbackPrefix)
-    {
-        var hostName = ResolveNavigationHostName(fallbackPrefix);
-        _navigationHostName = hostName;
-        host.HostName = hostName;
-
-        this.SetMainNavigationHost(host);
-    }
-
-    /// <summary>Resolves a stable navigation host name for this control.</summary>
-    /// <param name="fallbackPrefix">The fallback host-name prefix.</param>
-    /// <returns>The resolved host name.</returns>
-    private string ResolveNavigationHostName(string fallbackPrefix)
-    {
-        if (!string.IsNullOrWhiteSpace(_navigationHostName))
-        {
-            return _navigationHostName!;
-        }
-
-        return !string.IsNullOrWhiteSpace(Name)
-            ? Name!
-            : $"__crisscross_navhost_{fallbackPrefix}_{RuntimeHelpers.GetHashCode(this):X8}";
-    }
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    void INavigationFrameOwner.ConfigureNavigationHost(CoreViewModelRoutedViewHost host) =>
+        NavigationUserControlOperations.Configure(this, host, ref _state);
 }

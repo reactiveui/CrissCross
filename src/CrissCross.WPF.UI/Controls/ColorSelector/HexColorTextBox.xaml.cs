@@ -13,8 +13,8 @@ namespace CrissCross.WPF.UI;
 /// <summary>Displays and edits the selected color as hexadecimal text.</summary>
 /// <seealso cref="PickerControlBase" />
 /// <seealso cref="System.Windows.Markup.IComponentConnector" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class HexColorTextBox : PickerControlBase
+[DebuggerDisplay("{ToString(),nq}")]
+public partial class HexColorTextBox : System.Windows.Controls.UserControl, IColorPicker
 {
     /// <summary>Property for <see cref="ShowAlpha"/>.</summary>
     public static readonly DependencyProperty ShowAlphaProperty = DependencyProperty.Register(
@@ -33,10 +33,6 @@ public partial class HexColorTextBox : PickerControlBase
         get => (bool)GetValue(ShowAlphaProperty);
         set => SetValue(ShowAlphaProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <summary>Refreshes the displayed text when the converter changes whether it includes the alpha channel.</summary>
     /// <param name="sender">The converter bound to the text box.</param>

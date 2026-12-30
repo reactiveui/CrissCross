@@ -110,9 +110,10 @@ public sealed partial class CircularGauge
     /// <param name="elements">The elements. The list is empty afterwards.</param>
     private void RemoveElements(List<UIElement> elements)
     {
+        // Elements are only drawn on a dial, and are removed before the dial is replaced.
         foreach (var element in elements)
         {
-            _ = _rootGrid?.Children.Remove(element);
+            _ = _state.RootGrid!.Children.Remove(element);
         }
 
         elements.Clear();
@@ -124,13 +125,13 @@ public sealed partial class CircularGauge
     private void AddElement(UIElement element, List<UIElement> elements)
     {
         elements.Add(element);
-        _rootGrid?.Children.Add(element);
+        _state.RootGrid!.Children.Add(element);
     }
 
     /// <summary>Draws the range arcs below, within and above the optimal range.</summary>
     private void DrawRangeIndicator()
     {
-        if (_rootGrid is null)
+        if (_state.RootGrid is null)
         {
             return;
         }
@@ -188,7 +189,7 @@ public sealed partial class CircularGauge
     private void DrawScale()
     {
         var majorDivisions = GaugeGeometry.GetDivisionCount(MajorDivisionsCount);
-        if (_rootGrid is null || majorDivisions <= 0)
+        if (_state.RootGrid is null || majorDivisions <= 0)
         {
             return;
         }
@@ -196,15 +197,20 @@ public sealed partial class CircularGauge
         var foreground = ScaleForeground ?? Foreground;
         var minorDivisions = GaugeGeometry.GetDivisionCount(MinorDivisionsCount);
         var majorAngle = ScaleSweepAngle / majorDivisions;
-        for (var major = 0; major <= GaugeGeometry.CountTicks(majorDivisions); major++)
+
+        // Major and minor divisions multiply, so the dial stops at a total number of ticks.
+        var left = (ResourceLimits ?? ControlResourceLimits.Default).MaximumGaugeTicks;
+        for (var major = 0; major <= GaugeGeometry.CountTicks(majorDivisions) && left > 0; major++)
         {
+            left--;
             var angle = ScaleStartAngle + (major * majorAngle);
             DrawTick(angle, MajorTickSize, foreground);
             DrawLabel(
                 angle,
                 GaugeGeometry.GetTickValue(major, majorDivisions, MinValue, MaxValue, ScaleValuePrecision),
                 foreground);
-            var minorTicks = GaugeGeometry.CountMinorTicks(major, majorDivisions, minorDivisions);
+            var minorTicks = Math.Min(left, GaugeGeometry.CountMinorTicks(major, majorDivisions, minorDivisions));
+            left -= minorTicks;
             for (var minor = 1; minor <= minorTicks; minor++)
             {
                 DrawTick(angle + (minor * majorAngle / minorDivisions), MinorTickSize, foreground);

@@ -16,11 +16,6 @@ public class FunctionPlot(IFunctionSource source) : IPlottable, IHasLine, IHasLe
     /// <summary>Gets or sets the axes used to render and measure this function.</summary>
     public IAxes Axes { get; set; } = new Axes();
 
-    /// <summary>Gets or sets the legacy legend label.</summary>
-    [Obsolete("use LegendText")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2310", Justification = "Retained obsolete alias for source compatibility.")]
-    public string Label { get => LegendText; set => LegendText = value; }
-
     /// <summary>Gets or sets the text shown for this function in the legend.</summary>
     public string LegendText { get; set; } = string.Empty;
 
@@ -39,18 +34,15 @@ public class FunctionPlot(IFunctionSource source) : IPlottable, IHasLine, IHasLe
     /// <summary>Gets or sets the minimum x-coordinate in the plot range.</summary>
     public double MinX
     {
-        get => double.IsInfinity(Source.RangeX.Min)
-            ? Math.Min(Axes.XAxis.Min, Axes.XAxis.Max)
-            : Source.RangeX.Min;
+        // An endless source follows the axis, which is only known once the plot has drawn.
+        get => OrAxisEnd(Source.RangeX.Min, Axes.XAxis, true);
         set => Source.RangeX = new(value, Source.RangeX.Max);
     }
 
     /// <summary>Gets or sets the maximum x-coordinate in the plot range.</summary>
     public double MaxX
     {
-        get => double.IsInfinity(Source.RangeX.Max)
-            ? Math.Max(Axes.XAxis.Min, Axes.XAxis.Max)
-            : Source.RangeX.Max;
+        get => OrAxisEnd(Source.RangeX.Max, Axes.XAxis, false);
         set => Source.RangeX = new(Source.RangeX.Min, value);
     }
 
@@ -90,7 +82,7 @@ public class FunctionPlot(IFunctionSource source) : IPlottable, IHasLine, IHasLe
     /// <param name="rp">The render context.</param>
     public virtual void Render(RenderPack rp)
     {
-        LastRenderHorizontalSpan = Axes.XAxis.Range.ToCoordinateRange;
+        LastRenderHorizontalSpan = Axes.XAxis.Range;
         var unitsPerPixel = Math.Abs(Axes.XAxis.GetCoordinateDistance(1, rp.DataRect));
         var minX = Math.Max(MinX, Math.Min(Axes.XAxis.Min, Axes.XAxis.Max));
         var maxX = Math.Min(MaxX, Math.Max(Axes.XAxis.Min, Axes.XAxis.Max));
@@ -103,6 +95,21 @@ public class FunctionPlot(IFunctionSource source) : IPlottable, IHasLine, IHasLe
         AddVisiblePart(builder, minX, maxX, unitsPerPixel);
         using var path = builder.Detach();
         Drawing.DrawPath(rp.Canvas, rp.Paint, path, LineStyle);
+    }
+
+    /// <summary>Gets an end of the source range, or the matching end of the axis when the source has no end.</summary>
+    /// <param name="sourceEnd">The end of the source range.</param>
+    /// <param name="axis">The horizontal axis, which may not be set yet.</param>
+    /// <param name="isLower">Whether the lower end is wanted.</param>
+    /// <returns>The end.</returns>
+    internal static double OrAxisEnd(double sourceEnd, IXAxis? axis, bool isLower)
+    {
+        if (!double.IsInfinity(sourceEnd) || axis is null)
+        {
+            return sourceEnd;
+        }
+
+        return isLower ? Math.Min(axis.Min, axis.Max) : Math.Max(axis.Min, axis.Max);
     }
 
     /// <summary>Determines whether the specified value is finite.</summary>

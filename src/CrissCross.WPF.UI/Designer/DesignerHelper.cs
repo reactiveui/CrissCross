@@ -12,11 +12,9 @@ namespace CrissCross.WPF.UI.Designer;
 /// <summary>Distinguishes running in a XAML designer from running under a debugger.</summary>
 public static class DesignerHelper
 {
-    /// <summary>Marks the cached design-mode result as ready to read.</summary>
-    private static int _isValueAlreadyValidated;
-
-    /// <summary>The design-mode setting read from WPF metadata.</summary>
-    private static bool _isInDesignMode;
+    /// <summary>The design-mode setting read from WPF metadata, or null until first read.</summary>
+    /// <remarks>Any thread may ask, so the value is published as one reference.</remarks>
+    private static DesignerHelperState? _state;
 
     /// <summary>Gets a value indicating whether WPF reports design mode. The result is cached.</summary>
     public static bool IsInDesignMode => IsCurrentAppInDebugMode();
@@ -28,16 +26,15 @@ public static class DesignerHelper
     /// <returns>True when the flag indicates design mode; otherwise, false.</returns>
     private static bool IsCurrentAppInDebugMode()
     {
-        if (Volatile.Read(ref _isValueAlreadyValidated) != 0)
+        if (Volatile.Read(ref _state) is { } known)
         {
-            return _isInDesignMode;
+            return known.IsInDesignMode;
         }
 
-        _isInDesignMode = (bool)(
-            DesignerProperties.IsInDesignModeProperty.GetMetadata(typeof(DependencyObject))?.DefaultValue ?? false);
+        var state = new DesignerHelperState((bool)DesignerProperties.IsInDesignModeProperty.GetMetadata(typeof(DependencyObject)).DefaultValue);
 
-        Volatile.Write(ref _isValueAlreadyValidated, 1);
+        Volatile.Write(ref _state, state);
 
-        return _isInDesignMode;
+        return state.IsInDesignMode;
     }
 }

@@ -10,8 +10,8 @@ namespace CrissCross.WPF.UI.Controls;
 
 /// <summary>Extended <see cref="System.Windows.Controls.TreeView"/>.</summary>
 /// <seealso cref="System.Windows.Controls.TreeView" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public class TreeView : System.Windows.Controls.TreeView
+[DebuggerDisplay("{ToString(),nq}")]
+public class TreeView : System.Windows.Controls.TreeView, IReactiveTreeSelection
 {
     /// <summary>Identifies the SelectedItem dependency property for the TreeView control.</summary>
     /// <remarks>This field is used when referencing the SelectedItem property in property system operations,
@@ -30,10 +30,6 @@ public class TreeView : System.Windows.Controls.TreeView
         get => (ReactiveTreeItem?)GetValue(SelectedItemProperty);
         set => SetValue(SelectedItemProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <inheritdoc/>
     protected override DependencyObject GetContainerForItemOverride() => new TreeViewItem();

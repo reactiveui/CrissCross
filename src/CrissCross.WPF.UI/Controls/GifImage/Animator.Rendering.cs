@@ -29,15 +29,8 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Contains GIF frame decoding and rendering operations.</summary>
-public abstract partial class Animator
+public sealed partial class Animator
 {
-#if !(NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_0_OR_GREATER)
-
-    /// <summary>Disposes a stream synchronously for targets without async disposal.</summary>
-    /// <param name="stream">The stream.</param>
-    private static void DisposeStream(Stream stream) => stream.Dispose();
-#endif
-
     /// <summary>Copies bytes from a locked bitmap into the start of a managed buffer.</summary>
     /// <param name="buffer">The destination array. It must hold the requested byte count.</param>
     /// <param name="bitmap">The locked bitmap to read.</param>
@@ -59,31 +52,25 @@ public abstract partial class Animator
     /// <summary>Creates a 96 DPI bitmap with four bytes per pixel for blue, green, red, and opacity.</summary>
     /// <param name="metadata">The GIF metadata that supplies the canvas dimensions.</param>
     /// <returns>A writable bitmap the size of the GIF canvas.</returns>
-    private static WriteableBitmap CreateBitmap(GifDataStream metadata)
+    private static WriteableBitmap CreateBitmap(in GifDataStream metadata)
     {
-        var desc = metadata.Header?.LogicalScreenDescriptor;
-        return new(desc!.Width, desc.Height, BitmapDpi, BitmapDpi, PixelFormats.Bgra32, null);
+        var desc = metadata.Header.LogicalScreenDescriptor;
+        return new(desc.Width, desc.Height, BitmapDpi, BitmapDpi, PixelFormats.Bgra32, null);
     }
 
     /// <summary>Allocates a reusable buffer large enough for any frame's compressed data.</summary>
     /// <param name="metadata">The compressed data offsets for all frames.</param>
     /// <param name="stream">The GIF stream, whose length bounds the final frame.</param>
     /// <returns>A byte buffer with four extra bytes for the decoder to read ahead.</returns>
-    private static byte[] CreateIndexStreamBuffer(GifDataStream metadata, Stream stream)
+    private static byte[] CreateIndexStreamBuffer(in GifDataStream metadata, Stream stream)
     {
         // Find the size of the largest frame pixel data
         // (ignoring the fact that we include the next frame's header)
-        var maxSize = stream.Length - metadata.Frames![^1].ImageData!.CompressedDataStartOffset;
-        if (metadata.Frames is { Count: > 1 } frames)
+        var maxSize = stream.Length - metadata.Frames[^1].ImageData.CompressedDataStartOffset;
+        var frames = metadata.Frames;
+        for (var index = 1; index < frames.Count; index++)
         {
-            for (var index = 1; index < frames.Count; index++)
-            {
-                var size = frames[index].ImageData!.CompressedDataStartOffset - frames[index - 1].ImageData!.CompressedDataStartOffset;
-                if (size > maxSize)
-                {
-                    maxSize = size;
-                }
-            }
+            maxSize = Math.Max(maxSize, frames[index].ImageData.CompressedDataStartOffset - frames[index - 1].ImageData.CompressedDataStartOffset);
         }
 
         return new byte[maxSize + BitReaderLookaheadPaddingBytes];
@@ -92,16 +79,16 @@ public abstract partial class Animator
     /// <summary>Collects the color table and transparency index required for each frame.</summary>
     /// <param name="metadata">The frames and any local or global color tables.</param>
     /// <returns>A palette for each zero-based frame index.</returns>
-    private static Dictionary<int, GifPalette> CreatePalettes(GifDataStream metadata)
+    private static Dictionary<int, GifPalette> CreatePalettes(in GifDataStream metadata)
     {
         var palettes = new Dictionary<int, GifPalette>();
         Color[]? globalColorTable = null;
-        if (metadata.Header?.LogicalScreenDescriptor?.HasGlobalColorTable == true)
+        if (metadata.Header.LogicalScreenDescriptor.HasGlobalColorTable)
         {
-            globalColorTable = ConvertColorTable(metadata.GlobalColorTable);
+            globalColorTable = ConvertColorTable(metadata.GlobalColorTable!);
         }
 
-        for (var i = 0; i < metadata.Frames?.Count; i++)
+        for (var i = 0; i < metadata.Frames!.Count; i++)
         {
             var frame = metadata.Frames[i];
             palettes[i] = new(GetTransparencyIndex(frame), GetFrameColorTable(frame, globalColorTable)!);
@@ -114,20 +101,15 @@ public abstract partial class Animator
     /// <param name="frame">The GIF frame.</param>
     /// <param name="globalColorTable">The fallback color table, or null if the GIF has no global table.</param>
     /// <returns>The frame's local table if declared. Otherwise, the supplied global table.</returns>
-    private static Color[]? GetFrameColorTable(GifFrame frame, Color[]? globalColorTable) => frame.Descriptor?.HasLocalColorTable == true
-        ? ConvertColorTable(frame.LocalColorTable)
+    private static Color[]? GetFrameColorTable(GifFrame frame, Color[]? globalColorTable) => frame.Descriptor!.HasLocalColorTable
+        ? ConvertColorTable(frame.LocalColorTable!)
         : globalColorTable;
 
     /// <summary>Converts GIF palette entries to WPF colors.</summary>
     /// <param name="colors">The GIF palette entries.</param>
-    /// <returns>The converted color table, or <see langword="null"/>.</returns>
-    private static Color[]? ConvertColorTable(GifColor[]? colors)
+    /// <returns>The converted color table.</returns>
+    private static Color[] ConvertColorTable(GifColor[] colors)
     {
-        if (colors is null)
-        {
-            return null;
-        }
-
         var converted = new Color[colors.Length];
         for (var index = 0; index < colors.Length; index++)
         {
@@ -148,44 +130,13 @@ public abstract partial class Animator
     /// <param name="metadata">The GIF metadata that supplies the fallback repeat count.</param>
     /// <param name="repeatBehavior">A caller override, or the default setting to follow the GIF.</param>
     /// <returns>The caller override if supplied. Otherwise, the repeat behavior from the GIF.</returns>
-    private static RepeatBehavior GetActualRepeatBehavior(GifDataStream metadata, RepeatBehavior repeatBehavior) =>
+    private static RepeatBehavior GetActualRepeatBehavior(in GifDataStream metadata, RepeatBehavior repeatBehavior) =>
         repeatBehavior == default ? GetRepeatBehaviorFromGif(metadata) : repeatBehavior;
-
-    /// <summary>Reads the delay for one frame.</summary>
-    /// <param name="frame">The frame whose graphic control may specify a delay.</param>
-    /// <returns>The frame's delay, or 100 milliseconds if the delay is absent or zero.</returns>
-    private static TimeSpan GetFrameDelay(GifFrame frame)
-    {
-        var gce = frame.GraphicControl;
-        return gce is not null && gce.Delay != 0
-            ? TimeSpan.FromMilliseconds(gce.Delay)
-            : TimeSpan.FromMilliseconds(DefaultFrameDelayMilliseconds);
-    }
 
     /// <summary>Converts the GIF's loop count to WPF repeat behavior.</summary>
     /// <param name="metadata">The GIF metadata containing the loop count.</param>
     /// <returns>Infinite playback when the count is zero, or the specified number of runs.</returns>
-    private static RepeatBehavior GetRepeatBehaviorFromGif(GifDataStream metadata) => metadata.RepeatCount == 0 ? RepeatBehavior.Forever : new RepeatBehavior(metadata.RepeatCount);
-
-    /// <summary>Maps stored rows to display rows for a GIF that encodes its rows in four passes.</summary>
-    /// <param name="height">The number of rows to map.</param>
-    /// <returns>The zero-based display row for each row in the encoded order.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int[] InterlacedRows(int height) => GifRenderingHelpers.GetInterlacedRows(height);
-
-    /// <summary>Maps stored rows directly to display rows for a GIF stored from top to bottom.</summary>
-    /// <param name="height">The number of rows to map.</param>
-    /// <returns>The row indexes from zero up to, but not including, the height.</returns>
-    private static int[] NormalRows(int height)
-    {
-        var rows = new int[height];
-        for (var index = 0; index < rows.Length; index++)
-        {
-            rows[index] = index;
-        }
-
-        return rows;
-    }
+    private static RepeatBehavior GetRepeatBehaviorFromGif(in GifDataStream metadata) => metadata.RepeatCount == 0 ? RepeatBehavior.Forever : new RepeatBehavior(metadata.RepeatCount);
 
     /// <summary>Writes one pixel in blue, green, red, and opacity byte order.</summary>
     /// <param name="lineBuffer">The array holding the row's pixels.</param>
@@ -197,6 +148,23 @@ public abstract partial class Animator
         lineBuffer[startIndex + BgraGreenOffset] = color.G;
         lineBuffer[startIndex + BgraRedOffset] = color.R;
         lineBuffer[startIndex + BgraAlphaOffset] = color.A;
+    }
+
+    /// <summary>Builds a timer from the frame delays and the effective repeat setting.</summary>
+    /// <param name="metadata">The frames and their delay settings.</param>
+    /// <param name="repeatBehavior">A caller override, or the default setting to use the GIF's count.</param>
+    /// <returns>A timer configured to report when the animation completes.</returns>
+    private static TimingManager CreateTimingManager(in GifDataStream metadata, RepeatBehavior repeatBehavior)
+    {
+        var actualRepeatBehavior = GetActualRepeatBehavior(metadata, repeatBehavior);
+
+        var manager = new TimingManager(actualRepeatBehavior);
+        foreach (var frame in metadata.Frames!)
+        {
+            manager.Add(GifTiming.FrameDelay(frame));
+        }
+
+        return manager;
     }
 
     /// <summary>Clears the bitmap area described by a GIF rectangle.</summary>
@@ -219,41 +187,18 @@ public abstract partial class Animator
         _bitmap.AddDirtyRect(new(rect.X, rect.Y, rect.Width, rect.Height));
     }
 
-    /// <summary>Builds a timer from the frame delays and the effective repeat setting.</summary>
-    /// <param name="metadata">The frames and their delay settings.</param>
-    /// <param name="repeatBehavior">A caller override, or the default setting to use the GIF's count.</param>
-    /// <returns>A timer configured to report when the animation completes.</returns>
-    private TimingManager CreateTimingManager(GifDataStream metadata, RepeatBehavior repeatBehavior)
-    {
-        var actualRepeatBehavior = GetActualRepeatBehavior(metadata, repeatBehavior);
-
-        var manager = new TimingManager(actualRepeatBehavior);
-        foreach (var frame in metadata.Frames!)
-        {
-            manager.Add(GetFrameDelay(frame));
-        }
-
-        manager.Completed += TimingManagerCompleted;
-        return manager;
-    }
-
     /// <summary>Applies the last frame's disposal rule and saves the canvas if the next frame needs it.</summary>
     /// <param name="currentFrame">The frame about to be drawn, whose rule may require saving the canvas.</param>
     private void DisposePreviousFrame(GifFrame currentFrame)
     {
-        var pgce = _previousFrame?.GraphicControl;
-        if (pgce is not null)
+        // Every other method leaves the previous frame where it is.
+        if (_state.PreviousFrame is { GraphicControl.DisposalMethod: GifFrameDisposalMethod.RestoreBackground } restored)
         {
-            Action disposePreviousFrame = pgce.DisposalMethod switch
-            {
-                GifFrameDisposalMethod.None or GifFrameDisposalMethod.DoNotDispose => static () => { },
-                GifFrameDisposalMethod.RestoreBackground => () =>
-                    ClearArea(GetFixedUpFrameRect(_previousFrame?.Descriptor)),
-                GifFrameDisposalMethod.RestorePrevious => RestorePreviousFrame,
-                _ => static () => { },
-            };
-
-            disposePreviousFrame();
+            ClearArea(GetFixedUpFrameRect(restored.Descriptor));
+        }
+        else if (_state.PreviousFrame is { GraphicControl.DisposalMethod: GifFrameDisposalMethod.RestorePrevious })
+        {
+            RestorePreviousFrame();
         }
 
         if (currentFrame.GraphicControl is not { DisposalMethod: GifFrameDisposalMethod.RestorePrevious })
@@ -277,18 +222,22 @@ public abstract partial class Animator
     /// <summary>Copies a frame's compressed palette indexes into an existing buffer.</summary>
     /// <param name="frameIndex">The zero-based index of the frame to read.</param>
     /// <param name="buffer">The destination array, large enough for the compressed frame data.</param>
+    /// <param name="cancellationToken">A token that cancels reading the compressed blocks.</param>
     /// <returns>A task that completes when the frame's data blocks have been copied.</returns>
-    private async Task GetIndexBytesAsync(int frameIndex, byte[] buffer)
+    private async Task GetIndexBytesAsync(int frameIndex, byte[] buffer, CancellationToken cancellationToken)
     {
-        var startPosition = _metadata.Frames![frameIndex].ImageData!.CompressedDataStartOffset;
+        var startPosition = _metadata.Frames[frameIndex].ImageData.CompressedDataStartOffset;
 
         _ = _sourceStream.Seek(startPosition, SeekOrigin.Begin);
-#if NET8_0_OR_GREATER
-        await using var memoryStream = new MemoryStream(buffer);
-#else
-        using var memoryStream = new MemoryStream(buffer);
-#endif
-        await GifHelpers.CopyDataBlocksToStreamAsync(_sourceStream, memoryStream).ConfigureAwait(false);
+        var memoryStream = new MemoryStream(buffer);
+        try
+        {
+            await GifHelpers.CopyDataBlocksToStreamAsync(_sourceStream, memoryStream, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await memoryStream.DisposeAsync();
+        }
     }
 
     /// <summary>Reads a frame's compressed blocks and opens a stream that decodes them into palette indexes.</summary>
@@ -300,31 +249,40 @@ public abstract partial class Animator
     {
         var data = frame.ImageData;
         cancellationToken.ThrowIfCancellationRequested();
-        _ = _sourceStream.Seek(data!.CompressedDataStartOffset, SeekOrigin.Begin);
-#if NET8_0_OR_GREATER
-        await using (var ms = new MemoryStream(_indexStreamBuffer))
-#else
-        using (var ms = new MemoryStream(_indexStreamBuffer))
-#endif
+        _ = _sourceStream.Seek(data.CompressedDataStartOffset, SeekOrigin.Begin);
+        var ms = new MemoryStream(_indexStreamBuffer);
+        try
         {
             await GifHelpers.CopyDataBlocksToStreamAsync(_sourceStream, ms, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await ms.DisposeAsync();
         }
 
         return new LzwDecompressStream(_indexStreamBuffer, data.LzwMinimumCodeSize);
     }
 
     /// <summary>Decodes all frames into the in-memory cache of palette indexes.</summary>
+    /// <param name="cancellationToken">The token that disposing the animator cancels.</param>
     /// <returns>A task that completes when every frame has been decoded and stored.</returns>
-    private async Task LoadFrames()
+    /// <exception cref="OperationCanceledException">The animator is disposed during the load.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private Task LoadFrames(CancellationToken cancellationToken) => LoadUnlessCanceledAsync(DecodeFramesAsync, cancellationToken);
+
+    /// <summary>Decodes each frame in turn until the list ends or the token is canceled.</summary>
+    /// <param name="cancellationToken">A token that stops the work between and during reads.</param>
+    /// <returns>A task that completes when every frame has been decoded and stored.</returns>
+    private async Task DecodeFramesAsync(CancellationToken cancellationToken)
     {
         var biggestFrameSize = 0L;
-        for (var frameIndex = 0; frameIndex < _metadata.Frames!.Count; frameIndex++)
+        for (var frameIndex = 0; frameIndex < _metadata.Frames.Count; frameIndex++)
         {
-            var startPosition = _metadata.Frames![frameIndex].ImageData!.CompressedDataStartOffset;
+            var startPosition = _metadata.Frames[frameIndex].ImageData.CompressedDataStartOffset;
             var endPosition =
                 _metadata.Frames.Count == frameIndex + 1
                     ? _sourceStream.Length
-                    : _metadata.Frames![frameIndex + 1].ImageData!.CompressedDataStartOffset - 1;
+                    : _metadata.Frames[frameIndex + 1].ImageData.CompressedDataStartOffset - 1;
             biggestFrameSize = Math.Max(endPosition - startPosition, biggestFrameSize);
         }
 
@@ -333,36 +291,34 @@ public abstract partial class Animator
         {
             var frame = _metadata.Frames[frameIndex];
             var frameDesc = _metadata.Frames[frameIndex].Descriptor;
-            await GetIndexBytesAsync(frameIndex, indexCompressedBytes);
-#if NET8_0_OR_GREATER
-            await using var indexDecompressedStream = new LzwDecompressStream(
+            cancellationToken.ThrowIfCancellationRequested();
+            await GetIndexBytesAsync(frameIndex, indexCompressedBytes, cancellationToken);
+            var indexDecompressedStream = new LzwDecompressStream(
                 indexCompressedBytes,
-                frame.ImageData!.LzwMinimumCodeSize);
-#else
-            using var indexDecompressedStream = new LzwDecompressStream(
-                indexCompressedBytes,
-                frame.ImageData!.LzwMinimumCodeSize);
-#endif
-            _cachedFrameBytes![frameIndex] = new byte[frameDesc!.Width * frameDesc.Height];
+                frame.ImageData.LzwMinimumCodeSize);
+            try
+            {
+                _cachedFrameBytes![frameIndex] = new byte[frameDesc!.Width * frameDesc.Height];
 
-            await indexDecompressedStream.ReadAllAsync(
-                _cachedFrameBytes[frameIndex],
-                0,
-                frameDesc.Width * frameDesc.Height);
+                await indexDecompressedStream.ReadAllAsync(
+                    _cachedFrameBytes[frameIndex],
+                    0,
+                    frameDesc.Width * frameDesc.Height,
+                    cancellationToken);
+            }
+            finally
+            {
+                await indexDecompressedStream.DisposeAsync();
+            }
         }
     }
 
     /// <summary>Composes a frame over the existing canvas and marks the affected rectangle for redraw.</summary>
-    /// <param name="frameIndex">The zero-based frame index. A negative index does nothing.</param>
+    /// <param name="frameIndex">The zero-based frame index.</param>
     /// <param name="cancellationToken">A token that cancels reading a frame that is not cached.</param>
-    /// <returns>A task that completes when the frame is drawn or skipped.</returns>
+    /// <returns>A task that completes when the frame is drawn.</returns>
     private async Task RenderFrameAsync(int frameIndex, CancellationToken cancellationToken)
     {
-        if (frameIndex < 0)
-        {
-            return;
-        }
-
         var frame = _metadata.Frames![frameIndex];
         var desc = frame.Descriptor;
         var rect = GetFixedUpFrameRect(desc);
@@ -373,28 +329,36 @@ public abstract partial class Animator
             indexStream = await GetIndexStreamAsync(frame, cancellationToken);
         }
 
-#if NET6_0_OR_GREATER
-        await using (indexStream)
-#else
-        using (indexStream)
-#endif
-        using (_bitmap.LockInScope())
+        try
         {
-            UpdatePreviousFrame(frameIndex, frame);
-            var lineBuffer = new byte[(BgraBytesPerPixel * rect.Width)];
+            // The frame is read before the bitmap is locked: a locked bitmap that is read while this method is
+            // suspended blocks the UI thread for good.
+            var indexBuffer = await GetFrameIndexBufferAsync(frameIndex, frame, desc!, indexStream, cancellationToken);
+            using (_bitmap.LockInScope())
+            {
+                UpdatePreviousFrame(frameIndex, frame);
+                var lineBuffer = new byte[(BgraBytesPerPixel * rect.Width)];
 
-            var palette = _palettes[frameIndex];
-            var transparencyIndex = palette.TransparencyIndex ?? -1;
-            var rows = desc!.Interlace ? InterlacedRows(rect.Height) : NormalRows(rect.Height);
-            var indexBuffer = await GetFrameIndexBufferAsync(frameIndex, frame, desc, indexStream, cancellationToken);
+                var palette = _palettes[frameIndex];
+                var transparencyIndex = palette.TransparencyIndex ?? -1;
 
-            RenderFrameRows(desc, rect, rows, indexBuffer, lineBuffer, palette, transparencyIndex);
+                // The passes run over the whole frame, also over the rows that hang below the canvas.
+                var rows = desc!.Interlace ? GifInterlace.GetRows(desc.Height) : null;
 
-            _bitmap.AddDirtyRect(rect);
+                RenderFrameRows(desc, rect, rows, indexBuffer, lineBuffer, palette, transparencyIndex);
+
+                _bitmap.AddDirtyRect(rect);
+            }
+        }
+        finally
+        {
+            if (indexStream is not null)
+            {
+                await indexStream.DisposeAsync();
+            }
         }
 
-        _previousFrame = frame;
-        _previousFrameIndex = frameIndex;
+        _state = _state with { PreviousFrame = frame, PreviousFrameIndex = frameIndex };
     }
 
     /// <summary>Gets a frame's decoded palette indexes from the cache or the decoding stream.</summary>
@@ -425,7 +389,7 @@ public abstract partial class Animator
     /// <summary>Renders frame rows into the bitmap.</summary>
     /// <param name="desc">The frame descriptor.</param>
     /// <param name="rect">The frame rectangle.</param>
-    /// <param name="rows">The rows to render.</param>
+    /// <param name="rows">The display row of each stored row, or null when rows are stored from top to bottom.</param>
     /// <param name="indexBuffer">The index buffer.</param>
     /// <param name="lineBuffer">The line buffer.</param>
     /// <param name="palette">The GIF palette.</param>
@@ -433,15 +397,21 @@ public abstract partial class Animator
     private void RenderFrameRows(
         GifImageDescriptor desc,
         Int32Rect rect,
-        int[] rows,
+        int[]? rows,
         byte[] indexBuffer,
         byte[] lineBuffer,
         GifPalette palette,
         int transparencyIndex)
     {
-        for (var y = 0; y < rect.Height; y++)
+        for (var stored = 0; stored < desc.Height; stored++)
         {
-            var offset = ((desc.Top + rows[y]) * _stride) + (desc.Left * BgraBytesPerPixel);
+            var y = rows is null ? stored : rows[stored];
+            if (y >= rect.Height)
+            {
+                continue;
+            }
+
+            var offset = ((desc.Top + y) * _stride) + (desc.Left * BgraBytesPerPixel);
 
             if (transparencyIndex >= 0)
             {
@@ -450,7 +420,7 @@ public abstract partial class Animator
 
             for (var x = 0; x < rect.Width; x++)
             {
-                var index = indexBuffer[x + (y * desc.Width)];
+                var index = indexBuffer[x + (stored * desc.Width)];
                 if (index != transparencyIndex)
                 {
                     WriteColor(lineBuffer, palette[index], BgraBytesPerPixel * x);
@@ -466,9 +436,9 @@ public abstract partial class Animator
     /// <param name="frame">The frame.</param>
     private void UpdatePreviousFrame(int frameIndex, GifFrame frame)
     {
-        if (frameIndex < _previousFrameIndex)
+        if (frameIndex < _state.PreviousFrameIndex)
         {
-            ClearArea(_metadata.Header?.LogicalScreenDescriptor);
+            ClearArea(_metadata.Header.LogicalScreenDescriptor);
             return;
         }
 
@@ -479,8 +449,8 @@ public abstract partial class Animator
     private void RestorePreviousFrame()
     {
         CopyToBitmap(_previousBackBuffer, _bitmap, 0, _previousBackBuffer.Length);
-        var desc = _metadata.Header?.LogicalScreenDescriptor;
-        var rect = new Int32Rect(0, 0, desc!.Width, desc.Height);
+        var desc = _metadata.Header.LogicalScreenDescriptor;
+        var rect = new Int32Rect(0, 0, desc.Width, desc.Height);
         _bitmap.AddDirtyRect(rect);
     }
 
@@ -495,26 +465,25 @@ public abstract partial class Animator
             await _loadFramesDataTask;
         }
 
-        while (true)
+        // The timer says whether another frame follows.
+        var isPlaying = true;
+        while (isPlaying)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var timing = _timingManager.NextAsync(cancellationToken);
             var rendering = RenderFrameAsync(CurrentFrameIndex, cancellationToken);
             await Task.WhenAll(timing, rendering);
-            if (!await timing)
+            isPlaying = await timing;
+            if (isPlaying)
             {
-                break;
+                CurrentFrameIndex = (CurrentFrameIndex + 1) % FrameCount;
             }
-
-            CurrentFrameIndex = (CurrentFrameIndex + 1) % FrameCount;
         }
-    }
 
-    /// <summary>Forwards the timer's completion to the animation target.</summary>
-    /// <param name="sender">The timer that reported completion.</param>
-    /// <param name="e">The completion event data. The animator creates its own event data for listeners.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void TimingManagerCompleted(object? sender, EventArgs e) => OnAnimationCompleted();
+        // The last frame is on the bitmap by now.
+        cancellationToken.ThrowIfCancellationRequested();
+        OnAnimationCompleted();
+    }
 
     /// <summary>Maps GIF palette indexes to WPF colors for one frame.</summary>
     /// <param name="transparencyIndex">The index that leaves the previous pixel visible, or null if none.</param>

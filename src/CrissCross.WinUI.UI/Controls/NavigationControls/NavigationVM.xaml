@@ -3,7 +3,7 @@
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:controls="using:CrissCross.WinUI.UI.Controls"
 >
-  <DataTemplate x:Key="NavigationModelLeftTemplate">
+  <DataTemplate x:DataType="controls:NavigationModel" x:Key="NavigationModelLeftTemplate">
     <Grid Margin="0,3" HorizontalAlignment="{Binding IsExpanderHorizontalAlignment}" Visibility="{Binding Visibility}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="5" />
@@ -58,7 +58,7 @@
 
   <Style BasedOn="{StaticResource DefaultNavigationVMLeftStyle}" TargetType="controls:NavigationVMLeft" />
 
-  <DataTemplate x:Key="NavigationModelTopTemplate">
+  <DataTemplate x:DataType="controls:NavigationModel" x:Key="NavigationModelTopTemplate">
     <Grid Margin="3,0" HorizontalAlignment="{Binding IsExpanderHorizontalAlignment}" Visibility="{Binding Visibility}">
       <Grid.RowDefinitions>
         <RowDefinition Height="5" />

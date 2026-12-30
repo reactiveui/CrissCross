@@ -12,7 +12,10 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ui:AppBar">
-          <Grid x:Name="AppBarVisualRoot">
+          <Grid x:Name="BottomAppBar" Height="88" Visibility="Collapsed" Background="{TemplateBinding Background}">
+            <Grid.RenderTransform>
+              <TranslateTransform />
+            </Grid.RenderTransform>
             <VisualStateManager.VisualStateGroups>
               <VisualStateGroup x:Name="BarStates">
                 <VisualState x:Name="Hidden">
@@ -25,7 +28,7 @@
                       Duration="0:0:0.5"
                     />
                     <ObjectAnimationUsingKeyFrames Storyboard.TargetName="BottomAppBar" Storyboard.TargetProperty="Visibility">
-                      <DiscreteObjectKeyFrame KeyTime="0" Value="Visible" />
+                      <DiscreteObjectKeyFrame KeyTime="0:0:0" Value="Visible" />
                       <DiscreteObjectKeyFrame KeyTime="0:0:0.5" Value="Collapsed" />
                     </ObjectAnimationUsingKeyFrames>
                   </Storyboard>
@@ -44,16 +47,13 @@
                       </DoubleAnimation.EasingFunction>
                     </DoubleAnimation>
                     <ObjectAnimationUsingKeyFrames Storyboard.TargetName="BottomAppBar" Storyboard.TargetProperty="Visibility">
-                      <DiscreteObjectKeyFrame KeyTime="0" Value="Visible" />
+                      <DiscreteObjectKeyFrame KeyTime="0:0:0" Value="Visible" />
                     </ObjectAnimationUsingKeyFrames>
                   </Storyboard>
                 </VisualState>
               </VisualStateGroup>
             </VisualStateManager.VisualStateGroups>
-            <Grid x:Name="BottomAppBar" Height="88" Background="{TemplateBinding Background}" Visibility="Collapsed">
-              <Grid.RenderTransform>
-                <TranslateTransform />
-              </Grid.RenderTransform>
+            <Grid MinHeight="88">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />

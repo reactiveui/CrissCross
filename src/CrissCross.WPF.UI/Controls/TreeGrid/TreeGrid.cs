@@ -11,7 +11,7 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Provides a WPF selector with configurable headers for a tree grid.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class TreeGrid : System.Windows.Controls.Primitives.Selector
 {
     /// <summary>Property for <see cref="Headers"/>.</summary>
@@ -19,7 +19,17 @@ public class TreeGrid : System.Windows.Controls.Primitives.Selector
         nameof(Headers),
         typeof(ObservableCollection<TreeGridHeader>),
         typeof(TreeGrid),
-        new(new ObservableCollection<TreeGridHeader>(), OnHeadersChanged));
+        new(null, OnHeadersChanged));
+
+    /// <summary>Set once construction has given the grid its own header collection.</summary>
+    private readonly bool _constructed;
+
+    /// <summary>Initializes a new instance of the <see cref="TreeGrid"/> class with its own header collection.</summary>
+    public TreeGrid()
+    {
+        SetCurrentValue(HeadersProperty, new ObservableCollection<TreeGridHeader>());
+        _constructed = true;
+    }
 
     /// <summary>Gets or sets the collection of headers for the grid.</summary>
     [Bindable(true)]
@@ -28,10 +38,6 @@ public class TreeGrid : System.Windows.Controls.Primitives.Selector
         get => (GetValue(HeadersProperty) as ObservableCollection<TreeGridHeader>)!;
         set => SetValue(HeadersProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <summary>Lets a derived grid respond when the header collection is replaced.</summary>
     protected virtual void OnHeadersChanged() { }
@@ -44,7 +50,7 @@ public class TreeGrid : System.Windows.Controls.Primitives.Selector
     /// <param name="_">Unused event arguments required by the dependency property callback.</param>
     private static void OnHeadersChanged(DependencyObject d, DependencyPropertyChangedEventArgs _)
     {
-        if (d is not TreeGrid treeGrid)
+        if (d is not TreeGrid { _constructed: true } treeGrid)
         {
             return;
         }

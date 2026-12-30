@@ -6,6 +6,12 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 
+#if REACTIVE_SHIM
+using BooleanReplaySignal = ReactiveUI.Primitives.Reactive.Signals.ReplaySignal<bool>;
+#else
+using BooleanReplaySignal = ReactiveUI.Primitives.Signals.ReplaySignal<bool>;
+#endif
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive;
 #else
@@ -47,25 +53,20 @@ public static partial class ViewModelRoutedViewHostMixins
         hostKeys.Add(hostName!);
     }
 
-    /// <summary>Adds a dictionary value only when the key is absent.</summary>
+    /// <summary>Creates and adds a dictionary value only when the key is absent.</summary>
     /// <typeparam name="TValue">The dictionary value type.</typeparam>
     /// <param name="dictionary">The dictionary.</param>
     /// <param name="key">The dictionary key.</param>
-    /// <param name="value">The value to add.</param>
-#if NET6_0_OR_GREATER
-    private static void AddIfMissing<TValue>(Dictionary<string, TValue> dictionary, string key, TValue value) =>
-        _ = dictionary.TryAdd(key, value);
-#else
-    private static void AddIfMissing<TValue>(Dictionary<string, TValue> dictionary, string key, TValue value)
+    /// <param name="create">Creates the value to add.</param>
+    private static void AddIfMissing<TValue>(Dictionary<string, TValue> dictionary, string key, Func<TValue> create)
     {
-        if (dictionary.TryGetValue(key, out _))
+        if (dictionary.ContainsKey(key))
         {
             return;
         }
 
-        dictionary.Add(key, value);
+        dictionary.Add(key, create());
     }
-#endif
 
     /// <summary>Ensures the registered view host has a stable name.</summary>
     /// <param name="viewHost">The view host.</param>
@@ -103,9 +104,9 @@ public static partial class ViewModelRoutedViewHostMixins
                 }
 
                 NavigationHost[key] = viewHost;
-                AddIfMissing(WhenSetupSubjects, key, new(1));
-                AddIfMissing(CurrentViewDisposable, key, []);
-                AddIfMissing(ResultNavigating, key, new());
+                AddIfMissing(WhenSetupSubjects, key, static () => new BooleanReplaySignal(1));
+                AddIfMissing(CurrentViewDisposable, key, static () => new CompositeDisposable());
+                AddIfMissing(ResultNavigating, key, static () => new Signal<IViewModelNavigatingEventArgs>());
             }
         }
 

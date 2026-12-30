@@ -24,6 +24,9 @@ internal sealed class TestStore : IStore
     /// <summary>Gets the number of times that data was saved.</summary>
     internal int SaveCount { get; private set; }
 
+    /// <summary>Gets or sets the error that saving reports.</summary>
+    internal IOException? WriteFailure { get; set; }
+
     /// <inheritdoc />
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public IEnumerable<string> ListIds() => _data.Keys;
@@ -31,6 +34,11 @@ internal sealed class TestStore : IStore
     /// <inheritdoc />
     public void SetData(string id, IDictionary<string, object?> values)
     {
+        if (WriteFailure is not null)
+        {
+            throw WriteFailure;
+        }
+
         SaveCount++;
         _data[id] = new(values, StringComparer.Ordinal);
     }

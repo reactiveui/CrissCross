@@ -10,6 +10,7 @@ using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.Web.WebView2.Core;
 using Windows.UI;
 
@@ -71,6 +72,12 @@ public partial class NavigationWebView : ContentControl, IDisposable, IUseNaviga
     /// <summary>Stores the transition property subscription token.</summary>
     private readonly long _transitionsToken;
 
+    /// <summary>Stores the browser address subscription token.</summary>
+    private readonly long _sourceToken;
+
+    /// <summary>What changes while the address follows the browser.</summary>
+    private BrowserFollowState _state;
+
     /// <summary>Records whether cleanup has already started.</summary>
     private int _disposed;
 
@@ -84,6 +91,7 @@ public partial class NavigationWebView : ContentControl, IDisposable, IUseNaviga
         layoutRoot.Children.Add(NavigationFrame);
         base.Content = layoutRoot;
         _transitionsToken = RegisterPropertyChangedCallback(ContentTransitionsProperty, OnContentTransitionsChanged);
+        _sourceToken = _webBrowser.RegisterPropertyChangedCallback(WebView2.SourceProperty, OnBrowserSourceChanged);
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
@@ -107,7 +115,7 @@ public partial class NavigationWebView : ContentControl, IDisposable, IUseNaviga
         set => SetValue(ContentProperty, value);
     }
 
-    /// <summary>Gets or sets the browser address.</summary>
+    /// <summary>Gets or sets the browser address. It follows navigation inside the browser.</summary>
     public Uri? Source
     {
         get => (Uri?)GetValue(SourceProperty);
@@ -149,13 +157,16 @@ public partial class NavigationWebView : ContentControl, IDisposable, IUseNaviga
     public bool CanGoForward => _webBrowser.CanGoForward;
 
     /// <inheritdoc/>
-    string? IUseNavigation.Name => NavigationFrame.HostName;
+    string? IUseNavigation.Name => RouteName;
 
     /// <inheritdoc/>
-    string? IUseHostedNavigation.Name => NavigationFrame.HostName;
+    string? IUseHostedNavigation.Name => RouteName;
 
     /// <inheritdoc/>
-    string? ISetNavigation.Name => NavigationFrame.HostName;
+    string? ISetNavigation.Name => RouteName;
+
+    /// <summary>Gets the explicit name, XAML name, or per-instance fallback, before and after loading.</summary>
+    private string RouteName => RouteNames.Select(HostName, Name, NavigationFrame.Name);
 
     /// <summary>Navigates to the previous browser history entry.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -206,6 +217,61 @@ public partial class NavigationWebView : ContentControl, IDisposable, IUseNaviga
         GC.SuppressFinalize(this);
     }
 
+    /// <summary>Checks whether an element is the root of a visual tree, or anywhere under it.</summary>
+    /// <param name="element">The element.</param>
+    /// <param name="root">The root, or null when there is none.</param>
+    /// <returns>Whether it is.</returns>
+    internal static bool IsUnder(DependencyObject element, DependencyObject? root)
+    {
+        for (var current = root is null ? null : element; current is not null; current = VisualTreeHelper.GetParent(current))
+        {
+            if (current.Equals(root))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Releases what a browser that was unloaded no longer needs.</summary>
+    /// <param name="browser">The browser.</param>
+    internal static void ReleaseAfterUnload(NavigationWebView browser)
+    {
+        // When a control moves, the event for the old place can arrive after the control has loaded in the new one.
+        if (browser.IsLoaded)
+        {
+            return;
+        }
+
+        if (!browser.AutoDispose)
+        {
+            browser.NavigationFrame.Unregister();
+            return;
+        }
+
+        // The event for the old place can also arrive first. A control that has a parent may be about to load in the new place.
+        if (browser.Parent is not null && browser.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => DisposeIfRemoved(browser)))
+        {
+            return;
+        }
+
+        browser.Dispose();
+    }
+
+    /// <summary>Disposes a browser that did not go to a new place after it left its old one.</summary>
+    /// <param name="browser">The browser.</param>
+    internal static void DisposeIfRemoved(NavigationWebView browser)
+    {
+        // WinUI can run this before it raises Loaded for the new place. A control still under the root is waiting for it.
+        if (browser.IsLoaded || IsUnder(browser, browser.XamlRoot?.Content))
+        {
+            return;
+        }
+
+        browser.Dispose();
+    }
+
     /// <summary>Releases browser and navigation resources.</summary>
     /// <param name="disposing">Whether managed resources should be released.</param>
     protected virtual void Dispose(bool disposing)
@@ -218,6 +284,7 @@ public partial class NavigationWebView : ContentControl, IDisposable, IUseNaviga
         Loaded -= OnLoaded;
         Unloaded -= OnUnloaded;
         UnregisterPropertyChangedCallback(ContentTransitionsProperty, _transitionsToken);
+        _webBrowser.UnregisterPropertyChangedCallback(WebView2.SourceProperty, _sourceToken);
         NavigationFrame.Dispose();
         _webBrowser.Close();
     }
@@ -231,8 +298,16 @@ public partial class NavigationWebView : ContentControl, IDisposable, IUseNaviga
     /// <summary>Navigates the native browser to the new address.</summary>
     /// <param name="sender">The sender.</param>
     /// <param name="args">The args.</param>
-    private static void OnSourceChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args) =>
-        ((NavigationWebView)sender)._webBrowser.Source = (Uri)args.NewValue;
+    private static void OnSourceChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
+    {
+        var browser = (NavigationWebView)sender;
+        if (browser._state.IsFollowingBrowser)
+        {
+            return;
+        }
+
+        browser._webBrowser.Source = (Uri)args.NewValue;
+    }
 
     /// <summary>Updates the routed overlay host name.</summary>
     /// <param name="sender">The sender.</param>
@@ -265,48 +340,33 @@ public partial class NavigationWebView : ContentControl, IDisposable, IUseNaviga
     private void OnContentTransitionsChanged(DependencyObject sender, DependencyProperty property) =>
         NavigationFrame.SetValue(ViewModelRoutedViewHost.NavigationTransitionsProperty, ContentTransitions);
 
+    /// <summary>Copies the browser's address to <see cref="Source"/>, so that an earlier address can be set again.</summary>
+    /// <param name="sender">The sender.</param>
+    /// <param name="property">The property.</param>
+    private void OnBrowserSourceChanged(DependencyObject sender, DependencyProperty property)
+    {
+        _state = _state with { IsFollowingBrowser = true };
+        try
+        {
+            SetValue(SourceProperty, _webBrowser.Source);
+        }
+        finally
+        {
+            _state = _state with { IsFollowingBrowser = false };
+        }
+    }
+
     /// <summary>Registers the overlay when the control enters the visual tree.</summary>
     /// <param name="sender">The sender.</param>
     /// <param name="args">The args.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void OnLoaded(object sender, RoutedEventArgs args) => RegisterNavigationFrame();
 
-    /// <summary>Disposes the browser and overlay when automatic disposal is enabled.</summary>
+    /// <summary>Releases the browser when the control leaves the visual tree.</summary>
     /// <param name="sender">The sender.</param>
     /// <param name="args">The args.</param>
-    private void OnUnloaded(object sender, RoutedEventArgs args)
-    {
-        // When this control moves, the event for the old place can arrive after the control has loaded in the new one.
-        if (IsLoaded)
-        {
-            return;
-        }
-
-        if (!AutoDispose)
-        {
-            NavigationFrame.Unregister();
-            return;
-        }
-
-        // The event for the old place can also arrive first. A control that has a parent may be about to load in the new place.
-        if (Parent is not null && DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, DisposeIfUnloaded))
-        {
-            return;
-        }
-
-        Dispose();
-    }
-
-    /// <summary>Disposes the browser if it did not load again after it left its old place.</summary>
-    private void DisposeIfUnloaded()
-    {
-        if (IsLoaded)
-        {
-            return;
-        }
-
-        Dispose();
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnUnloaded(object sender, RoutedEventArgs args) => ReleaseAfterUnload(this);
 
     /// <summary>Registers or renames the overlay without replacing the browser or its history.</summary>
     private void RegisterNavigationFrame()
@@ -317,8 +377,7 @@ public partial class NavigationWebView : ContentControl, IDisposable, IUseNaviga
         }
 
         NavigationFrame.Unregister();
-        var requestedName = string.IsNullOrWhiteSpace(HostName) ? Name : HostName;
-        NavigationFrame.HostName = string.IsNullOrWhiteSpace(requestedName) ? NavigationFrame.Name : requestedName;
+        NavigationFrame.HostName = RouteName;
         this.SetMainNavigationHost(NavigationFrame);
     }
 }

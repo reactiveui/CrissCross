@@ -59,7 +59,7 @@ internal sealed class RichTextStoryAutomationPeer : ControlAutomationPeer, IValu
     /// <param name="region">The actual clipping region.</param>
     /// <param name="presenter">The story presenter.</param>
     /// <param name="details">The semantic identity and position details.</param>
-    private RichTextStoryAutomationPeer(RichTextBox editor, Control region, FormattedTextPresenter presenter, StoryDetails details)
+    private RichTextStoryAutomationPeer(RichTextBox editor, Control region, FormattedTextPresenter presenter, in StoryDetails details)
         : base(region)
     {
         _editor = editor;
@@ -88,12 +88,13 @@ internal sealed class RichTextStoryAutomationPeer : ControlAutomationPeer, IValu
     public void Invoke()
     {
         EnsureEnabled();
-        if (_role != AutomationControlType.Hyperlink || string.IsNullOrEmpty(_segment?.HyperlinkNavigationUri))
+        if (_role != AutomationControlType.Hyperlink)
         {
             throw new InvalidOperationException("This story element is not a hyperlink.");
         }
 
-        _editor.InvokeAutomationHyperlink(_segment.HyperlinkNavigationUri, _segment.HyperlinkTarget);
+        // Only a segment with an address is given the hyperlink role.
+        _editor.InvokeAutomationHyperlink(_segment!.HyperlinkNavigationUri!, _segment.HyperlinkTarget);
     }
 
     /// <inheritdoc/>
@@ -102,9 +103,6 @@ internal sealed class RichTextStoryAutomationPeer : ControlAutomationPeer, IValu
             || (providerType == typeof(IInvokeProvider) && _role != AutomationControlType.Hyperlink)
             ? null
             : base.GetProviderCore(providerType);
-
-    /// <inheritdoc/>
-    protected override AutomationControlType GetAutomationControlTypeCore() => _role;
 
     /// <inheritdoc/>
     protected override AutomationControlType GetControlTypeOverrideCore() => _role;
@@ -122,7 +120,7 @@ internal sealed class RichTextStoryAutomationPeer : ControlAutomationPeer, IValu
     protected override string GetNameCore() => _name;
 
     /// <inheritdoc/>
-    protected override string? GetHelpTextCore() => _role == AutomationControlType.Hyperlink ? _segment?.HyperlinkNavigationUri : null;
+    protected override string? GetHelpTextCore() => _role == AutomationControlType.Hyperlink ? _segment!.HyperlinkNavigationUri : null;
 
     /// <inheritdoc/>
     protected override string? GetItemStatusCore() => _cell is { } cell ? $"Spans {cell.RowSpan} rows and {cell.ColumnSpan} columns" : null;
@@ -260,7 +258,7 @@ internal sealed class RichTextStoryAutomationPeer : ControlAutomationPeer, IValu
     /// <returns>The cell's semantic children.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private List<AutomationPeer> CreateCellSegments(RichTextTableCell cell) =>
-        CreateSegments(cell.Segments, (_segment?.StartIndex ?? 0) + cell.StartIndex);
+        CreateSegments(cell.Segments, _segment!.StartIndex + cell.StartIndex);
 
     /// <summary>Creates semantic cells for a story table.</summary>
     /// <param name="table">The story table.</param>
@@ -332,7 +330,7 @@ internal sealed class RichTextStoryAutomationPeer : ControlAutomationPeer, IValu
     /// <param name="Role">The semantic control role.</param>
     /// <param name="Segment">The story-local segment.</param>
     /// <param name="Cell">The containing table cell.</param>
-    private sealed record StoryDetails(
+    private readonly record struct StoryDetails(
         string Identity,
         string Name,
         AutomationControlType Role,

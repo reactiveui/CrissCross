@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Buffers;
 using System.IO;
 using System.Runtime.CompilerServices;
 using CrissCross.Plot;
@@ -17,11 +18,29 @@ namespace CrissCross.Maui.Plot;
 [System.Diagnostics.DebuggerDisplay("MauiPlotMenu: {ContextMenuItems}")]
 public class MauiPlotMenu : IPlotMenu
 {
+    /// <summary>The title of a dialog that reports a failure.</summary>
+    private const string ErrorTitle = "Error";
+
     /// <summary>The zoom multiplier for the zoom-in action.</summary>
     private const double ZoomInFactor = 1.5;
 
     /// <summary>The zoom multiplier for the zoom-out action.</summary>
     private const double ZoomOutFactor = 0.5;
+
+    /// <summary>The last of the control characters, which start at zero.</summary>
+    private const char LastControlCharacter = '\u001F';
+
+    /// <summary>The printable characters that a Windows file name cannot contain, including both path separators.</summary>
+    private static readonly SearchValues<char> ForbiddenFileNameCharacters = SearchValues.Create("\"*/:<>?\\|");
+
+    /// <summary>The names that Windows reserves for devices.</summary>
+    private static readonly HashSet<string> DeviceNames =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
+        "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+        "COM0", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "COM\u00B9", "COM\u00B2", "COM\u00B3",
+        "LPT0", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9", "LPT\u00B9", "LPT\u00B2", "LPT\u00B3",
+    ];
 
     /// <summary>The plot control that owns this menu.</summary>
     private readonly MauiPlot _control;
@@ -52,32 +71,25 @@ public class MauiPlotMenu : IPlotMenu
     public List<ContextMenuItem> ContextMenuItems { get; set; } = [];
 
     /// <inheritdoc/>
-    public void Reset()
-    {
-        Clear();
-        ContextMenuItems.AddRange(GetDefaultContextMenuItems());
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Reset() => PlotMenuOperations.Reset(ContextMenuItems, GetDefaultContextMenuItems());
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Clear() => ContextMenuItems.Clear();
 
     /// <inheritdoc/>
-    public void Add(string label, Action<PlotModel> action)
-    {
-        ArgumentExceptionHelper.ThrowIfNull(action);
-        ContextMenuItems.Add(new() { Label = label, OnInvoke = action });
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Add(string label, Action<PlotModel> action) => PlotMenuOperations.Add(ContextMenuItems, label, action);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void AddSeparator() => ContextMenuItems.Add(new() { IsSeparator = true });
+    public void AddSeparator() => PlotMenuOperations.AddSeparator(ContextMenuItems);
 
     /// <inheritdoc/>
     public void ShowContextMenu(Pixel pixel)
     {
-        var plot = _control.GetPlotAtPixel(pixel);
-        if (plot is null || ContextMenuItems.Count == 0)
+        if (PlotMenuOperations.PlotForMenu(_control, ContextMenuItems.Count, pixel) is not { } plot)
         {
             return;
         }
@@ -123,11 +135,8 @@ public class MauiPlotMenu : IPlotMenu
 
     /// <summary>Autoscales the target plot and refreshes the control.</summary>
     /// <param name="plot">The plot to autoscale.</param>
-    public void Autoscale(PlotModel plot)
-    {
-        plot.Axes.AutoScale();
-        _control.Refresh();
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Autoscale(PlotModel plot) => PlotMenuOperations.Autoscale(_control, plot);
 
     /// <summary>Zooms the target plot in and refreshes the control.</summary>
     /// <param name="plot">The plot to zoom.</param>
@@ -154,46 +163,98 @@ public class MauiPlotMenu : IPlotMenu
             return;
         }
 
-        _ = ShowSaveDialogsAsync(plot, page, $"Plot_{_timeProvider.GetLocalNow():yyyyMMdd_HHmmss}");
+        _ = ShowSaveDialogsAsync(plot, page, GetDefaultFileName(_timeProvider.GetLocalNow()));
     }
 
+    /// <summary>Gets the name offered for a picture saved at a moment.</summary>
+    /// <param name="moment">The local time.</param>
+    /// <returns>The name, without an extension, dated by the Gregorian calendar on every machine.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static string GetDefaultFileName(DateTimeOffset moment) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Plot_{moment:yyyyMMdd_HHmmss}");
+
     /// <summary>Gets the file name for a picture.</summary>
-    /// <param name="requestedName">The name that the user typed.</param>
+    /// <param name="requestedName">A typed name that <see cref="GetFileNameError"/> accepts.</param>
     /// <param name="defaultName">The name to use when the user typed none.</param>
     /// <param name="extension">The extension of the chosen format, with its dot.</param>
     /// <returns>The file name.</returns>
     internal static string GetFileName(string? requestedName, string defaultName, string extension)
     {
-        var name = Path.GetFileName(requestedName);
-        if (string.IsNullOrWhiteSpace(name))
+        if (string.IsNullOrWhiteSpace(requestedName))
         {
             return defaultName + extension;
         }
 
         // Only the extension of a picture is replaced, because a name such as "Results 1.5" has a dot of its own.
-        return Path.GetExtension(name).ToUpperInvariant() is ".PNG" or ".JPG" or ".JPEG" or ".BMP" or ".WEBP" or ".SVG"
-            ? Path.ChangeExtension(name, extension)
-            : name + extension;
+        return Path.GetExtension(requestedName).ToUpperInvariant() is ".PNG" or ".JPG" or ".JPEG" or ".BMP" or ".WEBP" or ".SVG"
+            ? Path.ChangeExtension(requestedName, extension)
+            : requestedName + extension;
     }
+
+    /// <summary>Gets the reason a typed file name cannot be used.</summary>
+    /// <param name="requestedName">The name that the user typed.</param>
+    /// <returns>The reason, or <see langword="null"/> when the name can be used.</returns>
+    internal static string? GetFileNameError(string requestedName)
+    {
+        // A blank name is replaced by the default name.
+        if (string.IsNullOrWhiteSpace(requestedName))
+        {
+            return null;
+        }
+
+        // The rules are those of Windows on every platform, so a saved picture can be copied to a Windows computer.
+        var name = requestedName.AsSpan();
+        if (name.ContainsAnyInRange('\0', LastControlCharacter))
+        {
+            return "A file name cannot contain control characters.";
+        }
+
+        var forbidden = name.IndexOfAny(ForbiddenFileNameCharacters);
+        if (forbidden >= 0)
+        {
+            return $"A file name cannot contain '{name[forbidden]}'.";
+        }
+
+        // Windows treats a device name as the device even with an extension or spaces after it.
+        var dot = name.IndexOf('.');
+        var stem = (dot < 0 ? name : name[..dot]).TrimEnd(' ').ToString();
+        return DeviceNames.Contains(stem) ? $"Windows reserves the name '{stem}' for a device. Choose another name." : null;
+    }
+
+    /// <summary>Saves a picture of a plot under the name that the user typed.</summary>
+    /// <param name="plot">The plot to save.</param>
+    /// <param name="folder">The folder, which is created when it is missing.</param>
+    /// <param name="requestedName">The name that the user typed.</param>
+    /// <param name="defaultName">The name to use when the user typed none.</param>
+    /// <param name="extension">The extension of the chosen format, with its dot.</param>
+    /// <returns>The title and text of the message to show.</returns>
+    internal static DialogMessage SaveRequestedImage(PlotModel plot, string folder, string requestedName, string defaultName, string extension) =>
+        GetFileNameError(requestedName) is { } error
+            ? new(ErrorTitle, error)
+            : SaveImage(plot, folder, GetFileName(requestedName, defaultName, extension));
 
     /// <summary>Saves a picture of a plot, at the size it was last drawn, in the format of the file's extension.</summary>
     /// <param name="plot">The plot to save.</param>
     /// <param name="folder">The folder, which is created when it is missing.</param>
     /// <param name="fileName">The file name.</param>
     /// <returns>The title and text of the message to show.</returns>
-    internal static (string Title, string Message) SaveImage(PlotModel plot, string folder, string fileName)
+    internal static DialogMessage SaveImage(PlotModel plot, string folder, string fileName)
     {
         var filePath = Path.Combine(folder, fileName);
-        var renderSize = plot.RenderManager.LastRender.FigureRect.Size;
+        if (!DrawnPlotSize.TryGet(plot, out var width, out var height))
+        {
+            return new(ErrorTitle, DrawnPlotSize.NotDrawnSaveError);
+        }
+
         try
         {
             _ = Directory.CreateDirectory(folder);
-            _ = plot.Save(filePath, (int)renderSize.Width, (int)renderSize.Height);
-            return ("Success", $"Image saved to {filePath}");
+            _ = plot.Save(filePath, width, height);
+            return new("Success", $"Image saved to {filePath}");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
-            return ("Error", $"Image save failed: {exception.Message}");
+            return new(ErrorTitle, $"Image save failed: {exception.Message}");
         }
     }
 
@@ -202,7 +263,7 @@ public class MauiPlotMenu : IPlotMenu
     /// <param name="page">The page that displays dialogs.</param>
     /// <param name="defaultName">The file name to use when the user types none.</param>
     /// <returns>A task that completes after the dialogs are closed.</returns>
-    [ExcludeFromCodeCoverage(Justification = "MAUI only answers these dialogs when a real platform window shows them.")]
+    [ExcludeFromCodeCoverage]
     private static async Task ShowSaveDialogsAsync(PlotModel plot, Page page, string defaultName)
     {
         string[] formats = ["PNG Files .png", "JPEG Files .jpg", "BMP Files .bmp", "WebP Files .webp", "SVG Files .svg"];
@@ -219,7 +280,7 @@ public class MauiPlotMenu : IPlotMenu
         }
 
         var folder = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
-        var (title, message) = SaveImage(plot, folder, GetFileName(requestedName, defaultName, Path.GetExtension(selectedFormat)));
+        var (title, message) = SaveRequestedImage(plot, folder, requestedName, defaultName, Path.GetExtension(selectedFormat));
         await page.DisplayAlertAsync(title, message, "OK");
     }
 }

@@ -1,17 +1,22 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <TargetFrameworks>$(CrissCrossModernTargets)</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\CrissCross.Plot.Core\CrissCross.Plot.Core.csproj" />
-    <ProjectReference Include="..\..\CrissCross.SourceGenerators\CrissCross.SourceGenerators.csproj" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <Compile Include="..\CrissCross.Tests\PropertyCheck.cs" Link="PropertyCheck.cs" />
+    <Compile Include="..\CrissCross.Tests\SettingCheck.cs" Link="SettingCheck.cs" />
+    <Compile Include="..\CrissCross.Tests\ValidValues.cs" Link="ValidValues.cs" />
+    <Compile Include="..\Shared\Drawn\*.cs" LinkBase="Drawn" />
+    <Compile Include="..\Shared\Generators\*.cs" LinkBase="Generators" />
     <Using Include="TUnit.Core" />
     <Using Include="TUnit.Assertions" />
     <Using Include="TUnit.Assertions.Extensions" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Data\xkcd-rgb.txt" Link="xkcd-rgb.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

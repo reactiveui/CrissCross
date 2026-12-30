@@ -78,16 +78,33 @@ public readonly struct LinearRegression : IEquatable<LinearRegression>
 
     /// <summary>Initializes a new instance of the <see cref="LinearRegression"/> struct using evenly spaced X values.</summary>
     /// <param name="ys">The Y values.</param>
-    /// <param name="firstX">The X coordinate of the first value.</param>
-    /// <param name="xSpacing">The spacing between X values.</param>
     /// <exception cref="ArgumentException">Thrown when <c>xSpacing == 0</c>.</exception>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The optional defaults are retained for source and binary compatibility.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1305", Justification = "The parameter name is retained for named-argument compatibility.")]
-    public LinearRegression(double[] ys, double firstX = 0, double xSpacing = 1)
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public LinearRegression(double[] ys)
+        : this(ys, 0, 1)
     {
-        if (xSpacing == 0)
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="LinearRegression"/> struct using evenly spaced X values.</summary>
+    /// <param name="ys">The Y values.</param>
+    /// <param name="firstX">The X coordinate of the first value.</param>
+    /// <exception cref="ArgumentException">Thrown when <c>xSpacing == 0</c>.</exception>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public LinearRegression(double[] ys, double firstX)
+        : this(ys, firstX, 1)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="LinearRegression"/> struct using evenly spaced X values.</summary>
+    /// <param name="ys">The Y values.</param>
+    /// <param name="firstX">The X coordinate of the first value.</param>
+    /// <param name="spacingX">The spacing between X values.</param>
+    /// <exception cref="ArgumentException">Thrown when <c>xSpacing == 0</c>.</exception>
+    public LinearRegression(double[] ys, double firstX, double spacingX)
+    {
+        if (spacingX == 0)
         {
-            throw new ArgumentException($"{nameof(xSpacing)} cannot be zero");
+            throw new ArgumentException($"{nameof(spacingX)} cannot be zero");
         }
 
         if (ys.Length < 2)
@@ -95,7 +112,7 @@ public readonly struct LinearRegression : IEquatable<LinearRegression>
             throw new ArgumentException($"{nameof(ys)} must have at least 2 points");
         }
 
-        var xs = Generate.Consecutive(count: ys.Length, delta: xSpacing, first: firstX);
+        var xs = Generate.Consecutive(count: ys.Length, delta: spacingX, first: firstX);
         (Slope, Offset, Rsquared) = GetCoefficients(xs, ys);
     }
 
@@ -112,7 +129,7 @@ public readonly struct LinearRegression : IEquatable<LinearRegression>
     public string Formula => $"y = {Slope:0.###}x + {Offset:0.###}";
 
     /// <summary>Gets the formula and coefficient of determination.</summary>
-    public string FormulaWithRSquared => $"{Formula} (r²={Rsquared:0.###})";
+    public string FormulaWithRSquared => $"{Formula} (r\u00B2={Rsquared:0.###})"; // superscript two
 
     /// <summary>Determines whether two regression models are equal.</summary>
     /// <param name="left">The first model.</param>
@@ -150,8 +167,10 @@ public readonly struct LinearRegression : IEquatable<LinearRegression>
     /// <summary>Determines whether this model equals another model.</summary>
     /// <param name="other">The model to compare.</param>
     /// <returns><see langword="true"/> when all model coefficients match.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1473", Justification = "Exact equality is required for value equality to remain consistent with the hash code.")]
-    public bool Equals(LinearRegression other) => Slope.Equals(other.Slope) && Offset.Equals(other.Offset) && Rsquared.Equals(other.Rsquared);
+    public bool Equals(LinearRegression other) =>
+        ExactComparison.AreSameValue(Slope, other.Slope)
+        && ExactComparison.AreSameValue(Offset, other.Offset)
+        && ExactComparison.AreSameValue(Rsquared, other.Rsquared);
 
     /// <summary>Determines whether this model equals the specified object.</summary>
     /// <param name="obj">The object to compare.</param>
@@ -166,7 +185,7 @@ public readonly struct LinearRegression : IEquatable<LinearRegression>
     /// <param name="xs">The X values.</param>
     /// <param name="ys">The corresponding Y values.</param>
     /// <returns>The slope, offset, and coefficient of determination.</returns>
-    private static (double Slope, double Offset, double CoefficientOfDetermination) GetCoefficients(double[] xs, double[] ys)
+    private static RegressionCoefficients GetCoefficients(double[] xs, double[] ys)
     {
         double sumX = 0;
         double sumY = 0;
@@ -203,6 +222,6 @@ public readonly struct LinearRegression : IEquatable<LinearRegression>
         }
 
         var coefficientOfDetermination = 1 - (sumSquaredResidual / sumSquaredTotal);
-        return (slope, offset, coefficientOfDetermination);
+        return new(slope, offset, coefficientOfDetermination);
     }
 }

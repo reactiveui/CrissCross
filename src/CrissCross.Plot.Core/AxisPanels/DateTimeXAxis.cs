@@ -1,39 +1,37 @@
 // Copyright (c) ReactiveUI and Contributors. All rights reserved.
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
+using System.Runtime.CompilerServices;
 using CrissCross.Plot.TickGenerators;
 
 namespace CrissCross.Plot.AxisPanels;
 
-/// <summary>Represents a horizontal axis with date and time coordinates.</summary>
-public class DateTimeXAxis : XAxisBase
+/// <summary>A horizontal axis below the data whose positions are dates.</summary>
+[System.Diagnostics.DebuggerDisplay("DateTimeXAxis: {Edge}")]
+public partial class DateTimeXAxis : IXAxis, IStandardAxis
 {
-    /// <inheritdoc />
-    public override Edge Edge { get; } = Edge.Bottom;
-
-    /// <summary>Gets or sets the date/time tick generator for this axis.</summary>
-    /// <exception cref="ArgumentException">The assigned generator does not generate date/time ticks.</exception>
-    public override ITickGenerator TickGenerator
-    {
-        get => field;
-        set
-        {
-            if (value is not IDateTimeTickGenerator)
-            {
-                throw new ArgumentException($"Date axis must have a {nameof(ITickGenerator)} generator");
-            }
-
-            field = (IDateTimeTickGenerator)value;
-        }
-    }
-= new DateTimeAutomatic();
-
-    /// <summary>Converts dates to the coordinate values used by this axis.</summary>
-    /// <param name="dates">The dates to convert.</param>
-    /// <returns>The corresponding coordinate values.</returns>
-    /// <exception cref="InvalidOperationException">The operation is not valid in the current state.</exception>
-    public IEnumerable<double> ConvertToCoordinateSpace(IEnumerable<DateTime> dates) =>
+    /// <summary>Converts dates to positions on the axis.</summary>
+    /// <param name="dates">The dates.</param>
+    /// <returns>The positions.</returns>
+    /// <exception cref="InvalidOperationException">The tick generator is not one for dates.</exception>
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+    public IEnumerable<double> ConvertToCoordinateSpace(IEnumerable<DateTimeOffset> dates) =>
         TickGenerator is IDateTimeTickGenerator dateTickGenerator
             ? dateTickGenerator.ConvertToCoordinateSpace(dates)
             : throw new InvalidOperationException("Date axis configured with non-date tick generator");
+
+#if NET
+    /// <summary>Converts days to positions on the axis. Each day is placed at its start.</summary>
+    /// <param name="dates">The days.</param>
+    /// <returns>The positions.</returns>
+    /// <exception cref="InvalidOperationException">The tick generator is not one for dates.</exception>
+    public IEnumerable<double> ConvertToCoordinateSpace(IEnumerable<DateOnly> dates) =>
+        TickGenerator is IDateTimeTickGenerator dateTickGenerator
+            ? dateTickGenerator.ConvertToCoordinateSpace(dates)
+            : throw new InvalidOperationException("Date axis configured with non-date tick generator");
+#endif
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public float GetPixel(double position, PixelRect dataArea) => StandardAxisRules.GetHorizontalPixel(position, Min, Width, dataArea);
 }

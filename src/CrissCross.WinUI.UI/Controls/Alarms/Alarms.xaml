@@ -3,7 +3,7 @@
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:controls="using:CrissCross.WinUI.UI.Controls"
 >
-  <DataTemplate x:Key="AlarmItemTemplate">
+  <DataTemplate x:Key="AlarmItemTemplate" x:DataType="controls:AlarmItem">
     <controls:AlarmBanner
       Margin="0,0,0,8"
       AcknowledgeText="{Binding AcknowledgeText}"

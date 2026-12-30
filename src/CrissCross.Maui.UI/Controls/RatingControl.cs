@@ -2,6 +2,9 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
+
 #if REACTIVE_SHIM
 namespace CrissCross.Reactive.Maui.UI.Controls;
 #else
@@ -40,6 +43,9 @@ public class RatingControl : HorizontalStackLayout
         false,
         propertyChanged: static (view, _, _) => ((RatingControl)view).Refresh());
 
+    /// <summary>Initializes a new instance of the <see cref="RatingControl"/> class.</summary>
+    public RatingControl() => Refresh();
+
     /// <summary>Gets or sets the selected whole-star rating.</summary>
     public int Value
     {
@@ -77,32 +83,51 @@ public class RatingControl : HorizontalStackLayout
             return;
         }
 
-        Value = Math.Clamp(value, 0, Math.Max(MaxRating, 1));
-        if (ValueChangedCommand?.CanExecute(Value) != true)
-        {
-            return;
-        }
-
-        ValueChangedCommand.Execute(Value);
+        Value = ClampRating(value, MaxRating);
+        _ = CommandExecution.TryExecute(ValueChangedCommand, Value);
     }
+
+    /// <summary>Limits a rating to the stars that exist. There is always at least one star.</summary>
+    /// <param name="value">The requested rating.</param>
+    /// <param name="maxRating">The configured number of stars.</param>
+    /// <returns>A rating from zero to the number of stars.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static int ClampRating(int value, int maxRating) =>
+        (int)RatingScale.Limit(value, RatingScale.StarCount(maxRating));
 
     /// <summary>Rebuilds the native buttons from the current bindable-property snapshot.</summary>
     private void Refresh()
     {
-        Children.Clear();
-        var maximum = Math.Max(MaxRating, 1);
-        if (Value != Math.Clamp(Value, 0, maximum))
+        var maximum = RatingScale.StarCount(MaxRating);
+        var clamped = ClampRating(Value, MaxRating);
+        if (Value != clamped)
         {
-            Value = Math.Clamp(Value, 0, maximum);
+            Value = clamped;
             return;
         }
 
-        for (var index = 1; index <= maximum; index++)
+        // The buttons are kept while the number of stars stays the same, so a new rating only changes their text.
+        var describe = Children.Count != maximum;
+        while (Children.Count > maximum)
         {
-            var rating = index;
-            var button = new Button { Text = rating <= Value ? "★" : "☆", IsEnabled = !IsReadOnly, Command = new Command(() => SetRating(rating)), };
-            SemanticProperties.SetDescription(button, $"{rating} of {maximum} stars");
-            Children.Add(button);
+            Children.RemoveAt(Children.Count - 1);
+        }
+
+        while (Children.Count < maximum)
+        {
+            var rating = Children.Count + 1;
+            Children.Add(new Button { Command = new Command(() => SetRating(rating)) });
+        }
+
+        for (var index = 0; index < maximum; index++)
+        {
+            var button = (Button)Children[index];
+            button.Text = index < Value ? "\u2605" : "\u2606";
+            button.IsEnabled = !IsReadOnly;
+            if (describe)
+            {
+                SemanticProperties.SetDescription(button, $"{index + 1} of {maximum} stars");
+            }
         }
     }
 }

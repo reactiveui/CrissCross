@@ -9,11 +9,12 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Presents a consistent no-data, no-results, error, offline, or permission-required state.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 [TemplateVisualState(GroupName = "PrimaryActionStates", Name = "PrimaryAction")]
 [TemplateVisualState(GroupName = "PrimaryActionStates", Name = "NoPrimaryAction")]
 [TemplateVisualState(GroupName = "SecondaryActionStates", Name = "SecondaryAction")]
 [TemplateVisualState(GroupName = "SecondaryActionStates", Name = "NoSecondaryAction")]
+[Microsoft.UI.Xaml.Data.Bindable]
 public partial class EmptyState : Microsoft.UI.Xaml.Controls.ContentControl
 {
     /// <summary>Property for <see cref="Model"/>.</summary>
@@ -24,7 +25,7 @@ public partial class EmptyState : Microsoft.UI.Xaml.Controls.ContentControl
         new(null, static (d, _) => ((EmptyState)d).UpdateStates()));
 
     /// <summary>Initializes a new instance of the <see cref="EmptyState"/> class.</summary>
-    public EmptyState() => DefaultStyleKey = typeof(EmptyState);
+    public EmptyState() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(EmptyState));
 
     /// <summary>Gets or sets the empty-state model.</summary>
     public EmptyStateModel? Model
@@ -32,10 +33,6 @@ public partial class EmptyState : Microsoft.UI.Xaml.Controls.ContentControl
         get => (EmptyStateModel?)GetValue(ModelProperty);
         set => SetValue(ModelProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <inheritdoc />
     protected override void OnApplyTemplate()

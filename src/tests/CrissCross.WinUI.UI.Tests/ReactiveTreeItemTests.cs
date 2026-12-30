@@ -25,10 +25,17 @@ public sealed class ReactiveTreeItemTests
         root.AddChild(sibling);
 
         leaf.ExpandPath();
-        await Assert.That((root.IsExpanded, branch.IsExpanded, leaf.IsExpanded, sibling.IsExpanded)).IsEqualTo((true, true, true, false));
+        await Assert.That(new ExpandedNodesAndSibling(
+            root.IsExpanded,
+            branch.IsExpanded,
+            leaf.IsExpanded,
+            sibling.IsExpanded)).IsEqualTo(new (true, true, true, false));
 
         branch.CollapsePath();
-        await Assert.That((root.IsExpanded, branch.IsExpanded, leaf.IsExpanded)).IsEqualTo((false, false, true));
+        await Assert.That(new ExpandedNodes(
+            root.IsExpanded,
+            branch.IsExpanded,
+            leaf.IsExpanded)).IsEqualTo(new (false, false, true));
     }
 
     /// <summary>To show a node, only the nodes above it open.</summary>
@@ -40,7 +47,10 @@ public sealed class ReactiveTreeItemTests
 
         leaf.ExpandAncestors();
 
-        await Assert.That((root.IsExpanded, branch.IsExpanded, leaf.IsExpanded)).IsEqualTo((true, true, false));
+        await Assert.That(new ExpandedNodes(
+            root.IsExpanded,
+            branch.IsExpanded,
+            leaf.IsExpanded)).IsEqualTo(new (true, true, false));
     }
 
     /// <summary>A removed node takes its subtree along and no longer changes its old parent.</summary>
@@ -55,7 +65,7 @@ public sealed class ReactiveTreeItemTests
 
         await Assert.That(root.Children).IsEmpty();
         await Assert.That(branch.Children).Contains(leaf);
-        await Assert.That((root.IsExpanded, branch.IsExpanded)).IsEqualTo((false, true));
+        await Assert.That(new RootAndBranchExpansion(root.IsExpanded, branch.IsExpanded)).IsEqualTo(new (false, true));
     }
 
     /// <summary>A root has no parent to leave.</summary>
@@ -109,13 +119,13 @@ public sealed class ReactiveTreeItemTests
 
     /// <summary>Creates a root with a branch that has a leaf.</summary>
     /// <returns>The three nodes.</returns>
-    private static (TestTreeItem Root, TestTreeItem Branch, TestTreeItem Leaf) CreateTree()
+    private static RootBranchAndLeaf CreateTree()
     {
         var root = new TestTreeItem("root");
         var branch = new TestTreeItem("branch");
         var leaf = new TestTreeItem("leaf");
         root.AddChild(branch);
         branch.AddChild(leaf);
-        return (root, branch, leaf);
+        return new (root, branch, leaf);
     }
 }

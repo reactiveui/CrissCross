@@ -13,7 +13,7 @@ namespace CrissCross.WinUI.UI.Controls;
 /// <summary>Shows the content of a window on the themed window background, with message boxes in front of it.</summary>
 /// <remarks>A <see cref="Window"/> creates its own root. Style this type to change how all windows look.</remarks>
 [DebuggerDisplay("WindowChrome: {Title}")]
-public partial class WindowChrome : ContentControl
+public partial class WindowChrome : ContentControl, IWindowChrome
 {
     /// <summary>Property for <see cref="Title"/>.</summary>
     public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(
@@ -23,7 +23,7 @@ public partial class WindowChrome : ContentControl
         new(string.Empty));
 
     /// <summary>Initializes a new instance of the <see cref="WindowChrome"/> class.</summary>
-    public WindowChrome() => DefaultStyleKey = typeof(WindowChrome);
+    public WindowChrome() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(WindowChrome));
 
     /// <summary>Gets or sets the title of the window.</summary>
     public string Title
@@ -31,4 +31,7 @@ public partial class WindowChrome : ContentControl
         get => (string)GetValue(TitleProperty);
         set => SetValue(TitleProperty, value);
     }
+
+    /// <inheritdoc/>
+    ContentControl IWindowChrome.Element => this;
 }

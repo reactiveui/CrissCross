@@ -58,24 +58,23 @@ public class TreeViewViewModel : RxObject
         _ = Remove.Subscribe(_ => SelectedItem?.RemoveChild());
         var isAnimalOrPerson = Family.CurrentItems.FlattenAndSelect(rti =>
             rti.WhenAnyValue(static vs => vs.IsSelected)
-                .Select(x =>
-                    (
-                        x,
-                        rti switch
-                        {
-                            Person person => person.DisplayName,
-                            Pet pet => pet.DisplayName,
-                            _ => "NoName",
-                        })));
+                .Select(isSelected => new SelectionChange(
+                    isSelected,
+                    rti switch
+                    {
+                        Person person => person.DisplayName,
+                        Pet pet => pet.DisplayName,
+                        _ => "NoName",
+                    })));
         _ = isAnimalOrPerson.Subscribe(x =>
         {
-            if (x.x)
+            if (x.IsSelected)
             {
-                SelectedElement = x.Item2;
+                SelectedElement = x.Name;
             }
             else
             {
-                LastSelectedElement = x.Item2;
+                LastSelectedElement = x.Name;
             }
         });
     }
@@ -199,4 +198,9 @@ public class TreeViewViewModel : RxObject
         _ = clarence.DisposeWith(Disposables);
         return new([clifford, clarence]);
     }
+
+    /// <summary>A tree item that became selected, or lost its selection.</summary>
+    /// <param name="IsSelected">Whether the item is selected.</param>
+    /// <param name="Name">The name of the item.</param>
+    private readonly record struct SelectionChange(bool IsSelected, string? Name);
 }

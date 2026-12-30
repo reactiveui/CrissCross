@@ -8,6 +8,8 @@ using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls.Primitives;
 using Avalonia.Data;
+using CrissCross.ControlRules;
+
 #if REACTIVELIST_REACTIVE
 using CrissCross.Reactive.Avalonia.UI.Appearance;
 #else
@@ -63,7 +65,7 @@ public class ThemeSwitcher : TemplatedControl
     /// <summary>Initializes a new instance of the <see cref="ThemeSwitcher"/> class.</summary>
     public ThemeSwitcher()
     {
-        ApplyThemeCommand = new ThemeSwitcherCommand(ApplyChoice);
+        ApplyThemeCommand = new AlwaysAvailableCommand(ApplyChoice);
         CurrentState = CreateState();
     }
 
@@ -127,20 +129,15 @@ public class ThemeSwitcher : TemplatedControl
     {
         var themeService = ThemeService ?? new ThemeService();
         var selectedChoice = ParseChoice(choice);
-        SystemChoice = ToThemeChoice(themeService.GetSystemTheme());
+        SystemChoice = ThemeChoices.FromTheme(themeService.GetSystemTheme(), ApplicationTheme.Dark, ApplicationTheme.HighContrast);
         SelectedChoice = selectedChoice;
 
         var state = CreateState();
         CurrentState = state;
 
-        ApplyTheme(themeService, state.EffectiveChoice);
+        ApplyTheme(themeService, selectedChoice, state.EffectiveChoice);
 
-        if (ThemeChangedCommand?.CanExecute(selectedChoice) != true)
-        {
-            return;
-        }
-
-        ThemeChangedCommand.Execute(selectedChoice);
+        _ = CommandExecution.TryExecute(ThemeChangedCommand, selectedChoice);
     }
 
     /// <inheritdoc />
@@ -164,81 +161,17 @@ public class ThemeSwitcher : TemplatedControl
     /// <summary>Converts a command value to a theme choice.</summary>
     /// <param name="value">A theme choice or its name.</param>
     /// <returns>The matching choice, or <see cref="ThemeChoice.System"/> when the value cannot be read.</returns>
-    private static ThemeChoice ParseChoice(object? value)
-    {
-        if (value is ThemeChoice choice)
-        {
-            return choice;
-        }
-
-        return Enum.TryParse(
-            Convert.ToString(value, CultureInfo.InvariantCulture),
-            ignoreCase: true,
-            out ThemeChoice parsed)
-            ? parsed
-            : ThemeChoice.System;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ThemeChoice ParseChoice(object? value) => EnumText.ParseDefined(value, ThemeChoice.System);
 
     /// <summary>Asks the theme service to apply a theme.</summary>
     /// <param name="themeService">The theme service. Nothing happens when it is <see langword="null"/>.</param>
-    /// <param name="effectiveChoice">The theme to apply.</param>
-    private static void ApplyTheme(IThemeService? themeService, ThemeChoice effectiveChoice)
-    {
-        if (themeService is null)
-        {
-            return;
-        }
-
-        _ = themeService.SetTheme(ToApplicationTheme(effectiveChoice));
-    }
-
-    /// <summary>Converts a theme choice to an application theme.</summary>
-    /// <param name="choice">The theme choice.</param>
-    /// <returns>The dark or high contrast theme when chosen; otherwise, the light theme.</returns>
-    private static ApplicationTheme ToApplicationTheme(ThemeChoice choice) =>
-        choice switch
-        {
-            ThemeChoice.Dark => ApplicationTheme.Dark,
-            ThemeChoice.HighContrast => ApplicationTheme.HighContrast,
-            _ => ApplicationTheme.Light,
-        };
-
-    /// <summary>Converts an application theme to a theme choice.</summary>
-    /// <param name="theme">The application theme.</param>
-    /// <returns>The dark or high contrast choice when it matches; otherwise, the light choice.</returns>
-    private static ThemeChoice ToThemeChoice(ApplicationTheme theme) =>
-        theme switch
-        {
-            ApplicationTheme.Dark => ThemeChoice.Dark,
-            ApplicationTheme.HighContrast => ThemeChoice.HighContrast,
-            _ => ThemeChoice.Light,
-        };
-
-    /// <summary>A command that applies the theme choice passed as its parameter.</summary>
-    private sealed class ThemeSwitcherCommand : ICommand
-    {
-        /// <summary>The action that applies a theme choice.</summary>
-        private readonly Action<object?> _execute;
-
-        /// <summary>Initializes a new instance of the <see cref="ThemeSwitcherCommand"/> class.</summary>
-        /// <param name="execute">The action that applies a theme choice.</param>
-        public ThemeSwitcherCommand(Action<object?> execute) => _execute = execute;
-
-        /// <summary>Occurs after the command runs.</summary>
-        public event EventHandler? CanExecuteChanged;
-
-        /// <summary>Reports that the command can always run.</summary>
-        /// <param name="parameter">Not used.</param>
-        /// <returns>Always <c>true</c>.</returns>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool CanExecute(object? parameter) => true;
-
-        /// <summary>Applies the theme choice, then raises <see cref="CanExecuteChanged"/>.</summary>
-        /// <param name="parameter">A theme choice or its name.</param>
-        public void Execute(object? parameter)
-        {
-            _execute(parameter);
-            CanExecuteChanged?.Invoke(this, EventArgs.Empty);
-        }
-    }
+    /// <param name="selectedChoice">The choice of the user. The system choice applies the system theme.</param>
+    /// <param name="effectiveChoice">The theme to apply for an explicit choice.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void ApplyTheme(IThemeService themeService, ThemeChoice selectedChoice, ThemeChoice effectiveChoice) =>
+        _ = themeService.SetTheme(
+            selectedChoice == ThemeChoice.System
+                ? themeService.GetSystemTheme()
+                : ThemeChoices.ToTheme(effectiveChoice, ApplicationTheme.Light, ApplicationTheme.Dark, ApplicationTheme.HighContrast));
 }

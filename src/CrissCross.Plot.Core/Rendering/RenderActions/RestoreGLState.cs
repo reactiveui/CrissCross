@@ -7,17 +7,6 @@ namespace CrissCross.Plot.Rendering.RenderActions;
 public class RestoreGLState : IRenderAction
 {
     /// <inheritdoc/>
-    public void Render(RenderPack rp)
-    {
-        foreach (var plottable in rp.Plot.PlottableList)
-        {
-            if (plottable is not IPlottableGL glPlottable)
-            {
-                continue;
-            }
-
-            glPlottable.RestoreGLState();
-            break;
-        }
-    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void Render(RenderPack rp) => StoreGLState.FirstGL(rp.Plot.PlottableList)?.RestoreGLState();
 }

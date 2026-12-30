@@ -2,20 +2,23 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using NativeRadioButton = Microsoft.UI.Xaml.Controls.RadioButton;
+using System.Runtime.CompilerServices;
+using System.Windows.Input;
 
 #if REACTIVE_SHIM
 using CrissCross.Reactive.WinUI.UI.Controls;
+using RadioButton = CrissCross.Reactive.WinUI.UI.Controls.RadioButton;
 
 namespace CrissCross.Reactive.WinUI.UI.Tests;
 #else
 using CrissCross.WinUI.UI.Controls;
+using RadioButton = CrissCross.WinUI.UI.Controls.RadioButton;
 
 namespace CrissCross.WinUI.UI.Tests;
 #endif
 
 /// <summary>Checks the rules of <see cref="SegmentedControl"/>.</summary>
-public sealed class SegmentedControlTests
+public sealed partial class SegmentedControlTests
 {
     /// <summary>A segment is selected when its key is the selected key, with the same case.</summary>
     /// <param name="selectedKey">The selected key.</param>
@@ -40,75 +43,69 @@ public sealed class SegmentedControlTests
     public async Task IsSelected_IgnoresOtherItems(object? item, string? selectedKey) =>
         await Assert.That(SegmentedControl.IsSelected(item, selectedKey)).IsFalse();
 
-    /// <summary>Replacing shared state projects its items and key; clearing state retains the projection.</summary>
+    /// <summary>The segments follow the selected key, and checking a segment selects its key.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task SelectionState_ProjectsItemsAndRetainsThemWhenCleared()
+    public async Task Segments_FollowTheSelection()
     {
-        string? result = null;
-        await WinUiThread.Run(async () =>
+        const string first = "one";
+        const string second = "two";
+        var seen = string.Empty;
+        var own = new RadioButton { Content = "own" };
+        var control = new SegmentedControl();
+        await TestWindow.Show(control, async () =>
         {
-            var control = new SegmentedControl();
-            var state = new SegmentedSelectionState((SegmentItem[])[new("day", "Day"), new("week", "Week")], "week");
-            control.SelectionState = state;
-            await Assert.That(control.ItemsSource).IsSameReferenceAs(state.Items);
-            await Assert.That(control.SelectedKey).IsEqualTo("week");
-
+            SegmentItem[] segments = [new(first, "One"), new(second, "Two")];
+            control.SelectionState = new(segments, second);
+            _ = await TestWindow.WaitUntil(() => control.ContainerFromIndex(1) is RadioButton);
+            var before = Marks(control);
+            control.SelectedKey = first;
+            var moved = Marks(control);
+            control.SelectionChangedCommand = new IdleCommand();
+            ((RadioButton)control.ContainerFromIndex(1)).IsChecked = true;
+            var picked = control.SelectedKey;
             control.SelectionState = null;
-            await Assert.That(control.ItemsSource).IsSameReferenceAs(state.Items);
-            await Assert.That(control.SelectedKey).IsEqualTo("week");
-            result = control.SelectedKey;
+            control.ItemsSource = null;
+            control.Items.Add(own);
+            control.Items.Add("plain");
+            control.SelectedKey = "none";
+            seen = $"{before}|{moved}|{picked}|{control.SelectionState is null}";
         });
 
-        await Assert.That(result).IsEqualTo("week");
+        await Assert.That(seen).IsEqualTo("False True|True False|two|True");
     }
 
-    /// <summary>Realized segments reflect selection, enabled state, commands and checked changes.</summary>
-    /// <returns>The completion of the test.</returns>
-    [Test]
-    public async Task Segments_ProjectItemsAndUpdateSelection()
+    /// <summary>Gets which segments are checked.</summary>
+    /// <param name="control">The control.</param>
+    /// <returns>The marks.</returns>
+    private static string Marks(SegmentedControl control)
     {
-        string? result = null;
-        await WinUiThread.Run(async () =>
+        List<bool> marks = [];
+        for (var i = 0; i < control.Items.Count; i++)
         {
-            var first = new SegmentItem("day", "Day");
-            var second = new SegmentItem("week", "Week");
-            var disabled = new SegmentItem("month", "Month", false);
-            var initialCommand = new TestDataCommand();
-            var replacementCommand = new TestDataCommand();
-            var control = new SegmentedControl { SelectedKey = "day", SelectionChangedCommand = initialCommand };
-            control.Items.Add(first);
-            control.Items.Add(second);
-            control.Items.Add(disabled);
+            marks.Add(control.ContainerFromIndex(i) is RadioButton { IsChecked: true });
+        }
 
-            await TestWindow.Show(control, async () =>
-            {
-                const int MonthIndex = 2;
-                await Assert.That(await TestWindow.WaitUntil(() => control.ContainerFromIndex(MonthIndex) is NativeRadioButton)).IsTrue();
-                var day = (NativeRadioButton)control.ContainerFromIndex(0);
-                var week = (NativeRadioButton)control.ContainerFromIndex(1);
-                var month = (NativeRadioButton)control.ContainerFromIndex(MonthIndex);
-                await Assert.That(day.Tag).IsSameReferenceAs(first);
-                await Assert.That(day.Content).IsEqualTo("Day");
-                await Assert.That(day.CommandParameter).IsEqualTo("day");
-                await Assert.That(day.Command).IsSameReferenceAs(initialCommand);
-                await Assert.That(day.IsChecked == true).IsTrue();
-                await Assert.That(week.IsChecked == false).IsTrue();
-                await Assert.That(month.IsEnabled).IsFalse();
+        return string.Join(" ", marks);
+    }
 
-                control.SelectedKey = "week";
-                await Assert.That(day.IsChecked == false).IsTrue();
-                await Assert.That(week.IsChecked == true).IsTrue();
-                control.SelectionChangedCommand = replacementCommand;
-                await Assert.That(day.Command).IsSameReferenceAs(replacementCommand);
-                await Assert.That(week.Command).IsSameReferenceAs(replacementCommand);
-                day.IsChecked = true;
-                await Assert.That(control.SelectedKey).IsEqualTo("day");
-                await Assert.That(week.IsChecked == false).IsTrue();
-            });
-            result = control.SelectedKey;
-        });
+    /// <summary>A command that does nothing.</summary>
+    private sealed class IdleCommand : ICommand
+    {
+        /// <inheritdoc />
+        public event EventHandler? CanExecuteChanged
+        {
+            add { }
+            remove { }
+        }
 
-        await Assert.That(result).IsEqualTo("day");
+        /// <inheritdoc />
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public bool CanExecute(object? parameter) => true;
+
+        /// <inheritdoc />
+        public void Execute(object? parameter)
+        {
+        }
     }
 }

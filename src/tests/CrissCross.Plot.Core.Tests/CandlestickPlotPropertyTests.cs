@@ -3,13 +3,15 @@
 // See the LICENSE file in the project root for full license information.
 
 using CrissCross.Plot.Plottables;
+using CrissCross.Tests;
 using CsCheck;
 using SkiaSharp;
+using static CrissCross.Plot.Core.Tests.PlottableMeasureCases;
 
 namespace CrissCross.Plot.Core.Tests;
 
 /// <summary>Checks candles and price bars are measured, found and drawn, in any order and on reversed axes.</summary>
-public sealed class CandlestickPlotPropertyTests
+public sealed partial class CandlestickPlotPropertyTests
 {
     /// <summary>The width and height of the picture.</summary>
     private const int Size = 200;
@@ -28,12 +30,18 @@ public sealed class CandlestickPlotPropertyTests
 
     /// <summary>Makes candles that each last a day, on different days in any order.</summary>
     private static readonly Gen<OHLC[]> Candles =
-        Gen.Select(Gen.Int[0, 60], Gen.Int[0, 20], Gen.Int[0, 20], Gen.Int[0, 20]).Array[1, 12].Select(static days =>
+        Gen.Select(Gen.Int[0, 60], Gen.Int[0, 20], Gen.Int[0, 20], Gen.Int[0, 20], Drawn.Of).Array[1, 12].Select(static days =>
         {
             Dictionary<int, OHLC> candles = [];
             foreach (var (day, open, close, wick) in days)
             {
-                candles[day] = new(Price + open, Price + Math.Max(open, close) + wick, Price + Math.Min(open, close) - wick, Price + close, DateTime.FromOADate(FirstDate + day), TimeSpan.FromDays(1));
+                candles[day] = new(
+                    Price + open,
+                    Price + Math.Max(open, close) + wick,
+                    Price + Math.Min(open, close) - wick,
+                    Price + close,
+                    DateTime.FromOADate(FirstDate + day),
+                    TimeSpan.FromDays(1));
             }
 
             OHLC[] unique = [.. candles.Values];
@@ -44,8 +52,9 @@ public sealed class CandlestickPlotPropertyTests
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
     public async Task Limits_FitEveryCandle() =>
-        await Assert.That(static () => Gen.Select(Candles, Gen.Bool).Sample(static (candles, isSequential) =>
+        await Assert.That(static () => Gen.Select(Candles, Gen.Bool, Drawn.Of).Sample(static input =>
         {
+            var (candles, isSequential) = input;
             var centers = GetCenters(candles, isSequential);
             var (low, high) = GetPrices(candles, centers, double.NegativeInfinity, double.PositiveInfinity);
             var range = CoordinateRange.Extrema(centers);
@@ -53,7 +62,8 @@ public sealed class CandlestickPlotPropertyTests
             using var plot = new Plot();
             var candlestick = plot.Add.Candlestick(candles);
             var bars = plot.Add.OHLC([.. candles]);
-            (candlestick.Sequential, bars.Sequential) = (isSequential, isSequential);
+            candlestick.Sequential = isSequential;
+            bars.Sequential = isSequential;
             return candlestick.GetAxisLimits() == expected && bars.GetAxisLimits() == expected;
         })).ThrowsNothing();
 
@@ -61,8 +71,9 @@ public sealed class CandlestickPlotPropertyTests
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
     public async Task NearestCandle_IsTheClosest() =>
-        await Assert.That(static () => Gen.Select(Candles, Gen.Bool, Gen.Double[-3, 63]).Sample(static (candles, isSequential, offset) =>
+        await Assert.That(static () => Gen.Select(Candles, Gen.Bool, Gen.Double[-3, 63], Drawn.Of).Sample(static input =>
         {
+            var (candles, isSequential, offset) = input;
             var x = isSequential ? offset : FirstDate + offset;
             var centers = GetCenters(candles, isSequential);
             using var plot = new Plot();
@@ -80,8 +91,9 @@ public sealed class CandlestickPlotPropertyTests
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
     public async Task PriceRange_ComesFromTheView() =>
-        await Assert.That(static () => Gen.Select(Candles, Gen.Bool, Gen.Int[-3, 63], Gen.Int[-3, 63]).Sample(static (candles, isSequential, start, end) =>
+        await Assert.That(static () => Gen.Select(Candles, Gen.Bool, Gen.Int[-3, 63], Gen.Int[-3, 63], Drawn.Of).Sample(static input =>
         {
+            var (candles, isSequential, start, end) = input;
             var origin = isSequential ? 0 : FirstDate;
             using var plot = new Plot();
             var candlestick = plot.Add.Candlestick(candles);
@@ -132,7 +144,8 @@ public sealed class CandlestickPlotPropertyTests
         var bars = plot.Add.OHLC([]);
         foreach (var isSequential in new[] { false, true })
         {
-            (candlestick.Sequential, bars.Sequential) = (isSequential, isSequential);
+            candlestick.Sequential = isSequential;
+            bars.Sequential = isSequential;
             plot.DrawLayout();
             await Assert.That(candlestick.GetAxisLimits()).IsEqualTo(AxisLimits.NoLimits);
             await Assert.That(bars.GetAxisLimits()).IsEqualTo(AxisLimits.NoLimits);
@@ -154,6 +167,72 @@ public sealed class CandlestickPlotPropertyTests
         await Assert.That(candlestick.FallingFillStyle.Color).IsEqualTo(Colors.Blue);
     }
 
+    /// <summary>Checks a candle and an OHLC bar are as wide as their symbol width, from the low to the high.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task CandlestickPlot_AndOhlcPlot_AreAsWideAsTheirSymbolWidth()
+    {
+        var checks = PropertyCheck.HoldsForSlowRule(Gen.Select(Gen.Int[1, 8], PlottableMeasureCases.Length, PlottableMeasureCases.Length, Gen.Bool, Drawn.Of), static input =>
+        {
+            var (width, high, low, rising) = input;
+            var (open, close) = rising ? Drawn.Of(-low, high) : Drawn.Of(high, -low);
+            OHLC price = new(open, high, -low, close, DateTime.UnixEpoch, TimeSpan.FromDays(1));
+            List<OHLC> prices = [price];
+            using var candles = Picture.Blank();
+            using var bars = Picture.Blank();
+            var candle = candles.Add.Candlestick(prices);
+            candle.Sequential = true;
+            candle.SymbolWidth = width;
+            candle.RisingColor = PlottableMeasureCases.Ink;
+            candle.FallingColor = PlottableMeasureCases.Other;
+            var ohlc = bars.Add.OHLC(prices);
+            ohlc.Sequential = true;
+            ohlc.SymbolWidth = width;
+            ohlc.RisingStyle.Color = PlottableMeasureCases.Ink;
+            ohlc.FallingStyle.Color = PlottableMeasureCases.Other;
+
+            var expected = rising ? PlottableMeasureCases.Ink : PlottableMeasureCases.Other;
+            return Fits(Picture.Of(candles).Find(expected)) && Fits(Picture.Of(bars).Find(expected))
+                && Listed(candle).Length == 0 && Listed(ohlc).Length == 0
+                && candle.Data.GetOHLCs()[0].Equals(price)
+                && candle.GetAxisLimits().Equals(ohlc.GetAxisLimits())
+                && candle.GetAxisLimits().Bottom <= -low && candle.GetAxisLimits().Top >= high;
+
+            bool Fits(Drawn<int, int, int, int, int> ink) =>
+                ink.First > 0
+                && Math.Abs(ink.Third - ink.Second - (width * Picture.Unit)) <= PlottableMeasureCases.Rounding + 1
+                && Math.Abs(ink.Fifth - ink.Fourth - ((high + low) * Picture.Unit)) <= PlottableMeasureCases.Rounding + 1;
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks the wick of a candle is drawn with the line style of its direction.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task CandlestickPlot_DrawsWicksInTheLineStyleOfTheirDirection()
+    {
+        var checks = PropertyCheck.HoldsForSlowRule(Gen.Select(Gen.Int[1, 3], Gen.Bool, Drawn.Of), static input =>
+        {
+            var (body, rising) = input;
+            OHLC price = new(rising ? -body : body, PlottableSettingDrawingCases.Span, -PlottableSettingDrawingCases.Span, rising ? body : -body, DateTime.UnixEpoch, TimeSpan.FromDays(1));
+            List<OHLC> prices = [price];
+            using var plot = Picture.Blank();
+            var candle = plot.Add.Candlestick(prices);
+            candle.Sequential = true;
+            candle.RisingFillStyle.Color = Colors.Black;
+            candle.FallingFillStyle.Color = Colors.Black;
+            candle.RisingLineStyle.Color = PlottableSettingDrawingCases.Ink;
+            candle.FallingLineStyle.Color = PlottableSettingDrawingCases.Other;
+            candle.RisingLineStyle.Width = PlottableSettingDrawingCases.Thick;
+            candle.FallingLineStyle.Width = PlottableSettingDrawingCases.Thick;
+
+            return Picture.Of(plot).Shows(0, PlottableSettingDrawingCases.Span - 1, rising ? PlottableSettingDrawingCases.Ink : PlottableSettingDrawingCases.Other);
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
     /// <summary>Gets the horizontal position of each candle.</summary>
     /// <param name="candles">The candles.</param>
     /// <param name="isSequential">Whether candles are placed by their order.</param>
@@ -163,7 +242,7 @@ public sealed class CandlestickPlotPropertyTests
         var centers = new double[candles.Length];
         for (var i = 0; i < centers.Length; i++)
         {
-            centers[i] = isSequential ? i : candles[i].DateTime.ToOADate();
+            centers[i] = isSequential ? i : candles[i].DateTime.DateTime.ToOADate();
         }
 
         return centers;
@@ -175,9 +254,10 @@ public sealed class CandlestickPlotPropertyTests
     /// <param name="start">The start of the part.</param>
     /// <param name="end">The end of the part.</param>
     /// <returns>The lowest and highest price. The lowest is above the highest when there are no candles.</returns>
-    private static (double Low, double High) GetPrices(OHLC[] candles, double[] centers, double start, double end)
+    private static Drawn<double, double> GetPrices(OHLC[] candles, double[] centers, double start, double end)
     {
-        var (low, high) = (double.PositiveInfinity, double.NegativeInfinity);
+        var low = double.PositiveInfinity;
+        var high = double.NegativeInfinity;
         for (var i = 0; i < candles.Length; i++)
         {
             if (centers[i] + Half < start || centers[i] - Half > end)
@@ -189,7 +269,7 @@ public sealed class CandlestickPlotPropertyTests
             high = Math.Max(high, candles[i].High);
         }
 
-        return (low, high);
+        return new(low, high);
     }
 
     /// <summary>Draws a plot and checks the color at the candles' starting price.</summary>

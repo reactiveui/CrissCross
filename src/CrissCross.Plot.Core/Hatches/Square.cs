@@ -19,7 +19,7 @@ public class Square : IHatch
     private const float ShaderScale = 0.5F;
 
     /// <summary>The reusable square bitmap.</summary>
-    private static readonly SKBitmap _bmp = CreateBitmap();
+    private static readonly SKBitmap _bmp = HatchTile.CreateRectangleMask(TileSize, TileSize, [new(0, 0, SquareSize, SquareSize)]);
 
     /// <summary>Creates the shader for this hatch pattern.</summary>
     /// <param name="backgroundColor">The background color.</param>
@@ -27,24 +27,6 @@ public class Square : IHatch
     /// <param name="rect">The plot rectangle.</param>
     /// <returns>The tiled square shader.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public SKShader GetShader(Color backgroundColor, Color hatchColor, PixelRect rect) => SKShader.CreateBitmap(
-            _bmp,
-            SKShaderTileMode.Repeat,
-            SKShaderTileMode.Repeat,
-            SKMatrix.CreateScale(ShaderScale, ShaderScale))
-                .WithColorFilter(Drawing.GetMaskColorFilter(hatchColor, backgroundColor));
-
-    /// <summary>Creates the bitmap containing the square pattern.</summary>
-    /// <returns>The square bitmap.</returns>
-    private static SKBitmap CreateBitmap()
-    {
-        var bitmap = new SKBitmap(TileSize, TileSize);
-        using var paint = new SKPaint { Color = Colors.White.ToSKColor() };
-        using var canvas = new SKCanvas(bitmap);
-
-        canvas.Clear(Colors.Black.ToSKColor());
-        canvas.DrawRect(new(0, 0, SquareSize, SquareSize), paint);
-
-        return bitmap;
-    }
+    public SKShader GetShader(Color backgroundColor, Color hatchColor, PixelRect rect) =>
+        HatchTile.CreateShader(_bmp, SKMatrix.CreateScale(ShaderScale, ShaderScale), hatchColor, backgroundColor);
 }

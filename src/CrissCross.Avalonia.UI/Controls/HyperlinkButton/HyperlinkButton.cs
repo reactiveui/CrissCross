@@ -3,7 +3,9 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using Avalonia;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -13,7 +15,7 @@ namespace CrissCross.Avalonia.UI.Controls;
 
 /// <summary>Button that opens a URL in a web browser.</summary>
 [System.Diagnostics.DebuggerDisplay("HyperlinkButton: {NavigateUri}")]
-public class HyperlinkButton : global::Avalonia.Controls.Button
+public class HyperlinkButton : global::Avalonia.Controls.Button, IHyperlinkControl
 {
     /// <summary>Property for <see cref="NavigateUri"/>.</summary>
     public static readonly StyledProperty<string> NavigateUriProperty = AvaloniaProperty.Register<
@@ -28,28 +30,17 @@ public class HyperlinkButton : global::Avalonia.Controls.Button
         set => SetValue(NavigateUriProperty, value);
     }
 
+    /// <summary>Opens an absolute address with the program the system has for it. Anything else is left alone.</summary>
+    /// <param name="navigateUri">The address.</param>
+    /// <param name="launch">Starts the program.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Open(string navigateUri, Func<ProcessStartInfo, Process?> launch) =>
+        LinkStart.Open(navigateUri, startInfo => _ = launch(startInfo), "CrissCross.Avalonia.UI.HyperlinkButton");
+
     /// <summary>Called when a <see cref="T:Avalonia.Controls.Button" /> is clicked.</summary>
     protected override void OnClick()
     {
         base.OnClick();
-        if (string.IsNullOrEmpty(NavigateUri))
-        {
-            return;
-        }
-
-        try
-        {
-            Debug.WriteLine(
-                $"INFO | HyperlinkButton clicked, with href: {NavigateUri}",
-                "CrissCross.Avalonia.UI.HyperlinkButton");
-
-            ProcessStartInfo processStartInfo = new(new Uri(NavigateUri).AbsoluteUri) { UseShellExecute = true };
-
-            _ = Process.Start(processStartInfo);
-        }
-        catch (Exception e)
-        {
-            Debug.WriteLine(e);
-        }
+        Open(NavigateUri, Process.Start);
     }
 }

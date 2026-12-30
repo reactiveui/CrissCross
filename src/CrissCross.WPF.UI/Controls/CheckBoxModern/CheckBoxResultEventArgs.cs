@@ -9,7 +9,7 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Check Box Result.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class CheckBoxResultEventArgs : EventArgs
 {
     /// <summary>Initializes a new instance of the <see cref="CheckBoxResultEventArgs"/> class.</summary>
@@ -31,8 +31,4 @@ public class CheckBoxResultEventArgs : EventArgs
     /// <summary>Gets or sets a value indicating whether [user clicked].</summary>
     /// <value><c>true</c> if [user clicked]; otherwise, <c>false</c>.</value>
     public bool UserClicked { get; set; }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

@@ -25,7 +25,7 @@ namespace CrissCross.WinUI.UI.Controls;
 [TemplateVisualState(Name = "Clock24", GroupName = "ClockStates")]
 [TemplateVisualState(Name = "HeaderVisible", GroupName = "HeaderStates")]
 [TemplateVisualState(Name = "HeaderHidden", GroupName = "HeaderStates")]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public partial class TimePicker : ButtonBase
 {
     /// <summary>Property for <see cref="Header"/>.</summary>
@@ -48,13 +48,6 @@ public partial class TimePicker : ButtonBase
         typeof(TimeSpan?),
         typeof(TimePicker),
         new(null, static (d, e) => ((TimePicker)d).OnSelectedTimeChanged((TimeSpan?)e.NewValue)));
-
-    /// <summary>Property for <see cref="MinuteIncrement"/>.</summary>
-    public static readonly DependencyProperty MinuteIncrementProperty = DependencyProperty.Register(
-        nameof(MinuteIncrement),
-        typeof(int),
-        typeof(TimePicker),
-        new(1));
 
     /// <summary>Property for <see cref="ClockIdentifier"/>.</summary>
     public static readonly DependencyProperty ClockIdentifierProperty = DependencyProperty.Register(
@@ -90,91 +83,43 @@ public partial class TimePicker : ButtonBase
     /// <summary>The largest step between minutes.</summary>
     private const int MaximumIncrement = 59;
 
-    /// <summary>The list of hours and minutes, created when it first opens.</summary>
-    private TimePickerFlyout? _flyout;
-
-    /// <summary>The hour text in the current template.</summary>
-    private NativeTextBlock? _hour;
-
-    /// <summary>The minute text in the current template.</summary>
-    private NativeTextBlock? _minute;
-
-    /// <summary>The AM or PM text in the current template.</summary>
-    private NativeTextBlock? _period;
+    /// <summary>The values that change.</summary>
+    private TimePickerState _state;
 
     /// <summary>Initializes a new instance of the <see cref="TimePicker"/> class.</summary>
     public TimePicker()
     {
-        DefaultStyleKey = typeof(TimePicker);
-        Click += static (sender, _) => ((TimePicker)sender).OpenFlyout();
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(TimePicker));
+        Click += OnPickerClicked;
         IsEnabledChanged += static (sender, _) => ((TimePicker)sender).UpdateCommonState();
-        _ = RegisterPropertyChangedCallback(IsPressedProperty, static (d, _) => ((TimePicker)d).UpdateCommonState());
-        _ = RegisterPropertyChangedCallback(IsPointerOverProperty, static (d, _) => ((TimePicker)d).UpdateCommonState());
+        DependencyPropertyChangedCallback pointerChanged = OnPointerStateChanged;
+        _ = RegisterPropertyChangedCallback(IsPressedProperty, pointerChanged);
+        _ = RegisterPropertyChangedCallback(IsPointerOverProperty, pointerChanged);
     }
 
-    /// <summary>Gets or sets the content for the control's header.</summary>
-    public object? Header
-    {
-        get => GetValue(HeaderProperty);
-        set => SetValue(HeaderProperty, value);
-    }
-
-    /// <summary>Gets or sets the time currently set in the time picker. It follows <see cref="SelectedTime"/>.</summary>
-    /// <value>The time of day. The default is midnight. It keeps the last time when the selection is empty.</value>
-    public TimeSpan Time
-    {
-        get => (TimeSpan)GetValue(TimeProperty);
-        set => SetValue(TimeProperty, value);
-    }
-
-    /// <summary>Gets or sets the time currently selected in the time picker, or null when nothing is selected.</summary>
-    public TimeSpan? SelectedTime
-    {
-        get => (TimeSpan?)GetValue(SelectedTimeProperty);
-        set => SetValue(SelectedTimeProperty, value);
-    }
-
-    /// <summary>
-    /// Gets or sets a value that indicates the time increments shown in the minute picker.
-    /// For example, 15 specifies that the TimePicker minute control displays only the choices 00, 15, 30, 45.
-    /// </summary>
-    public int MinuteIncrement
-    {
-        get => (int)GetValue(MinuteIncrementProperty);
-        set => SetValue(MinuteIncrementProperty, value);
-    }
-
-    /// <summary>Gets or sets the clock system to use.</summary>
-    public ClockIdentifier ClockIdentifier
-    {
-        get => (ClockIdentifier)GetValue(ClockIdentifierProperty);
-        set => SetValue(ClockIdentifierProperty, value);
-    }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <summary>Gets the list of hours and minutes, or <see langword="null"/> before it first opens.</summary>
+    internal TimePickerFlyout? Flyout => _state.Flyout;
 
     /// <summary>Formats a time for the three columns of the button.</summary>
     /// <param name="time">The time, or <see langword="null"/> when nothing is selected.</param>
     /// <param name="clock">The clock system.</param>
     /// <returns>The hour, the minute and the half of the day. Without a time, these are the names of the columns.</returns>
-    internal static (string Hour, string Minute, string Period) Format(TimeSpan? time, ClockIdentifier clock)
+    internal static TimeText Format(TimeSpan? time, ClockIdentifier clock)
     {
         if (time is not { } value)
         {
-            return ("hour", "minute", "AM");
+            return new("hour", "minute", "AM");
         }
 
         var minute = value.Minutes.ToString("00", CultureInfo.CurrentCulture);
         var period = value.Hours < HoursInPeriod ? "AM" : "PM";
         if (clock == ClockIdentifier.Clock24Hour)
         {
-            return (value.Hours.ToString(CultureInfo.CurrentCulture), minute, period);
+            return new(value.Hours.ToString(CultureInfo.CurrentCulture), minute, period);
         }
 
         var hour = value.Hours % HoursInPeriod;
-        return ((hour == 0 ? HoursInPeriod : hour).ToString(CultureInfo.CurrentCulture), minute, period);
+        return new((hour == 0 ? HoursInPeriod : hour).ToString(CultureInfo.CurrentCulture), minute, period);
     }
 
     /// <summary>Gets the name that the system uses for a clock.</summary>
@@ -209,17 +154,43 @@ public partial class TimePicker : ButtonBase
         return isPointerOver ? PointerOverState : NormalState;
     }
 
+    /// <summary>Opens the list of hours and minutes at the current time.</summary>
+    internal void OpenFlyout()
+    {
+        if (_state.Flyout is null)
+        {
+            TimePickerFlyout? flyout = new() { Placement = FlyoutPlacementMode.Bottom };
+            _state = _state with { Flyout = flyout };
+            _state.Flyout.TimePicked += (_, args) => SelectedTime = args.NewTime;
+        }
+
+        _state.Flyout.ClockIdentifier = GetSystemClock(ClockIdentifier);
+        _state.Flyout.MinuteIncrement = LimitIncrement(MinuteIncrement);
+        _state.Flyout.Time = Time;
+        _state.Flyout.ShowAt(this);
+    }
+
     /// <inheritdoc />
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        _hour = GetTemplateChild(HourPart) as NativeTextBlock;
-        _minute = GetTemplateChild(MinutePart) as NativeTextBlock;
-        _period = GetTemplateChild(PeriodPart) as NativeTextBlock;
+        _state = _state with
+        {
+            Hour = GetTemplateChild(HourPart) as NativeTextBlock,
+            Minute = GetTemplateChild(MinutePart) as NativeTextBlock,
+            Period = GetTemplateChild(PeriodPart) as NativeTextBlock,
+        };
         UpdateClock();
         UpdateHeaderState();
         UpdateCommonState();
     }
+
+    /// <summary>Follows a pointer that moves over or presses the button.</summary>
+    /// <param name="d">The picker.</param>
+    /// <param name="property">The pointer property. The callback does not use it.</param>
+    [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void OnPointerStateChanged(DependencyObject d, DependencyProperty property) => ((TimePicker)d).UpdateCommonState();
 
     /// <summary>Copies a new selection to <see cref="Time"/> and shows it.</summary>
     /// <param name="time">The new selection.</param>
@@ -233,28 +204,20 @@ public partial class TimePicker : ButtonBase
         UpdateText();
     }
 
-    /// <summary>Opens the list of hours and minutes at the current time.</summary>
-    private void OpenFlyout()
-    {
-        if (_flyout is null)
-        {
-            _flyout = new() { Placement = FlyoutPlacementMode.Bottom };
-            _flyout.TimePicked += (_, args) => SelectedTime = args.NewTime;
-        }
-
-        _flyout.ClockIdentifier = GetSystemClock(ClockIdentifier);
-        _flyout.MinuteIncrement = LimitIncrement(MinuteIncrement);
-        _flyout.Time = Time;
-        _flyout.ShowAt(this);
-    }
+    /// <summary>Opens the list when the button is clicked.</summary>
+    /// <param name="sender">The picker.</param>
+    /// <param name="e">The click data. The handler does not use it.</param>
+    [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnPickerClicked(object sender, RoutedEventArgs e) => OpenFlyout();
 
     /// <summary>Shows the current time in the template.</summary>
     private void UpdateText()
     {
         var (hour, minute, period) = Format(SelectedTime, ClockIdentifier);
-        _hour?.Text = hour;
-        _minute?.Text = minute;
-        _period?.Text = period;
+        _state.Hour?.Text = hour;
+        _state.Minute?.Text = minute;
+        _state.Period?.Text = period;
     }
 
     /// <summary>Shows the columns and the hours of the current clock.</summary>

@@ -18,7 +18,7 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Handles the template, the pointer and the reading of the gauge.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public sealed partial class CircularGauge
 {
     /// <summary>The name of the pointer path in the gauge template.</summary>
@@ -42,29 +42,8 @@ public sealed partial class CircularGauge
     /// <summary>Moves the pivot of the pointer to the dial center.</summary>
     private readonly TranslateTransform _pointerTranslation = new();
 
-    /// <summary>The timer that checks whether the reading changes. It is null before the first use.</summary>
-    private DispatcherQueueTimer? _detectionTimer;
-
-    /// <summary>The number of checks in a row that found the same reading.</summary>
-    private int _unchangedChecks;
-
-    /// <summary>Indicates whether the reading changed since the last check.</summary>
-    private bool _hasReadingChanged;
-
-    /// <summary>Indicates whether the gauge ever received a reading. The range light stays off until then.</summary>
-    private bool _hasReading;
-
-    /// <summary>The angle to which the pointer points or moves.</summary>
-    private double _pointerAngle;
-
-    /// <summary>The running pointer animation, or null if the pointer rests.</summary>
-    private Storyboard? _pointerStoryboard;
-
-    /// <summary>The template light whose color shows the reading's range.</summary>
-    private Ellipse? _lightIndicator;
-
-    /// <summary>The template grid that receives the scale and range elements.</summary>
-    private Microsoft.UI.Xaml.Controls.Grid? _rootGrid;
+    /// <summary>The values that change.</summary>
+    private CircularGaugeState _state;
 
     /// <summary>Initializes a new instance of the <see cref="CircularGauge"/> class.</summary>
     public CircularGauge()
@@ -73,10 +52,6 @@ public sealed partial class CircularGauge
         Loaded += OnWindowChanged;
         Unloaded += OnWindowChanged;
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <summary>Moves the pointer to the new reading, limited to the scale range.</summary>
     /// <param name="e">The property change data. The new value must be a double.</param>
@@ -93,8 +68,11 @@ public sealed partial class CircularGauge
         base.OnApplyTemplate();
         RemoveElements(_scaleElements);
         RemoveElements(_rangeElements);
-        _rootGrid = GetTemplateChild("LayoutRoot") as Microsoft.UI.Xaml.Controls.Grid;
-        _lightIndicator = GetTemplateChild("RangeIndicatorLight") as Ellipse;
+        _state = _state with
+        {
+            RootGrid = GetTemplateChild("LayoutRoot") as Microsoft.UI.Xaml.Controls.Grid,
+            LightIndicator = GetTemplateChild("RangeIndicatorLight") as Ellipse,
+        };
         if (GetTemplateChild(Pointer) is UIElement pointer)
         {
             var transform = new TransformGroup();
@@ -123,18 +101,14 @@ public sealed partial class CircularGauge
     /// <param name="e">The property change data.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void OnScalePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
-        (d as CircularGauge)?.RefreshDialRange();
+        ((CircularGauge)d).RefreshDialRange();
 
     /// <summary>Redraws the ranges and updates the light when a range setting changes.</summary>
     /// <param name="d">The gauge.</param>
     /// <param name="e">The property change data.</param>
     private static void OnRangePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is not CircularGauge gauge)
-        {
-            return;
-        }
-
+        var gauge = (CircularGauge)d;
         gauge.RefreshRangeIndicator();
         gauge.UpdateLight();
     }
@@ -144,11 +118,7 @@ public sealed partial class CircularGauge
     /// <param name="e">The property change data.</param>
     private static void OnDialPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is not CircularGauge gauge)
-        {
-            return;
-        }
-
+        var gauge = (CircularGauge)d;
         gauge.RefreshDialRange();
         gauge.RefreshRangeIndicator();
         gauge.MovePointer(gauge.ScaleStartAngle + gauge.GetSweepOffset(gauge.Value));
@@ -159,27 +129,23 @@ public sealed partial class CircularGauge
     /// <param name="e">The property change data.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void OnPointerLengthPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
-        (d as CircularGauge)?.UpdatePointerTranslation();
+        ((CircularGauge)d).UpdatePointerTranslation();
 
     /// <summary>Formats the reading again when the number of decimal places changes.</summary>
     /// <param name="d">The gauge.</param>
     /// <param name="e">The property change data.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void OnDecimalsPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
-        (d as CircularGauge)?.UpdateValueText();
+        ((CircularGauge)d).UpdateValueText();
 
     /// <summary>Records a reading change for detection, and updates the text and the pointer.</summary>
     /// <param name="d">The gauge whose reading changed.</param>
     /// <param name="e">The property change data containing the new reading.</param>
     private static void OnValuePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is not CircularGauge gauge)
-        {
-            return;
-        }
-
-        gauge._hasReading = true;
-        gauge._hasReadingChanged = true;
+        var gauge = (CircularGauge)d;
+        gauge._state = gauge._state with { HasReading = true };
+        gauge._state = gauge._state with { HasReadingChanged = true };
         gauge.UpdateValueText();
         gauge.OnValueChanged(e);
     }
@@ -189,7 +155,7 @@ public sealed partial class CircularGauge
     /// <param name="e">The property change data containing the new detection setting.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void OnDetectValueOrErrorPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
-        (d as CircularGauge)?.UpdateDetection();
+        ((CircularGauge)d).UpdateDetection();
 
     /// <summary>Runs the reading checks only while the gauge is in a window, so that the timer does not keep it alive.</summary>
     /// <param name="sender">The gauge.</param>
@@ -213,14 +179,14 @@ public sealed partial class CircularGauge
     /// <param name="angle">The angle in degrees.</param>
     private void SetPointer(double angle)
     {
-        if (_pointerStoryboard is { } storyboard)
+        if (_state.PointerStoryboard is { } storyboard)
         {
-            _pointerStoryboard = null;
+            _state = _state with { PointerStoryboard = null };
             storyboard.Completed -= OnPointerArrived;
             storyboard.Stop();
         }
 
-        _pointerAngle = angle;
+        _state = _state with { PointerAngle = angle };
         _pointerRotation.Angle = angle;
     }
 
@@ -228,12 +194,12 @@ public sealed partial class CircularGauge
     /// <param name="angle">The target angle in degrees.</param>
     private void MovePointer(double angle)
     {
-        if (_rootGrid is null)
+        if (_state.RootGrid is null)
         {
             return;
         }
 
-        var from = _pointerAngle;
+        var from = _state.PointerAngle;
         if (DoubleComparison.AreClose(angle, from))
         {
             UpdateLight();
@@ -241,14 +207,14 @@ public sealed partial class CircularGauge
         }
 
         SetPointer(from);
-        _pointerAngle = angle;
+        _state = _state with { PointerAngle = angle };
         var animation = new DoubleAnimation { From = from, To = angle, Duration = new(GaugeGeometry.GetPointerDuration(from, angle)) };
         Storyboard.SetTarget(animation, _pointerRotation);
         Storyboard.SetTargetProperty(animation, nameof(RotateTransform.Angle));
         var storyboard = new Storyboard();
         storyboard.Children.Add(animation);
         storyboard.Completed += OnPointerArrived;
-        _pointerStoryboard = storyboard;
+        _state = _state with { PointerStoryboard = storyboard };
         storyboard.Begin();
     }
 
@@ -257,20 +223,20 @@ public sealed partial class CircularGauge
     /// <param name="e">The event data.</param>
     private void OnPointerArrived(object? sender, object e)
     {
-        SetPointer(_pointerAngle);
+        SetPointer(_state.PointerAngle);
         UpdateLight();
     }
 
     /// <summary>Gives the range light the color of the range that holds the reading, unless the pointer still moves.</summary>
     private void UpdateLight()
     {
-        if (_lightIndicator is null || !_hasReading || _pointerStoryboard is not null)
+        if (_state.LightIndicator is null || !_state.HasReading || _state.PointerStoryboard is not null)
         {
             return;
         }
 
         var optimalRange = GaugeGeometry.GetOptimalRange(MinValue, MaxValue, OptimalRangeStartValue, OptimalRangeEndValue);
-        _lightIndicator.Fill = CreateLightBrush(
+        _state.LightIndicator.Fill = CreateLightBrush(
             GaugeGeometry.GetRange(Value, optimalRange) switch
             {
                 GaugeRange.Above => AboveOptimalRangeColor,
@@ -284,19 +250,20 @@ public sealed partial class CircularGauge
     {
         if (!DetectValueOrError || !IsLoaded)
         {
-            _detectionTimer?.Stop();
+            _state.DetectionTimer?.Stop();
             return;
         }
 
-        if (_detectionTimer is null)
+        if (_state.DetectionTimer is null)
         {
-            _detectionTimer = DispatcherQueue.CreateTimer();
-            _detectionTimer.Interval = TimeSpan.FromMilliseconds(DetectionIntervalMilliseconds);
-            _detectionTimer.Tick += OnDetectionTick;
+            var detectionTimer = DispatcherQueue.CreateTimer();
+            _state = _state with { DetectionTimer = detectionTimer };
+            _state.DetectionTimer.Interval = TimeSpan.FromMilliseconds(DetectionIntervalMilliseconds);
+            _state.DetectionTimer.Tick += OnDetectionTick;
         }
 
-        _unchangedChecks = 0;
-        _detectionTimer.Start();
+        _state = _state with { UnchangedChecks = 0 };
+        _state.DetectionTimer.Start();
     }
 
     /// <summary>Shows an error when the reading has not changed for too long, and hides it after a change.</summary>
@@ -304,9 +271,8 @@ public sealed partial class CircularGauge
     /// <param name="args">The event data.</param>
     private void OnDetectionTick(DispatcherQueueTimer sender, object args)
     {
-        var (unchangedChecks, isError) = GaugeGeometry.CheckReading(_hasReadingChanged, _unchangedChecks, DetectionTimeOut);
-        _unchangedChecks = unchangedChecks;
-        _hasReadingChanged = false;
+        var (unchangedChecks, isError) = GaugeGeometry.CheckReading(_state.HasReadingChanged, _state.UnchangedChecks, DetectionTimeOut);
+        _state = _state with { UnchangedChecks = unchangedChecks, HasReadingChanged = false };
         if (isError is not { } showError)
         {
             return;

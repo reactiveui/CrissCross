@@ -1,0 +1,94 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\ReactiveShim.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsWindowsOnlyTestProject>true</IsWindowsOnlyTestProject>
+    <TargetFrameworks>$(CrissCrossWindowsTargets)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>CrissCross.Reactive.WPF.UI.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <Import Project="..\Shared\WpfUiThreadTests.props" />
+
+  <ItemGroup>
+    <!-- These tests change state that the whole process shares, so only one runs at a time. -->
+    <AssemblyAttribute Include="TUnit.Core.NotInParallelAttribute" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\CrissCross.WPF.UI.Serial.Tests\*.cs" Link="%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.UI.Serial.Tests\GenericRoots\*.cs" LinkBase="GenericRoots" />
+    <Page Include="..\CrissCross.WPF.UI.Serial.Tests\GenericRoots\*.xaml" LinkBase="GenericRoots" />
+    <Compile Include="..\Shared\SerialControls\*.cs" Link="Shared\SerialControls\%(Filename).cs" />
+    <Compile Include="..\Shared\SerialCommon\*.cs" Link="Shared\SerialCommon\%(Filename).cs" />
+    <Compile Include="@(WpfUiThreadTest)" Link="Shared\UiThread\%(Filename).cs" />
+    <Compile Include="..\CrissCross.Tests\SettingCheck.cs;..\CrissCross.Tests\ValidValues.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\Shared\Generators\*.cs" LinkBase="Generators" />
+    <Compile Include="..\Shared\Drawn\*.cs" LinkBase="Drawn" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\ButtonHint.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\ExposedAutoSuggestBox.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\ExposedCommonButton.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\ExposedCommonRepeatButton.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\ExposedCommonToggleButton.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\ExposedContentPresenter.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\ExposedGridView.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\ExposedItemsControl.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\ExposedNavigationView.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\ExposedNavigationViewItem.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\ExposedWrapPanel.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\ForgetfulJournal.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\LoopbackServer.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\ObjectValues.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\TemplateProbe.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\UiProperty.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\UiValues.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\UiWait.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\Shared\Color\StateChanges.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\Shared\Color\StateMember.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\Shared\Common\RecordingNavigationHost.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\Shared\Controls\ActionObserver.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\Shared\Controls\AttributedModel.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\Shared\Controls\DayModel.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\Shared\Controls\DerivedTrackedModel.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\Shared\Controls\ExposedAnimator.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\Shared\Controls\ExposedAnimatorMixins.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\Shared\Controls\ExposedBreadcrumbBar.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\Shared\Controls\ExposedContentDialog.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\Shared\Controls\ExposedSnackbar.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\Shared\Controls\ExposedSnackbarPresenter.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\Shared\Controls\LibraryName.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\Shared\Controls\NamedTreeItem.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\Shared\Controls\SelfConfiguringModel.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\Shared\Controls\StateValues.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\Shared\Controls\TestAnimation.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\Shared\Controls\TwoIdentitiesModel.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\Shared\Gif\GifBuilder.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\Shared\Gif\GifCompressor.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\Shared\Tracking\MemoryStore.cs" Link="Fixtures\%(Filename).cs" />
+    <Compile Include="..\Shared\Tracking\TrackedModel.cs" Link="Fixtures\%(Filename).cs" />
+    <ProjectReference Include="..\..\CrissCross.WPF.UI.Reactive\CrissCross.WPF.UI.Reactive.csproj" />
+    <Using Include="TUnit.Core" />
+    <Using Include="TUnit.Assertions" />
+    <Using Include="TUnit.Assertions.Extensions" />
+  </ItemGroup>
+
+  <Target Name="DeduplicateBindingAnalyzers" BeforeTargets="CoreCompile" AfterTargets="ReactiveUIBindingSelectAnalyzerSlot">
+    <ItemGroup>
+      <Analyzer Remove="@(Analyzer)" Condition="$([System.String]::Copy('%(Analyzer.Identity)').Replace('\', '/').Contains('/reactiveui.binding.reactive/')) and ('%(Analyzer.Filename)' == 'ReactiveUI.Binding.SourceGenerators' or '%(Analyzer.Filename)' == 'ReactiveUI.Binding.Analyzer')" />
+    </ItemGroup>
+  </Target>
+
+  <ItemGroup>
+    <Compile Include="..\CrissCross.WPF.UI.Tests\WpfUiTestExecutor.cs" Link="Executors\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\WpfUiThreadShutdownAttribute.cs" Link="Executors\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\TestPageRegistrations.cs" Link="Executors\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.UI.Tests\WpfUiTestExecutor.Application.cs" Link="Executors\%(Filename)%(Extension)" />
+    <AssemblyAttribute Include="CrissCross.Reactive.WPF.UI.Tests.WpfUiThreadShutdownAttribute" />
+    <AssemblyAttribute Include="TUnit.Core.Executors.TestExecutorAttribute&lt;CrissCross.Reactive.WPF.UI.Tests.WpfUiTestExecutor&gt;" />
+  </ItemGroup>
+
+</Project>
+

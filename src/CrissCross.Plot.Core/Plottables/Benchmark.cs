@@ -1,13 +1,12 @@
 // Copyright (c) ReactiveUI and Contributors. All rights reserved.
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
-using System.Runtime.CompilerServices;
 
 namespace CrissCross.Plot.Plottables;
 
 /// <summary>Renders the elapsed rendering time and approximate frame rate.</summary>
 [System.Diagnostics.DebuggerDisplay("Benchmark: {IsVisible}")]
-public class Benchmark : LabelStyleProperties, IPlottable
+public partial class Benchmark : IHasLabel, IPlottable
 {
     /// <summary>The number of milliseconds in one second.</summary>
     private const double MillisecondsPerSecond = 1e3;
@@ -31,7 +30,7 @@ public class Benchmark : LabelStyleProperties, IPlottable
     public IEnumerable<LegendItem> LegendItems => LegendItem.None;
 
     /// <summary>Gets or sets the style used to render the benchmark text.</summary>
-    public override LabelStyle LabelStyle { get; set; } = new()
+    public virtual LabelStyle LabelStyle { get; set; } = new()
     {
         FontName = Fonts.Monospace,
         Alignment = Alignment.LowerLeft,
@@ -40,11 +39,6 @@ public class Benchmark : LabelStyleProperties, IPlottable
         BorderWidth = 1,
         BorderColor = Colors.Black,
     };
-
-    /// <summary>Gets the axis limits occupied by this benchmark.</summary>
-    /// <returns>No axis limits.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public AxisLimits GetAxisLimits() => AxisLimits.NoLimits;
 
     /// <summary>Renders elapsed-time and frame-rate information.</summary>
     /// <param name="rp">The render context.</param>

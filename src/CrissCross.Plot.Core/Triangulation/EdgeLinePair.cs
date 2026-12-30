@@ -4,25 +4,26 @@
 namespace CrissCross.Plot.Triangulation;
 
 /// <summary>Represents a saddle cell containing two contour lines.</summary>
+/// <param name="first">The first edge of the first contour line.</param>
+/// <param name="second">The second edge of the first contour line.</param>
+/// <param name="first1">The first edge of the second contour line.</param>
+/// <param name="second1">The second edge of the second contour line.</param>
+/// <param name="cellId">The grid cell identifier.</param>
 [System.Diagnostics.DebuggerDisplay("EdgeLinePair: {First1}")]
-public class EdgeLinePair : EdgeLine
+public class EdgeLinePair(IEdge first, IEdge second, IEdge first1, IEdge second1, int cellId) : IEdgeLine
 {
-    /// <summary>Initializes a new instance of the <see cref="EdgeLinePair"/> class.</summary>
-    /// <param name="first">The first edge of the first contour line.</param>
-    /// <param name="second">The second edge of the first contour line.</param>
-    /// <param name="first1">The first edge of the second contour line.</param>
-    /// <param name="second1">The second edge of the second contour line.</param>
-    /// <param name="cellId">The grid cell identifier.</param>
-    public EdgeLinePair(IEdge first, IEdge second, IEdge first1, IEdge second1, int cellId)
-        : base(first, second, cellId)
-    {
-        First1 = first1;
-        Second1 = second1;
-    }
+    /// <inheritdoc/>
+    public IEdge First { get; } = first;
+
+    /// <inheritdoc/>
+    public IEdge Second { get; } = second;
+
+    /// <inheritdoc/>
+    public int CellID { get; set; } = cellId;
 
     /// <summary>Gets the first edge crossing of the second contour line.</summary>
-    public IEdge First1 { get; }
+    public IEdge First1 { get; } = first1;
 
     /// <summary>Gets the second edge crossing of the second contour line.</summary>
-    public IEdge Second1 { get; }
+    public IEdge Second1 { get; } = second1;
 }

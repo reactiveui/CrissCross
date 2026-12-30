@@ -12,7 +12,7 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Shows months, years and decades, and lets the user select a day.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public partial class Calendar : CalendarView
 {
     /// <summary>Property for <see cref="SelectedDate"/>.</summary>
@@ -20,7 +20,14 @@ public partial class Calendar : CalendarView
         nameof(SelectedDate),
         typeof(DateTimeOffset?),
         typeof(Calendar),
-        new(null, static (d, _) => ((Calendar)d).ShowSelectedDate()));
+        new(null, static (d, _) => ((Calendar)d).OnSelectedDateChanged()));
+
+    /// <summary>Property for <see cref="SelectedDay"/>.</summary>
+    public static readonly DependencyProperty SelectedDayProperty = DependencyProperty.Register(
+        nameof(SelectedDay),
+        typeof(DateOnly?),
+        typeof(Calendar),
+        new(null, static (d, e) => ((Calendar)d).SelectDay((DateOnly?)e.NewValue)));
 
     /// <summary>The first year that the calendar can show.</summary>
     private const int FirstYear = 1602;
@@ -40,7 +47,7 @@ public partial class Calendar : CalendarView
     /// <summary>Initializes a new instance of the <see cref="Calendar"/> class.</summary>
     public Calendar()
     {
-        DefaultStyleKey = typeof(Calendar);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(Calendar));
         SelectedDatesChanged += OnSelectedDatesChanged;
     }
 
@@ -52,9 +59,13 @@ public partial class Calendar : CalendarView
         set => SetValue(SelectedDateProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <summary>Gets or sets the selected day, by the clock time of <see cref="SelectedDate"/>.</summary>
+    /// <value>The day, or <see langword="null"/> when no day is selected. A new day keeps the time of day of <see cref="SelectedDate"/>, or starts at midnight.</value>
+    public DateOnly? SelectedDay
+    {
+        get => (DateOnly?)GetValue(SelectedDayProperty);
+        set => SetValue(SelectedDayProperty, value);
+    }
 
     /// <summary>Converts a day of the week to the type that the calendar uses.</summary>
     /// <param name="day">The day.</param>
@@ -64,8 +75,9 @@ public partial class Calendar : CalendarView
     /// <summary>Removes the time from a date.</summary>
     /// <param name="date">The date.</param>
     /// <returns>Midnight at the start of the same day, in the local time zone.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static DateTimeOffset ToDay(DateTimeOffset date) =>
-        new(DateTime.SpecifyKind(date.Date, DateTimeKind.Unspecified), TimeZoneInfo.Local.GetUtcOffset(date.Date));
+        CrissCross.ControlRules.LocalDateTimes.WithOffset(DateTime.SpecifyKind(date.Date, DateTimeKind.Unspecified), TimeZoneInfo.Local);
 
     /// <summary>Moves a date into the range of years that the calendar can show.</summary>
     /// <param name="date">The date.</param>
@@ -110,6 +122,26 @@ public partial class Calendar : CalendarView
         }
 
         ShowSelectedDate();
+    }
+
+    /// <summary>Copies the day of a new <see cref="SelectedDate"/> to <see cref="SelectedDay"/>, then selects it in the calendar.</summary>
+    private void OnSelectedDateChanged()
+    {
+        SetValue(SelectedDayProperty, CrissCross.ControlRules.PickerDayAndTime.DayOf(SelectedDate));
+        ShowSelectedDate();
+    }
+
+    /// <summary>Moves <see cref="SelectedDate"/> to a day, unless that is the day it is on.</summary>
+    /// <param name="day">The day to select, or null to select nothing.</param>
+    private void SelectDay(DateOnly? day)
+    {
+        // The date reports its own day back here, which must not select it again.
+        if (Nullable.Equals(day, CrissCross.ControlRules.PickerDayAndTime.DayOf(SelectedDate)))
+        {
+            return;
+        }
+
+        SelectedDate = CrissCross.ControlRules.PickerDayAndTime.WithDay(SelectedDate, day, TimeZoneInfo.Local);
     }
 
     /// <summary>Selects the day of <see cref="SelectedDate"/>.</summary>
@@ -160,11 +192,8 @@ public partial class Calendar : CalendarView
             return;
         }
 
-        if (!_update.TryEnter())
-        {
-            return;
-        }
-
+        // No change runs here, so this one starts.
+        _ = _update.TryEnter();
         try
         {
             SelectedDate = SelectedDates.Count > 0 ? ToDay(SelectedDates[0]) : null;

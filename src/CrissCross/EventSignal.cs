@@ -34,8 +34,13 @@ public static class EventSignal
         Action<TEventHandler> addHandler,
         Action<TEventHandler> removeHandler)
         where TEventHandler : Delegate
-        where TEventArgs : EventArgs =>
-        SignalFactory.CreateSafe<TEventArgs>(observer =>
+        where TEventArgs : EventArgs
+    {
+        ArgumentExceptionHelper.ThrowIfNull(handlerFactory);
+        ArgumentExceptionHelper.ThrowIfNull(addHandler);
+        ArgumentExceptionHelper.ThrowIfNull(removeHandler);
+
+        return SignalFactory.CreateSafe<TEventArgs>(observer =>
         {
             var handler = handlerFactory((_, eventArgs) => observer.OnNext(eventArgs));
 
@@ -43,6 +48,7 @@ public static class EventSignal
 
             return new EventSubscription<TEventHandler>(removeHandler, handler);
         });
+    }
 
     /// <summary>Creates an observable sequence for a standard generic event handler.</summary>
     /// <typeparam name="TEventArgs">The event arguments type.</typeparam>
@@ -63,11 +69,11 @@ public static class EventSignal
     internal sealed class EventSubscription<TEventHandler>(Action<TEventHandler> removeHandler, TEventHandler handler) : IDisposable
         where TEventHandler : Delegate
     {
-        /// <summary>The idempotent event unsubscription action.</summary>
-        private Action? _dispose = () => removeHandler(handler);
+        /// <summary>The unsubscription callback, or null once it has run.</summary>
+        private Action<TEventHandler>? _removeHandler = removeHandler;
 
         /// <summary>Removes the subscribed event handler once.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void Dispose() => Interlocked.Exchange(ref _dispose, null)?.Invoke();
+        public void Dispose() => Interlocked.Exchange(ref _removeHandler, null)?.Invoke(handler);
     }
 }

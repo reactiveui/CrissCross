@@ -4,7 +4,7 @@
 namespace CrissCross.Plot.Plottables;
 
 /// <summary>Fills the area between two scatter series.</summary>
-[System.Diagnostics.DebuggerDisplay("FillY: {Label}")]
+[System.Diagnostics.DebuggerDisplay("FillY: {LegendText}")]
 public class FillY : IPlottable, IHasLine, IHasFill, IHasMarker, IHasLegendText
 {
     /// <summary>Initializes a new instance of the <see cref="FillY"/> class.</summary>
@@ -33,11 +33,6 @@ public class FillY : IPlottable, IHasLine, IHasFill, IHasMarker, IHasLegendText
 
         Poly = new(data);
     }
-
-    /// <summary>Gets or sets the legacy legend label.</summary>
-    [Obsolete("use LegendText")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2310", Justification = "Retained obsolete alias for source compatibility.")]
-    public string Label { get => LegendText; set => LegendText = value; }
 
     /// <summary>Gets or sets the text shown for this filled area in the legend.</summary>
     public string LegendText { get; set; } = string.Empty;
@@ -101,7 +96,7 @@ public class FillY : IPlottable, IHasLine, IHasFill, IHasMarker, IHasLegendText
 
     /// <summary>Sets the data points used to create the filled area.</summary>
     /// <param name="items">The x-coordinate and upper/lower values for each point.</param>
-    public void SetDataSource(ICollection<(double X, double Top, double Bottom)> items)
+    public void SetDataSource(ICollection<FillYPoint> items)
     {
         var all = new Coordinates[items.Count * Constants.CoordinatesPerItem];
         var i = 0;
@@ -120,7 +115,7 @@ public class FillY : IPlottable, IHasLine, IHasFill, IHasMarker, IHasLegendText
     /// <typeparam name="T">The type of input item.</typeparam>
     /// <param name="items">The items to project.</param>
     /// <param name="coordinateSolver">The function that extracts x, top, and bottom values.</param>
-    public void SetDataSource<T>(ICollection<T> items, Func<T, (double X, double Top, double Bottom)> coordinateSolver)
+    public void SetDataSource<T>(ICollection<T> items, Func<T, FillYPoint> coordinateSolver)
     {
         var all = new Coordinates[items.Count * Constants.CoordinatesPerItem];
         var i = 0;
@@ -138,7 +133,8 @@ public class FillY : IPlottable, IHasLine, IHasFill, IHasMarker, IHasLegendText
 
     /// <summary>Gets the axis limits occupied by the filled area.</summary>
     /// <returns>The axis limits of the underlying polygon.</returns>
-    public AxisLimits GetAxisLimits() => Poly is null ? AxisLimits.NoLimits : Poly.GetAxisLimits();
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public AxisLimits GetAxisLimits() => Poly.GetAxisLimits();
 
     /// <summary>Renders the filled area.</summary>
     /// <param name="rp">The render context.</param>

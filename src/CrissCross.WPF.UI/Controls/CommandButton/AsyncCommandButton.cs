@@ -9,10 +9,7 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Represents a command button intended for cancellation-aware asynchronous command execution.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public class AsyncCommandButton : CommandButton
+[DebuggerDisplay("{ToString(),nq}")]
+public partial class AsyncCommandButton : System.Windows.Controls.Button, IStyledButton, ICommandStateControl
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

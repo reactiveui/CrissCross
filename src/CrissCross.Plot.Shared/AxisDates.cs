@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Globalization;
+using CrissCross.Plot;
 
 #if PLOT_MAUI && REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Maui.Plot;
@@ -12,6 +13,10 @@ namespace CrissCross.Maui.Plot;
 namespace CrissCross.Reactive.Avalonia.Plot;
 #elif PLOT_AVALONIA
 namespace CrissCross.Avalonia.Plot;
+#elif PLOT_WINUI && REACTIVELIST_REACTIVE
+namespace CrissCross.Reactive.WinUI.Plot;
+#elif PLOT_WINUI
+namespace CrissCross.WinUI.Plot;
 #elif REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.Plot;
 #else
@@ -38,6 +43,6 @@ internal static class AxisDates
     /// <returns>The date, or the position itself when it is not a date.</returns>
     internal static string ToText(double position, string format) =>
         IsSupported(position)
-            ? DateTime.FromOADate(position).ToString(format, CultureInfo.CurrentCulture)
+            ? DateLabels.Format(new(DateTime.FromOADate(position), TimeSpan.Zero), format)
             : position.ToString("F2", CultureInfo.CurrentCulture);
 }

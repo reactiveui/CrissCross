@@ -28,6 +28,6 @@ public abstract class IconSource : AvaloniaObject
     }
 
     /// <summary>Creates the icon element.</summary>
-    /// <returns>An IconElement.</returns>
-    public abstract IconElement CreateIconElement();
+    /// <returns>A new icon.</returns>
+    public abstract IIconElement CreateIconElement();
 }

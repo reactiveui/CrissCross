@@ -16,7 +16,6 @@ public class SingleLine : IArrowShape
     /// <param name="rp">The render pack providing the canvas and paint.</param>
     /// <param name="pixelLine">The line that determines the arrow position and direction.</param>
     /// <param name="arrowStyle">The dimensions and drawing styles for the arrow.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1318", Justification = "Retained parameter name for compatibility with existing named-argument callers.")]
     public void Render(RenderPack rp, PixelLine pixelLine, ArrowStyle arrowStyle)
     {
         PixelLine[] lines = [

@@ -15,7 +15,7 @@ namespace CrissCross.WPF.UI;
 #endif
 
 /// <summary>Lets the user pick saturation and either value or lightness from a two-dimensional color gradient.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public sealed partial class SquareSlider : UserControl, INotifyPropertyChanged
 {
     /// <summary>Identifies the <see cref="Hue"/> dependency property.</summary>
@@ -23,7 +23,7 @@ public sealed partial class SquareSlider : UserControl, INotifyPropertyChanged
         nameof(Hue),
         typeof(double),
         typeof(SquareSlider),
-        new(0.0, OnGradientInputChanged));
+        new(0.0, OnHueChanged));
 
     /// <summary>Identifies the <see cref="HeadX"/> dependency property.</summary>
     public static readonly DependencyProperty HeadXProperty = DependencyProperty.Register(
@@ -44,25 +44,13 @@ public sealed partial class SquareSlider : UserControl, INotifyPropertyChanged
         nameof(PickerType),
         typeof(PickerType),
         typeof(SquareSlider),
-        new(PickerType.HSV, OnGradientInputChanged));
-
-    /// <summary>Specifies the width and height of the initial gradient bitmap, in pixels.</summary>
-    private const int GradientBitmapDimension = 32;
+        new(PickerType.HSV, OnColorSpaceChanged));
 
     /// <summary>Specifies the resolution of the initial bitmap, in dots per inch.</summary>
     private const double DefaultBitmapDpi = 96D;
 
-    /// <summary>Specifies the number of bytes per RGB pixel.</summary>
-    private const int RgbChannelCount = 3;
-
-    /// <summary>The upper limit for the horizontal selection coordinate.</summary>
-    private double _rangeX;
-
-    /// <summary>The upper limit for the vertical selection coordinate.</summary>
-    private double _rangeY;
-
-    /// <summary>Stores the bitmap that displays the color gradient.</summary>
-    private WriteableBitmap? _gradientBitmap;
+    /// <summary>The values that change while the instance is in use.</summary>
+    private SquareSliderState _state;
 
     /// <summary>Initializes a new instance of the <see cref="SquareSlider"/> class.</summary>
     public SquareSlider()
@@ -78,45 +66,13 @@ public sealed partial class SquareSlider : UserControl, INotifyPropertyChanged
         RecalculateGradient();
     }
 
-    /// <summary>Occurs when the bitmap or either selection range changes.</summary>
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    /// <summary>Gets or sets the fixed hue of the gradient in degrees, from 0 up to but not including 360.</summary>
-    public double Hue
-    {
-        get => (double)GetValue(HueProperty);
-        set => SetValue(HueProperty, value);
-    }
-
-    /// <summary>Gets or sets the selected saturation, from zero at the left to <see cref="RangeX"/> at the right.</summary>
-    public double HeadX
-    {
-        get => (double)GetValue(HeadXProperty);
-        set => SetValue(HeadXProperty, value);
-    }
-
-    /// <summary>Gets or sets the selected value or lightness, from zero at the bottom to <see cref="RangeY"/> at the top.</summary>
-    public double HeadY
-    {
-        get => (double)GetValue(HeadYProperty);
-        set => SetValue(HeadYProperty, value);
-    }
-
-    /// <summary>Gets or sets whether the gradient uses hue, saturation, and value or hue, saturation, and lightness.</summary>
-    /// <value>The color space. The default is HSV, which places value on the vertical axis.</value>
-    public PickerType PickerType
-    {
-        get => (PickerType)GetValue(PickerTypeProperty);
-        set => SetValue(PickerTypeProperty, value);
-    }
-
     /// <summary>Gets or sets the horizontal selection value at full saturation.</summary>
     public double RangeX
     {
-        get => _rangeX;
+        get => _state.RangeX;
         set
         {
-            _rangeX = value;
+            _state = _state with { RangeX = value };
             RaisePropertyChanged(nameof(RangeX));
         }
     }
@@ -124,10 +80,10 @@ public sealed partial class SquareSlider : UserControl, INotifyPropertyChanged
     /// <summary>Gets or sets the vertical selection value at full value or lightness.</summary>
     public double RangeY
     {
-        get => _rangeY;
+        get => _state.RangeY;
         set
         {
-            _rangeY = value;
+            _state = _state with { RangeY = value };
             RaisePropertyChanged(nameof(RangeY));
         }
     }
@@ -136,24 +92,27 @@ public sealed partial class SquareSlider : UserControl, INotifyPropertyChanged
     /// <value>The bitmap. Keep it non-null while changing the hue or color space, because those changes redraw it.</value>
     public WriteableBitmap? GradientBitmap
     {
-        get => _gradientBitmap;
+        get => _state.GradientBitmap;
         set
         {
-            _gradientBitmap = value;
+            _state = _state with { GradientBitmap = value };
             RaisePropertyChanged(nameof(GradientBitmap));
         }
     }
 
-    /// <summary>Gets the display text or type name for the debugger.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
-    /// <summary>Redraws the gradient after the hue or color space changes.</summary>
-    /// <param name="d">The slider whose gradient inputs changed.</param>
+    /// <summary>Redraws the gradient in the new color space.</summary>
+    /// <param name="d">The slider whose color space changed.</param>
     /// <param name="_">Unused event arguments required by the dependency property callback.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void OnGradientInputChanged(DependencyObject d, DependencyPropertyChangedEventArgs _) =>
+    private static void OnColorSpaceChanged(DependencyObject d, DependencyPropertyChangedEventArgs _) =>
         ((SquareSlider)d).RecalculateGradient();
+
+    /// <summary>Redraws the gradient at the new hue.</summary>
+    /// <param name="d">The slider whose hue changed.</param>
+    /// <param name="args">The change.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void OnHueChanged(DependencyObject d, DependencyPropertyChangedEventArgs args) =>
+        OnColorSpaceChanged(d, args);
 
     /// <summary>Fills the bitmap with RGB colors at the current hue across both selection axes.</summary>
     private void RecalculateGradient()
@@ -161,7 +120,7 @@ public sealed partial class SquareSlider : UserControl, INotifyPropertyChanged
         var w = GradientBitmap!.PixelWidth;
         var h = GradientBitmap.PixelHeight;
         var pixels = SquareGradient.CreateRgbPixels(w, h, Hue, PickerType);
-        GradientBitmap.WritePixels(new(0, 0, w, h), pixels, w * RgbChannelCount, 0);
+        GradientBitmap.WritePixels(new(0, 0, w, h), pixels, w * SquareGradient.RgbBytesPerPixel, 0);
     }
 
     /// <summary>Captures the mouse and selects the color at the pointer.</summary>
@@ -202,13 +161,7 @@ public sealed partial class SquareSlider : UserControl, INotifyPropertyChanged
 
     /// <summary>Notifies listeners that a named property changed.</summary>
     /// <param name="property">The name of the property that changed.</param>
-    private void RaisePropertyChanged(string property)
-    {
-        if (property is null)
-        {
-            return;
-        }
-
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void RaisePropertyChanged(string property) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(property));
-    }
 }

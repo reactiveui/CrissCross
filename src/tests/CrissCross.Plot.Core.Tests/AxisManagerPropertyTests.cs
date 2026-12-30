@@ -2,13 +2,16 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.Plot.Plottables;
+using CrissCross.Plot.Testing;
 using CrissCross.Tests;
 using CsCheck;
+using static CrissCross.Plot.Core.Tests.AxisManagerCases;
 
 namespace CrissCross.Plot.Core.Tests;
 
 /// <summary>Checks that setting, turning, moving and zooming the view does what it says on any view.</summary>
-public sealed class AxisManagerPropertyTests
+public sealed partial class AxisManagerPropertyTests
 {
     /// <summary>The largest error allowed, as a part of the visible range.</summary>
     private const double Tolerance = 1e-4;
@@ -39,10 +42,10 @@ public sealed class AxisManagerPropertyTests
     private static readonly Gen<View> _views =
         from x in _ranges
         from y in _ranges
-        from start in Gen.Select(Gen.Int[Near, Far], Gen.Int[Near, Far])
-        from end in Gen.Select(Gen.Int[Near, Far], Gen.Int[Near, Far])
-        from zoom in Gen.Select(Gen.Int[1, ZoomSteps], Gen.Int[1, ZoomSteps])
-        select new View(x, y, new(start.Item1, start.Item2), new(end.Item1, end.Item2), zoom.Item1 * ZoomStep, zoom.Item2 * ZoomStep);
+        from start in Gen.Select(Gen.Int[Near, Far], Gen.Int[Near, Far], Drawn.Of)
+        from end in Gen.Select(Gen.Int[Near, Far], Gen.Int[Near, Far], Drawn.Of)
+        from zoom in Gen.Select(Gen.Int[1, ZoomSteps], Gen.Int[1, ZoomSteps], Drawn.Of)
+        select new View(x, y, new(start.First, start.Second), new(end.First, end.Second), zoom.First * ZoomStep, zoom.Second * ZoomStep);
 
     /// <summary>Checks every way to set limits gives those limits.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
@@ -87,11 +90,13 @@ public sealed class AxisManagerPropertyTests
     [Test]
     public async Task InvertAndRectify_SetTheDirection()
     {
-        var checks = PropertyCheck.Holds(_views, static view =>
+        var checks = PropertyCheck.HoldsForSlowRule(_views, static view =>
         {
             using var plot = Open(view);
-            var (x, y) = (view.X.Rectified(), view.Y.Rectified());
-            var (turnedX, turnedY) = (new CoordinateRange(x.Max, x.Min), new CoordinateRange(y.Max, y.Min));
+            var x = view.X.Rectified();
+            var y = view.Y.Rectified();
+            var turnedX = new CoordinateRange(x.Max, x.Min);
+            var turnedY = new CoordinateRange(y.Max, y.Min);
             plot.Axes.InvertX();
             plot.Axes.InvertX();
             var holds = IsAt(plot, turnedX, view.Y);
@@ -112,7 +117,7 @@ public sealed class AxisManagerPropertyTests
     [Test]
     public async Task Pan_MovesThePointWithTheCursor()
     {
-        var checks = PropertyCheck.Holds(_views, static view =>
+        var checks = PropertyCheck.HoldsForSlowRule(_views, static view =>
         {
             using var plot = Open(view);
             var point = plot.GetCoordinates(view.Start);
@@ -132,7 +137,7 @@ public sealed class AxisManagerPropertyTests
     [Test]
     public async Task Zoom_KeepsThePointUnderTheCursor()
     {
-        var checks = PropertyCheck.Holds(_views, static view =>
+        var checks = PropertyCheck.HoldsForSlowRule(_views, static view =>
         {
             using var plot = Open(view);
             var point = plot.GetCoordinates(view.Start);
@@ -153,7 +158,7 @@ public sealed class AxisManagerPropertyTests
     [Test]
     public async Task Zoom_CanBeUndone()
     {
-        var checks = PropertyCheck.Holds(_views, static view =>
+        var checks = PropertyCheck.HoldsForSlowRule(_views, static view =>
         {
             using var plot = Open(view);
             plot.Axes.ZoomIn(view.ZoomX, view.ZoomY);
@@ -176,12 +181,16 @@ public sealed class AxisManagerPropertyTests
     [Test]
     public async Task Margins_SurroundTheData()
     {
-        var checks = PropertyCheck.Holds(_views, static view =>
+        var checks = PropertyCheck.HoldsForSlowRule(_views, static view =>
         {
             using var plot = Open(view);
-            var (x, y) = (view.X.Rectified(), view.Y.Rectified());
+            var x = view.X.Rectified();
+            var y = view.Y.Rectified();
             _ = plot.Add.Line(x.Min, y.Min, x.Max, y.Max);
-            var (left, right, bottom, top) = (view.ZoomX, view.ZoomY, view.ZoomY + ZoomStep, view.ZoomX + ZoomStep);
+            var left = view.ZoomX;
+            var right = view.ZoomY;
+            var bottom = view.ZoomY + ZoomStep;
+            var top = view.ZoomX + ZoomStep;
             plot.Axes.Margins(left, right, bottom, top);
             var holds = IsAt(
                 plot,
@@ -203,7 +212,7 @@ public sealed class AxisManagerPropertyTests
     [Test]
     public async Task Link_CopiesTheLimits()
     {
-        var checks = PropertyCheck.Holds(Gen.Select(_views, Gen.Bool, Gen.Bool), static input =>
+        var checks = PropertyCheck.HoldsForSlowRule(Gen.Select(_views, Gen.Bool, Gen.Bool, Drawn.Of), static input =>
         {
             var (view, linksX, linksY) = input;
             using var source = Open(view);
@@ -214,13 +223,263 @@ public sealed class AxisManagerPropertyTests
             source.DrawLayout();
             var x = new CoordinateRange(view.X.Value1 + view.ZoomX, view.X.Value2 + view.ZoomX);
             var y = new CoordinateRange(view.Y.Value1 + view.ZoomY, view.Y.Value2 + view.ZoomY);
-            var (targetX, targetY) = (linksX ? x : view.Y, linksY ? y : view.X);
+            var targetX = linksX ? x : view.Y;
+            var targetY = linksY ? y : view.X;
             var holds = IsAt(target, targetX, targetY) && IsAt(source, x, y);
             source.Axes.Unlink(target);
             target.Axes.UnlinkAll();
             source.Axes.SetLimits(-1, 1, -1, 1);
             source.DrawLayout();
             return holds && IsAt(target, targetX, targetY);
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks limits set on a pair of axes are read back from them, and scaling to chosen items takes in only those.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Limits_AreSetOnTheChosenAxes()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(Limits, Limits, Drawn.Of), static input =>
+        {
+            var ((left, width, bottom, height), (a, w, b, h)) = input;
+            using var plot = new Plot();
+            var axes = plot.Axes;
+            var top = axes.Top;
+            var right = axes.Right;
+            var unset = !axes.LimitsHaveBeenSet;
+            AxisLimits wanted = new(left, left + width, bottom, bottom + height);
+            axes.SetLimits(wanted, top, right);
+            var read = axes.GetLimits(top, right).Equals(wanted) && axes.GetLimits(new Axes { XAxis = top, YAxis = right }).Equals(wanted);
+
+            axes.SetLimitsX(a, a + w, top);
+            axes.SetLimitsY(b, b + h, right);
+            AxisLimits other = new(a, a + w, b, b + h);
+            var changed = axes.GetLimits(top, right).Equals(other);
+            axes.SetLimitsY(bottom, bottom + height);
+            var leftSet = AxisManagerCases.Near(axes.Left.Min, bottom) && AxisManagerCases.Near(axes.Left.Max, bottom + height);
+
+            IPlottable first = plot.Add.Marker(left, bottom);
+            IPlottable second = plot.Add.Marker(left + width, bottom + height);
+            var ignored = plot.Add.Marker(AxisManagerCases.Largest * AxisManagerCases.Sides, AxisManagerCases.Largest * AxisManagerCases.Sides);
+            axes.AutoScale([first, second]);
+            var both = axes.GetLimits();
+            axes.AutoScaleX([first]);
+            var narrowX = axes.Bottom.Max < both.Right;
+            axes.AutoScaleY([first]);
+            return unset && read && changed && leftSet
+                && both.Right < ignored.X && both.Top < ignored.Y
+                && both.Left <= left && both.Right >= left + width
+                && both.Bottom <= bottom && both.Top >= bottom + height
+                && narrowX && axes.Left.Max < both.Top;
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks scaling one direction takes in all the data, and expanding never shrinks what is shown.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Scaling_TakesInTheData()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(Limits, Limits, Drawn.Of), static input =>
+        {
+            var ((left, width, bottom, height), (a, w, b, h)) = input;
+            using var plot = new Plot();
+            var axes = plot.Axes;
+            _ = plot.Add.Marker(left, bottom);
+            _ = plot.Add.Marker(left + width, bottom + height);
+            var data = axes.GetDataLimits();
+            var same = data.Equals(axes.GetDataLimits(axes.Bottom, axes.Left))
+                && AxisManagerCases.Near(data.Left, left) && AxisManagerCases.Near(data.Right, left + width) && AxisManagerCases.Near(data.Bottom, bottom)
+                && AxisManagerCases.Near(data.Top, bottom + height);
+
+            axes.SetLimits(a, a + w, b, b + h);
+            axes.AutoScaleX();
+            var acrossOnly = axes.Bottom.Min <= left && axes.Bottom.Max >= left + width && AxisManagerCases.Near(axes.Left.Min, b);
+            axes.AutoScaleY();
+            var upToo = axes.Left.Min <= bottom && axes.Left.Max >= bottom + height;
+            axes.SetLimits(a, a + w, b, b + h);
+            axes.AutoScaleX(axes.Bottom);
+            axes.AutoScaleY(axes.Left);
+            var named = axes.Bottom.Max >= left + width && axes.Left.Max >= bottom + height;
+
+            axes.SetLimits(a, a + w, b, b + h);
+            var shown = axes.GetLimits();
+            axes.AutoScaleExpandX(axes.Bottom);
+            var across = axes.GetLimits();
+            axes.AutoScaleExpandY(axes.Left);
+            var expandedY = axes.GetLimits();
+            axes.SetLimits(a, a + w, b, b + h);
+            axes.AutoScaleExpand(axes.Bottom, axes.Left);
+            var expanded = axes.GetLimits();
+            return same && acrossOnly && upToo && named
+                && across.Left <= Math.Min(shown.Left, left) && across.Right >= Math.Max(shown.Right, left + width) && AxisManagerCases.Near(across.Top, shown.Top)
+                && expandedY.Bottom <= Math.Min(shown.Bottom, bottom) && expandedY.Top >= Math.Max(shown.Top, bottom + height)
+                && expanded.Left <= shown.Left && expanded.Right >= shown.Right && expanded.Bottom <= shown.Bottom && expanded.Top >= shown.Top;
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks the color and frame settings reach every axis, and the margins reach the scaler.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Styles_ReachEveryAxis()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(Gen.UInt, Gen.UInt, Gen.Int[1, AxisManagerCases.Largest], Gen.Bool, Drawn.Of), static input =>
+        {
+            var (argb, frame, width, flag) = input;
+            using var plot = new Plot();
+            var axes = plot.Axes;
+            var color = Color.FromARGB(argb);
+            var frameColor = Color.FromARGB(frame);
+            axes.Color(color);
+            var titled = axes.Title.Label.ForeColor == color;
+            axes.Color(axes.Left, frameColor);
+            var one = axes.Title.Label.ForeColor == frameColor && ((IStandardAxis)axes.Left).FrameLineStyle.Color == frameColor
+                && ((IStandardAxis)axes.Bottom).FrameLineStyle.Color == color;
+            axes.Frame(flag);
+            axes.FrameWidth(width);
+            axes.FrameColor(frameColor);
+            axes.AntiAlias(flag);
+            axes.Hairline(flag);
+            var ok = titled && one;
+            foreach (var axis in axes.GetAxes())
+            {
+                if (axis is not IStandardAxis based)
+                {
+                    continue;
+                }
+
+                ok &= based.FrameLineStyle.IsVisible == flag
+                    && AxisManagerCases.Near(based.FrameLineStyle.Width, width)
+                    && based.FrameLineStyle.Color == frameColor
+                    && based.FrameLineStyle.AntiAlias == flag && based.MajorTickStyle.AntiAlias == flag && based.MinorTickStyle.AntiAlias == flag
+                    && based.FrameLineStyle.Hairline == flag && based.MajorTickStyle.Hairline == flag && based.MinorTickStyle.Hairline == flag;
+            }
+
+            ok &= plot.Grid.XAxisStyle.MajorLineStyle.AntiAlias == flag && plot.Grid.YAxisStyle.MajorLineStyle.Hairline == flag;
+            axes.Frameless(flag);
+            ok &= axes.Title.IsVisible != flag && axes.Left.IsVisible != flag && axes.Bottom.IsVisible != flag;
+
+            _ = plot.Add.Marker(0, 0);
+            _ = plot.Add.Marker(width, width);
+            axes.Margins(0, 0);
+            axes.AutoScale();
+            var tight = axes.GetLimits();
+            axes.Margins(1D / AxisManagerCases.Two, 1D / AxisManagerCases.Two);
+            axes.AutoScale();
+            return ok && AxisManagerCases.Near(tight.Right, width) && axes.GetLimits().Right > width;
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks the axis manager scales on every render while asked to, and multiplier notation is set up once per axis.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [Cultures]
+    public async Task ContinuousScaling_AndMultiplierNotation()
+    {
+        var checks = PropertyCheck.HoldsForSlowRule(Gen.Int[1, AxisManagerCases.Largest], static far =>
+        {
+            using var plot = new Plot();
+            plot.Axes.SetLimits(0, 1, 0, 1);
+            plot.Axes.ContinuouslyAutoscale = true;
+            _ = plot.Add.Marker(far * AxisManagerCases.Sides, far * AxisManagerCases.Sides);
+            _ = plot.GetImage(AxisManagerCases.Size, AxisManagerCases.Size);
+            var followed = plot.Axes.Bottom.Max >= far * AxisManagerCases.Sides;
+            var first = plot.Axes.SetupMultiplierNotation(plot.Axes.Left);
+            var second = plot.Axes.SetupMultiplierNotation(plot.Axes.Left);
+            var custom = 0;
+            plot.Axes.ContinuousAutoscaleAction = pack =>
+            {
+                custom++;
+                AxisManager.DefaultContinuousAutoscaleAction(pack);
+            };
+            plot.Axes.SetLimits(0, 1, 0, 1);
+            _ = plot.GetImage(AxisManagerCases.Size, AxisManagerCases.Size);
+            return followed && first == second && custom > 0 && plot.Axes.Bottom.Max >= far * AxisManagerCases.Sides;
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks an axis manager adds, links and replaces axes.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task AxisManagers_AddAndLinkAxes()
+    {
+        var checks = PropertyCheck.HoldsForSlowRule(PartCases.Numbers, static input =>
+        {
+            var (a, b) = input;
+            using var plot = new Plot();
+            using var other = new Plot();
+            AxisManager manager = new(plot);
+            var across = manager.XAxes.Count;
+            var up = manager.YAxes.Count;
+            manager.AddXAxis(new AxisPanels.TopAxis());
+            manager.AddRightAxis(new AxisPanels.RightAxis());
+            var marker = plot.Add.Marker(a, b);
+            plot.Axes.ReplaceNullAxesWithDefaults();
+            var control = MockPlotControl.Create();
+            plot.Axes.Link(control, true, false);
+            plot.Axes.SetLimits(0, a, 0, b);
+            plot.Axes.ApplyLinkedAxisRules();
+            var linked = control.Plot.Axes.GetLimits();
+            plot.Axes.Unlink(control);
+            plot.Axes.SetLimits(0, a + PartCases.Most, 0, b);
+            plot.Axes.ApplyLinkedAxisRules();
+
+            var shared = 0;
+            MultiplotSharedAxisManager sharing = new();
+            sharing.ShareX([plot, other]);
+            plot.Axes.SetLimits(0, a, 0, b);
+            foreach (var update in new Action[] { sharing.UpdateSharedPlotAxisLimits, sharing.Invoke })
+            {
+                update();
+                shared += PartCases.Near(other.Axes.GetLimits().Right, a) ? 1 : 0;
+            }
+
+            foreach (var action in new IMultiplotPreRenderAction[] { sharing })
+            {
+                action.Invoke();
+            }
+
+            return manager.XAxes.Count == across + 1 && manager.YAxes.Count == up + 1 && marker.Axes.XAxis is not null && marker.Axes.YAxis is not null
+                && PartCases.Near(linked.Right, a) && PartCases.Near(control.Plot.Axes.GetLimits().Right, a) && shared == 1 + 1;
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks an axis added to a side is listed on that side until it, or its side, is removed.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Axes_AreListedUntilRemoved()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(Gen.Int[0, AxisManagerCases.Sides - 1], Gen.Bool, Gen.Bool, Drawn.Of), static input =>
+        {
+            var (side, given, bySide) = input;
+            using var plot = new Plot();
+            var axes = plot.Axes;
+            var edge = (Edge)side;
+            var before = AxisManagerCases.Count(axes.GetAxes(edge));
+            var added = AxisManagerCases.Add(axes, edge, given);
+            var listed = AxisManagerCases.Count(axes.GetAxes(edge)) == before + 1
+                && AxisManagerCases.Count(axes.GetAxes()) == AxisManagerCases.Count(axes.ListXAxes()) + AxisManagerCases.Count(axes.ListYAxes())
+                && Array.IndexOf(axes.GetPanels(), added) >= 0
+                && Array.IndexOf(axes.GetPanels(), axes.Title) >= 0;
+
+            if (bySide)
+            {
+                axes.Remove(edge);
+                return listed && AxisManagerCases.Count(axes.GetAxes(edge)) == 0;
+            }
+
+            axes.Remove(added);
+            return listed && AxisManagerCases.Count(axes.GetAxes(edge)) == before;
         });
 
         await Assert.That(checks).IsGreaterThan(0);

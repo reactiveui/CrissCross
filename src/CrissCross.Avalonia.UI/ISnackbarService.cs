@@ -35,5 +35,5 @@ public interface ISnackbarService
     /// <param name="appearance">The appearance.</param>
     /// <param name="icon">The icon.</param>
     /// <param name="timeout">The timeout.</param>
-    void Show(string title, string message, ControlAppearance appearance, IconElement? icon, TimeSpan timeout);
+    void Show(string title, string message, ControlAppearance appearance, IIconElement? icon, TimeSpan timeout);
 }

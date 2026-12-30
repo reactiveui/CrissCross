@@ -7,17 +7,22 @@ namespace CrissCross.Plot.Rendering.RenderActions;
 public class StoreGLState : IRenderAction
 {
     /// <inheritdoc/>
-    public void Render(RenderPack rp)
-    {
-        foreach (var plottable in rp.Plot.PlottableList)
-        {
-            if (plottable is not IPlottableGL glPlottable)
-            {
-                continue;
-            }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void Render(RenderPack rp) => FirstGL(rp.Plot.PlottableList)?.StoreGLState();
 
-            glPlottable.StoreGLState();
-            break;
+    /// <summary>Gets the OpenGL plottable that holds the shared state, which is the first one.</summary>
+    /// <param name="plottables">The plottables of a plot.</param>
+    /// <returns>The plottable, or <see langword="null"/> when none draws with OpenGL.</returns>
+    internal static IPlottableGL? FirstGL(List<IPlottable> plottables)
+    {
+        foreach (var plottable in plottables)
+        {
+            if (plottable is IPlottableGL found)
+            {
+                return found;
+            }
         }
+
+        return null;
     }
 }

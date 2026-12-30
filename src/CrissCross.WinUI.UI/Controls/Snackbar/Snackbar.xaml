@@ -30,7 +30,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="controls:Snackbar">
-          <Grid x:Name="CardBorderContainer" Opacity="0">
+          <Grid x:DataType="controls:Snackbar" x:Name="CardBorderContainer" Opacity="0">
             <Grid.RenderTransform>
               <TranslateTransform x:Name="CardTransform" Y="200" />
             </Grid.RenderTransform>

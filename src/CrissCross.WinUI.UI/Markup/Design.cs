@@ -61,31 +61,59 @@ public static class Design
     public static void SetForeground(DependencyObject dependencyObject, Brush? value) =>
         dependencyObject?.SetValue(ForegroundProperty, value);
 
-    /// <summary>Copies the attached brush to the object's background property in design mode.</summary>
-    /// <param name="d">The object whose attached background changed.</param>
-    /// <param name="e">The change that supplies the new brush.</param>
-    private static void OnBackgroundPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    /// <summary>Gives an element its design-time background.</summary>
+    /// <param name="target">The element.</param>
+    /// <param name="brush">The brush, or null to return to the style.</param>
+    /// <param name="isDesignMode">Whether a designer shows the element; nothing changes otherwise.</param>
+    internal static void ShowBackground(DependencyObject target, Brush? brush, bool isDesignMode)
     {
-        if (!DesignerHelper.IsInDesignMode)
+        if (!isDesignMode)
         {
             return;
         }
 
-        Apply(d, FindBackgroundProperty(d), e.NewValue as Brush);
+        if (target is IDesignBrushTarget own)
+        {
+            own.ApplyDesignBrush(nameof(Control.Background), brush);
+            return;
+        }
+
+        Apply(target, FindBackgroundProperty(target), brush);
     }
+
+    /// <summary>Gives an element its design-time foreground.</summary>
+    /// <param name="target">The element.</param>
+    /// <param name="brush">The brush, or null to return to the style.</param>
+    /// <param name="isDesignMode">Whether a designer shows the element; nothing changes otherwise.</param>
+    internal static void ShowForeground(DependencyObject target, Brush? brush, bool isDesignMode)
+    {
+        if (!isDesignMode)
+        {
+            return;
+        }
+
+        if (target is IDesignBrushTarget own)
+        {
+            own.ApplyDesignBrush(nameof(Control.Foreground), brush);
+            return;
+        }
+
+        Apply(target, FindForegroundProperty(target), brush);
+    }
+
+    /// <summary>Copies the attached brush to the object's background property in design mode.</summary>
+    /// <param name="d">The object whose attached background changed.</param>
+    /// <param name="e">The change that supplies the new brush.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void OnBackgroundPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
+        ShowBackground(d, e.NewValue as Brush, DesignerHelper.IsInDesignMode);
 
     /// <summary>Copies the attached brush to the object's foreground property in design mode.</summary>
     /// <param name="d">The object whose attached foreground changed.</param>
     /// <param name="e">The change that supplies the new brush.</param>
-    private static void OnForegroundPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        if (!DesignerHelper.IsInDesignMode)
-        {
-            return;
-        }
-
-        Apply(d, FindForegroundProperty(d), e.NewValue as Brush);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void OnForegroundPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
+        ShowForeground(d, e.NewValue as Brush, DesignerHelper.IsInDesignMode);
 
     /// <summary>Sets the brush of an element, or returns to the brush of its style.</summary>
     /// <param name="target">The element.</param>

@@ -12,7 +12,7 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Displays an image with a border and independently rounded corners.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 [TemplateVisualState(GroupName = "StretchDirectionStates", Name = "BothDirections")]
 [TemplateVisualState(GroupName = "StretchDirectionStates", Name = "OneDirection")]
 public partial class Image : Control
@@ -52,9 +52,10 @@ public partial class Image : Control
     /// <summary>Initializes a new instance of the <see cref="Image"/> class.</summary>
     public Image()
     {
-        DefaultStyleKey = typeof(Image);
-        _ = RegisterPropertyChangedCallback(CornerRadiusProperty, OnBorderChanged);
-        _ = RegisterPropertyChangedCallback(BorderThicknessProperty, OnBorderChanged);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(Image));
+        DependencyPropertyChangedCallback borderChanged = OnBorderChanged;
+        _ = RegisterPropertyChangedCallback(CornerRadiusProperty, borderChanged);
+        _ = RegisterPropertyChangedCallback(BorderThicknessProperty, borderChanged);
     }
 
     /// <summary>Gets or sets the image to display. It is unset by default.</summary>
@@ -81,10 +82,6 @@ public partial class Image : Control
 
     /// <summary>Gets the rounded corners of the image inside its border.</summary>
     public CornerRadius InnerCornerRadius => (CornerRadius)GetValue(InnerCornerRadiusProperty);
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <summary>Gets the radius of a corner inside the border.</summary>
     /// <param name="outerRadius">The radius outside the border.</param>

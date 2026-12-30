@@ -2,18 +2,13 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Runtime.InteropServices;
-
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls.Automation.Windows;
 #else
 namespace CrissCross.Avalonia.UI.Controls.Automation.Windows;
 #endif
 
-/// <summary>Declares the native UI Automation RangeValueProvider ABI.</summary>
-[ComVisible(true)]
-[Guid("36dc7aef-33e6-4691-afe1-2be7274b3d33")]
-[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+/// <summary>The managed contract of the UI Automation RangeValueProvider pattern.</summary>
 public interface IWindowsRangeValueProvider
 {
     /// <summary>Exposes the corresponding native UI Automation operation.</summary>
@@ -26,7 +21,6 @@ public interface IWindowsRangeValueProvider
 
     /// <summary>Exposes the corresponding native UI Automation operation.</summary>
     /// <returns>The native automation result.</returns>
-    [return: MarshalAs(UnmanagedType.Bool)]
     bool ReadIsReadOnly();
 
     /// <summary>Exposes the corresponding native UI Automation operation.</summary>

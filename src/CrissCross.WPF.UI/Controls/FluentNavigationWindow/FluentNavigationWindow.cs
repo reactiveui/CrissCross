@@ -21,8 +21,8 @@ namespace CrissCross.WPF.UI.Controls;
 /// <seealso cref="ISetNavigation" />
 /// <seealso cref="IUseNavigation" />
 /// <seealso cref="IActivatableView" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public class FluentNavigationWindow : FluentWindow, ISetNavigation, IUseNavigation, IActivatableView
+[DebuggerDisplay("{ToString(),nq}")]
+public class FluentNavigationWindow : System.Windows.Window, IFluentWindowHost, IFluentNavigationWindow, IActivatableView
 {
     /// <summary>The navigate back is enabled property.</summary>
     public static readonly DependencyProperty NavigateBackIsEnabledProperty = DependencyProperty.Register(
@@ -114,6 +114,21 @@ public class FluentNavigationWindow : FluentWindow, ISetNavigation, IUseNavigati
         typeof(FluentNavigationWindow),
         new(true));
 
+    /// <summary>Property for <see cref="WindowCornerPreference"/>.</summary>
+    public static readonly DependencyProperty WindowCornerPreferenceProperty = FluentWindow.WindowCornerPreferenceProperty.AddOwner(
+        typeof(FluentNavigationWindow),
+        FluentWindows.CornerPreferenceMetadata());
+
+    /// <summary>Property for <see cref="WindowBackdropType"/>.</summary>
+    public static readonly DependencyProperty WindowBackdropTypeProperty = FluentWindow.WindowBackdropTypeProperty.AddOwner(
+        typeof(FluentNavigationWindow),
+        FluentWindows.BackdropTypeMetadata());
+
+    /// <summary>Property for <see cref="ExtendsContentIntoTitleBar"/>.</summary>
+    public static readonly DependencyProperty ExtendsContentIntoTitleBarProperty = FluentWindow.ExtendsContentIntoTitleBarProperty.AddOwner(
+        typeof(FluentNavigationWindow),
+        FluentWindows.ExtendsContentIntoTitleBarMetadata());
+
     /// <summary>Initializes static members of the <see cref="FluentNavigationWindow"/> class.</summary>
     static FluentNavigationWindow() =>
         DefaultStyleKeyProperty.OverrideMetadata(
@@ -125,7 +140,7 @@ public class FluentNavigationWindow : FluentWindow, ISetNavigation, IUseNavigati
 
     /// <summary>Gets the frame's stream of back-navigation availability.</summary>
     /// <remarks>Read this property after the template has supplied the navigation frame.</remarks>
-    public IObservable<bool?> CanNavigateBack => NavigationFrame.CanNavigateBackObservable;
+    public IObservable<bool?> CanNavigateBack => NavigationFrame?.CanNavigateBackObservable ?? Observable.Return<bool?>(false);
 
     /// <summary>Gets or sets a value indicating whether the template enables back navigation in the frame.</summary>
     /// <value>The setting passed to the frame. The default is <c>true</c>.</value>
@@ -232,21 +247,86 @@ public class FluentNavigationWindow : FluentWindow, ISetNavigation, IUseNavigati
         set => SetValue(TransitionProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <summary>Gets or sets how the corners of the window are rounded.</summary>
+    public WindowCornerPreference WindowCornerPreference
+    {
+        get => (WindowCornerPreference)GetValue(WindowCornerPreferenceProperty);
+        set => SetValue(WindowCornerPreferenceProperty, value);
+    }
+
+    /// <summary>Gets or sets the backdrop material of the window.</summary>
+    public WindowBackdropType WindowBackdropType
+    {
+        get => (WindowBackdropType)GetValue(WindowBackdropTypeProperty);
+        set => SetValue(WindowBackdropTypeProperty, value);
+    }
+
+    /// <summary>Gets or sets a value indicating whether the content reaches into the title bar.</summary>
+    public bool ExtendsContentIntoTitleBar
+    {
+        get => (bool)GetValue(ExtendsContentIntoTitleBarProperty);
+        set => SetValue(ExtendsContentIntoTitleBarProperty, value);
+    }
+
+    /// <inheritdoc />
+    string ICanShowMessages.Owner => Name;
+
+    /// <summary>Gets the helper that holds the window handle.</summary>
+    protected WindowInteropHelper InteropHelper => field ??= new WindowInteropHelper(this);
 
     /// <summary>Finds the template's navigation frame and registers it as the main host under the window name.</summary>
-    /// <exception cref="InvalidOperationException">The template has no navigation frame with the required name.</exception>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        NavigationFrame =
-            (ViewModelRoutedViewHost)Template.FindName(nameof(NavigationFrame), this)
-            ?? throw new InvalidOperationException(
-                $"{$"{nameof(NavigationFrame)} as a {nameof(ViewModelRoutedViewHost)} "}is missing from the Style template.");
 
-        NavigationFrame.HostName = Name;
-        this.SetMainNavigationHost(NavigationFrame);
+        // A template may leave out the frame; the window then has nowhere to navigate and carries on.
+        if (Template?.FindName(nameof(NavigationFrame), this) is not ViewModelRoutedViewHost frame)
+        {
+            return;
+        }
+
+        NavigationFrame = frame;
+        frame.HostName = Name;
+        this.SetMainNavigationHost(frame);
     }
+
+    /// <inheritdoc />
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    void IFluentWindowHost.ChangeCornerPreference(WindowCornerPreference oldValue, WindowCornerPreference newValue) =>
+        OnCornerPreferenceChanged(oldValue, newValue);
+
+    /// <inheritdoc />
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    void IFluentWindowHost.ChangeBackdropType(WindowBackdropType oldValue, WindowBackdropType newValue) =>
+        OnBackdropTypeChanged(oldValue, newValue);
+
+    /// <inheritdoc />
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    void IFluentWindowHost.ChangeExtendsContentIntoTitleBar(bool oldValue, bool newValue) =>
+        OnExtendsContentIntoTitleBarChanged(oldValue, newValue);
+
+    /// <inheritdoc />
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        FluentWindows.ApplyAll(this);
+        base.OnSourceInitialized(e);
+    }
+
+    /// <summary>Runs when the corner preference changes.</summary>
+    /// <param name="oldValue">The old value.</param>
+    /// <param name="newValue">The new value.</param>
+    protected virtual void OnCornerPreferenceChanged(WindowCornerPreference oldValue, WindowCornerPreference newValue) =>
+        FluentWindows.ApplyCornerPreference(InteropHelper.Handle, newValue);
+
+    /// <summary>Runs when the backdrop changes.</summary>
+    /// <param name="oldValue">The old value.</param>
+    /// <param name="newValue">The new value.</param>
+    protected virtual void OnBackdropTypeChanged(WindowBackdropType oldValue, WindowBackdropType newValue) =>
+        FluentWindows.ApplyBackdrop(this, InteropHelper.Handle, newValue, ExtendsContentIntoTitleBar);
+
+    /// <summary>Runs when the title bar choice changes.</summary>
+    /// <param name="oldValue">The old value.</param>
+    /// <param name="newValue">The new value.</param>
+    protected virtual void OnExtendsContentIntoTitleBarChanged(bool oldValue, bool newValue) =>
+        FluentWindows.ExtendIntoTitleBar(this);
 }

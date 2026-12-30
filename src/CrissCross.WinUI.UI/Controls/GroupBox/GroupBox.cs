@@ -11,7 +11,7 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Draws a border with a header around related content.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 [TemplateVisualState(GroupName = "HeaderStates", Name = "WithHeader")]
 [TemplateVisualState(GroupName = "HeaderStates", Name = "WithoutHeader")]
 [TemplateVisualState(GroupName = "CommonStates", Name = "Normal")]
@@ -49,7 +49,7 @@ public partial class GroupBox : ContentControl
     /// <summary>Initializes a new instance of the <see cref="GroupBox"/> class.</summary>
     public GroupBox()
     {
-        DefaultStyleKey = typeof(GroupBox);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(GroupBox));
         IsEnabledChanged += static (sender, _) => ((GroupBox)sender).UpdateStates();
     }
 
@@ -80,10 +80,6 @@ public partial class GroupBox : ContentControl
         get => (DataTemplateSelector?)GetValue(HeaderTemplateSelectorProperty);
         set => SetValue(HeaderTemplateSelectorProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <inheritdoc />
     protected override void OnApplyTemplate()

@@ -2,13 +2,15 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Globalization;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
+
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls.BBCode;
@@ -52,24 +54,6 @@ internal sealed partial class BbCodeRenderer
     /// <summary>The minimum width for aligned block content.</summary>
     private const double MinimumAlignedBlockWidth = 320D;
 
-    /// <summary>The largest heading font size.</summary>
-    private const double HeadingBaseFontSize = 32D;
-
-    /// <summary>The font-size reduction for each heading level.</summary>
-    private const double HeadingLevelStep = 3D;
-
-    /// <summary>The default heading level.</summary>
-    private const int DefaultHeadingLevel = 2;
-
-    /// <summary>The largest heading level.</summary>
-    private const int MaximumHeadingLevel = 6;
-
-    /// <summary>The default maximum rating.</summary>
-    private const int DefaultMaximumRating = 5;
-
-    /// <summary>The largest supported rating maximum.</summary>
-    private const int MaximumRating = 10;
-
     /// <summary>The minimum horizontal-rule width.</summary>
     private const double MinimumSeparatorWidth = 240D;
 
@@ -83,7 +67,13 @@ internal sealed partial class BbCodeRenderer
 
         Image image = new() { Stretch = Stretch.Uniform, MaxWidth = MaximumImagePreviewWidth };
         image.SetResourceReference(FrameworkElement.ToolTipProperty, "BBCodeBlockImageUnavailableText");
-        if (BbCodeRenderHelpers.TryCreateBitmap(source, out var bitmap))
+        var origin = BbImagePolicy.Classify(source, _source.AllowRemoteImages, out var uri);
+        if (origin == BbImageOrigin.Remote)
+        {
+            // The load handles its own failures, and the image keeps its tooltip until the picture arrives.
+            _ = BbRemoteImage.LoadAsync(image, uri!, _limits.MaximumImageBytes, _limits.MaximumImagePixels, CancellationToken.None);
+        }
+        else if (origin == BbImageOrigin.Resource && BbCodeRenderHelpers.TryCreateBitmap(source, out var bitmap))
         {
             image.Source = bitmap;
         }
@@ -189,7 +179,7 @@ internal sealed partial class BbCodeRenderer
     {
         StackPanel panel = new() { Margin = new(ListIndent, CompactSpacing, 0D, CompactSpacing) };
         var items = BbCodeRenderHelpers.ExtractListItems(node);
-        var markerStyle = node.Name == "ol" ? "1" : node.Value ?? "disc";
+        var markerStyle = BbCodeTags.ListStyle(node.Name, node.Value);
         for (var index = 0; index < items.Count; index++)
         {
             Grid row = new();
@@ -217,25 +207,8 @@ internal sealed partial class BbCodeRenderer
     /// <summary>Renders pipe-delimited tabular text.</summary>
     /// <param name="node">The pipe-table node.</param>
     /// <returns>The table container.</returns>
-    private InlineUIContainer CreatePipeTable(BbCodeNode node)
-    {
-        List<IReadOnlyList<BbCodeNode>> rows = [];
-        foreach (var line in node.GetText().Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries))
-        {
-            List<BbCodeNode> row = [];
-            foreach (var value in line.Trim().Trim('|').Split('|'))
-            {
-                row.Add(new(value.Trim()));
-            }
-
-            if (row.Count > 0)
-            {
-                rows.Add(row);
-            }
-        }
-
-        return new(CreateTableGrid(rows)) { BaselineAlignment = BaselineAlignment.Center };
-    }
+    private InlineUIContainer CreatePipeTable(BbCodeNode node) =>
+        new(CreateTableGrid(BbCodeRenderHelpers.GetPipeRows(node.GetText()))) { BaselineAlignment = BaselineAlignment.Center };
 
     /// <summary>Renders an aligned text block.</summary>
     /// <param name="node">The alignment node.</param>
@@ -243,12 +216,11 @@ internal sealed partial class BbCodeRenderer
     private InlineUIContainer CreateAlignedBlock(BbCodeNode node)
     {
         var textBlock = CreateTextBlock(node.Children);
-        var alignment = node.Name == "align" ? node.Value : node.Name;
-        textBlock.TextAlignment = alignment?.ToLowerInvariant() switch
+        textBlock.TextAlignment = BbCodeTags.Alignment(node.Name, node.Value) switch
         {
-            "center" => TextAlignment.Center,
-            "right" => TextAlignment.Right,
-            "justify" => TextAlignment.Justify,
+            BbCodeAlignment.Center => TextAlignment.Center,
+            BbCodeAlignment.Right => TextAlignment.Right,
+            BbCodeAlignment.Justify => TextAlignment.Justify,
             _ => TextAlignment.Left,
         };
         textBlock.Width = Math.Max(_source.ActualWidth, MinimumAlignedBlockWidth);
@@ -260,15 +232,9 @@ internal sealed partial class BbCodeRenderer
     /// <returns>The heading container.</returns>
     private InlineUIContainer CreateHeading(BbCodeNode node)
     {
-        var levelText =
-            node.Name.Length == DefaultHeadingLevel && node.Name[0] == 'h'
-                ? node.Name[1..]
-                : node.Value ?? DefaultHeadingLevel.ToString(CultureInfo.InvariantCulture);
-        _ = int.TryParse(levelText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var level);
-        level = Math.Max(1, Math.Min(level == 0 ? DefaultHeadingLevel : level, MaximumHeadingLevel));
         var heading = CreateTextBlock(node.Children);
         heading.FontWeight = FontWeights.SemiBold;
-        heading.FontSize = HeadingBaseFontSize - ((level - 1) * HeadingLevelStep);
+        heading.FontSize = BbCodeTags.HeadingFontSize(BbCodeTags.HeadingLevel(node.Name, node.Value));
         heading.Margin = new(0D, StandardSpacing, 0D, CompactSpacing);
         return new(heading) { BaselineAlignment = BaselineAlignment.Center };
     }
@@ -288,22 +254,11 @@ internal sealed partial class BbCodeRenderer
     /// <returns>The rating container.</returns>
     private InlineUIContainer CreateRating(BbCodeNode node)
     {
-        var raw = node.Value ?? node.GetText();
-        _ = double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var rating);
-        var maximum =
-            node.Attributes.TryGetValue("max", out var maxValue)
-            && int.TryParse(maxValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedMaximum)
-                ? parsedMaximum
-                : DefaultMaximumRating;
-        maximum = Math.Max(1, Math.Min(maximum, MaximumRating));
-        rating = Math.Max(0D, Math.Min(rating, maximum));
-        var fullStars = (int)Math.Round(rating, MidpointRounding.AwayFromZero);
-        var text =
-            $"{new string('★', fullStars)}{new string('☆', maximum - fullStars)} {rating.ToString("0.#", CultureInfo.InvariantCulture)}/{maximum.ToString(CultureInfo.InvariantCulture)}";
+        var rating = BbCodeTags.Rating(node.Value ?? node.GetText(), node.Attributes.TryGetValue("max", out var maximum) ? maximum : null);
         var ratingBlock = CreateThemedTextBlock();
-        ratingBlock.Text = text;
+        ratingBlock.Text = rating.Stars;
         ratingBlock.SetResourceReference(TextBlock.ForegroundProperty, "SystemAccentColorBrush");
-        ratingBlock.ToolTip = $"Rating {rating.ToString("0.#", CultureInfo.InvariantCulture)} out of {maximum}";
+        ratingBlock.ToolTip = rating.Description;
         return new(ratingBlock) { BaselineAlignment = BaselineAlignment.Center };
     }
 
@@ -313,16 +268,11 @@ internal sealed partial class BbCodeRenderer
     private InlineUIContainer CreateMediaLink(BbCodeNode node)
     {
         var value = node.Value ?? node.GetText().Trim();
-        var address = node.Name switch
-        {
-            "youtube" => $"https://www.youtube.com/watch?v={value}",
-            "gvideo" => $"https://video.google.com/videoplay?docid={value}",
-            _ => value,
-        };
+        var address = BbCodeTags.MediaAddress(node.Name, value);
         var textBlock = CreateThemedTextBlock();
-        if (BbCodeRenderHelpers.TryCreateAllowedUri(address, out var uri))
+        if (BbCodeTags.TryCreateAllowedUri(address, out var uri))
         {
-            Hyperlink hyperlink = new(new Run($"▶ Open {node.Name} media")) { NavigateUri = uri };
+            Hyperlink hyperlink = new(new Run($"\u25B6 Open {node.Name} media")) { NavigateUri = uri };
             hyperlink.SetResourceReference(TextElement.ForegroundProperty, "HyperlinkButtonForeground");
             textBlock.Inlines.Add(hyperlink);
         }
@@ -355,18 +305,12 @@ internal sealed partial class BbCodeRenderer
         /// <returns>The image address.</returns>
         internal static string GetImageSource(BbCodeNode node, string[] legacyParts)
         {
-            if (legacyParts.Length == 0 || !BbCodeRenderHelpers.LooksLikeAddress(legacyParts[0]))
+            if (!BbCodeRenderHelpers.LooksLikeAddress(legacyParts[0]))
             {
                 return node.Attributes.TryGetValue("src", out var source) ? source : node.GetText().Trim();
             }
 
-            List<string> legacyAttributes = [];
-            for (var index = 1; index < legacyParts.Length; index++)
-            {
-                legacyAttributes.Add(legacyParts[index]);
-            }
-
-            BbCodeRenderHelpers.AddLegacyImageAttributes(node, legacyAttributes);
+            CrissCross.ControlRules.BbCodeImageAttributes.Add(node.Attributes, legacyParts, true);
             return legacyParts[0];
         }
 
@@ -381,7 +325,7 @@ internal sealed partial class BbCodeRenderer
                 return caption;
             }
 
-            if (legacyParts.Length == 0 || !BbCodeRenderHelpers.LooksLikeAddress(legacyParts[0]))
+            if (!BbCodeRenderHelpers.LooksLikeAddress(legacyParts[0]))
             {
                 return null;
             }

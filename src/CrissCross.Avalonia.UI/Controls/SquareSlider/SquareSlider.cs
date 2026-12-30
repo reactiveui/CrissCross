@@ -58,11 +58,8 @@ public class SquareSlider : TemplatedControl
     /// <summary>Divisor used to calculate half the thumb size.</summary>
     private const double HalfSizeDivisor = 2D;
 
-    /// <summary>The template canvas that receives pointer input, or <see langword="null"/> when the template has none.</summary>
-    private Canvas? _canvas;
-
-    /// <summary>The template element that marks the selected point, or <see langword="null"/> when the template has none.</summary>
-    private global::Avalonia.Controls.Border? _thumb;
+    /// <summary>The template parts.</summary>
+    private SquareSliderState _state;
 
     /// <summary>Gets or sets the X value (0.0 to 1.0 by default). The default value is 0.5.</summary>
     /// <exception cref="ArgumentException">The value is set while <see cref="MinimumX"/> is greater than <see cref="MaximumX"/>.</exception>
@@ -145,13 +142,13 @@ public class SquareSlider : TemplatedControl
 
         base.OnApplyTemplate(e);
 
-        _canvas = e.NameScope.Find<Canvas>("PART_Canvas");
-        _thumb = e.NameScope.Find<global::Avalonia.Controls.Border>("PART_Thumb");
+        var canvas = e.NameScope.Find<Canvas>("PART_Canvas");
+        _state = new(canvas, e.NameScope.Find<global::Avalonia.Controls.Border>("PART_Thumb"));
 
-        if (_canvas is not null)
+        if (canvas is not null)
         {
-            _canvas.PointerPressed += OnCanvasPointerPressed;
-            _canvas.PointerMoved += OnCanvasPointerMoved;
+            canvas.PointerPressed += OnCanvasPointerPressed;
+            canvas.PointerMoved += OnCanvasPointerMoved;
         }
 
         UpdateThumbPosition();
@@ -219,13 +216,13 @@ public class SquareSlider : TemplatedControl
     /// <summary>Moves the thumb to the current values.</summary>
     private void UpdateThumbPosition()
     {
-        if (_canvas is null || _thumb is null)
+        if (_state is not { Canvas: { } canvas, Thumb: { } thumb })
         {
             return;
         }
 
         var thumbHalfSize = ThumbSize / HalfSizeDivisor;
-        Canvas.SetLeft(_thumb, (GetFraction(ValueX, MinimumX, MaximumX) * _canvas.Bounds.Width) - thumbHalfSize);
-        Canvas.SetTop(_thumb, ((1 - GetFraction(ValueY, MinimumY, MaximumY)) * _canvas.Bounds.Height) - thumbHalfSize);
+        Canvas.SetLeft(thumb, (GetFraction(ValueX, MinimumX, MaximumX) * canvas.Bounds.Width) - thumbHalfSize);
+        Canvas.SetTop(thumb, ((1 - GetFraction(ValueY, MinimumY, MaximumY)) * canvas.Bounds.Height) - thumbHalfSize);
     }
 }

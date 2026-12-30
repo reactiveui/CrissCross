@@ -19,10 +19,25 @@ namespace CrissCross.WinUI.UI.Controls;
 /// <summary>Loads image sources and forwards the events of their animations.</summary>
 public static partial class AnimationBehavior
 {
+    /// <summary>Loads the source of an image that joined a window.</summary>
+    private static readonly RoutedEventHandler ImageLoaded = OnImageLoaded;
+
+    /// <summary>Stops playback for an image that left its window.</summary>
+    private static readonly RoutedEventHandler ImageUnloaded = OnImageUnloaded;
+
+    /// <summary>Forwards the end of playback.</summary>
+    private static readonly EventHandler<AnimationCompletedEventArgs> AnimatorCompleted = OnAnimatorCompleted;
+
+    /// <summary>Forwards the start of playback.</summary>
+    private static readonly EventHandler<AnimationStartedEventArgs> AnimatorStarted = OnAnimatorStarted;
+
+    /// <summary>Forwards a failure.</summary>
+    private static readonly EventHandler<AnimationErrorEventArgs> AnimatorError = OnAnimatorError;
+
     /// <summary>Raises an event on an image and then on each element that holds it, until a handler deals with it.</summary>
     /// <param name="source">The image that the event is about.</param>
     /// <param name="e">The event data.</param>
-    internal static void Raise(Microsoft.UI.Xaml.Controls.Image source, AnimationEventArgs e)
+    internal static void Raise(Microsoft.UI.Xaml.Controls.Image source, IAnimationEventArgs e)
     {
         for (DependencyObject? element = source; element is not null && !e.Handled; element = VisualTreeHelper.GetParent(element))
         {
@@ -30,38 +45,90 @@ public static partial class AnimationBehavior
         }
     }
 
-    /// <summary>Gets the handlers that an element holds, and creates an empty set the first time.</summary>
-    /// <param name="d">The element. Other objects have no handlers.</param>
-    /// <returns>The handlers, or null if the object is not an element.</returns>
-    private static AnimationEventHandlers? GetHandlers(DependencyObject d)
+    /// <summary>Loads an image again when it is shown in a designer, where the design-mode setting matters.</summary>
+    /// <param name="d">The object whose setting changed. Non-image objects are ignored.</param>
+    /// <param name="isDesignMode">Whether the code runs in a designer.</param>
+    internal static void ReloadForDesigner(DependencyObject d, bool isDesignMode)
     {
-        if (d is not UIElement)
-        {
-            return null;
-        }
-
-        if (d.GetValue(HandlersProperty) is AnimationEventHandlers handlers)
-        {
-            return handlers;
-        }
-
-        handlers = new();
-        d.SetValue(HandlersProperty, handlers);
-        return handlers;
-    }
-
-    /// <summary>Reinitializes the image when its design-mode playback setting changes.</summary>
-    /// <param name="d">The object whose attached setting changed. Non-image objects are ignored.</param>
-    /// <param name="e">The property change data.</param>
-    private static void AnimateInDesignModeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        if (!DesignMode.DesignModeEnabled)
+        if (!isDesignMode || d is not Microsoft.UI.Xaml.Controls.Image image)
         {
             return;
         }
 
-        SourceChanged(d, e);
+        InitAnimation(image);
     }
+
+    /// <summary>Stops playback for an image that left its window, and waits for its return.</summary>
+    /// <param name="sender">The image.</param>
+    /// <param name="e">The event data.</param>
+    internal static void OnImageUnloaded(object sender, RoutedEventArgs e)
+    {
+        var image = (Microsoft.UI.Xaml.Controls.Image)sender;
+        if (image.IsLoaded)
+        {
+            // The image moved to another place in the window, and the event for its old place arrived late.
+            return;
+        }
+
+        image.Unloaded -= ImageUnloaded;
+        image.Loaded += ImageLoaded;
+        _ = ResetImage(image);
+    }
+
+    /// <summary>Loads the source of an image and reports failures through the error event.</summary>
+    /// <param name="image">The image.</param>
+    /// <param name="request">The number of the load request. A later request makes the result void.</param>
+    /// <param name="isDesignMode">Whether the code runs in a designer.</param>
+    /// <returns>A task that ends after loading and applying the start setting.</returns>
+    internal static async Task LoadAsync(Microsoft.UI.Xaml.Controls.Image image, int request, bool isDesignMode)
+    {
+        try
+        {
+            var stream = GetSourceStream(image);
+            var uri = stream is null ? UriLoader.Resolve(GetSourceUri(image), image.BaseUri) : null;
+            if (stream is null && uri is null)
+            {
+                return;
+            }
+
+            if (isDesignMode && !GetAnimateInDesignMode(image))
+            {
+                await ShowStaticImageAsync(image, stream, uri, request);
+                return;
+            }
+
+            try
+            {
+                await PlayAsync(image, await CreateAnimatorAsync(image, stream, uri), request);
+            }
+            catch (InvalidSignatureException)
+            {
+                await ShowStaticImageAsync(image, stream, uri, request);
+            }
+        }
+        catch (Exception exception)
+        {
+            if (GetRequest(image) != request)
+            {
+                return;
+            }
+
+            Raise(image, new AnimationErrorEventArgs(image, exception, AnimationErrorKind.Loading));
+        }
+    }
+
+    /// <summary>Gets the handlers that an element holds, or an empty set when it holds none.</summary>
+    /// <param name="d">The element. Other objects have no handlers.</param>
+    /// <returns>The handlers, or null if the object is not an element.</returns>
+    private static AnimationEventHandlers? GetHandlers(DependencyObject d) =>
+        d is UIElement ? d.GetValue(HandlersProperty) as AnimationEventHandlers ?? new() : null;
+
+    /// <summary>Reinitializes the image when its design-mode playback setting changes.</summary>
+    /// <param name="d">The object whose attached setting changed. Non-image objects are ignored.</param>
+    /// <param name="e">The property change data.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void AnimateInDesignModeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
+        ReloadForDesigner(d, DesignMode.DesignModeEnabled);
 
     /// <summary>Asks the current animator to refresh its repeat setting.</summary>
     /// <param name="d">The object whose attached repeat setting changed.</param>
@@ -111,17 +178,17 @@ public static partial class AnimationBehavior
     /// <param name="image">The image to initialize. Its stream takes precedence over its URI.</param>
     private static void InitAnimation(Microsoft.UI.Xaml.Controls.Image image)
     {
-        image.Loaded -= OnImageLoaded;
-        image.Unloaded -= OnImageUnloaded;
+        image.Loaded -= ImageLoaded;
+        image.Unloaded -= ImageUnloaded;
         if (!image.IsLoaded)
         {
-            image.Loaded += OnImageLoaded;
+            image.Loaded += ImageLoaded;
             return;
         }
 
-        image.Unloaded += OnImageUnloaded;
+        image.Unloaded += ImageUnloaded;
         var request = ResetImage(image);
-        _ = LoadAsync(image, request);
+        _ = LoadAsync(image, request, DesignMode.DesignModeEnabled);
     }
 
     /// <summary>Loads the source of an image that joined a window.</summary>
@@ -129,23 +196,6 @@ public static partial class AnimationBehavior
     /// <param name="e">The event data.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void OnImageLoaded(object sender, RoutedEventArgs e) => InitAnimation((Microsoft.UI.Xaml.Controls.Image)sender);
-
-    /// <summary>Stops playback for an image that left its window, and waits for its return.</summary>
-    /// <param name="sender">The image.</param>
-    /// <param name="e">The event data.</param>
-    private static void OnImageUnloaded(object sender, RoutedEventArgs e)
-    {
-        var image = (Microsoft.UI.Xaml.Controls.Image)sender;
-        if (image.IsLoaded)
-        {
-            // The image moved to another place in the window, and the event for its old place arrived late.
-            return;
-        }
-
-        image.Unloaded -= OnImageUnloaded;
-        image.Loaded += OnImageLoaded;
-        _ = ResetImage(image);
-    }
 
     /// <summary>Clears an image and makes the results of earlier load requests void.</summary>
     /// <param name="image">The image.</param>
@@ -160,9 +210,9 @@ public static partial class AnimationBehavior
             return request;
         }
 
-        animator.AnimationCompleted -= OnAnimatorCompleted;
-        animator.AnimationStarted -= OnAnimatorStarted;
-        animator.Error -= OnAnimatorError;
+        animator.AnimationCompleted -= AnimatorCompleted;
+        animator.AnimationStarted -= AnimatorStarted;
+        animator.Error -= AnimatorError;
         animator.Dispose();
         image.SetValue(AnimatorProperty, null);
         return request;
@@ -173,60 +223,26 @@ public static partial class AnimationBehavior
     /// <returns>The number. It is zero before the first request.</returns>
     private static int GetRequest(Microsoft.UI.Xaml.Controls.Image image) => (int)image.GetValue(SeqNumProperty);
 
-    /// <summary>Loads the source of an image and reports failures through the error event.</summary>
-    /// <param name="image">The image.</param>
-    /// <param name="request">The number of the load request. A later request makes the result void.</param>
-    /// <returns>A task that ends after loading and applying the start setting.</returns>
-    private static async Task LoadAsync(Microsoft.UI.Xaml.Controls.Image image, int request)
-    {
-        try
-        {
-            var stream = GetSourceStream(image);
-            var uri = stream is null ? UriLoader.Resolve(GetSourceUri(image), image.BaseUri) : null;
-            if (stream is null && uri is null)
-            {
-                return;
-            }
-
-            if (DesignMode.DesignModeEnabled && !GetAnimateInDesignMode(image))
-            {
-                await ShowStaticImageAsync(image, stream, uri, request);
-                return;
-            }
-
-            try
-            {
-                await PlayAsync(image, await CreateAnimatorAsync(image, stream, uri), request);
-            }
-            catch (InvalidSignatureException)
-            {
-                await ShowStaticImageAsync(image, stream, uri, request);
-            }
-        }
-        catch (Exception exception)
-        {
-            if (GetRequest(image) != request)
-            {
-                return;
-            }
-
-            Raise(image, new AnimationErrorEventArgs(image, exception, AnimationErrorKind.Loading));
-        }
-    }
-
     /// <summary>Creates the animator for an image's source.</summary>
     /// <param name="image">The image.</param>
     /// <param name="stream">The source stream, or null to use the address.</param>
     /// <param name="uri">The absolute source address. It is used without a stream.</param>
     /// <returns>A task that supplies the animator.</returns>
-    private static Task<ImageAnimator> CreateAnimatorAsync(Microsoft.UI.Xaml.Controls.Image image, Stream? stream, Uri? uri)
+    private static Task<Animator> CreateAnimatorAsync(Microsoft.UI.Xaml.Controls.Image image, Stream? stream, Uri? uri)
     {
         var repeatBehavior = GetRepeatBehavior(image);
         var cacheFrames = GetCacheFramesInMemory(image);
+        var limits = GetEffectiveLimits(image);
         return stream is not null
-            ? ImageAnimator.CreateAsync(AsBuffered(stream), repeatBehavior, image, cacheFrames)
-            : ImageAnimator.CreateAsync(uri!, repeatBehavior, CreateProgress(image), image, cacheFrames);
+            ? ImageAnimator.CreateAsync(AsBuffered(stream), repeatBehavior, image, cacheFrames, limits)
+            : ImageAnimator.CreateAsync(uri!, repeatBehavior, CreateProgress(image), image, cacheFrames, limits);
     }
+
+    /// <summary>Gets the limits that apply to an image.</summary>
+    /// <param name="image">The image.</param>
+    /// <returns>The image's own limits, or the default ones.</returns>
+    private static ControlResourceLimits GetEffectiveLimits(Microsoft.UI.Xaml.Controls.Image image) =>
+        GetResourceLimits(image) ?? ControlResourceLimits.Default;
 
     /// <summary>Wraps a stream so that small reads are fast.</summary>
     /// <param name="stream">The stream.</param>
@@ -244,7 +260,7 @@ public static partial class AnimationBehavior
     /// <param name="animator">The new animator.</param>
     /// <param name="request">The number of the load request that created the animator.</param>
     /// <returns>A task that ends after playback starts or the first frame is shown.</returns>
-    private static async Task PlayAsync(Microsoft.UI.Xaml.Controls.Image image, ImageAnimator animator, int request)
+    private static async Task PlayAsync(Microsoft.UI.Xaml.Controls.Image image, Animator animator, int request)
     {
         if (GetRequest(image) != request)
         {
@@ -253,9 +269,9 @@ public static partial class AnimationBehavior
         }
 
         image.SetValue(AnimatorProperty, animator);
-        animator.Error += OnAnimatorError;
-        animator.AnimationStarted += OnAnimatorStarted;
-        animator.AnimationCompleted += OnAnimatorCompleted;
+        animator.Error += AnimatorError;
+        animator.AnimationStarted += AnimatorStarted;
+        animator.AnimationCompleted += AnimatorCompleted;
         ApplySpeed(image, animator);
         image.Source = animator.Bitmap;
         Raise(image, new AnimationLoadedEventArgs(image));
@@ -276,15 +292,16 @@ public static partial class AnimationBehavior
     /// <returns>A task that ends when the image shows the source.</returns>
     private static async Task ShowStaticImageAsync(Microsoft.UI.Xaml.Controls.Image image, Stream? stream, Uri? uri, int request)
     {
-        var bitmap = new BitmapImage();
+        var limits = GetEffectiveLimits(image);
+        BitmapImage bitmap;
         if (stream is not null)
         {
-            await SetSourceAsync(bitmap, stream);
+            bitmap = await StillImage.DecodeAsync(stream, limits.MaximumImagePixels);
         }
         else
         {
-            await using var source = await UriLoader.GetStreamFromUriAsync(uri!, CreateProgress(image));
-            await SetSourceAsync(bitmap, source);
+            await using var source = await UriLoader.GetStreamFromUriAsync(uri!, CreateProgress(image), limits);
+            bitmap = await StillImage.DecodeAsync(source, limits.MaximumImagePixels);
         }
 
         if (GetRequest(image) != request)
@@ -294,16 +311,6 @@ public static partial class AnimationBehavior
 
         image.Source = bitmap;
         Raise(image, new AnimationLoadedEventArgs(image));
-    }
-
-    /// <summary>Decodes a stream from its start.</summary>
-    /// <param name="bitmap">The bitmap that receives the pixels.</param>
-    /// <param name="stream">The seekable stream.</param>
-    /// <returns>A task that ends when the bitmap is decoded.</returns>
-    private static async Task SetSourceAsync(BitmapImage bitmap, Stream stream)
-    {
-        _ = stream.Seek(0, SeekOrigin.Begin);
-        await bitmap.SetSourceAsync(stream.AsRandomAccessStream());
     }
 
     /// <summary>Forwards the end of playback to the image and the elements that hold it.</summary>

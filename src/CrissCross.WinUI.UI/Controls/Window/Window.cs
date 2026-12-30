@@ -111,7 +111,7 @@ public class Window : Microsoft.UI.Xaml.Window, ICanShowMessages
     string ICanShowMessages.Owner => Name;
 
     /// <summary>Gets the name and size of the window.</summary>
-    private WindowFrame Frame => field ??= new(this, Chrome);
+    internal WindowFrame Frame => field ??= new(this, Chrome);
 
     /// <summary>Hides the title bar that Windows draws, together with its buttons.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

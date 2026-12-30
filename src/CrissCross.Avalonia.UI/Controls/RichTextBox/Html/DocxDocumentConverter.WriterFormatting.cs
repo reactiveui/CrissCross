@@ -5,7 +5,6 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Xml.Linq;
-using AngleSharp.Dom;
 using Avalonia.Media;
 
 #if REACTIVELIST_REACTIVE
@@ -72,7 +71,7 @@ internal static partial class DocxDocumentConverter
     /// <param name="name">The local name that the Word properties element must have.</param>
     /// <returns>The decoded original properties element, or a new empty element when the attribute is missing.</returns>
     /// <exception cref="InvalidDataException">The saved properties element does not have the Word name given by <paramref name="name"/>.</exception>
-    private static XElement Properties(IElement element, string name)
+    private static XElement Properties(HtmlNode element, string name)
     {
         var result = element.GetAttribute("data-docx-properties") is { } encoded
             ? DecodeXml(encoded)
@@ -91,7 +90,7 @@ internal static partial class DocxDocumentConverter
     /// The values keyed by property name, ignoring case. The dictionary is empty when there are none. A later duplicate replaces an earlier one.
     /// Values are in lower case, except for font names.
     /// </returns>
-    private static Dictionary<string, string> Styles(IElement element)
+    private static Dictionary<string, string> Styles(HtmlNode element)
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var declarations = (element.GetAttribute("style") ?? string.Empty)
@@ -170,7 +169,7 @@ internal static partial class DocxDocumentConverter
     /// <summary>Applies the formatting of an HTML tag and its CSS declarations to run properties.</summary>
     /// <param name="element">The HTML element. CSS declarations override the formatting implied by its tag.</param>
     /// <param name="properties">The properties element of the Word run to change. A run is text that shares one format.</param>
-    private static void ApplyRunStyles(IElement element, XElement properties)
+    private static void ApplyRunStyles(HtmlNode element, XElement properties)
     {
         var styles = Styles(element);
         ApplySemanticRunStyles(element, properties);
@@ -182,17 +181,17 @@ internal static partial class DocxDocumentConverter
     /// <summary>Applies the bold, italic, underline, strikethrough, superscript or subscript format implied by an HTML tag.</summary>
     /// <param name="element">The HTML element.</param>
     /// <param name="properties">The run properties.</param>
-    private static void ApplySemanticRunStyles(IElement element, XElement properties)
+    private static void ApplySemanticRunStyles(HtmlNode element, XElement properties)
     {
         var formatting = element.LocalName switch
         {
-            "b" or "strong" => (Property: "b", Value: "1"),
-            "i" or "em" => (Property: "i", Value: "1"),
-            "u" => (Property: "u", Value: "single"),
-            "s" or "strike" or "del" => (Property: StrikeElementName, Value: "1"),
-            "sup" => (Property: VerticalAlignmentProperty, Value: "superscript"),
-            "sub" => (Property: VerticalAlignmentProperty, Value: "subscript"),
-            _ => (Property: string.Empty, Value: string.Empty),
+            "b" or "strong" => new DocxRunProperty(Property: "b", Value: "1"),
+            "i" or "em" => new DocxRunProperty(Property: "i", Value: "1"),
+            "u" => new DocxRunProperty(Property: "u", Value: "single"),
+            "s" or "strike" or "del" => new DocxRunProperty(Property: StrikeElementName, Value: "1"),
+            "sup" => new DocxRunProperty(Property: VerticalAlignmentProperty, Value: "superscript"),
+            "sub" => new DocxRunProperty(Property: VerticalAlignmentProperty, Value: "subscript"),
+            _ => new DocxRunProperty(Property: string.Empty, Value: string.Empty),
         };
         if (formatting.Property.Length == 0)
         {

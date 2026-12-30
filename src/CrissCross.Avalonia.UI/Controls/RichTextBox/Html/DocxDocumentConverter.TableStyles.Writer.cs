@@ -5,7 +5,6 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Xml.Linq;
-using AngleSharp.Dom;
 using Avalonia.Media;
 
 #if REACTIVELIST_REACTIVE
@@ -61,7 +60,7 @@ internal static partial class DocxDocumentConverter
     /// <param name="properties">The native property container.</param>
     /// <param name="cell">Whether the element is a cell.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void ApplyTableStyles(IElement source, XElement properties, bool cell) =>
+    private static void ApplyTableStyles(HtmlNode source, XElement properties, bool cell) =>
         ApplyTableStyles(source, Styles(source), properties, cell);
 
     /// <summary>Reconciles the import snapshot before applying changed declarations.</summary>
@@ -70,7 +69,7 @@ internal static partial class DocxDocumentConverter
     /// <param name="properties">The native property container.</param>
     /// <param name="cell">Whether this is a cell.</param>
     private static void ApplyTableStyles(
-        IElement source,
+        HtmlNode source,
         Dictionary<string, string> styles,
         XElement properties,
         bool cell)
@@ -115,7 +114,7 @@ internal static partial class DocxDocumentConverter
     /// <summary>Retains native values for unchanged CSS and resets removed declarations.</summary>
     /// <param name="source">The imported element.</param>
     /// <param name="styles">The current declarations.</param>
-    private static void ApplyTableSnapshotChanges(IElement source, Dictionary<string, string> styles)
+    private static void ApplyTableSnapshotChanges(HtmlNode source, Dictionary<string, string> styles)
     {
         foreach (var (property, original) in ParseTableSnapshot(source.GetAttribute(TableCssSnapshotAttribute)))
         {

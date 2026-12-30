@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>$(CrissCrossModernTargets)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- These tests change state that the whole process shares, so only one runs at a time. -->
+    <AssemblyAttribute Include="TUnit.Core.NotInParallelAttribute" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\CrissCross.Plot.Core.Tests\Deprecated.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Core.Tests\FontsTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Core.Tests\PlotResourceLimitsPropertyTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Tests\PropertyCheck.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\Shared\Drawn\*.cs" LinkBase="Drawn" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\CrissCross.Plot.Core\CrissCross.Plot.Core.csproj" />
+    <Using Include="TUnit.Core" />
+    <Using Include="TUnit.Core.Executors" />
+    <Using Include="TUnit.Assertions" />
+    <Using Include="TUnit.Assertions.Extensions" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\CrissCross.Plot.Core.Tests\Data\xkcd-rgb.txt" Link="xkcd-rgb.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -13,13 +13,9 @@ namespace CrissCross.WPF.UI.Converters;
 
 /// <summary>Reverses a Boolean value in a one-way binding.</summary>
 [ValueConversion(typeof(bool), typeof(bool))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public sealed class BoolToInvertedBoolConverter : IValueConverter
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Converts the Boolean to its opposite.</summary>
     /// <param name="value">The source value to check for a Boolean.</param>
     /// <param name="targetType">The unused target property type.</param>

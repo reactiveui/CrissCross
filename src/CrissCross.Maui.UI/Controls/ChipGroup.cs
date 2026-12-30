@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
+
 #if REACTIVE_SHIM
 namespace CrissCross.Reactive.Maui.UI.Controls;
 #else
@@ -17,7 +19,7 @@ public class ChipGroup : FlexLayout
         nameof(State),
         typeof(ChipGroupState),
         typeof(ChipGroup),
-        propertyChanged: static (bindable, _, newValue) => OnStateChanged(bindable, newValue));
+        propertyChanged: static (bindable, _, newValue) => ((ChipGroup)bindable).ApplyState((ChipGroupState?)newValue));
 
     /// <summary>Bindable property for <see cref="SelectionMode"/>.</summary>
     public static readonly BindableProperty SelectionModeProperty = BindableProperty.Create(
@@ -39,7 +41,7 @@ public class ChipGroup : FlexLayout
         typeof(ChipGroup));
 
     /// <summary>Gets or sets the state that lists the chips to show, or <see langword="null"/> to show none.</summary>
-    /// <remarks>Setting the state rebuilds the buttons and sets <see cref="SelectionMode"/> from the state.</remarks>
+    /// <remarks>Setting the state updates the buttons and sets <see cref="SelectionMode"/> from the state.</remarks>
     public ChipGroupState? State
     {
         get => (ChipGroupState?)GetValue(StateProperty);
@@ -78,14 +80,8 @@ public class ChipGroup : FlexLayout
             return false;
         }
 
-        var command = chip.SelectCommand ?? SelectionCommand;
-        if (command?.CanExecute(chip.Key) != true)
-        {
-            return false;
-        }
-
-        command.Execute(chip.Key);
-        return true;
+        var command = ChipCommands.Select(chip.SelectCommand, SelectionCommand, SelectionMode);
+        return CommandExecution.TryExecute(command, chip.Key);
     }
 
     /// <summary>Asks to remove a chip by key. It runs the chip remove command, or <see cref="RemoveCommand"/> when the chip has none.</summary>
@@ -99,45 +95,45 @@ public class ChipGroup : FlexLayout
             return false;
         }
 
-        var command = chip.RemoveCommand ?? RemoveCommand;
-        if (command?.CanExecute(chip.Key) != true)
-        {
-            return false;
-        }
-
-        command.Execute(chip.Key);
-        return true;
+        var command = ChipCommands.Remove(chip.RemoveCommand, RemoveCommand);
+        return CommandExecution.TryExecute(command, chip.Key);
     }
 
-    /// <summary>Rebuilds the chips when the group state changes.</summary>
-    /// <param name="bindable">The control whose state changed. Other object types are ignored.</param>
-    /// <param name="newValue">The new state, which may be null.</param>
-    private static void OnStateChanged(BindableObject bindable, object newValue)
-    {
-        if (bindable is not ChipGroup control)
-        {
-            return;
-        }
-
-        control.ApplyState(newValue as ChipGroupState);
-    }
-
-    /// <summary>Replaces the child buttons and the selection mode to match a state.</summary>
+    /// <summary>Updates the child buttons and the selection mode to match a state.</summary>
     /// <param name="state">The chip group state, or <see langword="null"/> to remove all buttons.</param>
     private void ApplyState(ChipGroupState? state)
     {
-        Children.Clear();
         SelectionMode = state?.SelectionMode ?? ChipGroupSelectionMode.None;
 
-        if (state is null)
+        var chips = state?.Chips;
+        var count = chips?.Count ?? 0;
+        while (Children.Count > count)
         {
-            return;
+            Children.RemoveAt(Children.Count - 1);
         }
 
-        foreach (var chip in state.Chips)
+        // The buttons are kept, so a new state only changes what they show.
+        for (var index = 0; index < count; index++)
         {
-            var button = new Button { Text = chip.Text, IsEnabled = chip.IsEnabled, Command = new Command(() => SelectChip(chip.Key)) };
-            Children.Add(button);
+            if (index == Children.Count)
+            {
+                Children.Add(CreateChipButton());
+            }
+
+            var chip = chips![index];
+            var button = (Button)Children[index];
+            button.Text = chip.Text;
+            button.IsEnabled = chip.IsEnabled;
+            button.CommandParameter = chip.Key;
         }
+    }
+
+    /// <summary>Creates a button that selects the chip whose key is its command parameter.</summary>
+    /// <returns>The button.</returns>
+    private Button CreateChipButton()
+    {
+        var button = new Button();
+        button.Command = new Command(() => SelectChip((string)button.CommandParameter));
+        return button;
     }
 }

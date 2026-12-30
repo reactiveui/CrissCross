@@ -4,11 +4,17 @@
   xmlns:controls="using:CrissCross.WinUI.UI.Controls"
   xmlns:ui="using:CrissCross.WinUI.UI"
 >
-  <Style
-    x:Key="DefaultFluentNavigationWindowStyle"
-    BasedOn="{StaticResource DefaultWindowStyle}"
-    TargetType="controls:FluentNavigationWindowChrome"
-  >
+  <Style x:Key="DefaultFluentNavigationWindowStyle" TargetType="controls:FluentNavigationWindowChrome">
+    <Setter Property="Background" Value="{ThemeResource WindowBackground}" />
+    <Setter Property="Foreground" Value="{ThemeResource WindowForeground}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="IsTabStop" Value="False" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    <Setter Property="UseLayoutRounding" Value="True" />
+
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="controls:FluentNavigationWindowChrome">

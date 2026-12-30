@@ -160,7 +160,7 @@
             <ContentPresenter
               x:Name="ContentPresenter"
               Grid.Column="1"
-              Margin="{Binding Content, Converter={StaticResource ContentMarginConverter}, ConverterParameter={StaticResource CheckBoxContentMargin}, RelativeSource={RelativeSource TemplatedParent}}"
+              Margin="{Binding Path=Content, Converter={StaticResource ContentMarginConverter}, ConverterParameter={StaticResource CheckBoxContentMargin}, RelativeSource={RelativeSource TemplatedParent}}"
               HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
               VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
               Content="{TemplateBinding Content}"

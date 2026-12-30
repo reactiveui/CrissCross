@@ -8,7 +8,7 @@ namespace CrissCross.Plot.DataSources;
 /// <typeparam name="Tx">The type of the X values.</typeparam>
 /// <typeparam name="Ty">The type of the Y values.</typeparam>
 [System.Diagnostics.DebuggerDisplay("SignalXYSourceGenericList: {Count}")]
-public class SignalXYSourceGenericList<Tx, Ty> : SignalXYSourceBase
+public partial class SignalXYSourceGenericList<Tx, Ty> : ISignalXYSource, IDataSource, IGetNearest
 {
     /// <summary>The X values.</summary>
     private readonly IReadOnlyList<Tx> _xs;
@@ -16,27 +16,20 @@ public class SignalXYSourceGenericList<Tx, Ty> : SignalXYSourceBase
     /// <summary>The Y values.</summary>
     private readonly IReadOnlyList<Ty> _ys;
 
+    /// <summary>How the values are read.</summary>
+    private SignalXYView _view = SignalXYView.Unchanged;
+
     /// <summary>Initializes a new instance of the <see cref="SignalXYSourceGenericList{Tx, Ty}"/> class.</summary>
     /// <param name="xs">The X values, in ascending order.</param>
     /// <param name="ys">The Y values.</param>
     /// <exception cref="ArgumentException">The lists have different lengths.</exception>
     public SignalXYSourceGenericList(IReadOnlyList<Tx> xs, IReadOnlyList<Ty> ys)
     {
-        ThrowIfUnpaired(xs.Count, ys.Count);
+        SignalXYQueries.ThrowIfUnpaired(xs.Count, ys.Count);
         _xs = xs;
         _ys = ys;
     }
 
     /// <summary>Gets the number of complete points. One list may be longer while points are being added.</summary>
-    public override int Count => Math.Min(_xs.Count, _ys.Count);
-
-    /// <inheritdoc/>
-    private protected override ISortedSignal CreateSignal(IndexRange shown, Coordinates scale, Coordinates offset) =>
-        new SortedSignal<GenericListPoints<Tx, Ty>>(new(_xs, _ys), shown, scale, offset);
-
-    /// <inheritdoc/>
-    private protected override double GetXValue(int index) => NumericConversion.GenericToDouble(_xs, index);
-
-    /// <inheritdoc/>
-    private protected override double GetYValue(int index) => NumericConversion.GenericToDouble(_ys, index);
+    public int Count => Math.Min(_xs.Count, _ys.Count);
 }

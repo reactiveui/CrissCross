@@ -115,7 +115,7 @@ public sealed class JsonFileStoreTests : IDisposable
 
         store.ClearData("second");
         store.ClearData("never saved");
-        await Assert.That(string.Join(" ", store.ListIds().Order())).IsEqualTo("first third");
+        await Assert.That(string.Join(" ", store.ListIds().Order(StringComparer.Ordinal))).IsEqualTo("first third");
 
         store.ClearAll();
         await Assert.That(store.ListIds()).IsEmpty();

@@ -64,8 +64,7 @@ public readonly struct DataPoint : IEquatable<DataPoint>
     /// <summary>Determines whether this data point equals another data point.</summary>
     /// <param name="other">The data point to compare.</param>
     /// <returns><see langword="true"/> when all values are equal.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1473", Justification = "Exact value equality is required to remain consistent with the data point hash code.")]
-    public bool Equals(DataPoint other) => X.Equals(other.X) && Y.Equals(other.Y) && Index == other.Index;
+    public bool Equals(DataPoint other) => ExactComparison.AreSameValue(X, other.X) && ExactComparison.AreSameValue(Y, other.Y) && Index == other.Index;
 
     /// <summary>Determines whether this data point equals the specified object.</summary>
     /// <param name="obj">The object to compare.</param>

@@ -35,8 +35,15 @@ namespace CrissCross.WinUI.UI;
 [TemplateVisualState(GroupName = "TitleStates", Name = "TitleVisible")]
 [TemplateVisualState(GroupName = "TitleStates", Name = "TitleCollapsed")]
 [DebuggerDisplay("ModernWindowChrome: {MainTitle}")]
-public partial class ModernWindowChrome : WindowChrome
+public partial class ModernWindowChrome : ContentControl, IWindowChrome
 {
+    /// <summary>Property for <see cref="Title"/>.</summary>
+    public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(
+        nameof(Title),
+        typeof(string),
+        typeof(ModernWindowChrome),
+        new(string.Empty));
+
     /// <summary>Property for <see cref="AppBarEnabled"/>.</summary>
     public static readonly DependencyProperty AppBarEnabledProperty = DependencyProperty.Register(
         nameof(AppBarEnabled),
@@ -226,31 +233,13 @@ public partial class ModernWindowChrome : WindowChrome
     /// <summary>The space between the logo and the window buttons.</summary>
     private const double LogoSpacing = 5;
 
-    /// <summary>Tells Windows which parts of the drag area receive ordinary input.</summary>
-    private TitleBarRegions? _regions;
-
-    /// <summary>The area that moves the window.</summary>
-    private FrameworkElement? _dragArea;
-
-    /// <summary>The frame of the window.</summary>
-    private AppWindow? _appWindow;
-
-    /// <summary>The app bar.</summary>
-    private FrameworkElement? _appBar;
-
-    /// <summary>The logo in the top right corner.</summary>
-    private FrameworkElement? _logo;
-
-    /// <summary>Whether the app bar is open.</summary>
-    private bool _isAppBarOpen;
-
-    /// <summary>Whether the window is active.</summary>
-    private bool _isActive;
+    /// <summary>The values that change.</summary>
+    private ModernWindowChromeState _state;
 
     /// <summary>Initializes a new instance of the <see cref="ModernWindowChrome"/> class.</summary>
     public ModernWindowChrome()
     {
-        DefaultStyleKey = typeof(ModernWindowChrome);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(ModernWindowChrome));
         NavBar = [];
         StatusBar = [];
         AppBarLeft = [];
@@ -265,6 +254,13 @@ public partial class ModernWindowChrome : WindowChrome
         LayoutUpdated += (_, _) => UpdateRegions();
         Loaded += (_, _) => AttachWindow();
         Unloaded += UnloadedEvents.Create<ModernWindowChrome>(static chrome => chrome.DetachWindow());
+    }
+
+    /// <inheritdoc/>
+    public string Title
+    {
+        get => (string)GetValue(TitleProperty);
+        set => SetValue(TitleProperty, value);
     }
 
     /// <summary>Gets or sets the command that navigates back.</summary>
@@ -435,6 +431,9 @@ public partial class ModernWindowChrome : WindowChrome
         set => SetValue(NavigationFrameProperty, value);
     }
 
+    /// <inheritdoc/>
+    ContentControl IWindowChrome.Element => this;
+
     /// <summary>Checks whether a point is in an element.</summary>
     /// <param name="point">The point relative to the element.</param>
     /// <param name="width">The width of the element.</param>
@@ -456,6 +455,107 @@ public partial class ModernWindowChrome : WindowChrome
         }
 
         return isOpen && !isSticky ? false : null;
+    }
+
+    /// <summary>Opens or closes the app bar for a click that is not on the bar itself.</summary>
+    /// <param name="chrome">The window chrome.</param>
+    /// <param name="positionIn">Gets the position of the click within an element.</param>
+    /// <param name="isRightClick">Whether the right button is pressed.</param>
+    internal static void HandlePress(ModernWindowChrome chrome, Func<UIElement, Point> positionIn, bool isRightClick)
+    {
+        if (chrome._state.IsAppBarOpen
+            && chrome._state.AppBar is { } bar
+            && IsInside(positionIn(bar), bar.ActualWidth, bar.ActualHeight))
+        {
+            return;
+        }
+
+        switch (GetClickAction(chrome._state.IsAppBarOpen, chrome.AppBarIsSticky, isRightClick))
+        {
+            case true:
+            {
+                chrome.ShowAppBar(false);
+                break;
+            }
+
+            case false:
+            {
+                chrome.HideAppBar();
+                break;
+            }
+
+            default:
+            {
+                break;
+            }
+        }
+    }
+
+    /// <summary>Opens the app bar, or closes it unless it is sticky, for Windows and Z.</summary>
+    /// <param name="chrome">The window chrome.</param>
+    /// <param name="key">The pressed key.</param>
+    /// <param name="isWindowsDown">Whether a Windows key is held.</param>
+    internal static void HandleKey(ModernWindowChrome chrome, VirtualKey key, bool isWindowsDown)
+    {
+        if (key != VirtualKey.Z || !isWindowsDown)
+        {
+            return;
+        }
+
+        if (!chrome._state.IsAppBarOpen)
+        {
+            chrome.ShowAppBar(false);
+            return;
+        }
+
+        if (chrome.AppBarIsSticky)
+        {
+            return;
+        }
+
+        chrome.HideAppBar();
+    }
+
+    /// <summary>Gets the title bar of the window that the chrome is connected to and still shown in.</summary>
+    /// <param name="attached">The window that the chrome is connected to.</param>
+    /// <param name="current">The window that shows the chrome now.</param>
+    /// <returns>The title bar, or null when there is none to use.</returns>
+    internal static AppWindowTitleBar? FindTitleBar(AppWindow? attached, AppWindow? current) =>
+        attached is null ? null : current?.TitleBar;
+
+    /// <summary>Draws the window buttons in the colors of a theme.</summary>
+    /// <param name="titleBar">The title bar, or null when there is none.</param>
+    /// <param name="theme">The theme.</param>
+    internal static void ColorCaptionButtons(AppWindowTitleBar? titleBar, ElementTheme theme)
+    {
+        if (titleBar is null)
+        {
+            return;
+        }
+
+        titleBar.ButtonBackgroundColor = Colors.Transparent;
+        titleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
+        titleBar.ButtonForegroundColor = theme == ElementTheme.Light ? Colors.Black : Colors.White;
+    }
+
+    /// <summary>Keeps the logo to the left of the window buttons.</summary>
+    /// <param name="logo">The logo, if the template has one.</param>
+    /// <param name="titleBar">The title bar. A closed window has none.</param>
+    /// <param name="scale">The display scale.</param>
+    internal static void PlaceLogo(FrameworkElement? logo, AppWindowTitleBar? titleBar, double scale)
+    {
+        if (logo is null || titleBar is null)
+        {
+            return;
+        }
+
+        var margin = new Thickness(0, 0, (titleBar.RightInset / scale) + LogoSpacing, 0);
+        if (logo.Margin == margin)
+        {
+            return;
+        }
+
+        logo.Margin = margin;
     }
 
     /// <summary>Opens the app bar if it is enabled.</summary>
@@ -480,7 +580,7 @@ public partial class ModernWindowChrome : WindowChrome
     /// <param name="isActive">Whether the window is active.</param>
     internal void SetActive(bool isActive)
     {
-        _isActive = isActive;
+        _state = _state with { IsActive = isActive };
         UpdateStates();
     }
 
@@ -494,11 +594,14 @@ public partial class ModernWindowChrome : WindowChrome
             (animation as Storyboard)?.Begin();
         }
 
-        _dragArea = GetTemplateChild(DragAreaPart) as FrameworkElement;
-        _logo = GetTemplateChild(LogoPart) as FrameworkElement;
-        _appBar = GetTemplateChild(AppBarPart) as FrameworkElement;
+        _state = _state with
+        {
+            DragArea = GetTemplateChild(DragAreaPart) as FrameworkElement,
+            Logo = GetTemplateChild(LogoPart) as FrameworkElement,
+            AppBar = GetTemplateChild(AppBarPart) as FrameworkElement,
+        };
         UpdateStates();
-        if (!_isAppBarOpen)
+        if (!_state.IsAppBarOpen)
         {
             return;
         }
@@ -522,12 +625,12 @@ public partial class ModernWindowChrome : WindowChrome
     /// <param name="isOpen">Whether to open it.</param>
     private void SetAppBarOpen(bool isOpen)
     {
-        if (_isAppBarOpen == isOpen)
+        if (_state.IsAppBarOpen == isOpen)
         {
             return;
         }
 
-        _isAppBarOpen = isOpen;
+        _state = _state with { IsAppBarOpen = isOpen };
         _ = VisualStateManager.GoToState(this, isOpen ? "AppBarOpen" : "AppBarClosed", true);
     }
 
@@ -535,7 +638,7 @@ public partial class ModernWindowChrome : WindowChrome
     private void UpdateStates()
     {
         var hasLogo = Logo is not null || LogoData is not null;
-        _ = VisualStateManager.GoToState(this, _isActive ? "WindowActive" : "WindowInactive", false);
+        _ = VisualStateManager.GoToState(this, _state.IsActive ? "WindowActive" : "WindowInactive", false);
         _ = VisualStateManager.GoToState(this, hasLogo ? "LogoVisible" : "LogoCollapsed", false);
         _ = VisualStateManager.GoToState(this, IsTitleVisible ? "TitleVisible" : "TitleCollapsed", false);
     }
@@ -544,20 +647,24 @@ public partial class ModernWindowChrome : WindowChrome
     private void AttachWindow()
     {
         DetachWindow();
-        if (_dragArea is null || WindowLocator.GetAppWindow(this) is not { } appWindow)
+        if (_state.DragArea is null || WindowLocator.GetAppWindow(this) is not { } appWindow)
         {
             return;
         }
 
-        _appWindow = appWindow;
+        _state = _state with { AppWindow = appWindow };
+
+        // A closed window keeps its title bar object, and setting it fails inside WinUI, such as on a theme change.
+        appWindow.Destroying += OnAppWindowDestroying;
         if (WindowLocator.GetWindow(this) is { } window)
         {
             window.ExtendsContentIntoTitleBar = true;
-            window.SetTitleBar(_dragArea);
+            window.SetTitleBar(_state.DragArea);
         }
 
-        _regions = new(_dragArea, null);
-        _regions.Attach(appWindow);
+        TitleBarRegions? regions = new(_state.DragArea, null);
+        _state = _state with { Regions = regions };
+        _state.Regions.Attach(appWindow);
         UpdateCaptionButtons();
         UpdateRegions();
     }
@@ -565,108 +672,65 @@ public partial class ModernWindowChrome : WindowChrome
     /// <summary>Stops following the window.</summary>
     private void DetachWindow()
     {
-        _regions?.Detach();
-        _regions = null;
-        _appWindow = null;
-    }
-
-    /// <summary>Draws the window buttons in the colors of the theme.</summary>
-    private void UpdateCaptionButtons()
-    {
-        if (_appWindow?.TitleBar is not { } titleBar)
+        if (_state.AppWindow is { } attached)
         {
-            return;
+            attached.Destroying -= OnAppWindowDestroying;
         }
 
-        titleBar.ButtonBackgroundColor = Colors.Transparent;
-        titleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
-        titleBar.ButtonForegroundColor = ActualTheme == ElementTheme.Light ? Colors.Black : Colors.White;
+        _state.Regions?.Detach();
+        _state = _state with { Regions = null, AppWindow = null };
     }
+
+    /// <summary>Stops following a window that is going away.</summary>
+    /// <param name="sender">The window.</param>
+    /// <param name="args">The event data.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnAppWindowDestroying(AppWindow sender, object args) => DetachWindow();
+
+    /// <summary>Draws the window buttons in the colors of the theme.</summary>
+    /// <remarks>
+    /// A window can be destroyed before this control hears of it, so the window is looked up again. Setting a title bar
+    /// color of a destroyed window ends the process.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void UpdateCaptionButtons() =>
+        ColorCaptionButtons(FindTitleBar(_state.AppWindow, WindowLocator.GetAppWindow(this)), ActualTheme);
 
     /// <summary>Keeps the controls in the drag area usable, and the logo next to the window buttons.</summary>
     private void UpdateRegions()
     {
-        if (_regions is null || _appWindow is null || XamlRoot is not { } root)
+        if (_state.Regions is null || _state.AppWindow is null || XamlRoot is not { } root)
         {
             return;
         }
 
-        _regions.Begin();
-        _regions.AddInteractive(GetTemplateChild(BackButtonPart) as FrameworkElement);
-        _regions.AddInteractive(GetTemplateChild(NavBarPart) as FrameworkElement);
-        _regions.Commit(false);
+        _state.Regions.Begin();
+        _state.Regions.AddInteractive(GetTemplateChild(BackButtonPart) as FrameworkElement);
+        _state.Regions.AddInteractive(GetTemplateChild(NavBarPart) as FrameworkElement);
+        _state.Regions.Commit(false);
 
         // A closed window has no title bar, but the control can still get a layout pass.
-        if (_logo is null || _appWindow.TitleBar is not { } titleBar)
-        {
-            return;
-        }
-
-        var margin = new Thickness(0, 0, (titleBar.RightInset / root.RasterizationScale) + LogoSpacing, 0);
-        if (_logo.Margin == margin)
-        {
-            return;
-        }
-
-        _logo.Margin = margin;
+        PlaceLogo(_state.Logo, _state.AppWindow.TitleBar, root.RasterizationScale);
     }
 
-    /// <summary>Opens the app bar on a right click outside it. Other clicks outside it close it unless it is sticky.</summary>
+    /// <summary>Opens or closes the app bar for a click outside it.</summary>
     /// <param name="sender">The control.</param>
     /// <param name="e">The pointer data.</param>
-    private void OnAnyPointerPressed(object sender, PointerRoutedEventArgs e)
-    {
-        if (_isAppBarOpen
-            && _appBar is { } bar
-            && IsInside(e.GetCurrentPoint(bar).Position, bar.ActualWidth, bar.ActualHeight))
-        {
-            return;
-        }
+    [ExcludeFromCodeCoverage]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnAnyPointerPressed(object sender, PointerRoutedEventArgs e) =>
+        HandlePress(
+            this,
+            bar => e.GetCurrentPoint(bar).Position,
+            e.GetCurrentPoint(this).Properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed);
 
-        var isRightClick = e.GetCurrentPoint(this).Properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed;
-        switch (GetClickAction(_isAppBarOpen, AppBarIsSticky, isRightClick))
-        {
-            case true:
-            {
-                ShowAppBar(false);
-                break;
-            }
-
-            case false:
-            {
-                HideAppBar();
-                break;
-            }
-
-            default:
-            {
-                break;
-            }
-        }
-    }
-
-    /// <summary>Opens the app bar, or closes it unless it is sticky, when the user presses Windows and Z.</summary>
+    /// <summary>Passes a key and the state of the Windows keys on.</summary>
     /// <param name="sender">The control.</param>
     /// <param name="e">The key data.</param>
+    [ExcludeFromCodeCoverage]
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key != VirtualKey.Z || (!IsDown(VirtualKey.LeftWindows) && !IsDown(VirtualKey.RightWindows)))
-        {
-            return;
-        }
-
-        if (!_isAppBarOpen)
-        {
-            ShowAppBar(false);
-            return;
-        }
-
-        if (AppBarIsSticky)
-        {
-            return;
-        }
-
-        HideAppBar();
+        HandleKey(this, e.Key, IsDown(VirtualKey.LeftWindows) || IsDown(VirtualKey.RightWindows));
 
         static bool IsDown(VirtualKey key) =>
             (InputKeyboardSource.GetKeyStateForCurrentThread(key) & CoreVirtualKeyStates.Down) != 0;

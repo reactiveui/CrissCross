@@ -13,28 +13,24 @@ namespace CrissCross.WinUI.UI.Controls;
 
 /// <summary>Shows selectable rows below a row of configurable headers.</summary>
 [TemplatePart(Name = PartHeaders, Type = typeof(ItemsControl))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{GetType().Name,nq}, {Headers.Count,nq} headers")]
 public partial class TreeGrid : Microsoft.UI.Xaml.Controls.ListView
 {
     /// <summary>The name of the control that shows the headers in the template.</summary>
     private const string PartHeaders = "PART_Headers";
 
-    /// <summary>The control that shows the headers in the current template.</summary>
-    private ItemsControl? _headersPart;
+    /// <summary>The values that change.</summary>
+    private TreeGridState _state;
 
     /// <summary>Initializes a new instance of the <see cref="TreeGrid"/> class.</summary>
     public TreeGrid()
     {
-        DefaultStyleKey = typeof(TreeGrid);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(TreeGrid));
         Headers.CollectionChanged += (_, _) => OnHeadersChanged();
     }
 
     /// <summary>Gets the headers of the grid in display order.</summary>
     public ObservableCollection<TreeGridHeader> Headers { get; } = [];
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => $"{GetType().Name}, {Headers.Count} headers";
 
     /// <summary>Lets a derived grid respond when headers are added, removed or moved.</summary>
     protected virtual void OnHeadersChanged()
@@ -52,9 +48,9 @@ public partial class TreeGrid : Microsoft.UI.Xaml.Controls.ListView
         base.OnApplyTemplate();
 
         // A header can have only one parent, so the previous template must release it first.
-        _headersPart?.ItemsSource = null;
-        _headersPart = GetTemplateChild(PartHeaders) as ItemsControl;
-        _headersPart?.ItemsSource = Headers;
+        _state.HeadersPart?.ItemsSource = null;
+        _state = _state with { HeadersPart = GetTemplateChild(PartHeaders) as ItemsControl };
+        _state.HeadersPart?.ItemsSource = Headers;
     }
 
     /// <summary>Reports a change of the rows.</summary>

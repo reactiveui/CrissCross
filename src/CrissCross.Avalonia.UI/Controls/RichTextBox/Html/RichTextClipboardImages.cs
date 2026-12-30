@@ -2,7 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using AngleSharp.Html.Parser;
+using System.Runtime.CompilerServices;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -13,17 +13,24 @@ namespace CrissCross.Avalonia.UI.Controls;
 /// <summary>Embeds bounded local images in HTML clipboard content.</summary>
 internal static class RichTextClipboardImages
 {
-    /// <summary>Maximum local image size accepted for clipboard embedding.</summary>
-    internal const long MaximumImageBytes = 10 * 1024 * 1024;
-
     /// <summary>Read buffer size used for local image files.</summary>
     private const int ReadBufferSize = 81_920;
 
-    /// <summary>Embeds supported local image sources as data URIs.</summary>
+    /// <summary>Embeds supported local image sources as data URIs. Images over the limits keep their path.</summary>
     /// <param name="html">The HTML clipboard fragment.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The HTML with accessible local images embedded.</returns>
-    internal static async Task<string> EmbedLocalImagesAsync(string html, CancellationToken cancellationToken)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Task<string> EmbedLocalImagesAsync(string html, CancellationToken cancellationToken) =>
+        EmbedLocalImagesAsync(html, ControlResourceLimits.Default, cancellationToken);
+
+    /// <summary>Embeds supported local image sources within the limits.</summary>
+    /// <param name="html">The HTML clipboard fragment.</param>
+    /// <param name="limits">The limits.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The HTML with accessible local images embedded.</returns>
+    /// <exception cref="InvalidDataException">The elements are nested more deeply than the editor accepts.</exception>
+    internal static async Task<string> EmbedLocalImagesAsync(string html, ControlResourceLimits limits, CancellationToken cancellationToken)
     {
         ArgumentExceptionHelper.ThrowIfNull(html);
         cancellationToken.ThrowIfCancellationRequested();
@@ -32,36 +39,66 @@ internal static class RichTextClipboardImages
             return html;
         }
 
-        var document = await new HtmlParser().ParseDocumentAsync(html, cancellationToken).ConfigureAwait(false);
-        var images = document.QuerySelectorAll("img[src]");
-        if (images.Length == 0)
+        HtmlNesting.Check(html, limits);
+        var document = HtmlDocumentParser.Parse(html);
+        var images = document.FindAll(new HtmlMatch("img", "src"));
+        if (images.Count == 0)
         {
             return html;
         }
 
-        var changed = false;
+        var read = new Dictionary<string, EmbeddedImage>(StringComparer.Ordinal);
+        var count = 0;
+        long total = 0;
         foreach (var image in images)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var source = image.GetAttribute("src");
-            var path = LocalImagePath.Get(source);
-            var mimeType = GetMimeType(path);
-            if (mimeType is null || !Path.IsPathRooted(path))
+            if (count >= limits.MaximumPastedImages)
+            {
+                break;
+            }
+
+            var embedded = await ReadOnceAsync(image.GetAttribute("src"), read, limits.MaximumImageBytes, cancellationToken).ConfigureAwait(false);
+            if (embedded.DataUri is null || embedded.Bytes > limits.MaximumPastedImageBytes - total)
             {
                 continue;
             }
 
-            var dataUri = await TryReadImageAsync(path, mimeType, cancellationToken).ConfigureAwait(false);
-            if (dataUri is null)
-            {
-                continue;
-            }
-
-            image.SetAttribute("src", dataUri);
-            changed = true;
+            count++;
+            total += embedded.Bytes;
+            image.SetAttribute("src", embedded.DataUri);
         }
 
-        return changed ? document.DocumentElement?.OuterHtml ?? html : html;
+        return count > 0 ? document.DocumentElement!.OuterHtml : html;
+    }
+
+    /// <summary>Reads the local image that a source names, reading each path once.</summary>
+    /// <param name="source">The image source.</param>
+    /// <param name="read">The images already read.</param>
+    /// <param name="maximumBytes">The largest image file.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A data URI and the number of bytes it holds, or a null URI when the source is not an image that can be embedded.</returns>
+    private static async Task<EmbeddedImage> ReadOnceAsync(
+        string? source,
+        Dictionary<string, EmbeddedImage> read,
+        long maximumBytes,
+        CancellationToken cancellationToken)
+    {
+        var path = LocalImagePath.Get(source);
+        var mimeType = GetMimeType(path);
+        if (mimeType is null || !Path.IsPathRooted(path))
+        {
+            return default;
+        }
+
+        if (read.TryGetValue(path, out var embedded))
+        {
+            return embedded;
+        }
+
+        embedded = await TryReadImageAsync(path, mimeType, maximumBytes, cancellationToken).ConfigureAwait(false);
+        read[path] = embedded;
+        return embedded;
     }
 
     /// <summary>Gets the supported MIME type from the local file extension.</summary>
@@ -77,28 +114,32 @@ internal static class RichTextClipboardImages
         _ => null
     };
 
-    /// <summary>Reads a local image when its actual size remains within the configured limit.</summary>
+    /// <summary>Reads a local image when it is a regular file within the size limit.</summary>
     /// <param name="path">The image path.</param>
     /// <param name="mimeType">The supported MIME type.</param>
+    /// <param name="maximumBytes">The largest image file.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>A data URI, or null when the file cannot be embedded.</returns>
-    private static async Task<string?> TryReadImageAsync(string path, string mimeType, CancellationToken cancellationToken)
+    /// <returns>A data URI and the number of bytes it holds, or a null URI when the file cannot be embedded.</returns>
+    private static async Task<EmbeddedImage> TryReadImageAsync(string path, string mimeType, long maximumBytes, CancellationToken cancellationToken)
     {
         try
         {
-            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, ReadBufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
-            if (stream.Length is <= 0 or > MaximumImageBytes)
+            if (!RichTextImageFiles.IsRegularFile(path))
             {
-                return null;
+                return default;
             }
 
-            var bytes = new byte[stream.Length];
-            await stream.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
-            return $"data:{mimeType};base64,{Convert.ToBase64String(bytes)}";
+            byte[]? bytes;
+            await using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, ReadBufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan))
+            {
+                bytes = await RichTextImageFiles.ReadAsync(stream, maximumBytes, cancellationToken).ConfigureAwait(false);
+            }
+
+            return bytes is null ? default : new($"data:{mimeType};base64,{Convert.ToBase64String(bytes)}", bytes.Length);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        catch (Exception exception) when (RichTextImageFiles.IsReadFailure(exception))
         {
-            return null;
+            return default;
         }
     }
 }

@@ -33,6 +33,9 @@ internal static class DocumentPageLayout
         var height = 0.0;
         var start = 0;
         var end = 0;
+
+        // A line with no height still belongs to a page.
+        var isPending = false;
         foreach (var line in lines)
         {
             ValidateLine(line);
@@ -52,6 +55,7 @@ internal static class DocumentPageLayout
             height += line.Height;
             top += line.Height;
             end = line.End;
+            isPending = !line.BreakAfter;
             if (!line.BreakAfter)
             {
                 continue;
@@ -63,7 +67,7 @@ internal static class DocumentPageLayout
             start = end;
         }
 
-        if (NeedsFinalPage(lines, pages.Count, height))
+        if (NeedsFinalPage(lines, pages.Count, isPending))
         {
             pages.Add(new(pageTop, height, start, end, height > contentHeight));
         }
@@ -95,10 +99,10 @@ internal static class DocumentPageLayout
     /// <summary>Determines whether a final sheet is required.</summary>
     /// <param name="lines">The measured lines.</param>
     /// <param name="pageCount">The completed sheet count.</param>
-    /// <param name="height">The accumulated final sheet height.</param>
+    /// <param name="isPending">Whether lines have been placed since the last completed sheet.</param>
     /// <returns>Whether to append the final sheet.</returns>
-    private static bool NeedsFinalPage(IReadOnlyList<MeasuredLine> lines, int pageCount, double height) =>
-        height > 0 || pageCount == 0 || (lines.Count > 0 && lines[^1].BreakAfter);
+    private static bool NeedsFinalPage(IReadOnlyList<MeasuredLine> lines, int pageCount, bool isPending) =>
+        isPending || pageCount == 0 || lines[^1].BreakAfter;
 
     /// <summary>A measured text line, including any atomic embedded object.</summary>
     /// <param name="Start">The first document offset.</param>

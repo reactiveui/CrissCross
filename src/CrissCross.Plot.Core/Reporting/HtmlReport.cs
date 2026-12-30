@@ -8,7 +8,7 @@ namespace CrissCross.Plot.Reporting;
 
 /// <summary>Builds an HTML report containing plots and custom content.</summary>
 [System.Diagnostics.DebuggerDisplay("HtmlReport: {Title}")]
-public class HtmlReport() : PlotCollection
+public class HtmlReport() : IPlotCollection
 {
     /// <summary>The builder that accumulates report content.</summary>
     private readonly StringBuilder _stringBuilder = new();
@@ -46,19 +46,36 @@ public class HtmlReport() : PlotCollection
         </html>
         """;
 
+    /// <inheritdoc/>
+    public List<PlotFigure> Figures { get; } = [];
+
+    /// <summary>Adds a plot with no title or description to the report.</summary>
+    /// <param name="plot">The plot to add.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Add(Plot plot) => Add(plot, string.Empty, string.Empty);
+
+    /// <summary>Adds a titled plot to the report.</summary>
+    /// <param name="plot">The plot to add.</param>
+    /// <param name="title">The plot title.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Add(Plot plot, string? title) => Add(plot, title, string.Empty);
+
     /// <summary>Adds a plot to the report using the default PNG dimensions.</summary>
     /// <param name="plot">The plot to add.</param>
     /// <param name="title">The plot title.</param>
     /// <param name="description">The plot description.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "Optional defaults are retained for source and binary compatibility.")]
-    public new void Add(Plot plot, string? title = null, string? description = null) => AddPlotPng(plot, title ?? string.Empty, description ?? string.Empty);
+    public void Add(Plot plot, string? title, string? description) => AddPlotPng(plot, title ?? string.Empty, description ?? string.Empty);
+
+    /// <summary>Adds a top level heading to the report.</summary>
+    /// <param name="text">The heading text. Use <see cref="AddHtml"/> to add markup.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AddHeading(string text) => AddHeading(text, 1);
 
     /// <summary>Adds a heading to the report.</summary>
     /// <param name="text">The heading text. Use <see cref="AddHtml"/> to add markup.</param>
     /// <param name="level">The HTML heading level.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The optional heading level is retained for source and binary compatibility.")]
-    public void AddHeading(string text, int level = 1) => _ = _stringBuilder.AppendLine($"<h{level}>{WebUtility.HtmlEncode(text)}</h{level}>");
+    public void AddHeading(string text, int level) => _ = _stringBuilder.AppendLine($"<h{level}>{WebUtility.HtmlEncode(text)}</h{level}>");
 
     /// <summary>Adds a paragraph to the report.</summary>
     /// <param name="text">The paragraph text. Use <see cref="AddHtml"/> to add markup.</param>
@@ -83,8 +100,8 @@ public class HtmlReport() : PlotCollection
     /// <param name="height">The image height in pixels.</param>
     public void AddPlotPng(Plot plot, string title, string description, int width, int height)
     {
-        base.Add(plot, title, description);
-        var plotHtml = plot.GetPngHtml(width, height, styleContent: "max-width: 100%");
+        Figures.Add(new(plot, title, description));
+        var plotHtml = plot.GetPngHtml(width, height, string.Empty, "max-width: 100%");
         AddHeading(title);
         AddParagraph(description);
         _ = _stringBuilder.AppendLine($"<div>{plotHtml}</div>");
@@ -105,7 +122,7 @@ public class HtmlReport() : PlotCollection
     /// <param name="height">The image height in pixels.</param>
     public void AddPlotSvg(Plot plot, string title, string description, int width, int height)
     {
-        base.Add(plot, title, description);
+        Figures.Add(new(plot, title, description));
         var plotHtml = plot.GetSvgHtml(width, height);
         AddHeading(title);
         AddParagraph(description);

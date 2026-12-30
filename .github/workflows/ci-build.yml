@@ -20,20 +20,32 @@ jobs:
     uses: reactiveui/actions-common/.github/workflows/workflow-common-setup-and-build.yml@4b9228be72dacbf00a4648cafa4946b92f9fa853 # main
     with:
       configuration: Release
-      solutionFile: CrissCross.slnx
+      # Packaging the device examples takes much of a runner's memory, so they build apart from the libraries: in
+      # their own jobs on Linux and Windows, and after the tests in the one macOS job.
+      solutionFile: CrissCross.WithoutExamples.slnf
+      examplesSolutionFile: CrissCross.Examples.slnf
       # MAUI targets Android, iOS, Mac Catalyst, macOS and tvOS; their workloads are restored on every OS.
       installWorkloads: true
       # WinUI and MAUI Windows test hosts need the Windows App SDK runtime.
       installWindowsAppRuntime: true
-      # The example apps include device targets, so only the test projects are run.
+      # Only the test projects are run.
       testProjects: tests/**/*.Tests.csproj
+      # The built test applications run without MSBuild, which otherwise stays in memory for the whole test run.
+      runTestApplicationsDirectly: true
       minverMinimumMajorMinor: '6.1'
-      testTimeout: '20m'
+      # The property tests of every library run on both frameworks. The four-core Windows x64 runner needs over two hours for them.
+      testTimeout: '180m'
+      # The macOS build alone takes 70 minutes, so the default of 180 leaves too little for the tests.
+      jobTimeoutMinutes: 300
       sonarProjectKey: reactiveui_CrissCross
       sonarOrganization: reactiveui
       sonarExclusions: '**/tests/**,**/benchmarks/**,**/examples/**,**/TestResults/**'
-      sonarCoverageExclusions: '**/tests/**,**/benchmarks/**,**/examples/**,**/*Tests/**,**/*Tests.cs'
-      sonarCpdExclusions: '**/tests/**,**/benchmarks/**,**/examples/**'
+      sonarCoverageExclusions: '**/tests/**,**/benchmarks/**,**/examples/**,**/*Tests/**,**/*Tests.cs,**/Polyfills/**,**/*.NetFramework.cs'
+      # Copy-paste detection is switched off for the partial files that hold members a class repeats from its
+      # sibling classes. No class here inherits from another of our classes, so each one declares the members of
+      # the interfaces it shares (axis members, label shortcuts, dependency properties) itself, and each forwards
+      # to the same static rules. The entity table is one row for each named character.
+      sonarCpdExclusions: '**/tests/**,**/benchmarks/**,**/examples/**,**/*.Members.cs,**/*.Appearance.cs,**/*.Layered.cs,**/*.Picker.cs,**/*.TextInput.cs,**/HtmlEntities.Table.cs'
       sonarTestExclusions: '**/tests/**,**/benchmarks/**,**/examples/**'
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
@@ -54,3 +66,25 @@ jobs:
         uses: reactiveui/actions-common/.github/actions/ci-result@4b9228be72dacbf00a4648cafa4946b92f9fa853 # main
         with:
           needs: ${{ toJSON(needs) }}
+
+  # GitHub cancels a job that waited too long for a runner, most often a macOS one. A run cannot start itself
+  # again, so this asks the workflow on main to start those jobs again once this run has ended. A cancelled run
+  # was stopped by a person or a later commit, and the token of a fork or of Dependabot cannot start a workflow.
+  rerun-unstarted:
+    name: rerun-unstarted
+    if: >-
+      ${{ !cancelled() && needs.ci-result.result == 'failure' && github.actor != 'dependabot[bot]' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    needs: [ci-result]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # start the rerun workflow
+    steps:
+      - name: Ask for the jobs that got no runner to start again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: gh workflow run rerun-unstarted-jobs.yml -f "runId=$RUN_ID" -f "runAttempt=$RUN_ATTEMPT"

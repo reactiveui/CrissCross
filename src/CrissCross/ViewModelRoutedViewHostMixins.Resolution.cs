@@ -22,6 +22,10 @@ namespace CrissCross;
 /// <summary>Provides navigation helpers for routed view hosts.</summary>
 public static partial class ViewModelRoutedViewHostMixins
 {
+    /// <summary>Tells a developer why navigation may find no host.</summary>
+    private const string MissingHostCauses =
+        "The window or shell may not have loaded yet, or its template may have no NavigationFrame part.";
+
     /// <summary>Gets the active disposable collection for a navigation event.</summary>
     /// <param name="args">The navigation event args.</param>
     /// <returns>The active disposable collection.</returns>
@@ -123,7 +127,7 @@ public static partial class ViewModelRoutedViewHostMixins
         }
 
         var requestedHostName = string.IsNullOrWhiteSpace(hostName) ? "<default>" : hostName;
-        throw new KeyNotFoundException($"Navigation host '{requestedHostName}' has not been registered.");
+        throw new KeyNotFoundException($"Navigation host '{requestedHostName}' has not been registered. {MissingHostCauses}");
     }
 
     /// <summary>Navigates to a resolved view model service when one is available.</summary>
@@ -131,10 +135,6 @@ public static partial class ViewModelRoutedViewHostMixins
     /// <param name="rxObject">The view model type.</param>
     /// <param name="contract">The contract.</param>
     /// <param name="parameter">The navigation parameter.</param>
-    [System.Diagnostics.CodeAnalysis.RequiresDynamicCode(
-        "Resolving a view from a runtime view model type requires runtime type inspection.")]
-    [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode(
-        "Resolving a view from a runtime view model type may require members removed by trimming.")]
     private static void NavigateResolvedView(
         IViewModelRoutedViewHost viewHost,
         Type rxObject,
@@ -204,7 +204,7 @@ public static partial class ViewModelRoutedViewHostMixins
         }
 
         throw new InvalidOperationException(
-            "No navigation host registered, please ensure that the NavigationShell has a Name.");
+            $"No navigation host registered, please ensure that the NavigationShell has a Name. {MissingHostCauses}");
     }
 
     /// <summary>Attempts to resolve a setup signal for a host key.</summary>
@@ -237,10 +237,10 @@ public static partial class ViewModelRoutedViewHostMixins
     {
         lock (_gate)
         {
-            AddIfMissing(NavigationHost, hostName, host);
-            AddIfMissing(WhenSetupSubjects, hostName, new(1));
-            AddIfMissing(CurrentViewDisposable, hostName, []);
-            AddIfMissing(ResultNavigating, hostName, new());
+            AddIfMissing(NavigationHost, hostName, () => host);
+            AddIfMissing(WhenSetupSubjects, hostName, static () => new BooleanReplaySignal(1));
+            AddIfMissing(CurrentViewDisposable, hostName, static () => new CompositeDisposable());
+            AddIfMissing(ResultNavigating, hostName, static () => new Signal<IViewModelNavigatingEventArgs>());
         }
     }
 }

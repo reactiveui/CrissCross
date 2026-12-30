@@ -12,6 +12,10 @@ namespace CrissCross.Maui.Plot;
 namespace CrissCross.Reactive.Avalonia.Plot;
 #elif PLOT_AVALONIA
 namespace CrissCross.Avalonia.Plot;
+#elif PLOT_WINUI && REACTIVELIST_REACTIVE
+namespace CrissCross.Reactive.WinUI.Plot;
+#elif PLOT_WINUI
+namespace CrissCross.WinUI.Plot;
 #elif REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.Plot;
 #else
@@ -30,17 +34,15 @@ internal static class PlotSynchronizationExtensions
         /// <param name="plot">The destination plot.</param>
         /// <param name="onNext">The complete plot mutation.</param>
         /// <returns>The owned subscription.</returns>
-        internal IDisposable SubscribeSynchronized(CrissCross.Plot.Plot plot, Action<T> onNext)
-        {
-            var sync = plot.Sync;
-            return source.Subscribe(value =>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+        internal IDisposable SubscribeSynchronized(CrissCross.Plot.Plot plot, Action<T> onNext) =>
+            source.Subscribe(value =>
             {
-                lock (sync)
+                using (plot.EnterSync())
                 {
                     onNext(value);
                 }
             });
-        }
     }
 
     /// <summary>Extends series controls with plottable lifecycle operations.</summary>

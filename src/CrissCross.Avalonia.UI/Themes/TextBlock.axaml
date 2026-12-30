@@ -3,59 +3,83 @@
         xmlns:controls="clr-namespace:CrissCross.Avalonia.UI.Controls;assembly=CrissCross.Avalonia.UI">
     
     <!-- CrissCross TextBlock Style -->
-    <Style Selector=":is(controls|TextBlock)">
+    <Style Selector=":is(controls|TextBlock),
+                     :is(controls|BBCodeBlock),
+                     :is(controls|FormattedTextPresenter)">
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimary}" />
         <Setter Property="FontSize" Value="14" />
     </Style>
     
     <!-- Typography variants -->
-    <Style Selector=":is(controls|TextBlock)[FontTypography=Caption]">
+    <Style Selector=":is(controls|TextBlock)[FontTypography=Caption],
+                     :is(controls|BBCodeBlock)[FontTypography=Caption],
+                     :is(controls|FormattedTextPresenter)[FontTypography=Caption]">
         <Setter Property="FontSize" Value="12" />
     </Style>
     
-    <Style Selector=":is(controls|TextBlock)[FontTypography=Body]">
+    <Style Selector=":is(controls|TextBlock)[FontTypography=Body],
+                     :is(controls|BBCodeBlock)[FontTypography=Body],
+                     :is(controls|FormattedTextPresenter)[FontTypography=Body]">
         <Setter Property="FontSize" Value="14" />
     </Style>
     
-    <Style Selector=":is(controls|TextBlock)[FontTypography=BodyStrong]">
+    <Style Selector=":is(controls|TextBlock)[FontTypography=BodyStrong],
+                     :is(controls|BBCodeBlock)[FontTypography=BodyStrong],
+                     :is(controls|FormattedTextPresenter)[FontTypography=BodyStrong]">
         <Setter Property="FontSize" Value="14" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     
-    <Style Selector=":is(controls|TextBlock)[FontTypography=Subtitle]">
+    <Style Selector=":is(controls|TextBlock)[FontTypography=Subtitle],
+                     :is(controls|BBCodeBlock)[FontTypography=Subtitle],
+                     :is(controls|FormattedTextPresenter)[FontTypography=Subtitle]">
         <Setter Property="FontSize" Value="20" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     
-    <Style Selector=":is(controls|TextBlock)[FontTypography=Title]">
+    <Style Selector=":is(controls|TextBlock)[FontTypography=Title],
+                     :is(controls|BBCodeBlock)[FontTypography=Title],
+                     :is(controls|FormattedTextPresenter)[FontTypography=Title]">
         <Setter Property="FontSize" Value="28" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     
-    <Style Selector=":is(controls|TextBlock)[FontTypography=TitleLarge]">
+    <Style Selector=":is(controls|TextBlock)[FontTypography=TitleLarge],
+                     :is(controls|BBCodeBlock)[FontTypography=TitleLarge],
+                     :is(controls|FormattedTextPresenter)[FontTypography=TitleLarge]">
         <Setter Property="FontSize" Value="40" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     
-    <Style Selector=":is(controls|TextBlock)[FontTypography=Display]">
+    <Style Selector=":is(controls|TextBlock)[FontTypography=Display],
+                     :is(controls|BBCodeBlock)[FontTypography=Display],
+                     :is(controls|FormattedTextPresenter)[FontTypography=Display]">
         <Setter Property="FontSize" Value="68" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     
     <!-- Appearance variants -->
-    <Style Selector=":is(controls|TextBlock)[Appearance=Primary]">
+    <Style Selector=":is(controls|TextBlock)[Appearance=Primary],
+                     :is(controls|BBCodeBlock)[Appearance=Primary],
+                     :is(controls|FormattedTextPresenter)[Appearance=Primary]">
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimary}" />
     </Style>
     
-    <Style Selector=":is(controls|TextBlock)[Appearance=Secondary]">
+    <Style Selector=":is(controls|TextBlock)[Appearance=Secondary],
+                     :is(controls|BBCodeBlock)[Appearance=Secondary],
+                     :is(controls|FormattedTextPresenter)[Appearance=Secondary]">
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondary}" />
     </Style>
     
-    <Style Selector=":is(controls|TextBlock)[Appearance=Tertiary]">
+    <Style Selector=":is(controls|TextBlock)[Appearance=Tertiary],
+                     :is(controls|BBCodeBlock)[Appearance=Tertiary],
+                     :is(controls|FormattedTextPresenter)[Appearance=Tertiary]">
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiary}" />
     </Style>
     
-    <Style Selector=":is(controls|TextBlock)[Appearance=Disabled]">
+    <Style Selector=":is(controls|TextBlock)[Appearance=Disabled],
+                     :is(controls|BBCodeBlock)[Appearance=Disabled],
+                     :is(controls|FormattedTextPresenter)[Appearance=Disabled]">
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabled}" />
     </Style>
     

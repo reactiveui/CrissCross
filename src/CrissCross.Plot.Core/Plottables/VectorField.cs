@@ -16,11 +16,6 @@ public class VectorField(IVectorFieldSource source) : IPlottable, IHasArrow, IHa
     /// <summary>Gets or sets the axes used to position and render this vector field.</summary>
     public IAxes Axes { get; set; } = new Axes();
 
-    /// <summary>Gets or sets the obsolete legend label.</summary>
-    [Obsolete("use LegendText")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("RoslynCommonAnalyzers", "SST2310", Justification = "Retained for public API compatibility; callers should use LegendText.")]
-    public string Label { get => LegendText; set => LegendText = value; }
-
     /// <summary>Gets or sets the text displayed for this vector field in the legend.</summary>
     public string LegendText { get; set; } = string.Empty;
 
@@ -211,8 +206,7 @@ public class VectorField(IVectorFieldSource source) : IPlottable, IHasArrow, IHa
                 var vector = vectors[i];
                 var newMagnitude = magnitudeRange.Normalize(vector.Magnitude) * maximumLength;
                 double direction = vector.Angle;
-                vector.Vector = new((float)(Math.Cos(direction) * newMagnitude), (float)(Math.Sin(direction) * newMagnitude));
-                vectors[i] = vector;
+                vectors[i] = vector with { Vector = new((float)(Math.Cos(direction) * newMagnitude), (float)(Math.Sin(direction) * newMagnitude)) };
             }
         }
 

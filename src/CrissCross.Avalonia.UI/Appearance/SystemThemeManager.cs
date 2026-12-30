@@ -2,9 +2,9 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
-using System.Runtime.Versioning;
+using Avalonia;
+using Avalonia.Platform;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Appearance;
@@ -12,32 +12,36 @@ namespace CrissCross.Reactive.Avalonia.UI.Appearance;
 namespace CrissCross.Avalonia.UI.Appearance;
 #endif
 
-/// <summary>Detects the theme that the operating system uses and stores the result for later calls.</summary>
+/// <summary>Detects the theme that the operating system uses, stores it, and follows the changes the platform reports.</summary>
 public static class SystemThemeManager
 {
-    /// <summary>The last detected system theme, or Unknown before the first detection.</summary>
-    private static SystemTheme _cachedSystemTheme;
+    /// <summary>The handler that follows a change, kept so that the same one can be removed.</summary>
+    private static readonly EventHandler<PlatformColorValues> ColorValuesHandler = OnColorValuesChanged;
+
+    /// <summary>The last detected system theme.</summary>
+    private static SystemThemeState _state;
 
     /// <summary>Gets the current system theme.</summary>
     /// <returns>
-    /// The stored <see cref="SystemTheme"/>, detected on the first call. Call <see cref="UpdateSystemThemeCache"/> to detect it again.
-    /// Windows reads the user's app theme setting. Linux returns dark when the <c>GTK_THEME</c> environment variable contains "dark".
-    /// macOS, other systems and failed reads give the light theme.
+    /// The stored <see cref="SystemTheme"/>, detected on the first call and changed when the platform reports a change.
+    /// It is read from the platform settings of the current Avalonia application: the light or dark variant, and
+    /// <see cref="SystemTheme.HCWhite"/> or <see cref="SystemTheme.HCBlack"/> when high contrast is preferred.
+    /// Without an application it is the light theme.
     /// </returns>
     public static SystemTheme GetSystemTheme()
     {
-        if (_cachedSystemTheme == SystemTheme.Unknown)
+        var settings = GetPlatformSettings(Application.Current);
+        if (_state.CachedTheme == SystemTheme.Unknown || !ReferenceEquals(settings, _state.Watched))
         {
-            UpdateSystemThemeCache();
+            Update(settings);
         }
 
-        return _cachedSystemTheme;
+        return _state.CachedTheme;
     }
 
     /// <summary>Detects the system theme again and replaces the stored value.</summary>
-    public static void UpdateSystemThemeCache() => _cachedSystemTheme = OperatingSystem.IsWindows()
-        ? FromWindowsSetting(ReadWindowsSetting())
-        : FromGtkTheme(OperatingSystem.IsLinux() ? Environment.GetEnvironmentVariable("GTK_THEME") : null);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void UpdateSystemThemeCache() => Update(GetPlatformSettings(Application.Current));
 
     /// <summary>Gets a value indicating whether the system is using high contrast.</summary>
     /// <returns><see langword="true"/> if the stored system theme is a high contrast theme; otherwise, <see langword="false"/>.</returns>
@@ -69,31 +73,59 @@ public static class SystemThemeManager
     /// <returns>Whether it is.</returns>
     internal static bool IsLight(SystemTheme theme) => theme is SystemTheme.Light or SystemTheme.Flow or SystemTheme.Sunrise;
 
-    /// <summary>Gets the theme for the Windows setting that turns light apps on.</summary>
-    /// <param name="useLightApps">The value of the setting, or <see langword="null"/> when it is missing.</param>
-    /// <returns>The dark theme when light apps are off; otherwise, the light theme.</returns>
-    internal static SystemTheme FromWindowsSetting(object? useLightApps) => useLightApps is 0 ? SystemTheme.Dark : SystemTheme.Light;
-
-    /// <summary>Gets the theme for the name of a GTK theme.</summary>
-    /// <param name="name">The name, or <see langword="null"/> when there is none.</param>
-    /// <returns>The dark theme when the name contains "dark" in any letter case; otherwise, the light theme.</returns>
-    internal static SystemTheme FromGtkTheme(string? name) =>
-        name?.Contains("dark", StringComparison.OrdinalIgnoreCase) == true ? SystemTheme.Dark : SystemTheme.Light;
-
-    /// <summary>Reads the app theme setting of the current Windows user.</summary>
-    /// <returns>The value, or <see langword="null"/> when it is missing or cannot be read.</returns>
-    [SupportedOSPlatform("windows")]
-    [ExcludeFromCodeCoverage(Justification = "Reads the registry, which exists only on Windows and holds the settings of the person running the tests.")]
-    private static object? ReadWindowsSetting()
+    /// <summary>Gets the theme for the values the platform reports.</summary>
+    /// <param name="values">The values, or <see langword="null"/> when there are none.</param>
+    /// <returns>The theme.</returns>
+    internal static SystemTheme FromPlatformValues(PlatformColorValues? values)
     {
-        try
+        if (values is null)
         {
-            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-            return key?.GetValue("AppsUseLightTheme");
+            return SystemTheme.Light;
         }
-        catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException)
+
+        var isDark = values.ThemeVariant == PlatformThemeVariant.Dark;
+        if (values.ContrastPreference == ColorContrastPreference.High)
         {
-            return null;
+            return isDark ? SystemTheme.HCBlack : SystemTheme.HCWhite;
         }
+
+        return isDark ? SystemTheme.Dark : SystemTheme.Light;
+    }
+
+    /// <summary>Gets the platform settings of an application.</summary>
+    /// <param name="application">The application, or <see langword="null"/> when there is none yet.</param>
+    /// <returns>The settings, or <see langword="null"/> when there are none.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static IPlatformSettings? GetPlatformSettings(Application? application) => application?.PlatformSettings;
+
+    /// <summary>Stores the theme the settings report, and follows their changes in place of those watched before.</summary>
+    /// <param name="settings">The settings, or <see langword="null"/> when there are none.</param>
+    internal static void Update(IPlatformSettings? settings)
+    {
+        var watched = _state.Watched;
+        if (!ReferenceEquals(watched, settings))
+        {
+            if (watched is not null)
+            {
+                watched.ColorValuesChanged -= ColorValuesHandler;
+            }
+
+            if (settings is not null)
+            {
+                settings.ColorValuesChanged += ColorValuesHandler;
+            }
+        }
+
+        var theme = FromPlatformValues(settings?.GetColorValues());
+        _state = new(theme, settings);
+    }
+
+    /// <summary>Stores the theme of a change the platform reports.</summary>
+    /// <param name="sender">The platform settings.</param>
+    /// <param name="values">The new values.</param>
+    internal static void OnColorValuesChanged(object? sender, PlatformColorValues values)
+    {
+        var theme = FromPlatformValues(values);
+        _state = _state with { CachedTheme = theme };
     }
 }

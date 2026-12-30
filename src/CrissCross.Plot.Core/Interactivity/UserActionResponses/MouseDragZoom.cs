@@ -11,11 +11,8 @@ public class MouseDragZoom(MouseButton button) : IUserActionResponse
     /// <summary>The tolerance for treating a sensitivity factor as its default value.</summary>
     private const double SensitivityTolerance = 1e-12;
 
-    /// <summary>The pointer position where the drag began.</summary>
-    private Pixel _mouseDownPixel = Pixel.NaN;
-
-    /// <summary>The axis limits captured when the drag began.</summary>
-    private MultiAxisLimits? _rememberedLimits;
+    /// <summary>What changes as this is used.</summary>
+    private AxisDragState _state = new(Pixel.NaN, null);
 
     /// <summary>Gets vertical panning is disabled if any of these keys are pressed.</summary>
     public List<Key> KeysThatLockY { get; } = [StandardKeys.Control];
@@ -43,7 +40,7 @@ public class MouseDragZoom(MouseButton button) : IUserActionResponse
 
     /// <summary>Resets the active drag state.</summary>
     /// <param name="plotControl">The plot control whose input state is reset.</param>
-    public void ResetState(IPlotControl plotControl) => _rememberedLimits = null;
+    public void ResetState(IPlotControl plotControl) => _state = _state with { Remembered = null };
 
     /// <summary>Processes mouse actions for a drag-zoom interaction.</summary>
     /// <param name="plotControl">The plot control receiving the action.</param>
@@ -63,7 +60,7 @@ public class MouseDragZoom(MouseButton button) : IUserActionResponse
     /// <returns>The response for the active drag.</returns>
     private ResponseInfo ProcessDragAction(IUserAction userActions, KeyboardState keys)
     {
-        if (_rememberedLimits is not { } rememberedLimits)
+        if (_state.Remembered is not { } rememberedLimits)
         {
             return ResponseInfo.NoActionRequired;
         }
@@ -87,8 +84,7 @@ public class MouseDragZoom(MouseButton button) : IUserActionResponse
     private ResponseInfo StartDrag(IPlotControl plotControl, IMouseButtonAction mouseDownAction)
     {
         var plot = plotControl.GetPlotAtPixel(mouseDownAction.Pixel);
-        _mouseDownPixel = mouseDownAction.Pixel;
-        _rememberedLimits = plot is null ? null : new(plot);
+        _state = _state with { MouseDown = mouseDownAction.Pixel, Remembered = plot is null ? null : new(plot) };
         return ResponseInfo.NoActionRequired;
     }
 
@@ -100,8 +96,8 @@ public class MouseDragZoom(MouseButton button) : IUserActionResponse
     private ResponseInfo EndDrag(IMouseButtonAction mouseUpAction, MultiAxisLimits rememberedLimits, KeyboardState keys)
     {
         rememberedLimits.Recall();
-        ApplyToPlot(rememberedLimits.Plot, _mouseDownPixel, mouseUpAction.Pixel, keys);
-        _rememberedLimits = null;
+        ApplyToPlot(rememberedLimits.Plot, _state.MouseDown, mouseUpAction.Pixel, keys);
+        _state = _state with { Remembered = null };
         return ResponseInfo.Refresh;
     }
 
@@ -113,7 +109,7 @@ public class MouseDragZoom(MouseButton button) : IUserActionResponse
     private ResponseInfo ContinueDrag(IMouseAction mouseMoveAction, MultiAxisLimits rememberedLimits, KeyboardState keys)
     {
         rememberedLimits.Recall();
-        ApplyToPlot(rememberedLimits.Plot, _mouseDownPixel, mouseMoveAction.Pixel, keys);
+        ApplyToPlot(rememberedLimits.Plot, _state.MouseDown, mouseMoveAction.Pixel, keys);
         return new() { RefreshNeeded = true, IsPrimary = true };
     }
 

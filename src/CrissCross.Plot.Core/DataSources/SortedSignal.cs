@@ -43,7 +43,9 @@ internal readonly record struct SortedSignal<TPoints>(TPoints Points, IndexRange
         var visible = GetVisibleIndexes(range);
         ThrowIfDescending(visible);
 
-        var (before, after) = range.Span < 0 ? (visible.Max + 1, visible.Min - 1) : (visible.Min - 1, visible.Max + 1);
+        var isReversed = range.Span < 0;
+        var before = isReversed ? visible.Max + 1 : visible.Min - 1;
+        var after = isReversed ? visible.Min - 1 : visible.Max + 1;
         var lines = visible.IsValid ? (int)Math.Ceiling(GetLength(dataRect, rotated)) : 0;
         var buffer = ArrayPool<Pixel>.Shared.Rent((lines * PixelsPerLine) + OutsidePoints);
         var hasBefore = TryAddOutside(buffer, before, axes, rotated);
@@ -65,10 +67,10 @@ internal readonly record struct SortedSignal<TPoints>(TPoints Points, IndexRange
     {
         var range = GetRange(axes, rotated);
         var unitsPerLine = range.Span / GetLength(dataRect, rotated);
-        var start = range.Min + (unitsPerLine * line);
+        var start = range.Value1 + (unitsPerLine * line);
 
         // Worked out like the start of the next line, so rounding cannot lose a point between the two.
-        var end = range.Min + (unitsPerLine * (line + 1)) + (rotated ? unitsPerLine * RowOverlap : 0);
+        var end = range.Value1 + (unitsPerLine * (line + 1)) + (rotated ? unitsPerLine * RowOverlap : 0);
         var from = FindPosition(start, visible);
         var to = FindPosition(end, visible);
         if (from == to)
@@ -77,7 +79,9 @@ internal readonly record struct SortedSignal<TPoints>(TPoints Points, IndexRange
         }
 
         // On a reversed axis the line starts at the higher index.
-        var (first, last) = from < to ? (from, to - 1) : (from - 1, to);
+        var isForward = from < to;
+        var first = isForward ? from : from - 1;
+        var last = isForward ? to - 1 : to;
         var position = rotated ? dataRect.Bottom - line : dataRect.Left + line;
         var firstY = GetY(first);
         pixels[0] = ToPixel(position, firstY, axes, rotated);
@@ -99,7 +103,9 @@ internal readonly record struct SortedSignal<TPoints>(TPoints Points, IndexRange
         var extremes = GetRangeY(first, last);
         var lowest = ToPixel(position, extremes.Min, axes, rotated);
         var highest = ToPixel(position, extremes.Max, axes, rotated);
-        (pixels[1], pixels[PixelsPerLine - OutsidePoints]) = firstY > lastY ? (highest, lowest) : (lowest, highest);
+        var isFalling = firstY > lastY;
+        pixels[1] = isFalling ? highest : lowest;
+        pixels[PixelsPerLine - OutsidePoints] = isFalling ? lowest : highest;
         pixels[PixelsPerLine - 1] = exit;
         return PixelsPerLine;
     }
@@ -107,23 +113,47 @@ internal readonly record struct SortedSignal<TPoints>(TPoints Points, IndexRange
     /// <inheritdoc/>
     public CoordinateRange GetRangeY(int first, int last)
     {
-        var lowest = Points.GetY(first);
-        var highest = lowest;
+        var lowest = double.NaN;
+        var highest = double.NaN;
         var end = Math.Max(first, last);
         for (var index = Math.Min(first, last); index <= end; index++)
         {
             var value = Points.GetY(index);
-            lowest = Math.Min(lowest, value);
-            highest = Math.Max(highest, value);
+            if (!NumericConversion.IsReal(value))
+            {
+                continue;
+            }
+
+            lowest = double.IsNaN(lowest) ? value : Math.Min(lowest, value);
+            highest = double.IsNaN(highest) ? value : Math.Max(highest, value);
         }
 
         return new((lowest * Scale.Y) + Offset.Y, (highest * Scale.Y) + Offset.Y);
     }
 
     /// <inheritdoc/>
-    public AxisLimits GetLimits() => Points.Count == 0
-        ? AxisLimits.NoLimits
-        : new(new CoordinateRange(GetX(Shown.Min), GetX(Shown.Max)), GetRangeY(Shown.Min, Shown.Max));
+    public AxisLimits GetLimits()
+    {
+        if (Points.Count == 0)
+        {
+            return AxisLimits.NoLimits;
+        }
+
+        // Infinite and missing positions at either end do not count towards the limits.
+        var first = Shown.Min;
+        var last = Shown.Max;
+        while (first < last && !NumericConversion.IsReal(GetX(first)))
+        {
+            first++;
+        }
+
+        while (last > first && !NumericConversion.IsReal(GetX(last)))
+        {
+            last--;
+        }
+
+        return new(new CoordinateRange(GetX(first), GetX(last)), GetRangeY(Shown.Min, Shown.Max));
+    }
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -133,7 +163,7 @@ internal readonly record struct SortedSignal<TPoints>(TPoints Points, IndexRange
     /// <param name="axes">The axes.</param>
     /// <param name="rotated">Whether X values run up the vertical axis.</param>
     /// <returns>The range the axis shows.</returns>
-    private static CoordinateRangeMutable GetRange(IAxes axes, bool rotated) => rotated ? axes.YAxis.Range : axes.XAxis.Range;
+    private static CoordinateRange GetRange(IAxes axes, bool rotated) => rotated ? axes.YAxis.Range : axes.XAxis.Range;
 
     /// <summary>Gets the length of the plot along the X values.</summary>
     /// <param name="dataRect">The area to draw in.</param>
@@ -183,9 +213,9 @@ internal readonly record struct SortedSignal<TPoints>(TPoints Points, IndexRange
     /// <summary>Gets the indexes of the points inside the plot. A single point always counts as inside.</summary>
     /// <param name="range">The range the axis shows, which may be reversed.</param>
     /// <returns>The indexes, which are not valid when no point is inside.</returns>
-    private IndexRange GetVisibleIndexes(CoordinateRangeMutable range) => Points.Count == 1
+    private IndexRange GetVisibleIndexes(in CoordinateRange range) => Points.Count == 1
         ? Shown
-        : new(FindPosition(Math.Min(range.Min, range.Max), Shown), FindPosition(Math.Max(range.Min, range.Max), Shown) - 1);
+        : new(FindPosition(range.Value1, Shown), FindPosition(range.Value2, Shown) - 1);
 
     /// <summary>Checks the ends of the visible points are in order.</summary>
     /// <param name="visible">The visible indexes.</param>

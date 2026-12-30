@@ -96,7 +96,7 @@ public sealed class ProcessValueState
     public bool IsAlarm => Status is ProcessValueStatus.LowAlarm or ProcessValueStatus.HighAlarm;
 
     /// <summary>Gets invariant measurement text, or an em dash when the reading is invalid.</summary>
-    public string ValueText => HasValidValue ? Value!.Value.ToString("0.###", CultureInfo.InvariantCulture) : "—";
+    public string ValueText => HasValidValue ? Value!.Value.ToString("0.###", CultureInfo.InvariantCulture) : "\u2014"; // em dash
 
     /// <summary>Gets measurement text with its engineering unit.</summary>
     public string DisplayText => Unit.Length == 0 ? ValueText : $"{ValueText} {Unit}";

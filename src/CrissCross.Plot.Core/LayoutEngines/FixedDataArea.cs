@@ -6,7 +6,7 @@ namespace CrissCross.Plot.LayoutEngines;
 /// <summary>Generates a layout using a fixed rectangle for the data area.</summary>
 /// <param name="dataRect">The fixed rectangle used for the data area.</param>
 [System.Diagnostics.DebuggerDisplay("FixedDataArea: {DataRect}")]
-public class FixedDataArea(PixelRect dataRect) : LayoutEngineBase, ILayoutEngine
+public class FixedDataArea(PixelRect dataRect) : ILayoutEngine
 {
     /// <summary>Gets the fixed data-area rectangle.</summary>
     private PixelRect DataRect { get; } = dataRect;
@@ -19,8 +19,8 @@ public class FixedDataArea(PixelRect dataRect) : LayoutEngineBase, ILayoutEngine
     public Layout GetLayout(PixelRect figureRect, Plot plot, Paint paint)
     {
         IEnumerable<IPanel> panels = plot.Axes.GetPanels();
-        var panelSizes = MeasurePanels(panels, paint);
-        var panelOffsets = GetPanelOffsets(panels, panelSizes);
+        var panelSizes = LayoutPanels.Measure(panels, paint);
+        var panelOffsets = LayoutPanels.GetOffsets(panels, panelSizes);
         return new(figureRect, DataRect, panelSizes, panelOffsets);
     }
 }

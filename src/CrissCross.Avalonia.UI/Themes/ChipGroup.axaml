@@ -15,15 +15,16 @@
                 <controls:Chip Margin="0,0,6,6"
                                Model="{Binding}">
                     <controls:Chip.SelectCommand>
-                        <MultiBinding Converter="{x:Static converters:FirstCommandConverter.Instance}">
-                            <Binding Path="$parent[controls:ChipGroup].SelectChipCommand" />
+                        <MultiBinding Converter="{x:Static converters:ChipSelectCommandConverter.Instance}">
                             <Binding Path="SelectCommand" />
+                            <Binding Path="$parent[controls:ChipGroup].SelectChipCommand" />
+                            <Binding Path="$parent[controls:ChipGroup].SelectionMode" />
                         </MultiBinding>
                     </controls:Chip.SelectCommand>
                     <controls:Chip.RemoveCommand>
                         <MultiBinding Converter="{x:Static converters:FirstCommandConverter.Instance}">
-                            <Binding Path="$parent[controls:ChipGroup].RemoveChipCommand" />
                             <Binding Path="RemoveCommand" />
+                            <Binding Path="$parent[controls:ChipGroup].RemoveChipCommand" />
                         </MultiBinding>
                     </controls:Chip.RemoveCommand>
                 </controls:Chip>

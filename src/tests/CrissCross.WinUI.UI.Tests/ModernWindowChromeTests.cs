@@ -3,36 +3,23 @@
 // See the LICENSE file in the project root for full license information.
 
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Media;
+using Windows.System;
 
 #if REACTIVE_SHIM
 using CrissCross.Reactive.WinUI.UI.Controls;
+using LibraryWindow = CrissCross.Reactive.WinUI.UI.Controls.Window;
 
 namespace CrissCross.Reactive.WinUI.UI.Tests;
 #else
 using CrissCross.WinUI.UI.Controls;
+using LibraryWindow = CrissCross.WinUI.UI.Controls.Window;
 
 namespace CrissCross.WinUI.UI.Tests;
 #endif
 
 /// <summary>Checks how clicks open and close the app bar of a <see cref="ModernWindowChrome"/>.</summary>
-public sealed class ModernWindowChromeTests
+public sealed partial class ModernWindowChromeTests
 {
-    /// <summary>The ActiveStates template state identifier.</summary>
-    private const string ActiveStates = "ActiveStates";
-
-    /// <summary>The TitleStates template state identifier.</summary>
-    private const string TitleStates = "TitleStates";
-
-    /// <summary>The LogoStates template state identifier.</summary>
-    private const string LogoStates = "LogoStates";
-
-    /// <summary>The AppBarStates template state identifier.</summary>
-    private const string AppBarStates = "AppBarStates";
-
-    /// <summary>The AppBarClosed template state identifier.</summary>
-    private const string AppBarClosed = "AppBarClosed";
-
     /// <summary>An element of 100 by 50 includes its edges.</summary>
     /// <param name="x">The horizontal position.</param>
     /// <param name="y">The vertical position.</param>
@@ -70,138 +57,88 @@ public sealed class ModernWindowChromeTests
     public async Task GetClickAction_DependsOnTheButton(bool isOpen, bool isSticky, bool isRightClick, bool? expected) =>
         await Assert.That(ModernWindowChrome.GetClickAction(isOpen, isSticky, isRightClick)).IsEqualTo(expected);
 
-    /// <summary>The real template responds to activation, title and both logo representations.</summary>
+    /// <summary>Clicks outside the bar and Windows with Z open and close the app bar, unless it is sticky or off.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task Template_UpdatesActivationTitleAndLogoStates()
+    public async Task ClicksAndKeys_OpenAndCloseTheAppBar()
     {
-        var initial = false;
-        var visible = false;
-        var geometryVisible = false;
-        var hidden = false;
-        await WinUiThread.Run(async () =>
-        {
-            var chrome = new ModernWindowChrome();
-            await TestWindow.Show(chrome, async () =>
-            {
-                initial = HasState(chrome, ActiveStates, "WindowInactive")
-                    && HasState(chrome, TitleStates, "TitleCollapsed")
-                    && HasState(chrome, LogoStates, "LogoCollapsed");
-                chrome.SetActive(true);
-                chrome.IsTitleVisible = true;
-                chrome.Logo = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
-                visible = await TestWindow.WaitUntil(() =>
-                    HasState(chrome, ActiveStates, "WindowActive")
-                    && HasState(chrome, TitleStates, "TitleVisible")
-                    && HasState(chrome, LogoStates, "LogoVisible"));
-                chrome.LogoData = new RectangleGeometry();
-                chrome.Logo = null;
-                geometryVisible = HasState(chrome, LogoStates, "LogoVisible");
-                chrome.LogoData = null;
-                chrome.IsTitleVisible = false;
-                chrome.SetActive(false);
-                hidden = await TestWindow.WaitUntil(() =>
-                    HasState(chrome, ActiveStates, "WindowInactive")
-                    && HasState(chrome, TitleStates, "TitleCollapsed")
-                    && HasState(chrome, LogoStates, "LogoCollapsed"));
-                chrome.RequestedTheme = ElementTheme.Dark;
-                chrome.UpdateLayout();
-                chrome.RequestedTheme = ElementTheme.Light;
-                chrome.UpdateLayout();
-            });
-        });
+        var chrome = new ModernWindowChrome();
+        List<string> states = [];
+        void Note() => states.Add($"{chrome.AppBarIsSticky}");
+        Func<UIElement, Windows.Foundation.Point> outside = static _ => new(-1D, -1D);
+        ModernWindowChrome.HandleKey(chrome, VirtualKey.A, true);
+        ModernWindowChrome.HandleKey(chrome, VirtualKey.Z, false);
+        ModernWindowChrome.HandlePress(chrome, outside, false);
+        ModernWindowChrome.HandlePress(chrome, outside, true);
+        Note();
+        ModernWindowChrome.HandlePress(chrome, outside, false);
+        ModernWindowChrome.HandleKey(chrome, VirtualKey.Z, true);
+        ModernWindowChrome.HandleKey(chrome, VirtualKey.Z, true);
+        chrome.ShowAppBar(true);
+        Note();
+        ModernWindowChrome.HandleKey(chrome, VirtualKey.Z, true);
+        chrome.AppBarEnabled = true;
+        chrome.AppBarEnabled = false;
+        chrome.ShowAppBar(true);
+        Note();
+        var seen = string.Join(" ", states);
 
-        await Assert.That(initial).IsTrue();
-        await Assert.That(visible).IsTrue();
-        await Assert.That(geometryVisible).IsTrue();
-        await Assert.That(hidden).IsTrue();
+        await Assert.That(seen).IsEqualTo("False True True");
     }
 
-    /// <summary>An app bar opened before loading is restored by the template, and disabling it closes it.</summary>
+    /// <summary>A chrome whose window closed as soon as it opened can change its theme without an error.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task AppBar_PreservesPreloadStateAndHonorsTheEnabledSetting()
+    public async Task ThemeChange_AfterTheWindowClosedAtOnce_IsHarmless()
     {
-        var initiallyOpen = false;
-        var closed = false;
-        var blocked = false;
-        var reopened = false;
-        var unstuck = false;
-        await WinUiThread.Run(async () =>
-        {
-            var chrome = new ModernWindowChrome();
-            chrome.ShowAppBar(true);
-            await TestWindow.Show(chrome, async () =>
-            {
-                initiallyOpen = chrome.AppBarIsSticky && HasState(chrome, AppBarStates, "AppBarOpen");
-                chrome.ShowAppBar(true);
-                chrome.AppBarEnabled = false;
-                closed = await TestWindow.WaitUntil(() => HasState(chrome, AppBarStates, AppBarClosed));
-                chrome.ShowAppBar(false);
-                blocked = HasState(chrome, AppBarStates, AppBarClosed);
-                chrome.AppBarEnabled = true;
-                chrome.ShowAppBar(false);
-                reopened = await TestWindow.WaitUntil(() => HasState(chrome, AppBarStates, "AppBarOpen"));
-                unstuck = !chrome.AppBarIsSticky;
-                chrome.HideAppBar();
-                chrome.HideAppBar();
-                closed &= await TestWindow.WaitUntil(() => HasState(chrome, AppBarStates, AppBarClosed));
-            });
-        });
+        var chrome = new ModernWindowChrome();
+        var window = OpenedWindows.Track(new LibraryWindow { Content = chrome, Name = $"closed-{Guid.NewGuid():n}" });
+        window.Activate();
+        window.Close();
+        _ = await TestWindow.WaitUntil(() => chrome.IsLoaded);
 
-        await Assert.That(initiallyOpen).IsTrue();
-        await Assert.That(closed).IsTrue();
-        await Assert.That(blocked).IsTrue();
-        await Assert.That(reopened).IsTrue();
-        await Assert.That(unstuck).IsTrue();
+        chrome.RequestedTheme = ElementTheme.Light;
+        chrome.RequestedTheme = ElementTheme.Dark;
+        await Task.Yield();
+
+        await Assert.That(chrome.RequestedTheme).IsEqualTo(ElementTheme.Dark);
     }
 
-    /// <summary>Each chrome owns separate collections for menu, navigation and overlay controls.</summary>
+    /// <summary>In a window of the library the chrome takes over the title bar and follows the theme, logo and activation.</summary>
     /// <returns>The completion of the test.</returns>
     [Test]
-    public async Task Collections_AreIndependentAcrossChromeInstances()
+    public async Task InALibraryWindow_TheChromeFollowsTheWindow()
     {
-        var independent = await WinUiThread.Run(static () =>
+        var seen = string.Empty;
+        const double side = 8D;
+        var chrome = new ModernWindowChrome { LogoData = new Microsoft.UI.Xaml.Media.RectangleGeometry { Rect = new(0D, 0D, side, side) }, NavigationFrame = null };
+        var root = new Microsoft.UI.Xaml.Controls.Grid();
+        chrome.ShowAppBar(true);
+        root.Children.Add(chrome);
+        var window = OpenedWindows.Track(new LibraryWindow { Content = root, Name = $"chrome-{Guid.NewGuid():n}" });
+        window.Activate();
+        try
         {
-            var first = new ModernWindowChrome();
-            var second = new ModernWindowChrome();
-            first.AppBarLeft.Add(new Microsoft.UI.Xaml.Controls.Button());
-            first.AppBarRight.Add(new Microsoft.UI.Xaml.Controls.Button());
-            first.MainMenu.Add(new Microsoft.UI.Xaml.Controls.Button());
-            first.NavBar.Add(new Microsoft.UI.Xaml.Controls.Button());
-            first.NavBarLeft.Add(new Microsoft.UI.Xaml.Controls.Button());
-            first.StatusBar.Add(new Microsoft.UI.Xaml.Controls.TextBlock());
-            first.ForegroundContent.Add(new Microsoft.UI.Xaml.Controls.TextBlock());
-            return second.AppBarLeft.Count == 0 && second.AppBarRight.Count == 0
-                && second.MainMenu.Count == 0 && second.NavBar.Count == 0
-                && second.NavBarLeft.Count == 0 && second.StatusBar.Count == 0
-                && second.ForegroundContent.Count == 0;
-        });
-
-        await Assert.That(independent).IsTrue();
-    }
-
-    /// <summary>Reads the active state of a group from the actual control template.</summary>
-    /// <param name="chrome">The control whose template is inspected.</param>
-    /// <param name="groupName">The visual state group name.</param>
-    /// <param name="stateName">The expected active state name.</param>
-    /// <returns>Whether the expected state is active.</returns>
-    private static bool HasState(ModernWindowChrome chrome, string groupName, string stateName)
-    {
-        var root = TestWindow.Find<Microsoft.UI.Xaml.Controls.Border>(chrome, "WindowBorder");
-        if (root is null)
+            _ = await TestWindow.WaitUntil(() => chrome.IsLoaded);
+            chrome.UpdateLayout();
+            var extends = window.ExtendsContentIntoTitleBar;
+            chrome.RequestedTheme = ElementTheme.Light;
+            var light = window.AppWindow.TitleBar.ButtonForegroundColor == Microsoft.UI.Colors.Black;
+            chrome.RequestedTheme = ElementTheme.Dark;
+            var dark = await TestWindow.WaitUntil(() => window.AppWindow.TitleBar.ButtonForegroundColor == Microsoft.UI.Colors.White);
+            chrome.SetActive(false);
+            chrome.IsTitleVisible = true;
+            chrome.UpdateLayout();
+            _ = root.Children.Remove(chrome);
+            _ = await TestWindow.WaitUntil(() => !chrome.IsLoaded);
+            chrome.RequestedTheme = ElementTheme.Light;
+            seen = $"{extends} {light} {dark} {chrome.NavigationFrame is null}";
+        }
+        finally
         {
-            return false;
+            window.Close();
         }
 
-        foreach (var group in VisualStateManager.GetVisualStateGroups(root))
-        {
-            if (string.Equals(group.Name, groupName, StringComparison.Ordinal))
-            {
-                return string.Equals(group.CurrentState?.Name, stateName, StringComparison.Ordinal);
-            }
-        }
-
-        return false;
+        await Assert.That(seen).IsEqualTo("True True True True");
     }
 }

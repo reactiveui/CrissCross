@@ -56,8 +56,8 @@ internal sealed class DialogButtons
     /// <param name="hasPrimary">Whether the primary button is shown.</param>
     /// <param name="hasSecondary">Whether the secondary button is shown.</param>
     /// <returns>The space after the primary button and the space after the secondary button.</returns>
-    internal static (double AfterPrimary, double AfterSecondary) GetSpacing(bool hasPrimary, bool hasSecondary) =>
-        (hasPrimary && hasSecondary ? Spacing : 0, hasPrimary || hasSecondary ? Spacing : 0);
+    internal static ButtonSpacing GetSpacing(bool hasPrimary, bool hasSecondary) =>
+        new(hasPrimary && hasSecondary ? Spacing : 0, hasPrimary || hasSecondary ? Spacing : 0);
 
     /// <summary>Checks whether a dialog shows a button.</summary>
     /// <param name="isEnabled">Whether the button is turned on.</param>

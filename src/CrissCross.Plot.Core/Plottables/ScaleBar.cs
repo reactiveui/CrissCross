@@ -64,7 +64,7 @@ public class ScaleBar : IPlottable, IHasLine
     public virtual void Render(RenderPack rp)
     {
         var corner = Axes.GetPixel(new(Axes.XAxis.Max, Axes.YAxis.Min));
-        corner = corner.WithOffset(-EdgePadding.Left, -EdgePadding.Bottom);
+        corner = corner.WithOffset(-EdgePadding.Right, -EdgePadding.Bottom);
 
         var horizontalLabelSize = XLabelStyle.Measure(XLabel, rp.Paint).Size;
         var verticalLabelSize = YLabelStyle.Measure(YLabel, rp.Paint).Size;

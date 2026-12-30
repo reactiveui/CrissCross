@@ -28,7 +28,7 @@ namespace CrissCross.WPF.UI.Markup;
 [Localizability(LocalizationCategory.Ignore)]
 [Ambient]
 [UsableDuringInitialization(true)]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class ControlsDictionary : ResourceDictionary
 {
     /// <summary>The pack URI of the control resource dictionary in the current assembly.</summary>
@@ -42,8 +42,4 @@ public class ControlsDictionary : ResourceDictionary
 
     /// <summary>Initializes a new instance of the <see cref="ControlsDictionary"/> class.</summary>
     public ControlsDictionary() => Source = new(DictionaryUri, UriKind.Absolute);
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

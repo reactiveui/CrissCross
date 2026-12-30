@@ -258,22 +258,4 @@ public sealed partial class ReactivePlotBinderTests
         await Assert.That(connection.CurrentState).IsEqualTo(ReactivePlotConnectionState.Faulted);
         await Assert.That(factory.Adapters).IsEmpty();
     }
-
-    /// <summary>Creates a normalized plot update for binder tests.</summary>
-    /// <param name="name">The series name.</param>
-    /// <param name="plotType">The plot type.</param>
-    /// <param name="axis">The axis index.</param>
-    /// <param name="kind">The update kind.</param>
-    /// <param name="x">The X values.</param>
-    /// <param name="y">The Y values.</param>
-    /// <param name="sequence">The sequence number.</param>
-    /// <returns>The plot update.</returns>
-    private static ReactivePlotUpdate CreateUpdate(
-        string name,
-        PlotType plotType,
-        int axis,
-        ReactivePlotUpdateKind kind,
-        IReadOnlyList<double> x,
-        IReadOnlyList<double> y,
-        long sequence = 0) => new(new PlotSeriesKey(name, axis), plotType, kind, x, y, PlotXAxisKind.Numeric, sequence);
 }

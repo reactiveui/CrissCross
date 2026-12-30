@@ -12,13 +12,9 @@ namespace CrissCross.WPF.UI.Converters;
 #endif
 
 /// <summary>Keeps the outer corner radii for the left part of a split control.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public sealed class LeftSplitCornerRadiusConverter : IValueConverter
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Sets both right corner radii to zero.</summary>
     /// <param name="value">The corner radii of the whole control.</param>
     /// <param name="targetType">The unused target property type.</param>

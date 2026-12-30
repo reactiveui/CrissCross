@@ -1,0 +1,11 @@
+// Copyright (c) ReactiveUI and Contributors. All rights reserved.
+// ReactiveUI and Contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+namespace CrissCross.Maui.Plot.Tests;
+
+/// <summary>What <c>ZeroSamplesAreRejectedAndUnmanagedDisposalKeepsTheData</c> and the tests like it compare: rejected and first.</summary>
+/// <param name="Rejected">The rejected.</param>
+/// <param name="First">The first.</param>
+[System.Diagnostics.DebuggerDisplay("RejectedAndFirst: {ToString(),nq}")]
+internal readonly record struct RejectedAndFirst(bool Rejected, double First);

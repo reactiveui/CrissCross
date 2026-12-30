@@ -1,33 +1,14 @@
 // Copyright (c) ReactiveUI and Contributors. All rights reserved.
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
+using System.Runtime.CompilerServices;
 namespace CrissCross.Plot.Markers;
 
 /// <summary>Renders a circle with a horizontal line extending from its center.</summary>
 internal sealed class CircleWithLineRight : IMarker
 {
-    /// <summary>The divisor used to calculate half of a marker size.</summary>
-    private const float HalfSizeDivisor = 2;
-
-    /// <summary>The divisor used to calculate one quarter of a marker size.</summary>
-    private const float QuarterSizeDivisor = 4;
-
     /// <inheritdoc/>
-    public void Render(SKCanvas canvas, Paint paint, Pixel center, float size, MarkerStyle markerStyle)
-    {
-        var radius = size / HalfSizeDivisor;
-
-        // Horizontal line
-        using SKPathBuilder builder = new();
-        builder.MoveTo(center.X + radius, center.Y);
-        builder.LineTo(center.X - radius, center.Y);
-        using var path = builder.Detach();
-        Drawing.DrawPath(canvas, paint, path, markerStyle.LineStyle);
-
-        // Circle
-        var circleCenter = center.MovedRight(radius);
-        var circleRadius = size / QuarterSizeDivisor;
-        Drawing.FillCircle(canvas, circleCenter, circleRadius, markerStyle.FillStyle, paint);
-        Drawing.DrawCircle(canvas, circleCenter, circleRadius, markerStyle.OutlineStyle, paint);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Render(SKCanvas canvas, Paint paint, Pixel center, float size, MarkerStyle markerStyle) =>
+        LineMarkerDrawing.DrawCircleOnLine(canvas, paint, center, size, markerStyle, true);
 }

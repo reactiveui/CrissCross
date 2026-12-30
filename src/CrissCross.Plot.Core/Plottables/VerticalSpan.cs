@@ -5,7 +5,7 @@ namespace CrissCross.Plot.Plottables;
 
 /// <summary>A vertical span marks the full horizontal range between two vertical values.</summary>
 [System.Diagnostics.DebuggerDisplay("VerticalSpan: {Y1}")]
-public class VerticalSpan : AxisSpan
+public partial class VerticalSpan : IAxisSpan
 {
     /// <summary>Gets or sets the first vertical coordinate of the span.</summary>
     public double Y1 { get; set; }
@@ -30,13 +30,9 @@ public class VerticalSpan : AxisSpan
         set => Y2 = value;
     }
 
-    /// <summary>Gets the axis limits contributed by this span.</summary>
-    /// <returns>The vertical limits when autoscaling is enabled; otherwise no limits.</returns>
-    public override AxisLimits GetAxisLimits() => EnableAutoscale ? AxisLimits.VerticalOnly(Bottom, Top) : AxisLimits.NoLimits;
-
     /// <summary>Renders this vertical span.</summary>
     /// <param name="rp">The render context.</param>
-    public override void Render(RenderPack rp)
+    public virtual void Render(RenderPack rp)
     {
         PixelRangeY vert = new(Axes.GetPixelY(Bottom), Axes.GetPixelY(Top));
         if (vert.Span < 1)
@@ -53,45 +49,29 @@ public class VerticalSpan : AxisSpan
     /// <summary>Determines whether the span is under the specified coordinate rectangle.</summary>
     /// <param name="rect">The coordinate rectangle to test.</param>
     /// <returns>The span interaction data when the span is hit; otherwise null.</returns>
-    public override AxisSpanUnderMouse? UnderMouse(CoordinateRect rect)
-    {
-        AxisSpanUnderMouse spanUnderMouse = new() { Span = this, MouseStart = rect.Center, OriginalRange = new(Y1, Y2), };
-
-        if (IsResizable && rect.ContainsY(Y1))
-        {
-            spanUnderMouse.ResizeEdge1 = true;
-            return spanUnderMouse;
-        }
-
-        if (IsResizable && rect.ContainsY(Y2))
-        {
-            spanUnderMouse.ResizeEdge2 = true;
-            return spanUnderMouse;
-        }
-
-        return IsDraggable && rect.YRange.Overlaps(YRange) ? spanUnderMouse : null;
-    }
+    public virtual AxisSpanUnderMouse? UnderMouse(CoordinateRect rect) => AxisSpans.HitTest(this, rect.Center, new(Y1, Y2), rect.ContainsY(Y1), rect.ContainsY(Y2), rect.YRange.Overlaps(YRange));
 
     /// <summary>Moves or resizes the span in response to a drag operation.</summary>
     /// <param name="start">The span interaction data captured when dragging began.</param>
     /// <param name="mouseNow">The current pointer location.</param>
-    public override void DragTo(AxisSpanUnderMouse start, Coordinates mouseNow)
+    public virtual void DragTo(AxisSpanUnderMouse start, Coordinates mouseNow)
     {
-        if (start.ResizeEdge1)
-        {
-            Y1 = mouseNow.Y;
-        }
-        else if (start.ResizeEdge2)
-        {
-            Y2 = mouseNow.Y;
-        }
-        else
-        {
-            var verticalDelta = start.MouseStart.Y - mouseNow.Y;
-            Y1 = start.OriginalRange.Min - verticalDelta;
-            Y2 = start.OriginalRange.Max - verticalDelta;
-        }
+        ArgumentExceptionHelper.ThrowIfNull(start);
+
+        var edges = Interactive.IntervalHandles.Drag(new(Y1, Y2), start, mouseNow.Y, start.MouseStart.Y);
+        Y1 = edges.First;
+        Y2 = edges.Second;
     }
+
+    /// <inheritdoc/>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public bool IsUnderMouse(CoordinateRect rect) => UnderMouse(rect) is not null;
+
+    /// <summary>Fills and outlines the rectangle of the span.</summary>
+    /// <param name="rp">The render pack.</param>
+    /// <param name="rect">The rectangle.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    protected void Render(RenderPack rp, PixelRect rect) => AxisSpans.Draw(rp, rect, FillStyle, LineStyle);
 
     /// <summary>Contains constants used by vertical spans.</summary>
     internal static class Constants

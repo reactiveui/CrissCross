@@ -35,11 +35,8 @@ public sealed class ThumbRateTests
     public async Task Foreground_ReachesTheButtons()
     {
         var isSame = false;
-        await WinUiThread.Run(async () =>
-        {
-            var rate = new ThumbRate { Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Red) };
-            await TestWindow.Show(rate, () => isSame = ReferenceEquals(TestWindow.Find<Button>(rate, "PART_LikeButton")?.Foreground, rate.Foreground));
-        });
+        var rate = new ThumbRate { Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Red) };
+        await TestWindow.Show(rate, () => isSame = ReferenceEquals(TestWindow.Find<Button>(rate, "PART_LikeButton")?.Foreground, rate.Foreground));
 
         await Assert.That(isSame).IsTrue();
     }

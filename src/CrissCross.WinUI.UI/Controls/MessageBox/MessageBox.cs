@@ -14,8 +14,9 @@ namespace CrissCross.WinUI.UI.Controls;
 
 /// <summary>Shows a message in its own window and reports which button closed it.</summary>
 /// <remarks>A message box shows once. Create a new one for each message. Restyle it through <see cref="MessageBoxChrome"/>.</remarks>
+[Microsoft.UI.Xaml.Markup.ContentProperty(Name = nameof(Content))]
 [DebuggerDisplay("MessageBox: {Title}")]
-public partial class MessageBox : Window
+public partial class MessageBox : Microsoft.UI.Xaml.Window, ICanShowMessages
 {
     /// <summary>The default largest width.</summary>
     private const double DefaultMaxWidth = 450;
@@ -29,8 +30,8 @@ public partial class MessageBox : Window
     /// <summary>The windows that do not accept input until the message box closes.</summary>
     private readonly List<nint> _blockedWindows = [];
 
-    /// <summary>Whether the window was destroyed.</summary>
-    private bool _isDestroyed;
+    /// <summary>The values that change.</summary>
+    private MessageBoxState _state;
 
     /// <summary>Initializes a new instance of the <see cref="MessageBox"/> class.</summary>
     /// <remarks>The window stays in front of other windows. Show it with <see cref="ShowDialogAsync()"/>.</remarks>
@@ -42,9 +43,11 @@ public partial class MessageBox : Window
     /// <summary>Initializes a new instance of the <see cref="MessageBox"/> class.</summary>
     /// <param name="chrome">The root of the content.</param>
     protected MessageBox(MessageBoxChrome chrome)
-        : base(chrome)
     {
+        ArgumentExceptionHelper.ThrowIfNull(chrome);
+
         _chrome = chrome;
+        Frame.Attach();
         _chrome.TemplateButtonCommand = ReactiveCommand.Create<MessageBoxButton>(OnButtonClick);
         _chrome.Loaded += OnChromeLoaded;
 
@@ -52,11 +55,9 @@ public partial class MessageBox : Window
         AppWindow.IsShownInSwitchers = false;
         AppWindow.Closing += OnAppWindowClosing;
         AppWindow.Destroying += OnAppWindowDestroying;
-        if (AppWindow.Presenter is not OverlappedPresenter presenter)
-        {
-            return;
-        }
 
+        // A new window always has this kind of presenter.
+        var presenter = (OverlappedPresenter)AppWindow.Presenter;
         presenter.IsAlwaysOnTop = true;
         presenter.IsResizable = false;
         presenter.IsMaximizable = false;
@@ -181,8 +182,39 @@ public partial class MessageBox : Window
     /// <summary>Gets the command that takes the clicked button and closes the message box.</summary>
     public IReactiveCommand? TemplateButtonCommand => _chrome.TemplateButtonCommand;
 
+    /// <summary>Gets the control at the root of the window.</summary>
+    public IWindowChrome Chrome => _chrome;
+
+    /// <summary>Gets or sets the background of the window.</summary>
+    public Brush? Background
+    {
+        get => _chrome.Background;
+        set => _chrome.Background = value;
+    }
+
+    /// <summary>Gets or sets the content of the box.</summary>
+    public new UIElement? Content
+    {
+        get => _chrome.Content as UIElement;
+        set => _chrome.Content = value;
+    }
+
+    /// <summary>Gets or sets the title of the window.</summary>
+    public new string Title
+    {
+        get => base.Title;
+        set
+        {
+            base.Title = value;
+            _chrome.Title = value ?? string.Empty;
+        }
+    }
+
     /// <summary>Gets or sets the completion source for the result.</summary>
     protected TaskCompletionSource<MessageBoxResult>? Tcs { get; set; }
+
+    /// <inheritdoc/>
+    string ICanShowMessages.Owner => Name;
 
     /// <summary>Does not show the message box, because its result would be lost.</summary>
     /// <exception cref="InvalidOperationException">Always. Use <see cref="ShowDialogAsync()"/> instead.</exception>
@@ -211,7 +243,7 @@ public partial class MessageBox : Window
     /// <exception cref="OperationCanceledException">The caller cancels the message box.</exception>
     public async Task<MessageBoxResult> ShowDialogAsync(bool showAsDialog, CancellationToken cancellationToken)
     {
-        if (Tcs is not null || _isDestroyed)
+        if (Tcs is not null || _state.IsDestroyed)
         {
             throw new InvalidOperationException("A message box can be shown only once.");
         }
@@ -245,6 +277,16 @@ public partial class MessageBox : Window
             CloseWindow();
         }
     }
+
+    /// <summary>Gets the result for a button.</summary>
+    /// <param name="button">The button.</param>
+    /// <returns>The result. The close button has none.</returns>
+    internal static MessageBoxResult GetResult(MessageBoxButton button) => button switch
+    {
+        MessageBoxButton.Primary => MessageBoxResult.Primary,
+        MessageBoxButton.Secondary => MessageBoxResult.Secondary,
+        _ => MessageBoxResult.None,
+    };
 
     /// <summary>Fits the message box to its content and centers it when it loads.</summary>
     protected virtual void OnLoaded()
@@ -310,6 +352,10 @@ public partial class MessageBox : Window
         CloseWindow();
     }
 
+    /// <summary>Extends the content into the title bar.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    protected void HideTitleBar() => Frame.HideTitleBar();
+
     /// <summary>Fits the window to its content the first time the content loads.</summary>
     /// <param name="sender">The root of the content.</param>
     /// <param name="e">The event data.</param>
@@ -330,7 +376,7 @@ public partial class MessageBox : Window
     /// <param name="args">The event data.</param>
     private void OnAppWindowDestroying(AppWindow sender, object args)
     {
-        _isDestroyed = true;
+        _state = _state with { IsDestroyed = true };
         ReleaseOtherWindows();
         _ = Tcs?.TrySetResult(MessageBoxResult.None);
     }
@@ -338,7 +384,7 @@ public partial class MessageBox : Window
     /// <summary>Closes the window unless that happened before.</summary>
     private void CloseWindow()
     {
-        if (_isDestroyed)
+        if (_state.IsDestroyed)
         {
             return;
         }

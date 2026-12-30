@@ -12,15 +12,11 @@ namespace CrissCross.WinUI.UI.Controls;
 
 /// <summary>Shows status items and separators in one row, usually at the bottom of a window.</summary>
 /// <remarks>Items with a right alignment stand at the right end. The last other item fills the space between.</remarks>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public partial class StatusBar : ItemsControl
 {
     /// <summary>Initializes a new instance of the <see cref="StatusBar"/> class.</summary>
-    public StatusBar() => DefaultStyleKey = typeof(StatusBar);
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    public StatusBar() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(StatusBar));
 
     /// <inheritdoc />
     protected override bool IsItemItsOwnContainerOverride(object item) => item is StatusBarItem or StatusBarSeparator;

@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 using Microsoft.Maui.Layouts;
 
 #if REACTIVE_SHIM
@@ -20,7 +21,7 @@ public class DataPager : ContentView
         nameof(PaginationState),
         typeof(PaginationState),
         typeof(DataPager),
-        propertyChanged: static (bindable, _, _) => OnPaginationStateChanged(bindable));
+        propertyChanged: static (bindable, _, _) => ((DataPager)bindable).ApplyState());
 
     /// <summary>Bindable property for <see cref="CurrentRequest"/>.</summary>
     public static readonly BindableProperty CurrentRequestProperty = BindableProperty.Create(
@@ -33,7 +34,7 @@ public class DataPager : ContentView
         nameof(PageRequestCommand),
         typeof(ICommand),
         typeof(DataPager),
-        propertyChanged: static (bindable, _, _) => OnPaginationStateChanged(bindable));
+        propertyChanged: static (bindable, _, _) => ((DataPager)bindable).ApplyState());
 
     /// <summary>Bindable property for <see cref="SortKey"/>.</summary>
     public static readonly BindableProperty SortKeyProperty = BindableProperty.Create(
@@ -52,9 +53,6 @@ public class DataPager : ContentView
         nameof(QueryState),
         typeof(SearchQueryState),
         typeof(DataPager));
-
-    /// <summary>Default page size used when no pagination state has been supplied.</summary>
-    private const int DefaultPageSize = 20;
 
     /// <summary>Provides horizontal padding for pager buttons.</summary>
     private const double ButtonHorizontalPadding = 10;
@@ -89,20 +87,26 @@ public class DataPager : ContentView
     /// <summary>Requests the last page.</summary>
     private readonly Button _lastButton = CreateButton("Last");
 
+    /// <summary>The command behind <see cref="FirstPageCommand"/>.</summary>
+    private readonly StateCommand _firstCommand;
+
+    /// <summary>The command behind <see cref="PreviousPageCommand"/>.</summary>
+    private readonly StateCommand _previousCommand;
+
+    /// <summary>The command behind <see cref="NextPageCommand"/>.</summary>
+    private readonly StateCommand _nextCommand;
+
+    /// <summary>The command behind <see cref="LastPageCommand"/>.</summary>
+    private readonly StateCommand _lastCommand;
+
     /// <summary>Initializes a new instance of the <see cref="DataPager"/> class.</summary>
     public DataPager()
     {
-        FirstPageCommand = new PageNavigationCommand(() => MoveToPage(0), () => PaginationState?.CanGoFirst == true);
-        PreviousPageCommand = new PageNavigationCommand(
-            () => MoveToPage((PaginationState?.PageIndex ?? 0) - 1),
-            () => PaginationState?.CanGoPrevious == true);
-        NextPageCommand = new PageNavigationCommand(
-            () => MoveToPage((PaginationState?.PageIndex ?? 0) + 1),
-            () => PaginationState?.CanGoNext == true);
-        LastPageCommand = new PageNavigationCommand(
-            () => MoveToPage((PaginationState?.TotalPages ?? 1) - 1),
-            () => PaginationState?.CanGoLast == true);
-
+        var commands = PagingRules.CreateCommands(() => PaginationState, MoveToPage);
+        _firstCommand = commands.First;
+        _previousCommand = commands.Previous;
+        _nextCommand = commands.Next;
+        _lastCommand = commands.Last;
         _firstButton.Command = FirstPageCommand;
         _previousButton.Command = PreviousPageCommand;
         _nextButton.Command = NextPageCommand;
@@ -154,28 +158,23 @@ public class DataPager : ContentView
     }
 
     /// <summary>Gets the command that requests the first page.</summary>
-    public ICommand FirstPageCommand { get; }
+    public ICommand FirstPageCommand => _firstCommand;
 
     /// <summary>Gets the command that requests the previous page.</summary>
-    public ICommand PreviousPageCommand { get; }
+    public ICommand PreviousPageCommand => _previousCommand;
 
     /// <summary>Gets the command that requests the next page.</summary>
-    public ICommand NextPageCommand { get; }
+    public ICommand NextPageCommand => _nextCommand;
 
     /// <summary>Gets the command that requests the last page.</summary>
-    public ICommand LastPageCommand { get; }
+    public ICommand LastPageCommand => _lastCommand;
 
     /// <summary>Creates a page request for the specified zero-based page index.</summary>
     /// <param name="pageIndex">The requested page index.</param>
     /// <returns>The page request snapshot.</returns>
-    public PageRequest CreateRequest(int pageIndex)
-    {
-        var state = PaginationState;
-        var maxPageIndex = state is null ? int.MaxValue : Math.Max(0, state.TotalPages - 1);
-        var clampedPageIndex = Math.Clamp(pageIndex, 0, maxPageIndex);
-        var pageSize = state?.PageSize ?? DefaultPageSize;
-        return new(clampedPageIndex, pageSize, SortKey, SortDescending, QueryState);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public PageRequest CreateRequest(int pageIndex) =>
+        PagingRules.CreateRequest(PaginationState, pageIndex, SortKey, SortDescending, QueryState);
 
     /// <summary>Emits a page request for the specified zero-based page index.</summary>
     /// <param name="pageIndex">The requested page index.</param>
@@ -184,13 +183,24 @@ public class DataPager : ContentView
         var request = CreateRequest(pageIndex);
         CurrentRequest = request;
 
-        if (PageRequestCommand?.CanExecute(request) == true)
-        {
-            PageRequestCommand.Execute(request);
-        }
+        _ = CommandExecution.TryExecute(PageRequestCommand, request);
 
         ApplyState();
     }
+
+    /// <summary>Limits a page index to the pages that exist.</summary>
+    /// <param name="pageIndex">The requested page index.</param>
+    /// <param name="state">The pagination state, or <see langword="null"/> when the page count is unknown.</param>
+    /// <returns>A page index from zero to the last page.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static int ClampPageIndex(int pageIndex, PaginationState? state) =>
+        PagingRules.ClampPageIndex(pageIndex, state);
+
+    /// <summary>Builds the text that states the current page.</summary>
+    /// <param name="state">The pagination state, or <see langword="null"/>.</param>
+    /// <returns>The page number and page count.</returns>
+    internal static string PageStatusText(PaginationState? state) =>
+        state is null ? "Page 1 of 1" : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Page {state.PageNumber} of {state.TotalPages}");
 
     /// <summary>Creates a pager navigation button.</summary>
     /// <param name="text">The button text.</param>
@@ -215,18 +225,6 @@ public class DataPager : ContentView
         return label;
     }
 
-    /// <summary>Applies bindable property changes to the pager presentation.</summary>
-    /// <param name="bindable">The bindable control.</param>
-    private static void OnPaginationStateChanged(BindableObject bindable)
-    {
-        if (bindable is not DataPager pager)
-        {
-            return;
-        }
-
-        pager.ApplyState();
-    }
-
     /// <summary>Creates the native MAUI pager layout.</summary>
     /// <returns>The composed pager view.</returns>
     private VerticalStackLayout CreateLayout()
@@ -248,66 +246,12 @@ public class DataPager : ContentView
     {
         var state = PaginationState;
         _summaryLabel.Text = state?.SummaryText ?? "No items";
-        _statusLabel.Text = state is null ? "Page 1 of 1" : $"Page {state.PageNumber} of {state.TotalPages}";
+        _statusLabel.Text = PageStatusText(state);
         _firstButton.IsEnabled = FirstPageCommand.CanExecute(null);
         _previousButton.IsEnabled = PreviousPageCommand.CanExecute(null);
         _nextButton.IsEnabled = NextPageCommand.CanExecute(null);
         _lastButton.IsEnabled = LastPageCommand.CanExecute(null);
 
-        if (FirstPageCommand is PageNavigationCommand firstCommand)
-        {
-            firstCommand.RaiseCanExecuteChanged();
-        }
-
-        if (PreviousPageCommand is PageNavigationCommand previousCommand)
-        {
-            previousCommand.RaiseCanExecuteChanged();
-        }
-
-        if (NextPageCommand is PageNavigationCommand nextCommand)
-        {
-            nextCommand.RaiseCanExecuteChanged();
-        }
-
-        if (LastPageCommand is not PageNavigationCommand lastCommand)
-        {
-            return;
-        }
-
-        lastCommand.RaiseCanExecuteChanged();
-    }
-
-    /// <summary>Command wrapper for page navigation actions.</summary>
-    /// <param name="execute">The execute action.</param>
-    /// <param name="canExecute">The can execute predicate.</param>
-    private sealed class PageNavigationCommand(Action execute, Func<bool> canExecute) : ICommand
-    {
-        /// <summary>Stores the command availability predicate.</summary>
-        private readonly Func<bool> _canExecute = canExecute;
-
-        /// <summary>Stores the command action.</summary>
-        private readonly Action _execute = execute;
-
-        /// <inheritdoc />
-        public event EventHandler? CanExecuteChanged;
-
-        /// <inheritdoc />
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool CanExecute(object? parameter) => _canExecute();
-
-        /// <inheritdoc />
-        public void Execute(object? parameter)
-        {
-            if (!CanExecute(parameter))
-            {
-                return;
-            }
-
-            _execute();
-        }
-
-        /// <summary>Raises command availability changes after pager state changes.</summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void RaiseCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
+        StateCommand.RaiseAll(_firstCommand, _previousCommand, _nextCommand, _lastCommand);
     }
 }

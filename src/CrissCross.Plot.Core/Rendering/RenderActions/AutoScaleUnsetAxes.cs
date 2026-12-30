@@ -60,8 +60,8 @@ public class AutoScaleUnsetAxes : IRenderAction
             if (shouldScaleXAxis || shouldScaleYAxis)
             {
                 plot.Axes.AutoScale(
-                    xAxis: plottable.Axes.XAxis,
-                    yAxis: plottable.Axes.YAxis,
+                    horizontalAxis: plottable.Axes.XAxis,
+                    verticalAxis: plottable.Axes.YAxis,
                     horizontal: shouldScaleXAxis,
                     vertical: shouldScaleYAxis);
             }

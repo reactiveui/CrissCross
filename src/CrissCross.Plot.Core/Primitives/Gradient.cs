@@ -32,18 +32,10 @@ public class Gradient(GradientType gradientType = GradientType.Linear) : IHatch
     public Alignment AlignmentEnd { get; set; } = Alignment.LowerRight;
 
     /// <summary>Gets or sets the gradient colors, or null to use the hatch colors.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "Style",
-        "SST2305",
-        Justification = "The public array setter is part of the existing API; replacing it with a read-only collection would break callers.")]
-    public Color[] Colors { get; set; } = null!;
+    public IReadOnlyList<Color> Colors { get; set; } = null!;
 
     /// <summary>Gets or sets normalized positions for gradient colors, or null to distribute them evenly.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "Style",
-        "SST2305",
-        Justification = "The public array setter is part of the existing API; replacing it with a read-only collection would break callers.")]
-    public float[] ColorPositions { get; set; } = null!;
+    public IReadOnlyList<float> ColorPositions { get; set; } = null!;
 
     /// <summary>Creates a gradient for the specified axis limits and color stops.</summary>
     /// <param name="rp">The render pack containing the plot rectangle.</param>
@@ -56,12 +48,12 @@ public class Gradient(GradientType gradientType = GradientType.Linear) : IHatch
     public static Gradient FromAxisLimits(RenderPack rp, AxisLimits limits, AxisGradientDirection direction, IAxes axes, List<AxisGradientColorPosition> colorPositions)
     {
         // The gradient runs from left to right or from bottom to top on the screen, so a reversed axis swaps its ends.
-        var (min, max) = (direction, axes.YAxis.IsInverted()) switch
-        {
-            (AxisGradientDirection.Horizontal, _) => (axes.XAxis.GetCoordinate(rp.DataRect.Left, rp.DataRect), axes.XAxis.GetCoordinate(rp.DataRect.Right, rp.DataRect)),
-            (_, true) => (limits.Top, limits.Bottom),
-            _ => (limits.Bottom, limits.Top),
-        };
+        var vertical = axes.YAxis.IsInverted() ? new CoordinateRange(limits.Top, limits.Bottom) : new(limits.Bottom, limits.Top);
+        var ends = direction == AxisGradientDirection.Horizontal
+            ? new(axes.XAxis.GetCoordinate(rp.DataRect.Left, rp.DataRect), axes.XAxis.GetCoordinate(rp.DataRect.Right, rp.DataRect))
+            : vertical;
+        var min = ends.Value1;
+        var max = ends.Value2;
 
         var sortedColorPositions = GetSortedColorPositions(colorPositions);
         var stops = GetColorStops(sortedColorPositions, Math.Min(min, max), Math.Max(min, max));
@@ -85,14 +77,14 @@ public class Gradient(GradientType gradientType = GradientType.Linear) : IHatch
             normalizedPositions.Add(normalized);
         }
 
-        (Alignment alignmentStart, Alignment alignmentEnd) = direction switch
+        GradientEnds sides = direction switch
         {
-            AxisGradientDirection.Horizontal => (Alignment.MiddleLeft, Alignment.MiddleRight),
-            AxisGradientDirection.Vertical => (Alignment.LowerCenter, Alignment.UpperCenter),
+            AxisGradientDirection.Horizontal => new(Alignment.MiddleLeft, Alignment.MiddleRight),
+            AxisGradientDirection.Vertical => new(Alignment.LowerCenter, Alignment.UpperCenter),
             _ => throw new ArgumentOutOfRangeException(nameof(direction), direction, "Unsupported axis gradient direction.")
         };
 
-        return new() { AlignmentStart = alignmentStart, AlignmentEnd = alignmentEnd, ColorPositions = normalizedPositions.ToArray(), Colors = colors.ToArray() };
+        return new() { AlignmentStart = sides.Start, AlignmentEnd = sides.End, ColorPositions = normalizedPositions.ToArray(), Colors = colors.ToArray() };
     }
 
     /// <summary>Creates a shader that renders this gradient in the specified rectangle.</summary>
@@ -103,15 +95,15 @@ public class Gradient(GradientType gradientType = GradientType.Linear) : IHatch
     public SKShader GetShader(Color backgroundColor, Color hatchColor, PixelRect rect)
     {
         SKColor[] shaderColors;
-        if (Colors is { Length: 1 })
+        if (Colors is { Count: 1 })
         {
             // A gradient needs two colors, so a single color is used at both ends.
             shaderColors = [Colors[0].ToSKColor(), Colors[0].ToSKColor()];
         }
-        else if (Colors is { Length: > 1 })
+        else if (Colors is { Count: > 1 })
         {
-            shaderColors = new SKColor[Colors.Length];
-            for (int i = 0; i < Colors.Length; i++)
+            shaderColors = new SKColor[Colors.Count];
+            for (int i = 0; i < Colors.Count; i++)
             {
                 shaderColors[i] = Colors[i].ToSKColor();
             }
@@ -122,7 +114,7 @@ public class Gradient(GradientType gradientType = GradientType.Linear) : IHatch
         }
 
         // Colors without a position each are spread evenly.
-        var positions = ColorPositions?.Length == shaderColors.Length ? ColorPositions : null;
+        var positions = ColorPositions?.Count == shaderColors.Length ? ColorPositions as float[] ?? [.. ColorPositions] : null;
 
         return GradientType switch
         {
@@ -159,12 +151,12 @@ public class Gradient(GradientType gradientType = GradientType.Linear) : IHatch
     /// <summary>Sorts color stops by position while preserving the original order of ties.</summary>
     /// <param name="colorPositions">The color stops to sort.</param>
     /// <returns>The sorted color stops and their original indices.</returns>
-    private static List<(AxisGradientColorPosition ColorPosition, int OriginalIndex)> GetSortedColorPositions(List<AxisGradientColorPosition> colorPositions)
+    private static List<OrderedColorPosition> GetSortedColorPositions(List<AxisGradientColorPosition> colorPositions)
     {
-        List<(AxisGradientColorPosition ColorPosition, int OriginalIndex)> sortedColorPositions = [];
+        List<OrderedColorPosition> sortedColorPositions = [];
         for (int i = 0; i < colorPositions.Count; i++)
         {
-            sortedColorPositions.Add((colorPositions[i], i));
+            sortedColorPositions.Add(new(colorPositions[i], i));
         }
 
         sortedColorPositions.Sort(static (left, right) =>
@@ -180,7 +172,7 @@ public class Gradient(GradientType gradientType = GradientType.Linear) : IHatch
     /// <param name="min">The minimum visible axis position.</param>
     /// <param name="max">The maximum visible axis position.</param>
     /// <returns>The sorted distinct axis positions used by the gradient.</returns>
-    private static List<double> GetColorStops(List<(AxisGradientColorPosition ColorPosition, int OriginalIndex)> colorPositions, double min, double max)
+    private static List<double> GetColorStops(List<OrderedColorPosition> colorPositions, double min, double max)
     {
         List<double> stops = [];
         foreach (var colorPositionEntry in colorPositions)
@@ -197,7 +189,7 @@ public class Gradient(GradientType gradientType = GradientType.Linear) : IHatch
         stops.Sort();
         for (int i = stops.Count - 1; i > 0; i--)
         {
-            if (stops[i].CompareTo(stops[i - 1]) == 0)
+            if (ExactComparison.AreSameValue(stops[i], stops[i - 1]))
             {
                 stops.RemoveAt(i);
             }
@@ -210,7 +202,7 @@ public class Gradient(GradientType gradientType = GradientType.Linear) : IHatch
     /// <param name="colorPositions">Color stops sorted by axis position.</param>
     /// <param name="position">The axis position to interpolate.</param>
     /// <returns>The interpolated color, or black when no color stops are available.</returns>
-    private static Color InterpolateColor(List<(AxisGradientColorPosition ColorPosition, int OriginalIndex)> colorPositions, double position)
+    private static Color InterpolateColor(List<OrderedColorPosition> colorPositions, double position)
     {
         if (colorPositions.Count == 0)
         {
@@ -219,7 +211,9 @@ public class Gradient(GradientType gradientType = GradientType.Linear) : IHatch
 
         var first = colorPositions[0].ColorPosition;
         var last = colorPositions[^1].ColorPosition;
-        if (position <= first.Position)
+
+        // Unknown limits give a position that is not a number, which takes the first color.
+        if (!(position > first.Position))
         {
             return first.Color;
         }
@@ -245,9 +239,9 @@ public class Gradient(GradientType gradientType = GradientType.Linear) : IHatch
     /// <param name="position">The axis position to normalize.</param>
     /// <param name="min">The minimum axis position.</param>
     /// <param name="max">The maximum axis position.</param>
-    /// <returns>The position in the range from zero to one, or zero when the axis range is empty.</returns>
+    /// <returns>The position in the range from zero to one, or zero when the axis range is empty or unknown.</returns>
     private static float GetNormalizedPosition(double position, double min, double max) =>
-        !double.IsNaN(max) && max.CompareTo(min) == 0
-            ? 0
-            : (float)((position - min) / (max - min));
+        Math.Abs(max - min) > 0
+            ? (float)((position - min) / (max - min))
+            : 0;
 }

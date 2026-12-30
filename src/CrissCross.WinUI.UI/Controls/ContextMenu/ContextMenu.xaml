@@ -24,7 +24,7 @@
           >
             <ScrollViewer
               x:Name="MenuFlyoutPresenterScrollViewer"
-              MinWidth="{Binding TemplateSettings.FlyoutContentMinWidth, RelativeSource={RelativeSource TemplatedParent}}"
+              MinWidth="{Binding Path=TemplateSettings.FlyoutContentMinWidth, RelativeSource={RelativeSource TemplatedParent}}"
               Margin="{TemplateBinding Padding}"
               AutomationProperties.AccessibilityView="Raw"
               Style="{StaticResource UiMenuItemScrollViewer}"

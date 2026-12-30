@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
 using Microsoft.Maui.Layouts;
 
 #if REACTIVE_SHIM
@@ -19,48 +20,33 @@ public class FilterBar : ContentView
         nameof(SearchState),
         typeof(SearchQueryState),
         typeof(FilterBar),
-        propertyChanged: static (bindable, _, newValue) => OnSearchStateChanged(bindable, newValue));
+        propertyChanged: static (bindable, _, newValue) => ((FilterBar)bindable).ApplyState((SearchQueryState?)newValue));
 
     /// <summary>Bindable property for <see cref="ClearFiltersCommand"/>.</summary>
     public static readonly BindableProperty ClearFiltersCommandProperty = BindableProperty.Create(
         nameof(ClearFiltersCommand),
         typeof(ICommand),
         typeof(FilterBar),
-        propertyChanged: static (bindable, _, _) => OnCommandChanged(bindable));
+        propertyChanged: static (bindable, _, _) => ((FilterBar)bindable).ApplyState(((FilterBar)bindable).SearchState));
 
     /// <summary>Bindable property for <see cref="RemoveFilterCommand"/>.</summary>
     public static readonly BindableProperty RemoveFilterCommandProperty = BindableProperty.Create(
         nameof(RemoveFilterCommand),
         typeof(ICommand),
         typeof(FilterBar),
-        propertyChanged: static (bindable, _, _) => OnCommandChanged(bindable));
+        propertyChanged: static (bindable, _, _) => ((FilterBar)bindable).ApplyState(((FilterBar)bindable).SearchState));
 
     /// <summary>The resource key for the text color.</summary>
     private const string TextColorResourceKey = "CrissCrossTextColor";
 
-    /// <summary>The resource key for the accent color.</summary>
-    private const string AccentColorResourceKey = "CrissCrossAccentColor";
-
-    /// <summary>The resource key for the color of text on accent surfaces.</summary>
-    private const string AccentTextColorResourceKey = "CrissCrossAccentTextColor";
-
     /// <summary>The resource key for the pale background color of a filter chip.</summary>
     private const string SubtleSurfaceColorResourceKey = "CrissCrossSubtleSurfaceColor";
-
-    /// <summary>The left and right padding of an action button.</summary>
-    private const double ActionPaddingHorizontal = 10D;
-
-    /// <summary>The top and bottom padding of an action button.</summary>
-    private const double ActionPaddingVertical = 6D;
 
     /// <summary>The smallest width of an action button.</summary>
     private const double ActionMinimumWidth = 96D;
 
     /// <summary>The space between the main parts of the bar.</summary>
     private const double RootSpacing = 8D;
-
-    /// <summary>The top and bottom padding of the bar.</summary>
-    private const double RootPaddingVertical = 4D;
 
     /// <summary>The space between items in a filter chip.</summary>
     private const double ChipSpacing = 6D;
@@ -78,12 +64,12 @@ public class FilterBar : ContentView
     private readonly FlexLayout _chipHost = new() { Direction = FlexDirection.Row, Wrap = FlexWrap.Wrap, AlignItems = FlexAlignItems.Center };
 
     /// <summary>The button that clears all active filters.</summary>
-    private readonly Button _clearButton = CreateActionButton("Clear filters");
+    private readonly Button _clearButton = ActionViews.CreateButton("Clear filters", ActionMinimumWidth);
 
     /// <summary>Initializes a new instance of the <see cref="FilterBar"/> class.</summary>
     public FilterBar()
     {
-        Content = CreateLayout();
+        Content = ActionViews.CreateRoot(RootSpacing, _summaryLabel, _chipHost, _clearButton);
         ApplyState(null);
     }
 
@@ -110,30 +96,34 @@ public class FilterBar : ContentView
 
     /// <summary>Runs <see cref="ClearFiltersCommand"/> with the search state.</summary>
     /// <returns><c>true</c> when the command ran; <c>false</c> when there is no command or it cannot run.</returns>
-    public bool ClearFilters()
-    {
-        var state = SearchState;
-        if (ClearFiltersCommand?.CanExecute(state) != true)
-        {
-            return false;
-        }
-
-        ClearFiltersCommand.Execute(state);
-        return true;
-    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public bool ClearFilters() =>CommandExecution.TryExecute(ClearFiltersCommand, SearchState);
 
     /// <summary>Runs <see cref="RemoveFilterCommand"/> for a filter token.</summary>
     /// <param name="token">The filter token to remove. It must not be null.</param>
     /// <returns><c>true</c> when the command ran; <c>false</c> when the token cannot be removed, or no command can run.</returns>
+    /// <exception cref="ArgumentNullException">The token is <see langword="null"/>.</exception>
     public bool RemoveFilter(FilterToken token)
     {
-        if (!token.IsRemovable || RemoveFilterCommand?.CanExecute(token) != true)
+        ArgumentExceptionHelper.ThrowIfNull(token);
+        return token.IsRemovable && CommandExecution.TryExecute(RemoveFilterCommand, token);
+    }
+
+    /// <summary>Builds the text that states the number of active filters and any result summary.</summary>
+    /// <param name="filterCount">The number of active filters.</param>
+    /// <param name="resultSummary">The text about the results, or null or empty to leave it out.</param>
+    /// <returns>The summary text.</returns>
+    internal static string GetSummaryText(int filterCount, string? resultSummary)
+    {
+        if (filterCount == 0)
         {
-            return false;
+            return "No active filters";
         }
 
-        RemoveFilterCommand.Execute(token);
-        return true;
+        var filters = filterCount == 1
+            ? "1 active filter"
+            : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{filterCount} active filters");
+        return resultSummary is { Length: > 0 } ? $"{filters}, {resultSummary}" : filters;
     }
 
     /// <summary>Creates a label that uses the theme text color.</summary>
@@ -147,59 +137,15 @@ public class FilterBar : ContentView
         return label;
     }
 
-    /// <summary>Creates an action button that uses the theme accent colors.</summary>
-    /// <param name="text">The button text.</param>
-    /// <returns>The configured button.</returns>
-    private static Button CreateActionButton(string text)
+    /// <summary>Creates an empty chip with a text label and a remove button.</summary>
+    /// <returns>The chip view.</returns>
+    private static HorizontalStackLayout CreateChip()
     {
-        var button = new Button { Text = text, Padding = new(ActionPaddingHorizontal, ActionPaddingVertical), MinimumWidthRequest = ActionMinimumWidth };
-        button.SetDynamicResource(Button.BackgroundColorProperty, AccentColorResourceKey);
-        button.SetDynamicResource(Button.TextColorProperty, AccentTextColorResourceKey);
-        return button;
-    }
-
-    /// <summary>Rebuilds the bar when the search state changes.</summary>
-    /// <param name="bindable">The bar whose state changed. Other object types are ignored.</param>
-    /// <param name="newValue">The new state, which may be null.</param>
-    private static void OnSearchStateChanged(BindableObject bindable, object? newValue)
-    {
-        if (bindable is not FilterBar filterBar)
-        {
-            return;
-        }
-
-        filterBar.ApplyState(newValue as SearchQueryState);
-    }
-
-    /// <summary>Rebuilds the bar when a command property changes.</summary>
-    /// <param name="bindable">The bar whose command changed. Other object types are ignored.</param>
-    private static void OnCommandChanged(BindableObject bindable)
-    {
-        if (bindable is not FilterBar filterBar)
-        {
-            return;
-        }
-
-        filterBar.ApplyState(filterBar.SearchState);
-    }
-
-    /// <summary>Builds the text that states the number of active filters and any result summary.</summary>
-    /// <param name="filterCount">The number of active filters.</param>
-    /// <param name="resultSummary">The text about the results, or null or empty to leave it out.</param>
-    /// <returns>The summary text.</returns>
-    private static string GetSummaryText(int filterCount, string? resultSummary) => resultSummary is { Length: > 0 }
-        ? $"{filterCount} active filters, {resultSummary}"
-        : $"{filterCount} active filters";
-
-    /// <summary>Creates the bar layout with the summary, filter chips and clear button.</summary>
-    /// <returns>The bar layout.</returns>
-    private VerticalStackLayout CreateLayout()
-    {
-        var root = new VerticalStackLayout { Spacing = RootSpacing, Padding = new(0D, RootPaddingVertical) };
-        root.Children.Add(_summaryLabel);
-        root.Children.Add(_chipHost);
-        root.Children.Add(_clearButton);
-        return root;
+        var chip = new HorizontalStackLayout { Spacing = ChipSpacing, Padding = new(ChipPaddingHorizontal, ChipPaddingVertical) };
+        chip.SetDynamicResource(VisualElement.BackgroundColorProperty, SubtleSurfaceColorResourceKey);
+        chip.Children.Add(CreateLabel(string.Empty, FontAttributes.None));
+        chip.Children.Add(ActionViews.CreateButton("Remove", ActionMinimumWidth));
+        return chip;
     }
 
     /// <summary>Updates the summary, chips, clear button and accessibility description for a state.</summary>
@@ -207,38 +153,40 @@ public class FilterBar : ContentView
     private void ApplyState(SearchQueryState? state)
     {
         var filters = state?.ActiveFilters ?? [];
-        _chipHost.Children.Clear();
-        _summaryLabel.Text = filters.Count == 0
-            ? "No active filters"
-            : GetSummaryText(filters.Count, state?.ResultSummary);
+        _summaryLabel.Text = GetSummaryText(filters.Count, state?.ResultSummary);
         _clearButton.Command = ClearFiltersCommand;
         _clearButton.CommandParameter = state;
         _clearButton.IsEnabled = filters.Count > 0 && ClearFiltersCommand?.CanExecute(state) == true;
 
-        foreach (var token in filters)
+        while (_chipHost.Children.Count > filters.Count)
         {
-            _chipHost.Children.Add(CreateChip(token));
+            _chipHost.Children.RemoveAt(_chipHost.Children.Count - 1);
+        }
+
+        // The chips are kept, so a new state only changes what they show.
+        for (var index = 0; index < filters.Count; index++)
+        {
+            if (index == _chipHost.Children.Count)
+            {
+                _chipHost.Children.Add(CreateChip());
+            }
+
+            UpdateChip((HorizontalStackLayout)_chipHost.Children[index], filters[index]);
         }
 
         SemanticProperties.SetDescription(this, _summaryLabel.Text);
     }
 
-    /// <summary>Creates a chip with the filter text and a remove button.</summary>
+    /// <summary>Shows a filter token in a chip.</summary>
+    /// <param name="chip">The chip view.</param>
     /// <param name="token">The filter token to show.</param>
-    /// <returns>The chip view.</returns>
-    private HorizontalStackLayout CreateChip(FilterToken token)
+    private void UpdateChip(HorizontalStackLayout chip, FilterToken token)
     {
-        var label = CreateLabel(token.DisplayText, FontAttributes.None);
-        var removeButton = CreateActionButton("Remove");
+        ((Label)chip.Children[0]).Text = token.DisplayText;
+        var removeButton = (Button)chip.Children[1];
         removeButton.Command = RemoveFilterCommand;
         removeButton.CommandParameter = token;
         removeButton.IsEnabled = token.IsRemovable && RemoveFilterCommand?.CanExecute(token) == true;
-
-        var chip = new HorizontalStackLayout { Spacing = ChipSpacing, Padding = new(ChipPaddingHorizontal, ChipPaddingVertical) };
-        chip.SetDynamicResource(VisualElement.BackgroundColorProperty, SubtleSurfaceColorResourceKey);
-        chip.Children.Add(label);
-        chip.Children.Add(removeButton);
         SemanticProperties.SetDescription(chip, token.DisplayText);
-        return chip;
     }
 }

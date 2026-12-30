@@ -37,11 +37,7 @@ public static class MarkerShapeExtensions
         /// <summary>Gets the marker object for a standard marker shape.</summary>
         /// <returns>The marker corresponding to this shape.</returns>
         /// <exception cref="ArgumentOutOfRangeException">An argument is outside its allowed range.</exception>
-        [System.Diagnostics.CodeAnalysis.SuppressMessage(
-            "Microsoft.Design",
-            "CA1024:UsePropertiesWhereAppropriate",
-            Justification = "Retained as an extension method for API compatibility and to create a fresh marker instance on each call.")]
-        public IMarker GetMarker() => shape switch
+        public IMarker CreateMarker() => shape switch
         {
             MarkerShape.FilledCircle => new FilledCircle(),
             MarkerShape.OpenCircle => new OpenCircle(),

@@ -26,16 +26,15 @@ public interface ISignalSource
 
     /// <summary>Gets the data range at a specific horizontal pixel index.</summary>
     /// <param name="axes">The axes used to map pixels to coordinates.</param>
-    /// <param name="xPixelIndex">The horizontal pixel index.</param>
+    /// <param name="pixelIndex">The column, counted from the left of the data area.</param>
     /// <returns>The pixel column and its corresponding data range.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1305", Justification = "Parameter name is retained for existing named-argument callers.")]
-    PixelColumn GetPixelColumn(IAxes axes, int xPixelIndex);
+    PixelColumn GetPixelColumn(IAxes axes, int pixelIndex);
 
     /// <summary>Gets the predicted index nearest a horizontal coordinate.</summary>
     /// <param name="x">The horizontal coordinate.</param>
-    /// <param name="clamp">Whether to clamp the result to the valid data-index range.</param>
+    /// <param name="visibleDataOnly">Whether to keep the index inside the shown data.</param>
     /// <returns>The nearest data index.</returns>
-    int GetIndex(double x, bool clamp);
+    int GetIndex(double x, bool visibleDataOnly);
 
     /// <summary>Gets the X coordinate at a data index.</summary>
     /// <param name="index">The data index.</param>

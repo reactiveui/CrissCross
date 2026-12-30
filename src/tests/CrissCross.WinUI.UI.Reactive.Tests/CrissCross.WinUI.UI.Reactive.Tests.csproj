@@ -3,6 +3,8 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- The tests shared with WPF pick their namespace with this. -->
+    <DefineConstants>$(DefineConstants);CRISSCROSS_WINUI</DefineConstants>
     <IsWindowsOnlyTestProject>true</IsWindowsOnlyTestProject>
     <TargetFrameworks>$(CrissCrossWindowsTargets)</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -18,11 +20,32 @@
 
   <ItemGroup>
     <Compile Include="..\CrissCross.WinUI.UI.Tests\**\*.cs" Exclude="..\CrissCross.WinUI.UI.Tests\bin\**;..\CrissCross.WinUI.UI.Tests\obj\**" LinkBase="CrissCross.WinUI.UI.Tests" />
+    <Compile Include="..\Shared\Drawn\*.cs" LinkBase="Drawn" />
+    <Compile Include="..\Shared\Generators\*.cs" LinkBase="Generators" />
+    <Compile Include="..\CrissCross.Tests\SettingCheck.cs" Link="SettingCheck.cs" />
+    <Compile Include="..\CrissCross.Tests\ValidValues.cs" Link="ValidValues.cs" />
+    <Compile Include="..\Shared\Gauges\GaugeGeometryTests.cs" Link="GaugeGeometryTests.cs" />
+    <Compile Include="..\Shared\SettingsStore\*.cs" LinkBase="Shared\SettingsStore" />
+    <Compile Include="..\Shared\Gif\*.cs" Link="Shared\Gif\%(Filename).cs" />
+    <Compile Include="..\Shared\Color\*.cs" Link="Shared\Color\%(Filename).cs" />
+    <Compile Include="..\Shared\Common\*.cs" Link="Shared\Common\%(Filename).cs" />
+    <Compile Include="..\Shared\Tracking\*.cs" Link="Shared\Tracking\%(Filename).cs" />
+    <Compile Include="..\Shared\Controls\*.cs" Link="Shared\Controls\%(Filename).cs" />
+    <Compile Include="..\CrissCross.Tests\PropertyCheck.cs" Link="PropertyCheck.cs" />
+    <!-- The XAML compiler runs only on Windows, so the type information of the library exists only there. -->
+    <Compile Remove="..\CrissCross.WinUI.UI.Tests\LibraryTypeInfo.cs" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
+    <Compile Remove="..\CrissCross.WinUI.UI.Tests\LibraryTypeInfo.Windows.cs" Condition="!$([MSBuild]::IsOSPlatform('Windows'))" />
+    <ProjectReference Include="..\..\CrissCross.SourceGenerators\CrissCross.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\CrissCross.WinUI.UI.Reactive\CrissCross.WinUI.UI.Reactive.csproj" />
+    <Using Include="CrissCross.Reactive" />
     <Using Include="ReactiveUI.Binding.Reactive" />
     <Using Include="ReactiveUI.Reactive" />
     <Using Include="TUnit.Core" />
     <Using Include="TUnit.Assertions" />
     <Using Include="TUnit.Assertions.Extensions" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Every test runs on the thread of the WinUI application. -->
+    <AssemblyAttribute Include="TUnit.Core.Executors.TestExecutorAttribute&lt;CrissCross.Reactive.WinUI.UI.Tests.WinUiTestExecutor&gt;" />
   </ItemGroup>
 </Project>

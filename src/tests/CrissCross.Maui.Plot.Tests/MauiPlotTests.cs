@@ -15,8 +15,7 @@ using CrissCross.Maui.Plot;
 namespace CrissCross.Maui.Plot.Tests;
 
 /// <summary>Checks the MAUI plot control owns its plot, and passes touch gestures to it.</summary>
-[NotInParallel]
-public sealed class MauiPlotTests
+public sealed partial class MauiPlotTests
 {
     /// <summary>The width and height of the plot.</summary>
     private const int Size = 300;
@@ -30,35 +29,34 @@ public sealed class MauiPlotTests
     public async Task Gestures_MoveZoomAndReset()
     {
         const int GestureCount = 3;
-        const double Distance = 60;
+        const double PanLength = 60;
         const double Scale = 2;
         const double Half = 0.5;
-        var observed = await PlotTestApp.Run(static () =>
-        {
-            using var plot = CreatePlot();
-            _ = ((IView)plot).Arrange(new(0, 0, Size, Size));
-            plot.AddGestureRecognizers();
-            plot.AddGestureRecognizers();
-            var pinch = (IPinchGestureController)plot.GestureRecognizers[0];
-            var pan = (IPanGestureController)plot.GestureRecognizers[1];
-            var tap = (TapGestureRecognizer)plot.GestureRecognizers[^1];
-            var start = plot.Plot.Axes.GetLimits();
-            pan.SendPanStarted(plot, 1);
-            pan.SendPan(plot, Distance, 0, 1);
-            pan.SendPanCompleted(plot, 1);
-            var moved = plot.Plot.Axes.GetLimits();
-            pinch.SendPinchStarted(plot, new(Half, Half));
-            pinch.SendPinch(plot, Scale, new(Half, Half));
-            var zoomed = plot.Plot.Axes.GetLimits();
-            tap.Command!.Execute(null);
-            Draw(plot);
-            var reset = plot.Plot.Axes.GetLimits();
-            return (
-                plot.GestureRecognizers.Count,
-                HasMoved: moved.Left < start.Left && Math.Abs(moved.HorizontalSpan - start.HorizontalSpan) < Tolerance,
-                Ratio: moved.HorizontalSpan / zoomed.HorizontalSpan,
-                Difference: Math.Abs(reset.Left - start.Left) + Math.Abs(reset.Right - start.Right));
-        });
+        using var plot = new PlotControl(DeviceIdiom.Phone);
+        _ = plot.Plot.Add.Line(0, 0, 1, 1);
+        Draw(plot);
+        _ = ((IView)plot).Arrange(new(0, 0, Size, Size));
+        plot.Handler = new StubViewHandler();
+        plot.Handler = new StubViewHandler();
+        var pinch = (IPinchGestureController)plot.GestureRecognizers[0];
+        var pan = (IPanGestureController)plot.GestureRecognizers[1];
+        var tap = (TapGestureRecognizer)plot.GestureRecognizers[^1];
+        var start = plot.Plot.Axes.GetLimits();
+        pan.SendPanStarted(plot, 1);
+        pan.SendPan(plot, PanLength, 0, 1);
+        pan.SendPanCompleted(plot, 1);
+        var moved = plot.Plot.Axes.GetLimits();
+        pinch.SendPinchStarted(plot, new(Half, Half));
+        pinch.SendPinch(plot, Scale, new(Half, Half));
+        var zoomed = plot.Plot.Axes.GetLimits();
+        tap.Command!.Execute(null);
+        Draw(plot);
+        var reset = plot.Plot.Axes.GetLimits();
+        var observed = new GesturesMoveZoomAndResetObservation(
+            plot.GestureRecognizers.Count,
+            moved.Left < start.Left && Math.Abs(moved.HorizontalSpan - start.HorizontalSpan) < Tolerance,
+            moved.HorizontalSpan / zoomed.HorizontalSpan,
+            Math.Abs(reset.Left - start.Left) + Math.Abs(reset.Right - start.Right));
 
         await Assert.That(observed.Count).IsEqualTo(GestureCount);
         await Assert.That(observed.HasMoved).IsTrue();
@@ -71,47 +69,41 @@ public sealed class MauiPlotTests
     [Test]
     public async Task Reset_ReplacesThePlot()
     {
-        var observed = await PlotTestApp.Run(static () =>
-        {
-            using var control = CreatePlot();
-            var first = control.Plot;
-            control.Reset(first);
-            var isKept = ReferenceEquals(control.Plot, first) && first.PlottableList.Count == 1;
-            control.Reset();
-            return (isKept, IsNew: !ReferenceEquals(control.Plot, first), IsOwned: ReferenceEquals(control.Plot.PlotControl, control), control.Plot.PlottableList.Count);
-        });
+        using var control = CreatePlot();
+        var first = control.Plot;
+        control.Reset(first);
+        var isKept = ReferenceEquals(control.Plot, first) && first.PlottableList.Count == 1;
+        control.Reset();
+        var observed = new ResetReplacesThePlotObservation(isKept, !ReferenceEquals(control.Plot, first), ReferenceEquals(control.Plot.PlotControl, control), control.Plot.PlottableList.Count);
 
-        await Assert.That(observed).IsEqualTo((true, true, true, 0));
+        await Assert.That(observed).IsEqualTo(new(true, true, true, 0));
     }
 
     /// <summary>Checks a closed control does not take a new plot, and can be closed again.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
     public async Task ClosedControl_TakesNoPlot() =>
-        await Assert.That(static async () => await PlotTestApp.Run(static () =>
+        await Assert.That(static () =>
         {
             var control = CreatePlot();
             control.Dispose();
             control.Dispose();
             control.Reset();
             return true;
-        })).Throws<ObjectDisposedException>();
+        }).Throws<ObjectDisposedException>();
 
     /// <summary>Checks a menu that was turned off stays off, and the cursor and graphics context do nothing here.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
     public async Task DisabledMenu_StaysOff()
     {
-        var observed = await PlotTestApp.Run(static () =>
-        {
-            using var control = CreatePlot();
-            control.Menu = null;
-            control.ShowContextMenu(new(1, 1));
-            control.SetCursor(CrissCross.Plot.Cursor.Hand);
-            return (HasMenu: control.Menu is not null, HasFlyout: FlyoutBase.GetContextFlyout(control) is not null, HasContext: control.GRContext is not null);
-        });
+        using var control = CreatePlot();
+        control.Menu = null;
+        control.ShowContextMenu(new(1, 1));
+        control.SetCursor(CrissCross.Plot.Cursor.Hand);
+        var observed = new HasMenuHasFlyoutAndHasContext(control.Menu is not null, FlyoutBase.GetContextFlyout(control) is not null, control.GRContext is not null);
 
-        await Assert.That(observed).IsEqualTo((false, false, false));
+        await Assert.That(observed).IsEqualTo(new(false, false, false));
     }
 
     /// <summary>Checks the plot is drawn at the scale of the view that holds it.</summary>
@@ -120,16 +112,13 @@ public sealed class MauiPlotTests
     public async Task DisplayScale_FollowsTheParent()
     {
         const double Scale = 1.5;
-        var observed = await PlotTestApp.Run(static () =>
-        {
-            using var control = CreatePlot();
-            var alone = control.DetectDisplayScale();
-            var parent = new Grid { Scale = Scale };
-            parent.Children.Add(control);
-            return (alone, Inside: control.DetectDisplayScale(), control.Plot.ScaleFactor);
-        });
+        using var control = CreatePlot();
+        var alone = control.DetectDisplayScale();
+        var parent = new Grid { Scale = Scale };
+        parent.Children.Add(control);
+        var observed = new AloneInsideAndScaleFactor(alone, control.DetectDisplayScale(), control.Plot.ScaleFactor);
 
-        await Assert.That(observed).IsEqualTo((1F, (float)Scale, Scale));
+        await Assert.That(observed).IsEqualTo(new(1F, (float)Scale, Scale));
     }
 
     /// <summary>Creates a plot with a line, and draws it once.</summary>

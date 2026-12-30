@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 using System.Runtime.CompilerServices;
+using System.Threading;
 using CrissCross.Plot.Grids;
 using CrissCross.Plot.Rendering;
 using CrissCross.Plot.Stylers;
@@ -12,24 +13,23 @@ namespace CrissCross.Plot;
 [System.Diagnostics.DebuggerDisplay("Plot: {PlottableList}")]
 public class Plot : IDisposable
 {
-    /// <summary>The lock shared by drawing, user input and edits. It is public through <see cref="Sync"/>.</summary>
-    private readonly object _sync = new();
+    /// <summary>The radius used when none is given.</summary>
+    private const float DefaultRadius = 10;
 
-    /// <summary>Initializes a new instance of the <see cref="Plot"/> class.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2403",
-        Justification = "The owned managers retain this instance during initialization but are not published to callers until construction completes.")]
-    public Plot()
-    {
-        Axes = new(this);
-        Add = new(this);
-        Font = new(this);
-        RenderManager = new(this);
-        Legend = new(this);
-        Layout = new(this);
-        ZoomRectangle = new Plottables.ZoomRectangle(this);
-    }
+    /// <summary>The y used when none is given.</summary>
+    private const float DefaultY = 10;
+
+    /// <summary>The width used when none is given.</summary>
+    private const int DefaultWidth = 400;
+
+    /// <summary>The height used when none is given.</summary>
+    private const int DefaultHeight = 300;
+
+    /// <summary>The quality used when none is given.</summary>
+    private const int DefaultQuality = 85;
+
+    /// <summary>The lock shared by drawing, user input and edits. It is entered through <see cref="EnterSync"/>.</summary>
+    private readonly Lock _sync = new();
 
     /// <summary>Gets or sets style for the background of the entire figure.</summary>
     public BackgroundStyle FigureBackground { get; set; } = new() { Color = Colors.White };
@@ -38,21 +38,21 @@ public class Plot : IDisposable
     public BackgroundStyle DataBackground { get; set; } = new() { Color = Colors.Transparent };
 
     /// <summary>Gets the plottables in their rendering order.</summary>
-    /// <remarks>Lock <see cref="Sync"/> before changing this list directly. <see cref="Add"/>, <c>Remove</c>, <c>Clear</c> and the
+    /// <remarks>Hold <see cref="EnterSync"/> before changing this list directly. <see cref="Add"/>, <c>Remove</c>, <c>Clear</c> and the
     /// <c>Move</c> methods take that lock themselves.</remarks>
     public List<IPlottable> PlottableList { get; } = [];
 
     /// <summary>Gets the helper used to add plottables to this plot.</summary>
-    public PlottableAdder Add { get; }
+    public PlottableAdder Add { get => field ?? Interlocked.CompareExchange(ref field, new(this), null) ?? field; }
 
     /// <summary>Gets the manager responsible for rendering this plot.</summary>
-    public RenderManager RenderManager { get; }
+    public RenderManager RenderManager { get => field ?? Interlocked.CompareExchange(ref field, new(this), null) ?? field; }
 
     /// <summary>Gets the layout and render details from the most recent render.</summary>
     public RenderDetails LastRender => RenderManager.LastRender;
 
     /// <summary>Gets the layout manager for this plot.</summary>
-    public LayoutManager Layout { get; }
+    public LayoutManager Layout { get => field ?? Interlocked.CompareExchange(ref field, new(this), null) ?? field; }
 
     /// <summary>Gets or sets the border style drawn around the figure.</summary>
     public LineStyle FigureBorder { get; set; } = LineStyle.None;
@@ -61,28 +61,19 @@ public class Plot : IDisposable
     public LineStyle DataBorder { get; set; } = LineStyle.None;
 
     /// <summary>Gets or sets the interactive zoom rectangle used by this plot.</summary>
-    public IZoomRectangle ZoomRectangle { get; set; }
+    public IZoomRectangle ZoomRectangle { get => field ?? Interlocked.CompareExchange(ref field, new Plottables.ZoomRectangle(this), null) ?? field; set; }
 
     /// <summary>Gets or sets the scale applied when converting between screen pixels and plot pixels.</summary>
     public double ScaleFactor { get => ScaleFactorF; set => ScaleFactorF = (float)value; }
 
     /// <summary>Gets the axes and panels associated with this plot.</summary>
-    public AxisManager Axes { get; }
-
-    /// <summary>Gets the obsolete plot styler.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2310",
-        Justification = "This obsolete member is retained to preserve the published public API.")]
-    [Obsolete("This class is deprecated. Use SetStyle() and GetStyle(). See the ScottPlot Cookbook for details.", true)]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public PlotStyler Style { get; } = new();
+    public AxisManager Axes { get => field ?? Interlocked.CompareExchange(ref field, new(this), null) ?? field; }
 
     /// <summary>Gets the font styler for this plot.</summary>
-    public FontStyler Font { get; }
+    public FontStyler Font { get => field ?? Interlocked.CompareExchange(ref field, new(this), null) ?? field; }
 
     /// <summary>Gets or sets the legend for this plot.</summary>
-    public Legend Legend { get; set; }
+    public Legend Legend { get => field ?? Interlocked.CompareExchange(ref field, new(this), null) ?? field; set; }
 
     /// <summary>Gets the default grid for this plot.</summary>
     public DefaultGrid Grid => Axes.DefaultGrid;
@@ -90,13 +81,14 @@ public class Plot : IDisposable
     /// <summary>Gets or sets the benchmark plottable used to measure rendering performance.</summary>
     public IPlottable Benchmark { get; set; } = new Plottables.Benchmark();
 
-    /// <summary>Gets the synchronization object used by rendering operations.</summary>
-    /// <remarks>Lock this object to make several edits appear in one drawing, or to edit a plot from another thread.
-    /// A thread that already holds the lock can take it again. Do not wait for another thread while holding it.</remarks>
-    public object Sync => _sync;
+    /// <summary>Gets a value indicating whether this thread holds the lock that drawing takes.</summary>
+    public bool IsSyncEntered => PlotSyncScope.IsEntered(_sync);
 
     /// <summary>Gets or sets the interactive control associated with this plot, if any.</summary>
     public IPlotControl? PlotControl { get; set; }
+
+    /// <summary>Gets or sets the limits for what this plot draws and saves. <see langword="null"/> follows <see cref="PlotResourceLimits.Default"/>.</summary>
+    public PlotResourceLimits? ResourceLimits { get; set; }
 
     /// <summary>Gets or sets the callback raised when the hovered interactive handle changes.</summary>
     public EventHandler<InteractiveHandle?>? HandleHoverChanged { get; set; }
@@ -110,20 +102,14 @@ public class Plot : IDisposable
     /// <summary>Gets or sets the callback raised when an interactive handle is released.</summary>
     public EventHandler<InteractiveHandle>? HandleReleased { get; set; }
 
-    /// <summary>Returns the default grid associated with the specified plot.</summary>
-    /// <returns>This obsolete method always returns <see langword="null"/>.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2310",
-        Justification = "This obsolete member is retained to preserve the published public API.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "Design",
-        "CA1024",
-        Justification = "This obsolete public method is retained to preserve the published API; changing it to a property would break compatibility.")]
-    [Obsolete("This method is deprecated. Access Plot.Grid instead.", true)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1204", Justification = "This obsolete static method is kept with the method group after construction and properties.")]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public static DefaultGrid GetDefaultGrid() => null!;
+    /// <summary>Gets the single-precision scale factor used by pixel-coordinate conversion.</summary>
+    internal float ScaleFactorF { get; private set; } = 1.0F;
+
+    /// <summary>Takes the lock that drawing takes, until the result is disposed.</summary>
+    /// <returns>The held lock.</returns>
+    /// <remarks>Hold it to make several edits appear in one drawing, or to edit a plot from another thread.
+    /// A thread that already holds the lock can take it again. Do not wait for another thread while holding it.</remarks>
+    public PlotSyncScope EnterSync() => new(_sync);
 
     /// <summary>Disposes the resources owned by this plot.</summary>
     public void Dispose()
@@ -140,79 +126,110 @@ public class Plot : IDisposable
 
     /// <summary>Maps plot coordinates to screen pixels using the specified axes and most recent layout.</summary>
     /// <param name="coordinates">The plot coordinates to map.</param>
-    /// <param name="xAxis">The horizontal axis used for the mapping.</param>
-    /// <param name="yAxis">The vertical axis used for the mapping.</param>
+    /// <param name="horizontalAxis">The horizontal axis used for the mapping.</param>
+    /// <param name="verticalAxis">The vertical axis used for the mapping.</param>
     /// <returns>The corresponding screen pixel.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST1305",
-        Justification = "The established public axis parameter names preserve named-argument source compatibility.")]
-    public Pixel GetPixel(Coordinates coordinates, IXAxis xAxis, IYAxis yAxis)
+    public Pixel GetPixel(Coordinates coordinates, IXAxis horizontalAxis, IYAxis verticalAxis)
     {
-        var xPixel = xAxis.GetPixel(coordinates.X, RenderManager.LastRender.DataRect);
-        var yPixel = yAxis.GetPixel(coordinates.Y, RenderManager.LastRender.DataRect);
+        var pixelX = horizontalAxis.GetPixel(coordinates.X, RenderManager.LastRender.DataRect);
+        var pixelY = verticalAxis.GetPixel(coordinates.Y, RenderManager.LastRender.DataRect);
 
-        return new Pixel(xPixel, yPixel).Multiply(ScaleFactorF);
+        return new Pixel(pixelX, pixelY).Multiply(ScaleFactorF);
     }
 
     /// <summary>Maps a screen pixel to plot coordinates using the most recent layout.</summary>
     /// <param name="pixel">The screen pixel to map.</param>
-    /// <param name="xAxis">The horizontal axis to use, or <see langword="null"/> to use the bottom axis.</param>
-    /// <param name="yAxis">The vertical axis to use, or <see langword="null"/> to use the left axis.</param>
     /// <returns>The corresponding plot coordinates.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2309",
-        Justification = "The optional axis defaults are part of the established public API; removing them would break source callers.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST1305",
-        Justification = "The established public axis parameter names preserve named-argument source compatibility.")]
-    public Coordinates GetCoordinates(Pixel pixel, IXAxis? xAxis = null, IYAxis? yAxis = null)
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Coordinates GetCoordinates(Pixel pixel) =>
+        GetCoordinates(pixel, null, null);
+
+    /// <summary>Maps a screen pixel to plot coordinates using the most recent layout.</summary>
+    /// <param name="pixel">The screen pixel to map.</param>
+    /// <param name="horizontalAxis">The horizontal axis to use, or <see langword="null"/> to use the bottom axis.</param>
+    /// <returns>The corresponding plot coordinates.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Coordinates GetCoordinates(Pixel pixel, IXAxis? horizontalAxis) =>
+        GetCoordinates(pixel, horizontalAxis, null);
+
+    /// <summary>Maps a screen pixel to plot coordinates using the most recent layout.</summary>
+    /// <param name="pixel">The screen pixel to map.</param>
+    /// <param name="horizontalAxis">The horizontal axis to use, or <see langword="null"/> to use the bottom axis.</param>
+    /// <param name="verticalAxis">The vertical axis to use, or <see langword="null"/> to use the left axis.</param>
+    /// <returns>The corresponding plot coordinates.</returns>
+    public Coordinates GetCoordinates(Pixel pixel, IXAxis? horizontalAxis, IYAxis? verticalAxis)
     {
         var scaledPixel = pixel.Divide(ScaleFactorF);
         var dataRect = RenderManager.LastRender.DataRect;
-        var xCoordinate = (xAxis ?? Axes.Bottom).GetCoordinate(scaledPixel.X, dataRect);
-        var yCoordinate = (yAxis ?? Axes.Left).GetCoordinate(scaledPixel.Y, dataRect);
-        return new(xCoordinate, yCoordinate);
+        var coordinateX = (horizontalAxis ?? Axes.Bottom).GetCoordinate(scaledPixel.X, dataRect);
+        var coordinateY = (verticalAxis ?? Axes.Left).GetCoordinate(scaledPixel.Y, dataRect);
+        return new(coordinateX, coordinateY);
     }
 
     /// <summary>Maps screen pixel coordinates to plot coordinates using the most recent layout.</summary>
     /// <param name="x">The horizontal screen-pixel position.</param>
     /// <param name="y">The vertical screen-pixel position.</param>
-    /// <param name="xAxis">The horizontal axis to use, or <see langword="null"/> to use the bottom axis.</param>
-    /// <param name="yAxis">The vertical axis to use, or <see langword="null"/> to use the left axis.</param>
     /// <returns>The corresponding plot coordinates.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2309",
-        Justification = "The optional axis defaults are part of the established public API; removing them would break source callers.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST1305",
-        Justification = "The established public coordinate and axis parameter names preserve named-argument source compatibility.")]
-    public Coordinates GetCoordinates(float x, float y, IXAxis? xAxis = null, IYAxis? yAxis = null)
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Coordinates GetCoordinates(float x, float y) =>
+        GetCoordinates(x, y, null, null);
+
+    /// <summary>Maps screen pixel coordinates to plot coordinates using the most recent layout.</summary>
+    /// <param name="x">The horizontal screen-pixel position.</param>
+    /// <param name="y">The vertical screen-pixel position.</param>
+    /// <param name="horizontalAxis">The horizontal axis to use, or <see langword="null"/> to use the bottom axis.</param>
+    /// <returns>The corresponding plot coordinates.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Coordinates GetCoordinates(float x, float y, IXAxis? horizontalAxis) =>
+        GetCoordinates(x, y, horizontalAxis, null);
+
+    /// <summary>Maps screen pixel coordinates to plot coordinates using the most recent layout.</summary>
+    /// <param name="x">The horizontal screen-pixel position.</param>
+    /// <param name="y">The vertical screen-pixel position.</param>
+    /// <param name="horizontalAxis">The horizontal axis to use, or <see langword="null"/> to use the bottom axis.</param>
+    /// <param name="verticalAxis">The vertical axis to use, or <see langword="null"/> to use the left axis.</param>
+    /// <returns>The corresponding plot coordinates.</returns>
+    public Coordinates GetCoordinates(float x, float y, IXAxis? horizontalAxis, IYAxis? verticalAxis)
     {
         Pixel pixel = new(x, y);
-        return GetCoordinates(pixel, xAxis, yAxis);
+        return GetCoordinates(pixel, horizontalAxis, verticalAxis);
     }
 
     /// <summary>Creates a coordinate rectangle centered at a screen pixel, using the most recent layout.</summary>
     /// <param name="x">The horizontal center position in screen pixels.</param>
     /// <param name="y">The vertical center position in screen pixels.</param>
-    /// <param name="radius">The half-width and half-height of the hit area in screen pixels.</param>
-    /// <param name="xAxis">The horizontal axis to use, or <see langword="null"/> to use the bottom axis.</param>
-    /// <param name="yAxis">The vertical axis to use, or <see langword="null"/> to use the left axis.</param>
     /// <returns>The coordinate rectangle corresponding to the pixel hit area.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2309",
-        Justification = "The optional radius and axis defaults are part of the established public API; removing them would break source callers.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST1305",
-        Justification = "The established public coordinate and axis parameter names preserve named-argument source compatibility.")]
-    public CoordinateRect GetCoordinateRect(float x, float y, float radius = 10, IXAxis? xAxis = null, IYAxis? yAxis = null)
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public CoordinateRect GetCoordinateRect(float x, float y) =>
+        GetCoordinateRect(x, y, DefaultRadius, null, null);
+
+    /// <summary>Creates a coordinate rectangle centered at a screen pixel, using the most recent layout.</summary>
+    /// <param name="x">The horizontal center position in screen pixels.</param>
+    /// <param name="y">The vertical center position in screen pixels.</param>
+    /// <param name="radius">The half-width and half-height of the hit area in screen pixels.</param>
+    /// <returns>The coordinate rectangle corresponding to the pixel hit area.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public CoordinateRect GetCoordinateRect(float x, float y, float radius) =>
+        GetCoordinateRect(x, y, radius, null, null);
+
+    /// <summary>Creates a coordinate rectangle centered at a screen pixel, using the most recent layout.</summary>
+    /// <param name="x">The horizontal center position in screen pixels.</param>
+    /// <param name="y">The vertical center position in screen pixels.</param>
+    /// <param name="radius">The half-width and half-height of the hit area in screen pixels.</param>
+    /// <param name="horizontalAxis">The horizontal axis to use, or <see langword="null"/> to use the bottom axis.</param>
+    /// <returns>The coordinate rectangle corresponding to the pixel hit area.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public CoordinateRect GetCoordinateRect(float x, float y, float radius, IXAxis? horizontalAxis) =>
+        GetCoordinateRect(x, y, radius, horizontalAxis, null);
+
+    /// <summary>Creates a coordinate rectangle centered at a screen pixel, using the most recent layout.</summary>
+    /// <param name="x">The horizontal center position in screen pixels.</param>
+    /// <param name="y">The vertical center position in screen pixels.</param>
+    /// <param name="radius">The half-width and half-height of the hit area in screen pixels.</param>
+    /// <param name="horizontalAxis">The horizontal axis to use, or <see langword="null"/> to use the bottom axis.</param>
+    /// <param name="verticalAxis">The vertical axis to use, or <see langword="null"/> to use the left axis.</param>
+    /// <returns>The coordinate rectangle corresponding to the pixel hit area.</returns>
+    public CoordinateRect GetCoordinateRect(float x, float y, float radius, IXAxis? horizontalAxis, IYAxis? verticalAxis)
     {
         var leftPixel = (x - radius) / ScaleFactorF;
         var rightPixel = (x + radius) / ScaleFactorF;
@@ -220,10 +237,10 @@ public class Plot : IDisposable
         var bottomPixel = (y + radius) / ScaleFactorF;
 
         var dataRect = RenderManager.LastRender.DataRect;
-        var firstXCoordinate = (xAxis ?? Axes.Bottom).GetCoordinate(leftPixel, dataRect);
-        var secondXCoordinate = (xAxis ?? Axes.Bottom).GetCoordinate(rightPixel, dataRect);
-        var firstYCoordinate = (yAxis ?? Axes.Left).GetCoordinate(topPixel, dataRect);
-        var secondYCoordinate = (yAxis ?? Axes.Left).GetCoordinate(bottomPixel, dataRect);
+        var firstXCoordinate = (horizontalAxis ?? Axes.Bottom).GetCoordinate(leftPixel, dataRect);
+        var secondXCoordinate = (horizontalAxis ?? Axes.Bottom).GetCoordinate(rightPixel, dataRect);
+        var firstYCoordinate = (verticalAxis ?? Axes.Left).GetCoordinate(topPixel, dataRect);
+        var secondYCoordinate = (verticalAxis ?? Axes.Left).GetCoordinate(bottomPixel, dataRect);
 
         // rectify rectangles for inverted axes
         var left = Math.Min(firstXCoordinate, secondXCoordinate);
@@ -236,42 +253,74 @@ public class Plot : IDisposable
 
     /// <summary>Creates a coordinate rectangle centered at a screen pixel, using the most recent layout.</summary>
     /// <param name="pixel">The center point in screen pixels.</param>
-    /// <param name="radius">The half-width and half-height of the hit area in screen pixels.</param>
-    /// <param name="xAxis">The horizontal axis to use, or <see langword="null"/> to use the bottom axis.</param>
-    /// <param name="yAxis">The vertical axis to use, or <see langword="null"/> to use the left axis.</param>
     /// <returns>The coordinate rectangle corresponding to the pixel hit area.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2309",
-        Justification = "The optional radius and axis defaults are part of the established public API; removing them would break source callers.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST1305",
-        Justification = "The established public axis parameter names preserve named-argument source compatibility.")]
-    public CoordinateRect GetCoordinateRect(Pixel pixel, float radius = 10, IXAxis? xAxis = null, IYAxis? yAxis = null) => GetCoordinateRect(pixel.X, pixel.Y, radius, xAxis, yAxis);
+    public CoordinateRect GetCoordinateRect(Pixel pixel) =>
+        GetCoordinateRect(pixel, DefaultY, null, null);
+
+    /// <summary>Creates a coordinate rectangle centered at a screen pixel, using the most recent layout.</summary>
+    /// <param name="pixel">The center point in screen pixels.</param>
+    /// <param name="radius">The half-width and half-height of the hit area in screen pixels.</param>
+    /// <returns>The coordinate rectangle corresponding to the pixel hit area.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public CoordinateRect GetCoordinateRect(Pixel pixel, float radius) =>
+        GetCoordinateRect(pixel, radius, null, null);
+
+    /// <summary>Creates a coordinate rectangle centered at a screen pixel, using the most recent layout.</summary>
+    /// <param name="pixel">The center point in screen pixels.</param>
+    /// <param name="radius">The half-width and half-height of the hit area in screen pixels.</param>
+    /// <param name="horizontalAxis">The horizontal axis to use, or <see langword="null"/> to use the bottom axis.</param>
+    /// <returns>The coordinate rectangle corresponding to the pixel hit area.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public CoordinateRect GetCoordinateRect(Pixel pixel, float radius, IXAxis? horizontalAxis) =>
+        GetCoordinateRect(pixel, radius, horizontalAxis, null);
+
+    /// <summary>Creates a coordinate rectangle centered at a screen pixel, using the most recent layout.</summary>
+    /// <param name="pixel">The center point in screen pixels.</param>
+    /// <param name="radius">The half-width and half-height of the hit area in screen pixels.</param>
+    /// <param name="horizontalAxis">The horizontal axis to use, or <see langword="null"/> to use the bottom axis.</param>
+    /// <param name="verticalAxis">The vertical axis to use, or <see langword="null"/> to use the left axis.</param>
+    /// <returns>The coordinate rectangle corresponding to the pixel hit area.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public CoordinateRect GetCoordinateRect(Pixel pixel, float radius, IXAxis? horizontalAxis, IYAxis? verticalAxis) => GetCoordinateRect(pixel.X, pixel.Y, radius, horizontalAxis, verticalAxis);
+
+    /// <summary>Creates a coordinate rectangle centered at plot coordinates using the most recent layout.</summary>
+    /// <param name="coordinates">The center point in plot coordinates.</param>
+    /// <returns>The coordinate rectangle corresponding to the hit area.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public CoordinateRect GetCoordinateRect(Coordinates coordinates) =>
+        GetCoordinateRect(coordinates, DefaultY, null, null);
 
     /// <summary>Creates a coordinate rectangle centered at plot coordinates using the most recent layout.</summary>
     /// <param name="coordinates">The center point in plot coordinates.</param>
     /// <param name="radius">The half-width and half-height of the hit area in screen pixels.</param>
-    /// <param name="xAxis">The horizontal axis to use, or <see langword="null"/> to use the bottom axis.</param>
-    /// <param name="yAxis">The vertical axis to use, or <see langword="null"/> to use the left axis.</param>
     /// <returns>The coordinate rectangle corresponding to the hit area.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2309",
-        Justification = "The optional radius and axis defaults are part of the established public API; removing them would break source callers.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST1305",
-        Justification = "The established public axis parameter names preserve named-argument source compatibility.")]
-    public CoordinateRect GetCoordinateRect(Coordinates coordinates, float radius = 10, IXAxis? xAxis = null, IYAxis? yAxis = null)
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public CoordinateRect GetCoordinateRect(Coordinates coordinates, float radius) =>
+        GetCoordinateRect(coordinates, radius, null, null);
+
+    /// <summary>Creates a coordinate rectangle centered at plot coordinates using the most recent layout.</summary>
+    /// <param name="coordinates">The center point in plot coordinates.</param>
+    /// <param name="radius">The half-width and half-height of the hit area in screen pixels.</param>
+    /// <param name="horizontalAxis">The horizontal axis to use, or <see langword="null"/> to use the bottom axis.</param>
+    /// <returns>The coordinate rectangle corresponding to the hit area.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public CoordinateRect GetCoordinateRect(Coordinates coordinates, float radius, IXAxis? horizontalAxis) =>
+        GetCoordinateRect(coordinates, radius, horizontalAxis, null);
+
+    /// <summary>Creates a coordinate rectangle centered at plot coordinates using the most recent layout.</summary>
+    /// <param name="coordinates">The center point in plot coordinates.</param>
+    /// <param name="radius">The half-width and half-height of the hit area in screen pixels.</param>
+    /// <param name="horizontalAxis">The horizontal axis to use, or <see langword="null"/> to use the bottom axis.</param>
+    /// <param name="verticalAxis">The vertical axis to use, or <see langword="null"/> to use the left axis.</param>
+    /// <returns>The coordinate rectangle corresponding to the hit area.</returns>
+    public CoordinateRect GetCoordinateRect(Coordinates coordinates, float radius, IXAxis? horizontalAxis, IYAxis? verticalAxis)
     {
         radius /= ScaleFactorF;
 
         var dataRect = RenderManager.LastRender.DataRect;
-        var radiusX = (xAxis ?? Axes.Bottom).GetCoordinateDistance(radius, dataRect);
-        var radiusY = (yAxis ?? Axes.Left).GetCoordinateDistance(radius, dataRect);
+        var radiusX = (horizontalAxis ?? Axes.Bottom).GetCoordinateDistance(radius, dataRect);
+        var radiusY = (verticalAxis ?? Axes.Left).GetCoordinateDistance(radius, dataRect);
         return coordinates.ToRect(radiusX, radiusY);
     }
 
@@ -322,23 +371,42 @@ public class Plot : IDisposable
     }
 
     /// <summary>Gets the topmost interactive handle within the specified screen-pixel radius.</summary>
-    /// <param name="xPixel">The horizontal screen-pixel position to inspect.</param>
-    /// <param name="yPixel">The vertical screen-pixel position to inspect.</param>
-    /// <param name="radius">The hit-test radius in screen pixels.</param>
-    /// <param name="xAxis">The horizontal axis to use, or <see langword="null"/> to use the bottom axis.</param>
-    /// <param name="yAxis">The vertical axis to use, or <see langword="null"/> to use the left axis.</param>
+    /// <param name="pixelX">The horizontal screen-pixel position to inspect.</param>
+    /// <param name="pixelY">The vertical screen-pixel position to inspect.</param>
     /// <returns>The topmost matching handle, or <see langword="null"/> when none is found.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2309",
-        Justification = "The optional hit-radius and axis defaults are part of the established public API; removing them would break source callers.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST1305",
-        Justification = "The established public pixel and axis parameter names preserve named-argument source compatibility.")]
-    public InteractiveHandle? GetInteractiveHandle(float xPixel, float yPixel, float radius = 10, IXAxis? xAxis = null, IYAxis? yAxis = null)
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public InteractiveHandle? GetInteractiveHandle(float pixelX, float pixelY) =>
+        GetInteractiveHandle(pixelX, pixelY, DefaultRadius, null, null);
+
+    /// <summary>Gets the topmost interactive handle within the specified screen-pixel radius.</summary>
+    /// <param name="pixelX">The horizontal screen-pixel position to inspect.</param>
+    /// <param name="pixelY">The vertical screen-pixel position to inspect.</param>
+    /// <param name="radius">The hit-test radius in screen pixels.</param>
+    /// <returns>The topmost matching handle, or <see langword="null"/> when none is found.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public InteractiveHandle? GetInteractiveHandle(float pixelX, float pixelY, float radius) =>
+        GetInteractiveHandle(pixelX, pixelY, radius, null, null);
+
+    /// <summary>Gets the topmost interactive handle within the specified screen-pixel radius.</summary>
+    /// <param name="pixelX">The horizontal screen-pixel position to inspect.</param>
+    /// <param name="pixelY">The vertical screen-pixel position to inspect.</param>
+    /// <param name="radius">The hit-test radius in screen pixels.</param>
+    /// <param name="horizontalAxis">The horizontal axis to use, or <see langword="null"/> to use the bottom axis.</param>
+    /// <returns>The topmost matching handle, or <see langword="null"/> when none is found.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public InteractiveHandle? GetInteractiveHandle(float pixelX, float pixelY, float radius, IXAxis? horizontalAxis) =>
+        GetInteractiveHandle(pixelX, pixelY, radius, horizontalAxis, null);
+
+    /// <summary>Gets the topmost interactive handle within the specified screen-pixel radius.</summary>
+    /// <param name="pixelX">The horizontal screen-pixel position to inspect.</param>
+    /// <param name="pixelY">The vertical screen-pixel position to inspect.</param>
+    /// <param name="radius">The hit-test radius in screen pixels.</param>
+    /// <param name="horizontalAxis">The horizontal axis to use, or <see langword="null"/> to use the bottom axis.</param>
+    /// <param name="verticalAxis">The vertical axis to use, or <see langword="null"/> to use the left axis.</param>
+    /// <returns>The topmost matching handle, or <see langword="null"/> when none is found.</returns>
+    public InteractiveHandle? GetInteractiveHandle(float pixelX, float pixelY, float radius, IXAxis? horizontalAxis, IYAxis? verticalAxis)
     {
-        var rect = GetCoordinateRect(xPixel, yPixel, radius, xAxis, yAxis);
+        var rect = GetCoordinateRect(pixelX, pixelY, radius, horizontalAxis, verticalAxis);
         for (int index = PlottableList.Count - 1; index >= 0; index--)
         {
             if (PlottableList[index] is not IHasInteractiveHandles plottable)
@@ -355,21 +423,6 @@ public class Plot : IDisposable
 
         return null;
     }
-
-    /// <summary>This obsolete overload does not render; use an image, surface, or canvas overload instead.</summary>
-    /// <param name="width">The requested render width in pixels.</param>
-    /// <param name="height">The requested render height in pixels.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2310",
-        Justification = "This obsolete member is retained to preserve the published public API.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2309",
-        Justification = "This obsolete signature retains its optional defaults for source compatibility.")]
-    [Obsolete("Call GetImage() to create a new image, RenderInMemory() to force a render for layout purposes, or Render() to render onto an existing SkiaSharp surface or canvas.", true)]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public void Render(int width = 400, int height = 300) { }
 
     /// <summary>Renders the plot onto an existing canvas with the specified dimensions.</summary>
     /// <param name="canvas">The destination canvas.</param>
@@ -392,19 +445,26 @@ public class Plot : IDisposable
         }
     }
 
-    /// <summary>Renders onto a surface using its local clip bounds.</summary>
+    /// <summary>Renders onto a surface, filling its clip area in the coordinates of its canvas.</summary>
     /// <param name="surface">The destination surface.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Render(SKSurface surface) => Render(surface.Canvas, surface.Canvas.LocalClipBounds.ToPixelRect());
+    public void Render(SKSurface surface) => Render(surface.Canvas, CanvasClip.InCanvasUnits(surface.Canvas));
+
+    /// <summary>Renders the plot to an in-memory image to update its layout.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void RenderInMemory() =>
+        RenderInMemory(DefaultWidth, DefaultHeight);
+
+    /// <summary>Renders the plot to an in-memory image to update its layout.</summary>
+    /// <param name="width">The image width in pixels.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void RenderInMemory(int width) =>
+        RenderInMemory(width, DefaultHeight);
 
     /// <summary>Renders the plot to an in-memory image to update its layout.</summary>
     /// <param name="width">The image width in pixels.</param>
     /// <param name="height">The image height in pixels.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2309",
-        Justification = "The optional dimensions are part of the established public API; removing their defaults would break source callers.")]
-    public void RenderInMemory(int width = 400, int height = 300)
+    public void RenderInMemory(int width, int height)
     {
         using var image = GetImage(width, height);
     }
@@ -426,25 +486,30 @@ public class Plot : IDisposable
             throw new ArgumentException($"{nameof(height)} must be greater than 0");
         }
 
+        (ResourceLimits ?? PlotResourceLimits.Default).ThrowIfTooManyPixels(width, height, nameof(width));
         SKImageInfo info = new(width, height, SKColorType.Rgba8888, SKAlphaType.Premul);
-        using var surface = SKSurface.Create(info);
+        using var surface = Surfaces.Create(info);
 
         Render(surface.Canvas, width, height);
-        return new(surface);
+        return new(surface, ResourceLimits);
     }
 
-    /// <summary>This obsolete method returns the plot as PNG HTML; use <see cref="GetPngHtml"/> or <see cref="GetSvgHtml"/>.</summary>
+    /// <summary>Renders the plot as a PNG and returns an HTML <c>img</c> element containing its Base64 data.</summary>
     /// <param name="width">The image width in pixels.</param>
     /// <param name="height">The image height in pixels.</param>
     /// <returns>The HTML image element.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2310",
-        Justification = "This obsolete member is retained to preserve the published public API.")]
-    [Obsolete("This method is deprecated. Use GetPngHtml() or GetSvgHtml()", true)]
-    [ExcludeFromCodeCoverage(Justification = "The compiler rejects every call to this obsolete member.")]
-    public string GetImageHtml(int width, int height) => GetPngHtml(width, height);
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public string GetPngHtml(int width, int height) =>
+        GetPngHtml(width, height, string.Empty, string.Empty);
+
+    /// <summary>Renders the plot as a PNG and returns an HTML <c>img</c> element containing its Base64 data.</summary>
+    /// <param name="width">The image width in pixels.</param>
+    /// <param name="height">The image height in pixels.</param>
+    /// <param name="classContent">The value of the element's <c>class</c> attribute.</param>
+    /// <returns>The HTML image element.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public string GetPngHtml(int width, int height, string classContent) =>
+        GetPngHtml(width, height, classContent, string.Empty);
 
     /// <summary>Renders the plot as a PNG and returns an HTML <c>img</c> element containing its Base64 data.</summary>
     /// <param name="width">The image width in pixels.</param>
@@ -452,11 +517,7 @@ public class Plot : IDisposable
     /// <param name="classContent">The value of the element's <c>class</c> attribute.</param>
     /// <param name="styleContent">The value of the element's <c>style</c> attribute.</param>
     /// <returns>The HTML image element.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2309",
-        Justification = "The optional HTML attribute defaults are part of the established public API; removing them would break source callers.")]
-    public string GetPngHtml(int width, int height, string classContent = "", string styleContent = "")
+    public string GetPngHtml(int width, int height, string classContent, string styleContent)
     {
         using var image = GetImage(width, height);
         var bytes = image.GetImageBytes();
@@ -474,13 +535,18 @@ public class Plot : IDisposable
     /// <param name="filePath">The destination file path.</param>
     /// <param name="width">The image width in pixels.</param>
     /// <param name="height">The image height in pixels.</param>
+    /// <returns>Information about the saved image and render.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public SavedImageInfo SaveJpeg(string filePath, int width, int height) =>
+        SaveJpeg(filePath, width, height, DefaultQuality);
+
+    /// <summary>Renders the plot and saves it as a JPEG image.</summary>
+    /// <param name="filePath">The destination file path.</param>
+    /// <param name="width">The image width in pixels.</param>
+    /// <param name="height">The image height in pixels.</param>
     /// <param name="quality">The JPEG quality from 0 to 100.</param>
     /// <returns>Information about the saved image and render.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2309",
-        Justification = "The established JPEG quality default is retained for source compatibility.")]
-    public SavedImageInfo SaveJpeg(string filePath, int width, int height, int quality = 85)
+    public SavedImageInfo SaveJpeg(string filePath, int width, int height, int quality)
     {
         using var image = GetImage(width, height);
         return image.SaveJpeg(filePath, quality).WithRenderDetails(RenderManager.LastRender);
@@ -512,13 +578,18 @@ public class Plot : IDisposable
     /// <param name="filePath">The destination file path.</param>
     /// <param name="width">The image width in pixels.</param>
     /// <param name="height">The image height in pixels.</param>
+    /// <returns>Information about the saved image and render.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public SavedImageInfo SaveWebp(string filePath, int width, int height) =>
+        SaveWebp(filePath, width, height, DefaultQuality);
+
+    /// <summary>Renders the plot and saves it as a WebP image.</summary>
+    /// <param name="filePath">The destination file path.</param>
+    /// <param name="width">The image width in pixels.</param>
+    /// <param name="height">The image height in pixels.</param>
     /// <param name="quality">The WebP quality from 0 to 100.</param>
     /// <returns>Information about the saved image and render.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2309",
-        Justification = "The established WebP quality default is retained for source compatibility.")]
-    public SavedImageInfo SaveWebp(string filePath, int width, int height, int quality = 85)
+    public SavedImageInfo SaveWebp(string filePath, int width, int height, int quality)
     {
         using var image = GetImage(width, height);
         return image.SaveWebp(filePath, quality).WithRenderDetails(RenderManager.LastRender);
@@ -574,49 +645,47 @@ public class Plot : IDisposable
     /// <param name="width">The image width in pixels.</param>
     /// <param name="height">The image height in pixels.</param>
     /// <param name="format">The image format to write.</param>
+    /// <returns>Information about the saved image and render.</returns>
+    /// <exception cref="ArgumentException">The format is not one of the known formats.</exception>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public SavedImageInfo Save(string filePath, int width, int height, ImageFormat format) =>
+        Save(filePath, width, height, format, DefaultQuality);
+
+    /// <summary>Renders the plot and saves it in the specified image format.</summary>
+    /// <param name="filePath">The destination file path.</param>
+    /// <param name="width">The image width in pixels.</param>
+    /// <param name="height">The image height in pixels.</param>
+    /// <param name="format">The image format to write.</param>
     /// <param name="quality">The encoding quality for formats that support it.</param>
     /// <returns>Information about the saved image and render.</returns>
-    /// <exception cref="NotImplementedException">The operation is not implemented.</exception>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2309",
-        Justification = "The established quality default is retained for source compatibility.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST2485",
-        Justification = "Only SVG and raster formats are supported; unsupported formats are deliberately rejected.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "RCS1079",
-        Justification = "Only SVG and raster formats are supported; unsupported formats are deliberately rejected.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("RoslynCommonAnalyzers", "SST2485", Justification = "Only SVG and raster formats are supported; unsupported formats are deliberately rejected.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "RCS1079", Justification = "Only SVG and raster formats are supported; unsupported formats are deliberately rejected.")]
-    public SavedImageInfo Save(string filePath, int width, int height, ImageFormat format, int quality = 85)
+    /// <exception cref="ArgumentException">The format is not one of the known formats.</exception>
+    public SavedImageInfo Save(string filePath, int width, int height, ImageFormat format, int quality)
     {
         if (format == ImageFormat.Svg)
         {
             return SaveSvg(filePath, width, height).WithRenderDetails(RenderManager.LastRender);
         }
 
-        if (format.IsRasterFormat())
-        {
-            using var image = GetImage(width, height);
-            return image.Save(filePath, format, quality).WithRenderDetails(RenderManager.LastRender);
-        }
-
-        throw new NotImplementedException(format.ToString());
+        // SVG is the only known format that is not made of pixels, and an unknown one is refused before anything is drawn.
+        _ = format.IsRasterFormat();
+        using var image = GetImage(width, height);
+        return image.Save(filePath, format, quality).WithRenderDetails(RenderManager.LastRender);
     }
+
+    /// <summary>Renders the plot and returns the encoded image bytes.</summary>
+    /// <param name="width">The image width in pixels.</param>
+    /// <param name="height">The image height in pixels.</param>
+    /// <returns>The encoded image bytes.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public byte[] GetImageBytes(int width, int height) =>
+        GetImageBytes(width, height, ImageFormat.Bmp);
 
     /// <summary>Renders the plot and returns the encoded image bytes.</summary>
     /// <param name="width">The image width in pixels.</param>
     /// <param name="height">The image height in pixels.</param>
     /// <param name="format">The image format to encode.</param>
     /// <returns>The encoded image bytes.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2309",
-        Justification = "The established BMP format default is retained for source compatibility.")]
-    public byte[] GetImageBytes(int width, int height, ImageFormat format = ImageFormat.Bmp)
+    public byte[] GetImageBytes(int width, int height, ImageFormat format)
     {
         using var image = GetImage(width, height);
         return image.GetImageBytes(format);
@@ -631,30 +700,6 @@ public class Plot : IDisposable
     /// <returns>The legend's SVG document.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public string GetLegendSvgXml() => Legend.GetSvgXml();
-
-    /// <summary>Gets the plottables in their current rendering order.</summary>
-    /// <returns>A live enumerable over the plot's plottable list.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public IEnumerable<IPlottable> GetPlottables() => PlottableList;
-
-    /// <summary>Gets plottables of the specified type in their current rendering order.</summary>
-    /// <typeparam name="T">The plottable type to select.</typeparam>
-    /// <returns>The matching plottables.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2307",
-        Justification = "This generic API is retained for existing callers and provides the established type-filtering call shape.")]
-    public IEnumerable<T> GetPlottables<T>()
-        where T : IPlottable
-    {
-        foreach (var plottable in PlottableList)
-        {
-            if (plottable is T matchingPlottable)
-            {
-                yield return matchingPlottable;
-            }
-        }
-    }
 
     /// <summary>Removes every occurrence of the specified plottable from this plot.</summary>
     /// <param name="plottable">The plottable to remove.</param>
@@ -692,21 +737,6 @@ public class Plot : IDisposable
                     PlottableList.RemoveAt(index);
                 }
             }
-        }
-    }
-
-    /// <summary>Removes all plottables assignable to the specified type.</summary>
-    /// <typeparam name="T">The plottable type to remove.</typeparam>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2307",
-        Justification = "This generic API is retained for existing callers and provides the established type-filtering call shape.")]
-    public void Remove<T>()
-        where T : IPlottable
-    {
-        lock (_sync)
-        {
-            _ = PlottableList.RemoveAll(static x => x is T);
         }
     }
 
@@ -832,17 +862,23 @@ public class Plot : IDisposable
 
     /// <summary>Shows the legend with the specified manual items.</summary>
     /// <param name="items">The items to display in the legend.</param>
+    /// <returns>The legend for further configuration.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Legend ShowLegend(IEnumerable<LegendItem> items) =>
+        ShowLegend(items, Alignment.LowerRight);
+
+    /// <summary>Shows the legend with the specified manual items.</summary>
+    /// <param name="items">The items to display in the legend.</param>
     /// <param name="location">The alignment of the legend within the data area.</param>
     /// <returns>The legend for further configuration.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2309",
-        Justification = "The established legend alignment default is retained for source compatibility.")]
-    public Legend ShowLegend(IEnumerable<LegendItem> items, Alignment location = Alignment.LowerRight)
+    public Legend ShowLegend(IEnumerable<LegendItem> items, Alignment location)
     {
         _ = ShowLegend(location);
+
+        // The entries are read before the list is cleared, because they may be that very list.
+        LegendItem[] shown = [.. items];
         Legend.ManualItems.Clear();
-        Legend.ManualItems.AddRange(items);
+        Legend.ManualItems.AddRange(shown);
         return Legend;
     }
 
@@ -884,24 +920,21 @@ public class Plot : IDisposable
         }
     }
 
-    /// <summary>Removes all plottables assignable to the specified type.</summary>
-    /// <typeparam name="T">The plottable type to remove.</typeparam>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2307",
-        Justification = "This generic API is retained for existing callers and provides the established type-filtering call shape.")]
-    public void Clear<T>()
-        where T : IPlottable => Remove<T>();
+    /// <summary>Sets the title text and makes the title visible.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void Title() =>
+        Title(null, null);
+
+    /// <summary>Sets the title text and makes the title visible.</summary>
+    /// <param name="text">The new title, or <see langword="null"/> to keep the current text.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void Title(string? text) =>
+        Title(text, null);
 
     /// <summary>Sets the title text and makes the title visible.</summary>
     /// <param name="text">The new title, or <see langword="null"/> to keep the current text.</param>
     /// <param name="size">The title font size, or <see langword="null"/> to keep the current size.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2309",
-        Justification = "The established optional title defaults are retained for source compatibility.")]
-    public void Title(string? text = null, float? size = null)
+    public void Title(string? text, float? size)
     {
         Axes.Title.Label.Text = text ?? Axes.Title.Label.Text;
         Axes.Title.IsVisible = true;
@@ -919,39 +952,27 @@ public class Plot : IDisposable
 
     /// <summary>Sets the bottom-axis label text and optionally its font size.</summary>
     /// <param name="label">The label text.</param>
-    /// <param name="size">The font size, or <see langword="null"/> to leave it unchanged.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2309",
-        Justification = "The established optional label-size default is retained for source compatibility.")]
-    public void XLabel(string label, float? size = null)
-    {
-        Axes.Bottom.Label.Text = label;
-        if (!size.HasValue)
-        {
-            return;
-        }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void XLabel(string label) =>
+        XLabel(label, null);
 
-        Axes.Bottom.Label.FontSize = size.Value;
-    }
+    /// <summary>Sets the bottom-axis label text and optionally its font size.</summary>
+    /// <param name="label">The label text.</param>
+    /// <param name="size">The font size, or <see langword="null"/> to leave it unchanged.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void XLabel(string label, float? size) => SetLabel(Axes.Bottom.Label, label, size);
+
+    /// <summary>Sets the left-axis label text and optionally its font size.</summary>
+    /// <param name="label">The label text.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void YLabel(string label) =>
+        YLabel(label, null);
 
     /// <summary>Sets the left-axis label text and optionally its font size.</summary>
     /// <param name="label">The label text.</param>
     /// <param name="size">The font size, or <see langword="null"/> to leave it unchanged.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2309",
-        Justification = "The established optional label-size default is retained for source compatibility.")]
-    public void YLabel(string label, float? size = null)
-    {
-        Axes.Left.Label.Text = label;
-        if (!size.HasValue)
-        {
-            return;
-        }
-
-        Axes.Left.Label.FontSize = size.Value;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void YLabel(string label, float? size) => SetLabel(Axes.Left.Label, label, size);
 
     /// <summary>Creates a snapshot of this plot's style settings.</summary>
     /// <returns>The style settings for this plot.</returns>
@@ -961,7 +982,7 @@ public class Plot : IDisposable
     /// <summary>Applies the specified style settings to this plot.</summary>
     /// <param name="style">The settings to apply.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void SetStyle(PlotStyle style) => style.Apply(this);
+    public void SetStyle(IPlotStyle style) => PlotStyleRules.Apply(style, this);
 
     /// <summary>Copies the style settings from another plot to this plot.</summary>
     /// <param name="otherPlot">The plot whose style settings are copied.</param>
@@ -969,12 +990,13 @@ public class Plot : IDisposable
     public void SetStyle(Plot otherPlot) => SetStyle(otherPlot.GetStyle());
 
     /// <summary>Shows or hides diagnostic details for every axis panel.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void Developer_ShowAxisDetails() =>
+        Developer_ShowAxisDetails(true);
+
+    /// <summary>Shows or hides diagnostic details for every axis panel.</summary>
     /// <param name="enable"><see langword="true"/> to show diagnostic details; otherwise, <see langword="false"/>.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST2309",
-        Justification = "The established optional enabled default is retained for source compatibility.")]
-    public void Developer_ShowAxisDetails(bool enable = true)
+    public void Developer_ShowAxisDetails(bool enable)
     {
         foreach (IPanel panel in Axes.GetAxes())
         {
@@ -982,9 +1004,20 @@ public class Plot : IDisposable
         }
     }
 
-    /// <summary>Gets the single-precision scale factor used by pixel-coordinate conversion.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1201", Justification = "This internal helper follows the public members to satisfy accessibility ordering.")]
-    internal float ScaleFactorF { get; private set; } = 1.0F;
+    /// <summary>Sets the text of a label, and its font size when one is given.</summary>
+    /// <param name="style">The style of the label.</param>
+    /// <param name="text">The text.</param>
+    /// <param name="size">The font size, or <see langword="null"/> to leave it unchanged.</param>
+    internal static void SetLabel(LabelStyle style, string text, float? size)
+    {
+        style.Text = text;
+        if (size is not { } wanted)
+        {
+            return;
+        }
+
+        style.FontSize = wanted;
+    }
 
     /// <summary>Adds a plottable to the end of the rendering order, without overlapping a drawing in progress.</summary>
     /// <param name="plottable">The plottable to add.</param>
@@ -1017,6 +1050,7 @@ public class Plot : IDisposable
 
         lock (_sync)
         {
+            // A background set to null draws nothing, and there is then nothing to release.
             DataBackground?.Dispose();
             FigureBackground?.Dispose();
 

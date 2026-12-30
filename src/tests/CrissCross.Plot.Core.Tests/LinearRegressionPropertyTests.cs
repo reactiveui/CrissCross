@@ -38,7 +38,7 @@ public sealed class LinearRegressionPropertyTests
     public async Task PointsOnALine_GiveThatLine()
     {
         var number = Gen.Int[-MaximumValue, MaximumValue];
-        var checks = PropertyCheck.Holds(Gen.Select(number, number, number, Gen.Int[1, MaximumValue], Gen.Int[MinimumLength, MaximumLength]), static input =>
+        var checks = PropertyCheck.Holds(Gen.Select(number, number, number, Gen.Int[1, MaximumValue], Gen.Int[MinimumLength, MaximumLength], Drawn.Of), static input =>
         {
             var (slope, offset, first, spacing, count) = input;
             var xs = Generate.Consecutive(count, spacing, first);
@@ -62,7 +62,7 @@ public sealed class LinearRegressionPropertyTests
     [Test]
     public async Task Fit_IsBetterThanNearbyLines()
     {
-        var checks = PropertyCheck.Holds(Gen.Select(CreateSamples(), Gen.Double[-1, 1], Gen.Double[-1, 1]), static input =>
+        var checks = PropertyCheck.Holds(Gen.Select(CreateSamples(), Gen.Double[-1, 1], Gen.Double[-1, 1], Drawn.Of), static input =>
         {
             var (ys, turn, shift) = input;
             var fit = new LinearRegression(ys);
@@ -84,7 +84,7 @@ public sealed class LinearRegressionPropertyTests
     [Arguments(KdeKernel.Triangular)]
     public async Task DensityEstimate_HasAnAreaOfOne(KdeKernel kernel)
     {
-        var checks = PropertyCheck.Holds(CreateSamples(), values =>
+        var checks = PropertyCheck.HoldsForSlowRule(CreateSamples(), values =>
         {
             var range = CoordinateRange.Extrema(values);
             var start = range.Center - (Reach * range.Span);
@@ -116,6 +116,101 @@ public sealed class LinearRegressionPropertyTests
         await Assert.That(KernelDensity.Estimate(0, [])).IsEqualTo(0D);
         await Assert.That(static () => KernelDensity.Estimate(0, [1D], (KdeKernel)(-1))).Throws<ArgumentOutOfRangeException>();
         await Assert.That(static () => KernelDensity.Estimate(0, [1D], KdeKernel.Gaussian, (KdeBandWidthRule)(-1))).Throws<ArgumentOutOfRangeException>();
+    }
+
+    /// <summary>Checks a fitted line compares by its numbers and says what it is.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [Cultures]
+    public async Task Regression_ComparesByItsFit()
+    {
+        var number = Gen.Int[-LimitsAndControlCases.Maximum, LimitsAndControlCases.Maximum];
+
+        var checks = PropertyCheck.Holds(Gen.Select(number, number, Drawn.Of), static input =>
+        {
+            var (slope, offset) = input;
+            var fit = new LinearRegression([(double)offset, offset + slope]);
+            var same = new LinearRegression([(double)offset, offset + slope]);
+            var other = new LinearRegression([(double)offset, offset + slope + 1]);
+            return fit == same && fit != other && fit.Equals((object)same) && !fit.Equals((object)other)
+                && fit.GetHashCode() == same.GetHashCode() && fit.Formula.StartsWith("y = ", StringComparison.Ordinal)
+                && fit.FormulaWithRSquared.StartsWith(fit.Formula, StringComparison.Ordinal);
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks the statistics helpers against values worked out directly.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Statistics_AgreeWithDirectSums()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(Gen.Int[1, SharedLibraryContractCases.Most], Gen.Int[1, SharedLibraryContractCases.Most], Drawn.Of), static input =>
+        {
+            var (a, b) = input;
+            double[] sorted = [a, a + b, a + b + b];
+            double[] one = [a];
+            Func<double, double> flat = static _ => 1;
+            var single = Statistics.KernelDensity.Estimate(a, one, flat, b);
+            var several = 0.0;
+            foreach (var value in Statistics.KernelDensity.Estimate(sorted, sorted, flat, b))
+            {
+                several += value;
+            }
+
+            var chosen = Statistics.KernelDensity.Estimate(a, sorted, Statistics.KdeKernel.Gaussian);
+            LinearRegression line = new([0, 1], [a, a + b]);
+            LinearRegression same = new([0, 1], [a, a + b]);
+            ProbabilityDensity density = new(sorted);
+            return SharedLibraryContractCases.Near(Statistics.Descriptive.SortedMedian(sorted), a + b) && single > 0 && several > 0 && chosen > 0
+                && SharedLibraryContractCases.Near(line.GetValue(1), a + b)
+                && line.Equals(same) && density.GetY(a + b) > density.GetY(a + b + (SharedLibraryContractCases.Side * SharedLibraryContractCases.Side))
+                && SharedLibraryContractCases.Near(density.GetY(a, SharedLibraryContractCases.Half), SharedLibraryContractCases.Half * density.GetY(a))
+                && SharedLibraryContractCases.Near(Statistics.Tests.UnpairedTTest.Gauss(0) * SharedLibraryContractCases.Half, 1) && Statistics.Tests.UnpairedTTest.Gauss(a) <= 1;
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks two lines are equal only when slope, offset and quality all are, and how a line is written.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [Cultures]
+    public async Task FittedLines_AreComparedByAllThreeNumbers()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(Gen.Int[1, StatisticsCases.Most], Gen.Int[1, StatisticsCases.Most], Drawn.Of), static input =>
+        {
+            var (slope, offset) = input;
+            LinearRegression line = new([offset, slope + offset, slope + slope + offset, slope + slope + slope + offset]);
+            LinearRegression same = new([offset, slope + offset, slope + slope + offset, slope + slope + slope + offset]);
+            LinearRegression raised = new([offset + 1, slope + offset + 1, slope + slope + offset + 1, slope + slope + slope + offset + 1]);
+            LinearRegression steeper = new([offset, slope + 1 + offset, slope + slope + StatisticsCases.Pair + offset, slope + slope + slope + StatisticsCases.Pair + 1 + offset]);
+
+            // Adding this pattern leaves the slope and offset and only worsens the quality.
+            LinearRegression noisier = new([offset + 1, slope + offset - 1, slope + slope + offset - 1, slope + slope + slope + offset + 1]);
+            object boxed = same;
+            object other = offset;
+            var equal = line == same && (line != same) != (line == same) && line.Equals(boxed) && line.GetHashCode() == same.GetHashCode();
+            var different = line != raised && line != steeper && line != noisier && !line.Equals(raised) && !line.Equals(steeper) && !line.Equals(noisier)
+                && !line.Equals(other) && !line.Equals((object)raised);
+            return equal && different && line.Formula == $"y = {slope}x + {offset}" && line.FormulaWithRSquared == $"y = {slope}x + {offset} (r\u00B2=1)"; // superscript two
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks points that cannot define a line are refused as bad arguments.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task UnusablePoints_AreBadArguments()
+    {
+        var checks = PropertyCheck.Holds(Gen.Int[StatisticsCases.Pair, StatisticsCases.Most], static count =>
+        {
+            var longer = new double[count + 1];
+            var shorter = new double[count];
+            return StatisticsCases.Refused<ArgumentException>(static () => _ = new LinearRegression((IEnumerable<Coordinates>)null!))
+                && StatisticsCases.Refused<ArgumentException>(() => _ = new LinearRegression(longer, shorter))
+                && StatisticsCases.Refused<ArgumentException>(() => _ = new LinearRegression(shorter, longer));
+        });
+        await Assert.That(checks).IsGreaterThan(0);
     }
 
     /// <summary>Makes samples with at least two different values.</summary>

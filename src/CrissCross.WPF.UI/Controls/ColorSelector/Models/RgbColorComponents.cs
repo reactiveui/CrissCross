@@ -9,25 +9,18 @@ namespace CrissCross.WPF.UI;
 #endif
 
 /// <summary>Groups RGB color components.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public sealed class RgbColorComponents
+/// <param name="red">The red component.</param>
+/// <param name="green">The green component.</param>
+/// <param name="blue">The blue component.</param>
+[DebuggerDisplay("{ToString(),nq}")]
+public sealed class RgbColorComponents(double red, double green, double blue)
 {
-    /// <summary>Initializes a new instance of the <see cref="RgbColorComponents"/> class.</summary>
-    /// <param name="red">The red component.</param>
-    /// <param name="green">The green component.</param>
-    /// <param name="blue">The blue component.</param>
-    public RgbColorComponents(double red, double green, double blue) => (Red, Green, Blue) = (red, green, blue);
-
     /// <summary>Gets the red component.</summary>
-    public double Red { get; }
+    public double Red { get; } = red;
 
     /// <summary>Gets the green component.</summary>
-    public double Green { get; }
+    public double Green { get; } = green;
 
     /// <summary>Gets the blue component.</summary>
-    public double Blue { get; }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    public double Blue { get; } = blue;
 }

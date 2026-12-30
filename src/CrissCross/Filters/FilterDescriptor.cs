@@ -15,7 +15,7 @@ namespace CrissCross;
 
 /// <summary>Defines how a filter field is shown, edited, and compared.</summary>
 [System.Diagnostics.DebuggerDisplay("FilterDescriptor: {Key}")]
-public sealed class FilterDescriptor
+public sealed class FilterDescriptor : IKeyedItem
 {
     /// <summary>Initializes a new instance of the <see cref="FilterDescriptor"/> class.</summary>
     /// <param name="key">The stable field identifier.</param>
@@ -126,8 +126,9 @@ public sealed class FilterDescriptor
     /// <returns><c>true</c> when the operator is supported; otherwise, <c>false</c>.</returns>
     public bool SupportsOperator(FilterOperator @operator)
     {
-        foreach (var supportedOperator in SupportedOperators)
+        for (var index = 0; index < SupportedOperators.Count; index++)
         {
+            var supportedOperator = SupportedOperators[index];
             if (supportedOperator == @operator)
             {
                 return true;

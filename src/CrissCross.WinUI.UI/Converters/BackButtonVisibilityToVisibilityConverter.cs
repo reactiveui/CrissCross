@@ -20,13 +20,9 @@ public sealed partial class BackButtonVisibilityToVisibilityConverter : IValueCo
     /// <param name="parameter">The unused converter argument.</param>
     /// <param name="language">The binding language. Visibility does not depend on it.</param>
     /// <returns>Collapsed for an invalid input or a collapsed setting; visible for all other settings.</returns>
-    public object Convert(object value, Type targetType, object parameter, string language) => value is not NavigationViewBackButtonVisible backButtonVisibility
-        ? Visibility.Collapsed
-        : backButtonVisibility switch
-            {
-                NavigationViewBackButtonVisible.Collapsed => Visibility.Collapsed,
-                _ => (object)Visibility.Visible,
-            };
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public object Convert(object value, Type targetType, object parameter, string language) =>
+        ConverterValues.BackButtonVisibility(value);
 
     /// <summary>Leaves the back-button setting unchanged when the target changes.</summary>
     /// <param name="value">The target visibility. It is ignored.</param>

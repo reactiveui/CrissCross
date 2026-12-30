@@ -2,6 +2,10 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
 #else
@@ -9,8 +13,8 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Button that opens a URL in a web browser.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public class HyperlinkButton : Button
+[DebuggerDisplay("{ToString(),nq}")]
+public partial class HyperlinkButton : System.Windows.Controls.Button, IStyledButton
 {
     /// <summary>Property for <see cref="NavigateUri"/>.</summary>
     public static readonly DependencyProperty NavigateUriProperty = DependencyProperty.Register(
@@ -19,6 +23,9 @@ public class HyperlinkButton : Button
         typeof(HyperlinkButton),
         new(string.Empty));
 
+    /// <summary>The values that change while the instance is in use.</summary>
+    private readonly HyperlinkButtonState _state = new() { Launcher = Start };
+
     /// <summary>Gets or sets the URL (or application shortcut) to open.</summary>
     public string NavigateUri
     {
@@ -26,32 +33,22 @@ public class HyperlinkButton : Button
         set => SetValue(NavigateUriProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <summary>Hands an address to a launcher. An empty or unusable address, or a failed launch, does nothing.</summary>
+    /// <param name="navigateUri">The address.</param>
+    /// <param name="launcher">What starts the program for the address.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Open(string navigateUri, Action<ProcessStartInfo> launcher) =>
+        LinkStart.Open(navigateUri, launcher, "CrissCross.WPF.UI.HyperlinkButton");
+
+    /// <summary>Hands an address to the Windows shell, which opens the program registered for it.</summary>
+    /// <param name="startInfo">What to start.</param>
+    [ExcludeFromCodeCoverage]
+    internal static void Start(ProcessStartInfo startInfo) => _ = Process.Start(startInfo);
 
     /// <summary>Called when a <see cref="T:System.Windows.Controls.Button" /> is clicked.</summary>
     protected override void OnClick()
     {
         base.OnClick();
-        if (string.IsNullOrEmpty(NavigateUri))
-        {
-            return;
-        }
-
-        try
-        {
-            Debug.WriteLine(
-                $"INFO | HyperlinkButton clicked, with href: {NavigateUri}",
-                "CrissCross.WPF.UI.HyperlinkButton");
-
-            ProcessStartInfo startInfo = new(new Uri(NavigateUri).AbsoluteUri) { UseShellExecute = true };
-
-            _ = Process.Start(startInfo);
-        }
-        catch (Exception e)
-        {
-            Debug.WriteLine(e);
-        }
+        Open(NavigateUri, _state.Launcher);
     }
 }

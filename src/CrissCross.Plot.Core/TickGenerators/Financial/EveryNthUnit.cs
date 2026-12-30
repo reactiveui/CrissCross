@@ -10,8 +10,11 @@ public class EveryNthUnit : IFinancialTickGenerator
     /// <summary>Initializes a new instance of the <see cref="EveryNthUnit"/> class.</summary>
     /// <param name="placeEveryNthUnit">The number of date indices between ticks.</param>
     /// <param name="startIndex">The first date index to use, or -1 to begin at the view boundary.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The interval is not above zero.</exception>
     public EveryNthUnit(int placeEveryNthUnit, int startIndex)
     {
+        // Ticks are placed by stepping forward, which never ends without a forward step.
+        ArgumentOutOfRangeExceptionHelper.ThrowIfNegativeOrZero(placeEveryNthUnit);
         PlaceEveryNthUnit = placeEveryNthUnit;
         StartIndex = startIndex;
     }
@@ -27,9 +30,9 @@ public class EveryNthUnit : IFinancialTickGenerator
     /// <param name="minIndexInView">The first date index in view.</param>
     /// <param name="maxIndexInView">The last date index in view.</param>
     /// <returns>Tick positions paired with their labels.</returns>
-    public List<(int Index, string Label)> GetTicks(DateTime[] dateTimes, int minIndexInView, int maxIndexInView)
+    public List<FinancialTick> GetTicks(DateTimeOffset[] dateTimes, int minIndexInView, int maxIndexInView)
     {
-        List<(int Index, string Label)> ticks = [];
+        List<FinancialTick> ticks = [];
 
         if (StartIndex == -1)
         {
@@ -41,7 +44,7 @@ public class EveryNthUnit : IFinancialTickGenerator
             StartIndex += PlaceEveryNthUnit;
         }
 
-        if ((StartIndex - minIndexInView) > PlaceEveryNthUnit)
+        if ((StartIndex - minIndexInView) >= PlaceEveryNthUnit)
         {
             var multiplier = (StartIndex - minIndexInView) / PlaceEveryNthUnit;
             StartIndex -= multiplier * PlaceEveryNthUnit;
@@ -53,22 +56,23 @@ public class EveryNthUnit : IFinancialTickGenerator
             var idx = i - PlaceEveryNthUnit;
             if (idx < 0)
             {
-                ticks.Add((i, dt.ToString("MMM - MM")));
+                ticks.Add(new(i, DateLabels.FormatGregorianPeriod(dt, "MMM - MM")));
             }
-            else if (dt.Day > dateTimes[idx].Day)
+            else if (dt.Ticks / TimeSpan.TicksPerDay > dateTimes[idx].Ticks / TimeSpan.TicksPerDay)
             {
-                if (dt.Month > dateTimes[idx].Month)
+                // The day of the month alone falls when a new month starts, so whole dates are compared.
+                if (dt.Month != dateTimes[idx].Month || dt.Year != dateTimes[idx].Year)
                 {
-                    ticks.Add((i, dt.ToString("MMM - MM")));
+                    ticks.Add(new(i, DateLabels.FormatGregorianPeriod(dt, "MMM - MM")));
                 }
                 else
                 {
-                    ticks.Add((i, dt.ToString("ddd - dd")));
+                    ticks.Add(new(i, DateLabels.FormatGregorianPeriod(dt, "ddd - dd")));
                 }
             }
             else
             {
-                ticks.Add((i, dt.ToString("HH:mm:ss")));
+                ticks.Add(new(i, DateLabels.FormatGregorianPeriod(dt, "HH:mm:ss")));
             }
         }
 

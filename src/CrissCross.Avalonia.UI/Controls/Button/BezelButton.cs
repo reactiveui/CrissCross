@@ -13,7 +13,7 @@ namespace CrissCross.Avalonia.UI.Controls;
 
 /// <summary>A button with a beveled/bezel appearance.</summary>
 [System.Diagnostics.DebuggerDisplay("BezelButton: {GlareBrush}")]
-public class BezelButton : Button
+public partial class BezelButton : global::Avalonia.Controls.Button, IInteractiveButton
 {
     /// <summary>Property for <see cref="GlareBrush"/>.</summary>
     public static readonly StyledProperty<IBrush?> GlareBrushProperty =
@@ -43,6 +43,33 @@ public class BezelButton : Button
     public static readonly StyledProperty<CornerRadius> InnerCornerRadiusProperty =
         AvaloniaProperty.Register<BezelButton, CornerRadius>(nameof(InnerCornerRadius), new(2.0));
 
+    /// <summary>Property for <see cref="Icon"/>.</summary>
+    public static readonly StyledProperty<object?> IconProperty = Button.IconProperty.AddOwner<BezelButton>(new(coerce: IconElement.Coerce));
+
+    /// <summary>Property for <see cref="Appearance"/>.</summary>
+    public static readonly StyledProperty<ControlAppearance> AppearanceProperty = Button.AppearanceProperty.AddOwner<BezelButton>();
+
+    /// <summary>Property for <see cref="MouseOverBackground"/>.</summary>
+    public static readonly StyledProperty<IBrush?> MouseOverBackgroundProperty = Button.MouseOverBackgroundProperty.AddOwner<BezelButton>();
+
+    /// <summary>Property for <see cref="MouseOverBorderBrush"/>.</summary>
+    public static readonly StyledProperty<IBrush?> MouseOverBorderBrushProperty = Button.MouseOverBorderBrushProperty.AddOwner<BezelButton>();
+
+    /// <summary>Property for <see cref="MouseOverForeground"/>.</summary>
+    public static readonly StyledProperty<IBrush?> MouseOverForegroundProperty = Button.MouseOverForegroundProperty.AddOwner<BezelButton>();
+
+    /// <summary>Property for <see cref="PressedForeground"/>.</summary>
+    public static readonly StyledProperty<IBrush?> PressedForegroundProperty = Button.PressedForegroundProperty.AddOwner<BezelButton>();
+
+    /// <summary>Property for <see cref="PressedBackground"/>.</summary>
+    public static readonly StyledProperty<IBrush?> PressedBackgroundProperty = Button.PressedBackgroundProperty.AddOwner<BezelButton>();
+
+    /// <summary>Property for <see cref="PressedBorderBrush"/>.</summary>
+    public static readonly StyledProperty<IBrush?> PressedBorderBrushProperty = Button.PressedBorderBrushProperty.AddOwner<BezelButton>();
+
+    /// <summary>Property for <see cref="CornerRadius"/>.</summary>
+    public static new readonly StyledProperty<CornerRadius> CornerRadiusProperty = Button.CornerRadiusProperty.AddOwner<BezelButton>();
+
     /// <summary>Gets or sets the glare brush.</summary>
     public IBrush? GlareBrush
     {
@@ -62,33 +89,5 @@ public class BezelButton : Button
     {
         get => GetValue(PressedBrushProperty);
         set => SetValue(PressedBrushProperty, value);
-    }
-
-    /// <summary>Gets or sets the focus brush.</summary>
-    public IBrush? FocusBrush
-    {
-        get => GetValue(FocusBrushProperty);
-        set => SetValue(FocusBrushProperty, value);
-    }
-
-    /// <summary>Gets or sets the focus border thickness.</summary>
-    public Thickness FocusBorderThickness
-    {
-        get => GetValue(FocusBorderThicknessProperty);
-        set => SetValue(FocusBorderThicknessProperty, value);
-    }
-
-    /// <summary>Gets or sets the outer corner radius.</summary>
-    public CornerRadius OuterCornerRadius
-    {
-        get => GetValue(OuterCornerRadiusProperty);
-        set => SetValue(OuterCornerRadiusProperty, value);
-    }
-
-    /// <summary>Gets or sets the inner corner radius.</summary>
-    public CornerRadius InnerCornerRadius
-    {
-        get => GetValue(InnerCornerRadiusProperty);
-        set => SetValue(InnerCornerRadiusProperty, value);
     }
 }

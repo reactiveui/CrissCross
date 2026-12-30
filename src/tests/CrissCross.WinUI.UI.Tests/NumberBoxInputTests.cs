@@ -57,6 +57,7 @@ public sealed class NumberBoxInputTests
     /// <param name="expected">The number in the text.</param>
     /// <returns>The completion of the test.</returns>
     [Test]
+    [Cultures]
     [Arguments(1.2345D, 2, 1.23D)]
     [Arguments(1.2345D, 0, 1D)]
     [Arguments(1.6D, -1, 2D)]

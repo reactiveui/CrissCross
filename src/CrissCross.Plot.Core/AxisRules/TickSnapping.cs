@@ -13,6 +13,18 @@ internal static class TickSnapping
     /// <summary>The most times to correct a range whose ticks keep changing.</summary>
     private const int MaximumCorrections = 4;
 
+    /// <summary>The most times to widen a range that correcting did not settle.</summary>
+    private const int MaximumWidenings = 8;
+
+    /// <summary>The part of a tick interval that rounding may put between a coordinate and a whole interval.</summary>
+    private const double OnTickTolerance = 1e-6;
+
+    /// <summary>The digits of a tick interval kept when rounding tick positions.</summary>
+    private const int SignificantDigits = 9;
+
+    /// <summary>The most decimal places a number can be rounded to.</summary>
+    private const int MaximumRoundingDigits = 15;
+
     /// <summary>The part of a tick interval that a pan must cover before the view moves.</summary>
     private const double PanThreshold = 0.5;
 
@@ -28,9 +40,12 @@ internal static class TickSnapping
     internal static void Snap(RenderPack rp, IAxis axis, float length, bool startLocked, bool endLocked)
     {
         var before = rp.Plot.LastRender.AxisLimitsByAxis[axis];
-        var after = axis.Range.ToCoordinateRange;
+
+        // The axis keeps changing its range object, so what was asked for is copied.
+        CoordinateRange after = new(axis.Range.Value1, axis.Range.Value2);
         if (IsClose(after.Value1, before.Value1) && IsClose(after.Value2, before.Value2))
         {
+            KeepSnapped(rp, axis, length, new(before, after, new(false, startLocked, endLocked)));
             return;
         }
 
@@ -40,20 +55,14 @@ internal static class TickSnapping
         }
 
         var snapped = GetSnappedRange(before, after, ticks);
-        SetRange(axis, KeepLocked(before, snapped, startLocked, endLocked));
-
-        // A new range can change how far apart the ticks are, and the range for those ticks can change it again.
-        for (var correction = 0; correction < MaximumCorrections; correction++)
+        if (snapped.Equals(before))
         {
-            if (!TryGetTicks(rp, axis, length, after.IsInverted, out var newTicks) || IsClose(newTicks.Step, ticks.Step))
-            {
-                return;
-            }
-
-            ticks = newTicks;
-            snapped = GetRealignedRange(before, after, snapped, ticks);
-            SetRange(axis, KeepLocked(before, snapped, startLocked, endLocked));
+            SetRange(axis, before);
+            return;
         }
+
+        SetRange(axis, KeepLocked(before, snapped, startLocked, endLocked));
+        Settle(rp, axis, length, new(before, after, new(false, startLocked, endLocked)));
     }
 
     /// <summary>Gets the range that ends on ticks: outside the view, or inside the old view at an end that was zoomed in.</summary>
@@ -65,7 +74,11 @@ internal static class TickSnapping
     {
         var (startMovedIn, endMovedIn) = GetMovedIn(before, after);
         var isPan = startMovedIn != endMovedIn && !IsClose(after.Value1, before.Value1) && !IsClose(after.Value2, before.Value2);
-        if (isPan && Math.Abs(after.Value2 - before.Value2) < Math.Abs(ticks.Step) * PanThreshold)
+
+        // Both ends have to stay close. Ends that move the same way by different amounts change the length of the view,
+        // and holding that back would ignore the view that was asked for.
+        var held = Math.Abs(ticks.Step) * PanThreshold;
+        if (isPan && Math.Abs(after.Value1 - before.Value1) < held && Math.Abs(after.Value2 - before.Value2) < held)
         {
             return before;
         }
@@ -88,6 +101,115 @@ internal static class TickSnapping
         return new(start, end);
     }
 
+    /// <summary>
+    /// Snaps an axis after layout, once the plot has been drawn before. The rules that lock the axis are honored: an axis
+    /// locked as a whole is left alone, and a locked edge stays where it was.
+    /// </summary>
+    /// <param name="rp">The render.</param>
+    /// <param name="beforeLayout">Whether the rule runs before layout.</param>
+    /// <param name="axis">The axis.</param>
+    /// <param name="length">The length of the axis, in pixels.</param>
+    internal static void SnapAfterLayout(RenderPack rp, bool beforeLayout, IAxis axis, float length)
+    {
+        var rules = rp.Plot.Axes.Rules;
+        if (beforeLayout || rp.Plot.LastRender.Count == 0)
+        {
+            return;
+        }
+
+        var locks = FindLocks(rules, axis);
+        if (locks.Whole)
+        {
+            return;
+        }
+
+        Snap(rp, axis, length, locks.Start, locks.End);
+    }
+
+    /// <summary>Finds which parts of an axis the rules lock.</summary>
+    /// <param name="rules">The rules of the plot.</param>
+    /// <param name="axis">The axis.</param>
+    /// <returns>The locked parts. The start is the left or bottom edge, and the end is the right or top edge.</returns>
+    internal static AxisLocks FindLocks(List<IAxisRule> rules, IAxis axis)
+    {
+        AxisLocks locks = default;
+        foreach (var rule in rules)
+        {
+            locks = rule switch
+            {
+                LockedHorizontal locked when locked.XAxis == axis => locks with { Whole = true },
+                LockedVertical locked when locked.YAxis == axis => locks with { Whole = true },
+                LockedLeft locked when locked.XAxis == axis => locks with { Start = true },
+                LockedBottom locked when locked.YAxis == axis => locks with { Start = true },
+                LockedRight locked when locked.XAxis == axis => locks with { End = true },
+                LockedTop locked when locked.YAxis == axis => locks with { End = true },
+                _ => locks,
+            };
+        }
+
+        return locks;
+    }
+
+    /// <summary>
+    /// Moves a snapped range until its free ends are ticks of its own tick set. A new range can change how far apart the
+    /// ticks are, and the range for those ticks can change it again. Ends that keep swapping between two sets of ticks are
+    /// then only moved outward, which leads to coarser ticks and settles.
+    /// </summary>
+    /// <param name="rp">The render.</param>
+    /// <param name="axis">The axis, holding the snapped range.</param>
+    /// <param name="length">The length of the axis, in pixels.</param>
+    /// <param name="change">The change being snapped.</param>
+    private static void Settle(RenderPack rp, IAxis axis, float length, in Change change)
+    {
+        for (var attempt = 0; attempt < MaximumCorrections + MaximumWidenings; attempt++)
+        {
+            if (!TryGetTicks(rp, axis, length, change.After.IsInverted, out var ticks))
+            {
+                break;
+            }
+
+            var current = axis.Range;
+            if (EndsOnTicks(current, ticks, change.Locks))
+            {
+                return;
+            }
+
+            var next = attempt < MaximumCorrections ? GetRealignedRange(change.Before, change.After, current, ticks) : GetWidenedRange(current, ticks);
+            SetRange(axis, KeepLocked(change.Before, next, change.Locks.Start, change.Locks.End));
+        }
+
+        // An axis too short to show two ticks has nothing to snap to, so it keeps the view that was asked for.
+        SetRange(axis, KeepLocked(change.Before, change.After, change.Locks.Start, change.Locks.End));
+    }
+
+    /// <summary>
+    /// Snaps an unmoved view again when a change of layout has changed its ticks, which happens when another axis takes more
+    /// or less room for its labels. Only a view that was on the ticks of the old layout is moved.
+    /// </summary>
+    /// <param name="rp">The render.</param>
+    /// <param name="axis">The axis.</param>
+    /// <param name="length">The length of the axis, in pixels.</param>
+    /// <param name="change">The unchanged view.</param>
+    private static void KeepSnapped(RenderPack rp, IAxis axis, float length, in Change change)
+    {
+        var drawn = rp.Plot.LastRender.DataRect;
+        var previous = axis is IXAxis ? drawn.Width : drawn.Height;
+        if (!IsClose(previous, length)
+            && TryGetTicks(rp, axis, previous, change.After.IsInverted, out var ticks)
+            && EndsOnTicks(change.After, ticks, change.Locks))
+        {
+            Settle(rp, axis, length, change);
+        }
+    }
+
+    /// <summary>Checks the ends that are free to move are ticks.</summary>
+    /// <param name="range">The range.</param>
+    /// <param name="ticks">The ticks of the range.</param>
+    /// <param name="locks">The ends that may not move.</param>
+    /// <returns>Whether they are.</returns>
+    private static bool EndsOnTicks(in CoordinateRange range, in TickSpan ticks, in AxisLocks locks) =>
+        (locks.Start || IsOnTick(range.Value1, ticks)) && (locks.End || IsOnTick(range.Value2, ticks));
+
     /// <summary>Moves the ends of a snapped range onto ticks that have changed.</summary>
     /// <param name="before">The range of the last render.</param>
     /// <param name="after">The range before snapping.</param>
@@ -102,14 +224,32 @@ internal static class TickSnapping
             endMovedIn || IsClose(snapped.Value2, ticks.Last) ? ticks.Last : ticks.Last + ticks.Step);
     }
 
+    /// <summary>Moves both ends outward to the nearest ticks.</summary>
+    /// <param name="range">The range.</param>
+    /// <param name="ticks">The ticks of the range.</param>
+    /// <returns>A range no smaller, ending on ticks.</returns>
+    private static CoordinateRange GetWidenedRange(in CoordinateRange range, in TickSpan ticks) => new(
+        ticks.First + (Math.Floor(((range.Value1 - ticks.First) / ticks.Step) + OnTickTolerance) * ticks.Step),
+        ticks.First + (Math.Ceiling(((range.Value2 - ticks.First) / ticks.Step) - OnTickTolerance) * ticks.Step));
+
+    /// <summary>Checks a coordinate is a whole number of tick intervals from the first tick.</summary>
+    /// <param name="value">The coordinate.</param>
+    /// <param name="ticks">The ticks.</param>
+    /// <returns>Whether it is.</returns>
+    private static bool IsOnTick(double value, in TickSpan ticks)
+    {
+        var intervals = Math.Round((value - ticks.First) / ticks.Step);
+        return Math.Abs(value - (ticks.First + (intervals * ticks.Step))) <= Tolerance * Math.Max(Math.Abs(ticks.Step), Math.Abs(value));
+    }
+
     /// <summary>Checks which ends moved closer to the opposite end of the old range. Neither does when the axis turns around.</summary>
     /// <param name="before">The range of the last render.</param>
     /// <param name="after">The range now.</param>
     /// <returns>Whether the start and the end moved in.</returns>
-    private static (bool Start, bool End) GetMovedIn(in CoordinateRange before, in CoordinateRange after) =>
+    private static MovedEnds GetMovedIn(in CoordinateRange before, in CoordinateRange after) =>
         before.IsInverted == after.IsInverted
-            ? (Math.Abs(after.Value1 - before.Value2) < before.Length, Math.Abs(after.Value2 - before.Value1) < before.Length)
-            : (false, false);
+            ? new(Math.Abs(after.Value1 - before.Value2) < before.Length, Math.Abs(after.Value2 - before.Value1) < before.Length)
+            : default;
 
     /// <summary>Puts locked ends back.</summary>
     /// <param name="before">The range of the last render.</param>
@@ -130,7 +270,7 @@ internal static class TickSnapping
             return;
         }
 
-        axis.Range.Set(range);
+        axis.Range = range;
     }
 
     /// <summary>Creates the ticks of an axis and finds the major ones at each end.</summary>
@@ -159,8 +299,13 @@ internal static class TickSnapping
         }
 
         positions.Sort();
-        var step = positions[1] - positions[0];
-        ticks = inverted ? new(positions[^1], positions[0], -step) : new(positions[0], positions[^1], step);
+
+        // Positions carry rounding from how they were added up, which a range built from them would keep.
+        var digits = Math.Clamp(SignificantDigits - (int)Math.Floor(Math.Log10(positions[1] - positions[0])), 0, MaximumRoundingDigits);
+        var step = Math.Round(positions[1] - positions[0], digits);
+        var lowest = Math.Round(positions[0], digits);
+        var highest = Math.Round(positions[^1], digits);
+        ticks = inverted ? new(highest, lowest, -step) : new(lowest, highest, step);
         return true;
     }
 
@@ -176,4 +321,10 @@ internal static class TickSnapping
     /// <param name="Last">The tick nearest the end.</param>
     /// <param name="Step">The distance from one tick to the next, which is negative on a reversed axis.</param>
     internal readonly record struct TickSpan(double First, double Last, double Step);
+
+    /// <summary>A change of an axis being snapped.</summary>
+    /// <param name="Before">The range of the last render.</param>
+    /// <param name="After">The range before snapping.</param>
+    /// <param name="Locks">The ends that may not move.</param>
+    private readonly record struct Change(CoordinateRange Before, CoordinateRange After, AxisLocks Locks);
 }

@@ -25,7 +25,7 @@ public partial class LiveChart
 
     /// <summary>Identifies the NumberPointsPlotted styled property.</summary>
     public static readonly StyledProperty<int> NumberPointsPlottedProperty =
-        AvaloniaProperty.Register<LiveChart, int>(nameof(NumberPointsPlotted), 600);
+        AvaloniaProperty.Register<LiveChart, int>(nameof(NumberPointsPlotted), DefaultPointsPlotted);
 
     /// <summary>Identifies the TitleContent styled property.</summary>
     public static readonly StyledProperty<string> TitleProperty =
@@ -52,52 +52,52 @@ public partial class LiveChart
         AvaloniaProperty.Register<LiveChart, int>(nameof(Frequency), 32_000);
 
     /// <summary>Identifies the Observables styled property.</summary>
-    public static readonly StyledProperty<IEnumerable<IObservable<(string Name, double Value)>>?> ObservablesProperty =
-        AvaloniaProperty.Register<LiveChart, IEnumerable<IObservable<(string Name, double Value)>>?>(nameof(Observables));
+    public static readonly StyledProperty<IEnumerable<IObservable<PlotNamedValue>>?> ObservablesProperty =
+        AvaloniaProperty.Register<LiveChart, IEnumerable<IObservable<PlotNamedValue>>?>(nameof(Observables));
 
     /// <summary>Identifies the ReactivePlotSources styled property.</summary>
     public static readonly StyledProperty<IEnumerable<IReactivePlotSource>?> ReactivePlotSourcesProperty =
         AvaloniaProperty.Register<LiveChart, IEnumerable<IReactivePlotSource>?>(nameof(ReactivePlotSources));
 
     /// <summary>Identifies the SignalObservablesWithTimeStamp styled property.</summary>
-    public static readonly StyledProperty<IEnumerable<IObservable<(string? Name, IList<double>? Value, IList<double> DateTime, int Axis)>>?> SignalObservablesWithTimeStampProperty =
-        AvaloniaProperty.Register<LiveChart, IEnumerable<IObservable<(string? Name, IList<double>? Value, IList<double> DateTime, int Axis)>>?>(nameof(SignalObservablesWithTimeStamp));
+    public static readonly StyledProperty<IEnumerable<IObservable<PlotSeriesPoints>>?> SignalObservablesWithTimeStampProperty =
+        AvaloniaProperty.Register<LiveChart, IEnumerable<IObservable<PlotSeriesPoints>>?>(nameof(SignalObservablesWithTimeStamp));
 
     /// <summary>Identifies the DataLoggerObservablesWithPoints styled property.</summary>
-    public static readonly StyledProperty<IEnumerable<IObservable<(string? Name, IList<double>? Value, int Axis, int NMaxPoints)>>?> DataLoggerObservablesWithPointsProperty =
-        AvaloniaProperty.Register<LiveChart, IEnumerable<IObservable<(string? Name, IList<double>? Value, int Axis, int NMaxPoints)>>?>(nameof(DataLoggerObservablesWithPoints));
+    public static readonly StyledProperty<IEnumerable<IObservable<CappedSeriesValues>>?> DataLoggerObservablesWithPointsProperty =
+        AvaloniaProperty.Register<LiveChart, IEnumerable<IObservable<CappedSeriesValues>>?>(nameof(DataLoggerObservablesWithPoints));
 
     /// <summary>Identifies the DataWithTimeStamp styled property.</summary>
-    public static readonly StyledProperty<(string? Name, IList<double>? Value, IList<double> DateTime, int Axis)> DataWithTimeStampProperty =
-        AvaloniaProperty.Register<LiveChart, (string? Name, IList<double>? Value, IList<double> DateTime, int Axis)>(nameof(DataWithTimeStamp));
+    public static readonly StyledProperty<PlotSeriesPoints> DataWithTimeStampProperty =
+        AvaloniaProperty.Register<LiveChart, PlotSeriesPoints>(nameof(DataWithTimeStamp));
 
     /// <summary>Identifies the SignalWithPoints styled property.</summary>
-    public static readonly StyledProperty<(string? Name, IList<double>? Value, IList<double> DateTime, int Axis)> SignalWithPointsProperty =
-        AvaloniaProperty.Register<LiveChart, (string? Name, IList<double>? Value, IList<double> DateTime, int Axis)>(nameof(SignalWithPoints));
+    public static readonly StyledProperty<PlotSeriesPoints> SignalWithPointsProperty =
+        AvaloniaProperty.Register<LiveChart, PlotSeriesPoints>(nameof(SignalWithPoints));
 
     /// <summary>Identifies the SignalsWithPoints styled property.</summary>
-    public static readonly StyledProperty<IEnumerable<(string? Name, IList<double>? Value, IList<double> DateTime, int Axis)>?> SignalsWithPointsProperty =
-        AvaloniaProperty.Register<LiveChart, IEnumerable<(string? Name, IList<double>? Value, IList<double> DateTime, int Axis)>?>(nameof(SignalsWithPoints));
+    public static readonly StyledProperty<IEnumerable<PlotSeriesPoints>?> SignalsWithPointsProperty =
+        AvaloniaProperty.Register<LiveChart, IEnumerable<PlotSeriesPoints>?>(nameof(SignalsWithPoints));
 
     /// <summary>Identifies the SignalObservablesWithPoints styled property.</summary>
-    public static readonly StyledProperty<IEnumerable<IObservable<(string? Name, IList<double>? Y, IList<double> X, int Axis)>>?> SignalObservablesWithPointsProperty =
-        AvaloniaProperty.Register<LiveChart, IEnumerable<IObservable<(string? Name, IList<double>? Y, IList<double> X, int Axis)>>?>(nameof(SignalObservablesWithPoints));
+    public static readonly StyledProperty<IEnumerable<IObservable<PlotSeriesPoints>>?> SignalObservablesWithPointsProperty =
+        AvaloniaProperty.Register<LiveChart, IEnumerable<IObservable<PlotSeriesPoints>>?>(nameof(SignalObservablesWithPoints));
 
     /// <summary>Identifies the ScatterObservablesWithTimeStamp styled property.</summary>
-    public static readonly StyledProperty<IEnumerable<IObservable<(string? Name, IList<double>? Value, IList<double> DateTime, int Axis)>>?> ScatterObservablesWithTimeStampProperty =
-        AvaloniaProperty.Register<LiveChart, IEnumerable<IObservable<(string? Name, IList<double>? Value, IList<double> DateTime, int Axis)>>?>(nameof(ScatterObservablesWithTimeStamp));
+    public static readonly StyledProperty<IEnumerable<IObservable<PlotSeriesPoints>>?> ScatterObservablesWithTimeStampProperty =
+        AvaloniaProperty.Register<LiveChart, IEnumerable<IObservable<PlotSeriesPoints>>?>(nameof(ScatterObservablesWithTimeStamp));
 
     /// <summary>Identifies the ScatterWithPoints styled property.</summary>
-    public static readonly StyledProperty<(string? Name, IList<double>? X, IList<double> Y, int Axis)> ScatterWithPointsProperty =
-        AvaloniaProperty.Register<LiveChart, (string? Name, IList<double>? X, IList<double> Y, int Axis)>(nameof(ScatterWithPoints));
+    public static readonly StyledProperty<PlotSeriesPoints> ScatterWithPointsProperty =
+        AvaloniaProperty.Register<LiveChart, PlotSeriesPoints>(nameof(ScatterWithPoints));
 
     /// <summary>Identifies the YAxisName styled property.</summary>
-    public static readonly StyledProperty<(IList<string> YNames, IList<string> HexColors)> YAxisNameProperty =
-        AvaloniaProperty.Register<LiveChart, (IList<string> YNames, IList<string> HexColors)>(nameof(YAxisName));
+    public static readonly StyledProperty<YAxisLabels> YAxisNameProperty =
+        AvaloniaProperty.Register<LiveChart, YAxisLabels>(nameof(YAxisName));
 
     /// <summary>Identifies the ControlMenu styled property.</summary>
-    public static readonly StyledProperty<QuaternaryList<ChartObjects>> ControlMenuProperty =
-        AvaloniaProperty.Register<LiveChart, QuaternaryList<ChartObjects>>(nameof(ControlMenu));
+    public static readonly StyledProperty<ReactiveList<ChartObjects>> ControlMenuProperty =
+        AvaloniaProperty.Register<LiveChart, ReactiveList<ChartObjects>>(nameof(ControlMenu));
 
     /// <inheritdoc />
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)

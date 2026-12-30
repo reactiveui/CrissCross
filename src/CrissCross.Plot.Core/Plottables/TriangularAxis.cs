@@ -148,12 +148,11 @@ public class TriangularAxis(bool clockwise) : IPlottable
     /// <param name="paint">The paint used for drawing.</param>
     /// <param name="edge1">The edge providing the grid-line positions.</param>
     /// <param name="edge2">The edge intersected by the grid lines.</param>
-    /// <param name="reverse">Whether the second edge's tick order is reversed.</param>
-    private void RenderGridLines(RenderPack rp, Paint paint, TriangularAxisEdge edge1, TriangularAxisEdge edge2, bool reverse = true)
+    private void RenderGridLines(RenderPack rp, Paint paint, TriangularAxisEdge edge1, TriangularAxisEdge edge2)
     {
         for (int i = 0; i < edge1.Ticks.Count; i++)
         {
-            CoordinateLine tickLine = new(edge1.Ticks[i].Point, edge2.Ticks[reverse ? edge1.Ticks.Count - 1 - i : i].Point);
+            CoordinateLine tickLine = new(edge1.Ticks[i].Point, edge2.Ticks[edge1.Ticks.Count - 1 - i].Point);
             var pixelLine = Axes.GetPixelLine(tickLine);
             Drawing.DrawLine(rp.Canvas, paint, pixelLine, GridLineStyle);
         }

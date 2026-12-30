@@ -3,7 +3,6 @@
 // See the LICENSE file in the project root for full license information.
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace CrissCross.Plot.AutoScalers;
@@ -15,6 +14,12 @@ namespace CrissCross.Plot.AutoScalers;
 [System.Diagnostics.DebuggerDisplay("FractionalAutoScaler: {LeftFraction}")]
 public class FractionalAutoScaler : IAutoScaler
 {
+    /// <summary>The horizontal used when none is given.</summary>
+    private const double DefaultHorizontal = .1;
+
+    /// <summary>The vertical used when none is given.</summary>
+    private const double DefaultVertical = .15;
+
     /// <summary>The upper limit used when data has no valid horizontal or vertical range.</summary>
     private const double DefaultMaximum = 10;
 
@@ -27,16 +32,32 @@ public class FractionalAutoScaler : IAutoScaler
     /// <summary>The amount used to expand a range containing a single value.</summary>
     private const double SingleValuePadding = 1;
 
+    /// <summary>The margins and where default axes come from.</summary>
+    private FractionalAutoScalerState _state;
+
+    /// <summary>Initializes a new instance of the <see cref="FractionalAutoScaler"/> class. Each total margin is split equally between its two sides.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public FractionalAutoScaler()
+        : this(DefaultHorizontal, DefaultVertical)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="FractionalAutoScaler"/> class. Each total margin is split equally between its two sides.</summary>
+    /// <param name="horizontal">The total of the left and right margins, as a fraction of the data span. The default is 0.1.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public FractionalAutoScaler(double horizontal)
+        : this(horizontal, DefaultVertical)
+    {
+    }
+
     /// <summary>Initializes a new instance of the <see cref="FractionalAutoScaler"/> class. Each total margin is split equally between its two sides.</summary>
     /// <param name="horizontal">The total of the left and right margins, as a fraction of the data span. The default is 0.1.</param>
     /// <param name="vertical">The total of the bottom and top margins, as a fraction of the data span. The default is 0.15.</param>
-    [SuppressMessage("RoslynCommonAnalyzers", "SST2309", Justification = "Optional defaults are part of the existing public API.")]
-    public FractionalAutoScaler(double horizontal = .1, double vertical = .15)
+    public FractionalAutoScaler(double horizontal, double vertical)
     {
-        LeftFraction = horizontal * FractionSplit;
-        RightFraction = horizontal * FractionSplit;
-        BottomFraction = vertical * FractionSplit;
-        TopFraction = vertical * FractionSplit;
+        var across = horizontal * FractionSplit;
+        var up = vertical * FractionSplit;
+        _state = new(across, across, up, up, null);
     }
 
     /// <summary>Initializes a new instance of the <see cref="FractionalAutoScaler"/> class. Each side has its own margin.</summary>
@@ -44,25 +65,19 @@ public class FractionalAutoScaler : IAutoScaler
     /// <param name="right">The right margin, as a fraction of the horizontal data span.</param>
     /// <param name="bottom">The bottom margin, as a fraction of the vertical data span.</param>
     /// <param name="top">The top margin, as a fraction of the vertical data span.</param>
-    public FractionalAutoScaler(double left, double right, double bottom, double top)
-    {
-        LeftFraction = left;
-        RightFraction = right;
-        BottomFraction = bottom;
-        TopFraction = top;
-    }
+    public FractionalAutoScaler(double left, double right, double bottom, double top) => _state = new(left, right, bottom, top, null);
 
     /// <summary>Gets the fraction of the horizontal range reserved for the left margin.</summary>
-    public double LeftFraction { get; private set; }
+    public double LeftFraction => _state.Left;
 
     /// <summary>Gets the fraction of the horizontal range reserved for the right margin.</summary>
-    public double RightFraction { get; private set; }
+    public double RightFraction => _state.Right;
 
     /// <summary>Gets the fraction of the vertical range reserved for the bottom margin.</summary>
-    public double BottomFraction { get; private set; }
+    public double BottomFraction => _state.Bottom;
 
     /// <summary>Gets the fraction of the vertical range reserved for the top margin.</summary>
-    public double TopFraction { get; private set; }
+    public double TopFraction => _state.Top;
 
     /// <summary>Gets or sets a value indicating whether the horizontal axis is inverted.</summary>
     public bool InvertedX { get; set; }
@@ -70,22 +85,37 @@ public class FractionalAutoScaler : IAutoScaler
     /// <summary>Gets or sets a value indicating whether the vertical axis is inverted.</summary>
     public bool InvertedY { get; set; }
 
+    /// <summary>Gets or sets the axes of the plot this scaler was taken from, which supply the defaults for items with unset axes.</summary>
+    internal AxisManager? DefaultAxes
+    {
+        get => _state.DefaultAxes;
+        set => _state = _state with { DefaultAxes = value };
+    }
+
+    /// <summary>Sets equal left and right margins. This does not rescale any axis.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void SetMarginsX() =>
+        SetMarginsX(DefaultHorizontal);
+
     /// <summary>Sets equal left and right margins. This does not rescale any axis.</summary>
     /// <param name="horizontal">The total of the left and right margins, as a fraction of the data span. The default is 0.1.</param>
-    [SuppressMessage("RoslynCommonAnalyzers", "SST2309", Justification = "The optional default is part of the existing public API.")]
-    public void SetMarginsX(double horizontal = .1)
+    public void SetMarginsX(double horizontal)
     {
-        LeftFraction = horizontal * FractionSplit;
-        RightFraction = horizontal * FractionSplit;
+        var side = horizontal * FractionSplit;
+        _state = _state with { Left = side, Right = side };
     }
 
     /// <summary>Sets equal bottom and top margins. This does not rescale any axis.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void SetMarginsY() =>
+        SetMarginsY(DefaultVertical);
+
+    /// <summary>Sets equal bottom and top margins. This does not rescale any axis.</summary>
     /// <param name="vertical">The total of the bottom and top margins, as a fraction of the data span. The default is 0.15.</param>
-    [SuppressMessage("RoslynCommonAnalyzers", "SST2309", Justification = "The optional default is part of the existing public API.")]
-    public void SetMarginsY(double vertical = .15)
+    public void SetMarginsY(double vertical)
     {
-        BottomFraction = vertical * FractionSplit;
-        TopFraction = vertical * FractionSplit;
+        var side = vertical * FractionSplit;
+        _state = _state with { Bottom = side, Top = side };
     }
 
     /// <summary>
@@ -96,6 +126,7 @@ public class FractionalAutoScaler : IAutoScaler
     public void AutoScaleAll(IEnumerable<IPlottable> plottables)
     {
         List<IPlottable> plotItems = new(plottables);
+        TakeDefaultAxes(plotItems);
 
         List<IXAxis> horizontalAxes = [];
         HashSet<IXAxis> seenHorizontalAxes = [];
@@ -123,12 +154,12 @@ public class FractionalAutoScaler : IAutoScaler
 
         foreach (var horizontalAxis in horizontalAxes)
         {
-            ApplyHorizontalMargins(horizontalAxis);
+            horizontalAxis.Range = ApplyMargins(horizontalAxis.Range, LeftFraction, RightFraction, InvertedX);
         }
 
         foreach (var verticalAxis in verticalAxes)
         {
-            ApplyVerticalMargins(verticalAxis);
+            verticalAxis.Range = ApplyMargins(verticalAxis.Range, BottomFraction, TopFraction, InvertedY);
         }
     }
 
@@ -137,14 +168,14 @@ public class FractionalAutoScaler : IAutoScaler
     /// A direction with no valid data uses -10 to 10. A direction with a single value is widened so that it has a span.
     /// </summary>
     /// <param name="plot">The plot that holds the data.</param>
-    /// <param name="xAxis">The horizontal axis. Only plottables on both axes are measured.</param>
-    /// <param name="yAxis">The vertical axis. Only plottables on both axes are measured.</param>
+    /// <param name="horizontalAxis">The horizontal axis. Only plottables on both axes are measured.</param>
+    /// <param name="verticalAxis">The vertical axis. Only plottables on both axes are measured.</param>
     /// <returns>The limits with margins. They are reversed in each direction that is set to inverted.</returns>
     /// <exception cref="InvalidOperationException">The calculated limits are not valid or do not enclose an area.</exception>
-    [SuppressMessage("RoslynCommonAnalyzers", "SST1305", Justification = "These parameter names are part of the existing public API.")]
-    public AxisLimits GetAxisLimits(Plot plot, IXAxis xAxis, IYAxis yAxis)
+    public AxisLimits GetAxisLimits(Plot plot, IXAxis horizontalAxis, IYAxis verticalAxis)
     {
-        var dataLimits = plot.Axes.GetDataLimits(xAxis, yAxis);
+        // A hidden plottable must not stretch the view, here or when every axis is scaled at once.
+        var dataLimits = plot.Axes.GetDataLimits(horizontalAxis, verticalAxis, true);
         var limits = CreateExpandedLimits(in dataLimits);
         AxisLimits newLimits = new(
             left: limits.Left - (limits.HorizontalSpan * LeftFraction),
@@ -176,6 +207,32 @@ public class FractionalAutoScaler : IAutoScaler
     internal static CoordinateRange PadSingleValue(in CoordinateRange range) =>
         AreEqual(range.Min, range.Max) ? new(PadDown(range.Min), PadUp(range.Max)) : range;
 
+    /// <summary>Adds margins to the data range of an axis, in either direction, and gives the new range.</summary>
+    /// <param name="range">The axis range, which holds the data range on the way in. It comes back unchanged when the result is not finite.</param>
+    /// <param name="lowFraction">The margin below the lowest value, as a fraction of the data span.</param>
+    /// <param name="highFraction">The margin above the highest value, as a fraction of the data span.</param>
+    /// <param name="inverted">Whether the axis runs from high to low.</param>
+    /// <returns>The range with margins.</returns>
+    internal static CoordinateRange ApplyMargins(in CoordinateRange range, double lowFraction, double highFraction, bool inverted)
+    {
+        var low = InView(range.Value1);
+        var high = InView(range.Value2);
+        var start = low - ((high - low) * lowFraction);
+        var end = high + ((high - low) * highFraction);
+        if (!NumericConversion.IsReal(start) || !NumericConversion.IsReal(end))
+        {
+            return range;
+        }
+
+        if (AreEqual(start, end))
+        {
+            start = PadDown(start);
+            end = PadUp(end);
+        }
+
+        return inverted ? new(end, start) : new(start, end);
+    }
+
     /// <summary>Creates finite limits and expands any range that contains only one value.</summary>
     /// <param name="dataLimits">The original data limits.</param>
     /// <returns>Finite limits with non-zero spans.</returns>
@@ -185,26 +242,38 @@ public class FractionalAutoScaler : IAutoScaler
 
         if (!limits.IsRealX)
         {
-            limits.SetX(DefaultMinimum, DefaultMaximum);
+            limits = limits.WithX(DefaultMinimum, DefaultMaximum);
         }
 
         if (!limits.IsRealY)
         {
-            limits.SetY(DefaultMinimum, DefaultMaximum);
+            limits = limits.WithY(DefaultMinimum, DefaultMaximum);
         }
+
+        // Data near the ends of the number line would make a span too large to work with.
+        limits = limits.WithX(InView(limits.Left), InView(limits.Right));
+        limits = limits.WithY(InView(limits.Bottom), InView(limits.Top));
 
         if (AreEqual(limits.Left, limits.Right))
         {
-            limits.SetX(PadDown(limits.Left), PadUp(limits.Right));
+            limits = limits.WithX(PadDown(limits.Left), PadUp(limits.Right));
         }
 
         if (AreEqual(limits.Bottom, limits.Top))
         {
-            limits.SetY(PadDown(limits.Bottom), PadUp(limits.Top));
+            limits = limits.WithY(PadDown(limits.Bottom), PadUp(limits.Top));
         }
 
         return limits;
     }
+
+    /// <summary>Keeps a finite coordinate within reach of the view.</summary>
+    /// <param name="value">The coordinate.</param>
+    /// <returns>The nearest coordinate the view reaches, or the value itself when it is not finite.</returns>
+    private static double InView(double value) =>
+        NumericConversion.IsReal(value)
+            ? NumericConversion.Clamp(value, -PlotResourceLimits.MaximumViewCoordinate, PlotResourceLimits.MaximumViewCoordinate)
+            : value;
 
     /// <summary>Makes a limit below a single value.</summary>
     /// <param name="value">The value.</param>
@@ -232,7 +301,7 @@ public class FractionalAutoScaler : IAutoScaler
     {
         foreach (var axis in axes)
         {
-            axis.Range.Reset();
+            axis.Range = CoordinateRange.NotSet;
         }
     }
 
@@ -248,62 +317,31 @@ public class FractionalAutoScaler : IAutoScaler
             }
 
             var limits = plottable.GetAxisLimits();
-            plottable.Axes.XAxis.Range.Expand(limits.XRange);
-            plottable.Axes.YAxis.Range.Expand(limits.YRange);
+            plottable.Axes.XAxis.Range = plottable.Axes.XAxis.Range.Including(limits.XRange);
+            plottable.Axes.YAxis.Range = plottable.Axes.YAxis.Range.Including(limits.YRange);
         }
     }
 
-    /// <summary>Applies horizontal margins and inversion to an axis range.</summary>
-    /// <param name="horizontalAxis">The axis to update.</param>
-    private void ApplyHorizontalMargins(IXAxis horizontalAxis)
+    /// <summary>
+    /// Gives items with unset axes the default axes of this scaler's plot, as drawing does.
+    /// A scaler that belongs to no plot has no defaults, so such items are removed from the list.
+    /// </summary>
+    /// <param name="plotItems">The items being scaled.</param>
+    private void TakeDefaultAxes(List<IPlottable> plotItems)
     {
-        var left = horizontalAxis.Range.Min - (horizontalAxis.Range.Span * LeftFraction);
-        var right = horizontalAxis.Range.Max + (horizontalAxis.Range.Span * RightFraction);
-        if (!NumericConversion.IsReal(left) || !NumericConversion.IsReal(right))
+        for (var index = plotItems.Count - 1; index >= 0; index--)
         {
-            return;
-        }
+            var axes = plotItems[index].Axes;
+            if (DefaultAxes is { } defaults)
+            {
+                axes.XAxis ??= defaults.Bottom;
+                axes.YAxis ??= defaults.Left;
+            }
 
-        if (AreEqual(left, right))
-        {
-            left = PadDown(left);
-            right = PadUp(right);
-        }
-
-        if (InvertedX)
-        {
-            horizontalAxis.Range.Set(right, left);
-        }
-        else
-        {
-            horizontalAxis.Range.Set(left, right);
-        }
-    }
-
-    /// <summary>Applies vertical margins and inversion to an axis range.</summary>
-    /// <param name="verticalAxis">The axis to update.</param>
-    private void ApplyVerticalMargins(IYAxis verticalAxis)
-    {
-        var bottom = verticalAxis.Range.Min - (verticalAxis.Range.Span * BottomFraction);
-        var top = verticalAxis.Range.Max + (verticalAxis.Range.Span * TopFraction);
-        if (!NumericConversion.IsReal(bottom) || !NumericConversion.IsReal(top))
-        {
-            return;
-        }
-
-        if (AreEqual(bottom, top))
-        {
-            bottom = PadDown(bottom);
-            top = PadUp(top);
-        }
-
-        if (InvertedY)
-        {
-            verticalAxis.Range.Set(top, bottom);
-        }
-        else
-        {
-            verticalAxis.Range.Set(bottom, top);
+            if (axes.XAxis is null || axes.YAxis is null)
+            {
+                plotItems.RemoveAt(index);
+            }
         }
     }
 }

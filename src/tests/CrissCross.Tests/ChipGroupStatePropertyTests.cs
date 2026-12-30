@@ -22,7 +22,7 @@ public sealed class ChipGroupStatePropertyTests
             Gen.Bool,
             Gen.Bool,
             static (key, selected, removable) => new ChipModel(key, "Chip", new() { IsSelected = selected, IsRemovable = removable }));
-        var inputs = Gen.Select(chip.Array[0, MaximumChips], Gen.Enum<ChipGroupSelectionMode>(), Gen.OneOf("a", "A", "missing"));
+        var inputs = Gen.Select(chip.Array[0, MaximumChips], Gen.Enum<ChipGroupSelectionMode>(), Gen.OneOf("a", "A", "missing"), Drawn.Of);
 
         var checkedInputs = PropertyCheck.Holds(inputs, static input =>
         {
@@ -31,11 +31,29 @@ public sealed class ChipGroupStatePropertyTests
             var selected = Array.FindAll(chips, static candidate => candidate.IsSelected);
             return state.Chips.SequenceEqual(chips)
                 && new ChipGroupState(new Queue<ChipModel>(chips)).Chips.SequenceEqual(chips)
+                && state.SelectionMode == mode
+                && new ChipGroupState(chips).SelectionMode == ChipGroupSelectionMode.None
                 && state.SelectedChips.SequenceEqual(selected)
                 && state.HasSelection == selected.Length > 0
                 && state.RemovableChips.SequenceEqual(Array.FindAll(chips, static candidate => candidate.IsRemovable))
                 && state.CanSelectMultiple == (mode == ChipGroupSelectionMode.Multiple)
                 && ReferenceEquals(state.GetChip(key), Array.Find(chips, candidate => candidate.Key == key));
+        });
+
+        await Assert.That(checkedInputs).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks both constructors reject missing chips, and a missing key finds nothing.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task NullArguments_AreRejectedOrFindNothing()
+    {
+        var checkedInputs = PropertyCheck.Holds(Gen.Select(Gen.Enum<ChipGroupSelectionMode>(), Generators.RequiredText, Drawn.Of), static input =>
+        {
+            var (mode, key) = input;
+            return Nulls.Rejected(static () => _ = new ChipGroupState(null!), Nulls.Chips)
+                && Nulls.Rejected(() => _ = new ChipGroupState(null!, mode), Nulls.Chips)
+                && new ChipGroupState([new(key, key)], mode).GetChip(null!) is null;
         });
 
         await Assert.That(checkedInputs).IsGreaterThan(0);

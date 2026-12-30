@@ -7,39 +7,26 @@ namespace CrissCross.Plot;
 
 /// <summary>Describes a rectangle in 2D coordinate space.</summary>
 [System.Diagnostics.DebuggerDisplay("CoordinateRect: {Left}")]
-public struct CoordinateRect : IEquatable<CoordinateRect>
+public readonly struct CoordinateRect : IEquatable<CoordinateRect>
 {
     /// <summary>The divisor used to calculate the center of each dimension.</summary>
     private const int CenterDivisor = 2;
 
     /// <summary>Initializes a new instance of the <see cref="CoordinateRect"/> struct from immutable coordinate ranges.</summary>
-    /// <param name="xRange">The horizontal coordinate range.</param>
-    /// <param name="yRange">The vertical coordinate range.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "SST1305", Justification = "The parameter names are established public named-argument identifiers.")]
-    public CoordinateRect(CoordinateRange xRange, CoordinateRange yRange)
+    /// <param name="rangeX">The horizontal coordinate range.</param>
+    /// <param name="rangeY">The vertical coordinate range.</param>
+    public CoordinateRect(CoordinateRange rangeX, CoordinateRange rangeY)
     {
-        Left = xRange.Min;
-        Right = xRange.Max;
-        Bottom = yRange.Min;
-        Top = yRange.Max;
-    }
-
-    /// <summary>Initializes a new instance of the <see cref="CoordinateRect"/> struct from mutable coordinate ranges.</summary>
-    /// <param name="xRange">The horizontal coordinate range.</param>
-    /// <param name="yRange">The vertical coordinate range.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "SST1305", Justification = "The parameter names are established public named-argument identifiers.")]
-    public CoordinateRect(CoordinateRangeMutable xRange, CoordinateRangeMutable yRange)
-    {
-        Left = xRange.Min;
-        Right = xRange.Max;
-        Bottom = yRange.Min;
-        Top = yRange.Max;
+        Left = rangeX.Min;
+        Right = rangeX.Max;
+        Bottom = rangeY.Min;
+        Top = rangeY.Max;
     }
 
     /// <summary>Initializes a new instance of the <see cref="CoordinateRect"/> struct from the ranges of the specified axes.</summary>
     /// <param name="axes">The axes whose ranges define the rectangle.</param>
     public CoordinateRect(IAxes axes)
-        : this(axes.XAxis.Range, axes.YAxis.Range)
+        : this(axes.XAxis.Range.Value1, axes.XAxis.Range.Value2, axes.YAxis.Range.Value1, axes.YAxis.Range.Value2)
     {
     }
 
@@ -86,80 +73,64 @@ public struct CoordinateRect : IEquatable<CoordinateRect>
     public static CoordinateRect Empty => new(double.NaN, double.NaN, double.NaN, double.NaN);
 
     /// <summary>Gets or sets the left bound.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST1482",
-        Justification = "Mutable bounds preserve the existing public API.")]
-    public double Left { get; set; }
+    public double Left { get; init; }
 
     /// <summary>Gets or sets the right bound.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST1482",
-        Justification = "Mutable bounds preserve the existing public API.")]
-    public double Right { get; set; }
+    public double Right { get; init; }
 
     /// <summary>Gets or sets the bottom bound.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST1482",
-        Justification = "Mutable bounds preserve the existing public API.")]
-    public double Bottom { get; set; }
+    public double Bottom { get; init; }
 
     /// <summary>Gets or sets the top bound.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST1482",
-        Justification = "Mutable bounds preserve the existing public API.")]
-    public double Top { get; set; }
+    public double Top { get; init; }
 
     /// <summary>Gets the horizontal center coordinate.</summary>
-    public readonly double HorizontalCenter => (Right + Left) / CenterDivisor;
+    public double HorizontalCenter => (Right + Left) / CenterDivisor;
 
     /// <summary>Gets the vertical center coordinate.</summary>
-    public readonly double VerticalCenter => (Top + Bottom) / CenterDivisor;
+    public double VerticalCenter => (Top + Bottom) / CenterDivisor;
 
     /// <summary>Gets the center point.</summary>
-    public readonly Coordinates Center => new(HorizontalCenter, VerticalCenter);
+    public Coordinates Center => new(HorizontalCenter, VerticalCenter);
 
     /// <summary>Gets the top-left corner.</summary>
-    public readonly Coordinates TopLeft => new(Left, Top);
+    public Coordinates TopLeft => new(Left, Top);
 
     /// <summary>Gets the top-right corner.</summary>
-    public readonly Coordinates TopRight => new(Right, Top);
+    public Coordinates TopRight => new(Right, Top);
 
     /// <summary>Gets the bottom-left corner.</summary>
-    public readonly Coordinates BottomLeft => new(Left, Bottom);
+    public Coordinates BottomLeft => new(Left, Bottom);
 
     /// <summary>Gets the bottom-right corner.</summary>
-    public readonly Coordinates BottomRight => new(Right, Bottom);
+    public Coordinates BottomRight => new(Right, Bottom);
 
     /// <summary>Gets the horizontal coordinate range.</summary>
-    public readonly CoordinateRange XRange => new(Left, Right);
+    public CoordinateRange XRange => new(Left, Right);
 
     /// <summary>Gets the vertical coordinate range.</summary>
-    public readonly CoordinateRange YRange => new(Bottom, Top);
+    public CoordinateRange YRange => new(Bottom, Top);
 
     /// <summary>Gets the rectangle's size.</summary>
-    public readonly CoordinateSize Size => new(Width, Height);
+    public CoordinateSize Size => new(Width, Height);
 
     /// <summary>Gets the rectangle's width.</summary>
-    public readonly double Width => Right - Left;
+    public double Width => Right - Left;
 
     /// <summary>Gets the rectangle's height.</summary>
-    public readonly double Height => Top - Bottom;
+    public double Height => Top - Bottom;
 
     /// <summary>Gets the rectangle's area.</summary>
-    public readonly double Area => Width * Height;
+    public double Area => Width * Height;
 
     /// <summary>Gets a value indicating whether the rectangle has finite, non-zero area.</summary>
-    public readonly bool HasArea => Area != 0 && !double.IsNaN(Area) && !double.IsInfinity(Area);
+    public bool HasArea => Area != 0 && !double.IsNaN(Area) && !double.IsInfinity(Area);
 
     /// <summary>Gets a value indicating whether the horizontal bounds are inverted.</summary>
-    public readonly bool IsInvertedX => Left > Right;
+    public bool IsInvertedX => Left > Right;
 
     /// <summary>Gets a value indicating whether the vertical bounds are inverted.</summary>
-    public readonly bool IsInvertedY => Top < Bottom;
+    public bool IsInvertedY => Top < Bottom;
 
     /// <summary>Determines whether two rectangles are equal.</summary>
     /// <param name="a">The first rectangle.</param>
@@ -178,53 +149,53 @@ public struct CoordinateRect : IEquatable<CoordinateRect>
     /// <param name="x">The horizontal coordinate.</param>
     /// <param name="y">The vertical coordinate.</param>
     /// <returns><see langword="true"/> if the point is contained; otherwise, <see langword="false"/>.</returns>
-    public readonly bool Contains(double x, double y) => ContainsX(x) && ContainsY(y);
+    public bool Contains(double x, double y) => ContainsX(x) && ContainsY(y);
 
     /// <summary>Determines whether the specified point is inside the rectangle.</summary>
     /// <param name="point">The point to test.</param>
     /// <returns><see langword="true"/> if the point is contained; otherwise, <see langword="false"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly bool Contains(Coordinates point) => Contains(point.X, point.Y);
+    public bool Contains(Coordinates point) => Contains(point.X, point.Y);
 
     /// <summary>Determines whether the horizontal coordinate is inside the rectangle.</summary>
     /// <param name="x">The horizontal coordinate to test.</param>
     /// <returns><see langword="true"/> if the coordinate is contained; otherwise, <see langword="false"/>.</returns>
-    public readonly bool ContainsX(double x) => IsInvertedX ? x >= Right && x <= Left : x >= Left && x <= Right;
+    public bool ContainsX(double x) => IsInvertedX ? x >= Right && x <= Left : x >= Left && x <= Right;
 
     /// <summary>Determines whether the vertical coordinate is inside the rectangle.</summary>
     /// <param name="y">The vertical coordinate to test.</param>
     /// <returns><see langword="true"/> if the coordinate is contained; otherwise, <see langword="false"/>.</returns>
-    public readonly bool ContainsY(double y) => IsInvertedY ? y >= Top && y <= Bottom : y >= Bottom && y <= Top;
+    public bool ContainsY(double y) => IsInvertedY ? y >= Top && y <= Bottom : y >= Bottom && y <= Top;
 
     /// <summary>Returns a rectangle expanded to include the specified point. A reversed side stays reversed.</summary>
     /// <param name="point">The point to include.</param>
     /// <returns>The expanded rectangle.</returns>
-    public readonly CoordinateRect Expanded(Coordinates point)
+    public CoordinateRect Expanded(Coordinates point)
     {
-        var (left, right) = Include(Left, Right, point.X);
-        var (bottom, top) = Include(Bottom, Top, point.Y);
-        return new(left, right, bottom, top);
+        var across = Include(Left, Right, point.X);
+        var up = Include(Bottom, Top, point.Y);
+        return new(across.Value1, across.Value2, up.Value1, up.Value2);
     }
 
     /// <summary>Returns a translated copy of this rectangle.</summary>
     /// <param name="p">The translation vector.</param>
     /// <returns>The translated rectangle.</returns>
-    public readonly CoordinateRect WithTranslation(Coordinates p) => new(Left + p.X, Right + p.X, Bottom + p.Y, Top + p.Y);
+    public CoordinateRect WithTranslation(Coordinates p) => new(Left + p.X, Right + p.X, Bottom + p.Y, Top + p.Y);
 
     /// <summary>Returns a translated copy of this rectangle.</summary>
     /// <param name="x">The horizontal translation.</param>
     /// <param name="y">The vertical translation.</param>
     /// <returns>The translated rectangle.</returns>
-    public readonly CoordinateRect WithTranslation(double x, double y) => new(Left + x, Right + x, Bottom + y, Top + y);
+    public CoordinateRect WithTranslation(double x, double y) => new(Left + x, Right + x, Bottom + y, Top + y);
 
     /// <summary>Returns a string representation of this rectangle.</summary>
     /// <returns>A string representation of the rectangle's bounds.</returns>
-    public override readonly string ToString() => $"CoordinateRect: Left={Left} Right={Right} Bottom={Bottom} Top={Top}";
+    public override string ToString() => $"CoordinateRect: Left={Left} Right={Right} Bottom={Bottom} Top={Top}";
 
     /// <summary>Determines whether this rectangle is equal to another rectangle.</summary>
     /// <param name="other">The rectangle to compare with this instance.</param>
     /// <returns><see langword="true"/> if the rectangles are equal; otherwise, <see langword="false"/>.</returns>
-    public readonly bool Equals(CoordinateRect other) => Equals(Left, other.Left)
+    public bool Equals(CoordinateRect other) => Equals(Left, other.Left)
             && Equals(Right, other.Right)
             && Equals(Top, other.Top)
             && Equals(Bottom, other.Bottom);
@@ -232,15 +203,11 @@ public struct CoordinateRect : IEquatable<CoordinateRect>
     /// <summary>Determines whether this rectangle is equal to the specified object.</summary>
     /// <param name="obj">The object to compare with this instance.</param>
     /// <returns><see langword="true"/> if <paramref name="obj"/> is a rectangle equal to this instance; otherwise, <see langword="false"/>.</returns>
-    public override readonly bool Equals(object? obj) => obj is CoordinateRect other && Equals(other);
+    public override bool Equals(object? obj) => obj is CoordinateRect other && Equals(other);
 
     /// <summary>Returns the hash code for this rectangle.</summary>
     /// <returns>The hash code for this rectangle.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST1482",
-        Justification = "Mutable rectangle bounds and value equality are retained for public API compatibility.")]
-    public override readonly int GetHashCode() => Left.GetHashCode()
+    public override int GetHashCode() => Left.GetHashCode()
             ^ Right.GetHashCode()
             ^ Bottom.GetHashCode()
             ^ Top.GetHashCode();
@@ -250,7 +217,7 @@ public struct CoordinateRect : IEquatable<CoordinateRect>
     /// <param name="end">The second end, which is smaller than the first when the side is reversed.</param>
     /// <param name="value">The value to include.</param>
     /// <returns>The two ends, in the same direction.</returns>
-    private static (double Start, double End) Include(double start, double end, double value) => start > end
-        ? (Math.Max(start, value), Math.Min(end, value))
-        : (Math.Min(start, value), Math.Max(end, value));
+    private static CoordinateRange Include(double start, double end, double value) => start > end
+        ? new(Math.Max(start, value), Math.Min(end, value))
+        : new(Math.Min(start, value), Math.Max(end, value));
 }

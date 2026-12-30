@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
 #else
@@ -9,7 +10,7 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Shows that part of a view is busy without replacing its content or changing its layout.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class BusyOverlay : System.Windows.Controls.ContentControl
 {
     /// <summary>Property for <see cref="Operation"/>.</summary>
@@ -41,20 +42,10 @@ public class BusyOverlay : System.Windows.Controls.ContentControl
         set => SetValue(IsBusyProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Updates the overlay's visibility when the operation is replaced.</summary>
     /// <param name="dependencyObject">The overlay whose operation changed.</param>
     /// <param name="args">The change data containing the new operation, if one was assigned.</param>
-    private static void OnOperationChanged(DependencyObject dependencyObject, DependencyPropertyChangedEventArgs args)
-    {
-        if (dependencyObject is not BusyOverlay overlay)
-        {
-            return;
-        }
-
-        overlay.SetCurrentValue(IsBusyProperty, args.NewValue is BusyOperation operation && operation.IsActive);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void OnOperationChanged(DependencyObject dependencyObject, DependencyPropertyChangedEventArgs args) =>
+        ((BusyOverlay)dependencyObject).SetCurrentValue(IsBusyProperty, args.NewValue is BusyOperation operation && operation.IsActive);
 }

@@ -8,6 +8,8 @@ using System.Collections.Specialized;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 
+using CrissCross.ControlRules;
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
 #else
@@ -17,7 +19,7 @@ namespace CrissCross.WPF.UI.Controls;
 /// <summary>Displays pages with a header, a destination menu and optional search and breadcrumbs.</summary>
 [ToolboxItem(true)]
 [System.Drawing.ToolboxBitmap(typeof(NavigationView), "NavigationView.bmp")]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public partial class NavigationView : System.Windows.Controls.Control, INavigationView
 {
     /// <summary>The attached property that supplies a page title for the navigation item.</summary>
@@ -26,18 +28,6 @@ public partial class NavigationView : System.Windows.Controls.Control, INavigati
         typeof(object),
         typeof(NavigationView),
         new FrameworkPropertyMetadata(null));
-
-    /// <summary>The title bar's left clearance when the pane is open.</summary>
-    private static readonly Thickness titleBarPaneOpenMargin = new(35, 0, 0, 0);
-
-    /// <summary>The title bar's left clearance when the pane is compact.</summary>
-    private static readonly Thickness titleBarPaneCompactMargin = new(55, 0, 0, 0);
-
-    /// <summary>The default search box margins when a title bar is present.</summary>
-    private static readonly Thickness autoSuggestBoxMargin = new(8, 8, 8, 16);
-
-    /// <summary>The top space reserved above the frame for the title bar.</summary>
-    private static readonly Thickness frameMargin = new(0, 50, 0, 0);
 
     /// <summary>The key used to initialize the read-only main menu collection property.</summary>
     private static readonly DependencyPropertyKey MenuItemsPropertyKey;
@@ -48,14 +38,11 @@ public partial class NavigationView : System.Windows.Controls.Control, INavigati
     /// <summary>The page identifier or target tag navigation views dictionary.</summary>
     private readonly Dictionary<string, INavigationViewItem> _pageIdOrTargetTagNavigationViewsDictionary = [];
 
-    /// <summary>The page type navigation views dictionary.</summary>
-    private readonly Dictionary<Type, INavigationViewItem> _pageTypeNavigationViewsDictionary = [];
-
     /// <summary>The labels available as search suggestions.</summary>
     private readonly ObservableCollection<string> _autoSuggestBoxItems = [];
 
-    /// <summary>The current navigation path projected into breadcrumb labels and identifiers.</summary>
-    private readonly ObservableCollection<NavigationViewBreadcrumbItem> _breadcrumbBarItems = [];
+    /// <summary>The items made for pages that no menu item leads to, which stay when the menus change.</summary>
+    private readonly List<NavigationViewItem> _createdItems = [];
 
     /// <summary>Initializes static members of the <see cref="NavigationView"/> class.</summary>
     static NavigationView()
@@ -85,7 +72,7 @@ public partial class NavigationView : System.Windows.Controls.Control, INavigati
     /// <summary>Initializes a new instance of the <see cref="NavigationView"/> class.</summary>
     public NavigationView()
     {
-        NavigationParent = this;
+        BecomeNavigationParent();
 
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -102,17 +89,11 @@ public partial class NavigationView : System.Windows.Controls.Control, INavigati
     }
 
     /// <inheritdoc/>
-    public INavigationViewItem? SelectedItem { get; protected set; }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
-    /// <summary>Reads the attached header content from a page.</summary>
-    /// <param name="target">The page that may supply a header.</param>
-    /// <returns>The attached content, or null if none is set.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static object? GetHeaderContent(FrameworkElement target) => target?.GetValue(HeaderContentProperty);
+    public INavigationViewItem? SelectedItem
+    {
+        get => _state.SelectedItem;
+        protected set => _state = _state with { SelectedItem = value };
+    }
 
     /// <summary>Sets the attached header content that navigation can use to label the page.</summary>
     /// <param name="target">The page that supplies the header.</param>
@@ -189,6 +170,7 @@ public partial class NavigationView : System.Windows.Controls.Control, INavigati
 
         _pageIdOrTargetTagNavigationViewsDictionary.Clear();
         _pageTypeNavigationViewsDictionary.Clear();
+        _createdItems.Clear();
 
         ClearJournal();
 
@@ -198,27 +180,12 @@ public partial class NavigationView : System.Windows.Controls.Control, INavigati
             AutoSuggestBox.QuerySubmitted -= AutoSuggestBoxOnQuerySubmitted;
         }
 
-        if (Header is BreadcrumbBar breadcrumbBar)
+        if (BreadcrumbBar is { } breadcrumbBar)
         {
             breadcrumbBar.ItemClicked -= BreadcrumbBarOnItemClicked;
         }
 
-        if (ToggleButton is not null)
-        {
-            ToggleButton.Click -= OnToggleButtonClick;
-        }
-
-        if (BackButton is not null)
-        {
-            BackButton.Click -= OnToggleButtonClick;
-        }
-
-        if (AutoSuggestBoxSymbolButton is null)
-        {
-            return;
-        }
-
-        AutoSuggestBoxSymbolButton.Click -= AutoSuggestBoxSymbolButtonOnClick;
+        DetachTemplateButtons();
     }
 
     /// <summary>Attempts back navigation when the first side mouse button is pressed.</summary>
@@ -234,24 +201,6 @@ public partial class NavigationView : System.Windows.Controls.Control, INavigati
 
         base.OnMouseDown(e);
     }
-
-    /// <summary>Lets derived views respond to a change in rendered width or height.</summary>
-    /// <param name="sender">The view whose size changed.</param>
-    /// <param name="e">The old and new sizes.</param>
-    protected virtual void OnSizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        // TODO: Update reveal
-    }
-
-    /// <summary>Attempts to move to the previous journal entry when the back button is clicked.</summary>
-    /// <param name="sender">The back button.</param>
-    /// <param name="e">The click event data.</param>
-    protected virtual void OnBackButtonClick(object sender, RoutedEventArgs e) => GoBack();
-
-    /// <summary>Opens a closed pane or closes an open pane when the toggle button is clicked.</summary>
-    /// <param name="sender">The pane toggle button.</param>
-    /// <param name="e">The click event data.</param>
-    protected virtual void OnToggleButtonClick(object sender, RoutedEventArgs e) => IsPaneOpen = !IsPaneOpen;
 
     /// <summary>Toggles the pane and tries to focus the search box.</summary>
     /// <param name="sender">The search symbol button.</param>
@@ -282,22 +231,6 @@ public partial class NavigationView : System.Windows.Controls.Control, INavigati
         }
 
         throw new ArgumentOutOfRangeException(nameof(PaneDisplayMode), PaneDisplayMode, null);
-    }
-
-    /// <summary>Applies the changed item template to the main and footer menus.</summary>
-    protected virtual void OnItemTemplateChanged() => UpdateMenuItemsTemplate();
-
-    /// <summary>Tries to open the page identified by the selected breadcrumb.</summary>
-    /// <param name="sender">The breadcrumb bar that raised the event.</param>
-    /// <param name="e">The event data containing the selected breadcrumb item.</param>
-    protected virtual void BreadcrumbBarOnItemClicked(object? sender, BreadcrumbBarItemClickedEventArgs e)
-    {
-        if (e?.Item is not NavigationViewBreadcrumbItem item)
-        {
-            return;
-        }
-
-        _ = Navigate(item.PageId);
     }
 
     /// <summary>Registers menu items and their descendants by identifier, tag and page type without replacing existing keys.</summary>
@@ -332,19 +265,13 @@ public partial class NavigationView : System.Windows.Controls.Control, INavigati
             }
 
             singleNavigationViewItem.IsMenuElement = true;
+            singleNavigationViewItem.SubMenuChanged = RefreshDestinations;
 
             if (singleNavigationViewItem.HasMenuItems)
             {
                 AddItemsToDictionaries(singleNavigationViewItem.MenuItems);
             }
         }
-    }
-
-    /// <summary>Registers both the main and footer items in the destination lookups.</summary>
-    protected virtual void AddItemsToDictionaries()
-    {
-        AddItemsToDictionaries(MenuItems);
-        AddItemsToDictionaries(FooterMenuItems);
     }
 
     /// <summary>Adds nonblank labels for menu items with page types, including descendants.</summary>
@@ -375,13 +302,6 @@ public partial class NavigationView : System.Windows.Controls.Control, INavigati
                 AddItemsToAutoSuggestBoxItems(singleNavigationViewItem.MenuItems);
             }
         }
-    }
-
-    /// <summary>Adds search suggestions from both the main and footer menus.</summary>
-    protected virtual void AddItemsToAutoSuggestBoxItems()
-    {
-        AddItemsToAutoSuggestBoxItems(MenuItems);
-        AddItemsToAutoSuggestBoxItems(FooterMenuItems);
     }
 
     /// <summary>Finds the first menu item with the selected label, tries to open its page and focuses the item.</summary>
@@ -445,13 +365,6 @@ public partial class NavigationView : System.Windows.Controls.Control, INavigati
         }
     }
 
-    /// <summary>Applies the item template to the main and footer menus.</summary>
-    protected virtual void UpdateMenuItemsTemplate()
-    {
-        UpdateMenuItemsTemplate(MenuItems);
-        UpdateMenuItemsTemplate(FooterMenuItems);
-    }
-
     /// <summary>Closes the item menus when the pane closes and preserves the current destination or its parent as active.</summary>
     protected virtual void CloseNavigationViewItemMenus()
     {
@@ -463,7 +376,12 @@ public partial class NavigationView : System.Windows.Controls.Control, INavigati
         DeactivateMenuItems(MenuItems);
         DeactivateMenuItems(FooterMenuItems);
 
-        var currentItem = _pageIdOrTargetTagNavigationViewsDictionary[_journal[^1]];
+        // The page on show may belong to an item that has since left the menus.
+        if (!_pageIdOrTargetTagNavigationViewsDictionary.TryGetValue(_journal[_state.CurrentIndexInJournal], out var currentItem))
+        {
+            return;
+        }
+
         if (currentItem.NavigationViewItemParent is null)
         {
             currentItem.Activate(this);
@@ -471,7 +389,7 @@ public partial class NavigationView : System.Windows.Controls.Control, INavigati
         }
 
         currentItem.Deactivate(this);
-        currentItem.NavigationViewItemParent?.Activate(this);
+        currentItem.NavigationViewItemParent.Activate(this);
     }
 
     /// <summary>Clears the active state of the navigation items in the list.</summary>
@@ -492,7 +410,94 @@ public partial class NavigationView : System.Windows.Controls.Control, INavigati
         }
     }
 
-    /// <summary>Reattaches the menu and size handlers and refreshes the pane's visual state.</summary>
+    /// <summary>Lists the navigation items in a menu and under it.</summary>
+    /// <param name="list">The menu.</param>
+    /// <param name="found">Receives the items.</param>
+    private static void CollectItems(IEnumerable list, HashSet<INavigationViewItem> found)
+    {
+        foreach (var candidate in list)
+        {
+            if (candidate is not NavigationViewItem item)
+            {
+                continue;
+            }
+
+            _ = found.Add(item);
+            CollectItems(item.MenuItems, found);
+        }
+    }
+
+    /// <summary>Reads the menus again after items left them, and forgets everything that led to those items.</summary>
+    private void RefreshDestinations()
+    {
+        HashSet<INavigationViewItem> gone =
+        [
+            .. _pageIdOrTargetTagNavigationViewsDictionary.Values,
+            .. _pageTypeNavigationViewsDictionary.Values,
+        ];
+        HashSet<INavigationViewItem> present = [.. _createdItems];
+        CollectItems(MenuItems, present);
+        CollectItems(FooterMenuItems, present);
+        gone.ExceptWith(present);
+
+        _pageIdOrTargetTagNavigationViewsDictionary.Clear();
+        _pageTypeNavigationViewsDictionary.Clear();
+        AddItemsToDictionaries();
+        foreach (var item in _createdItems)
+        {
+            _ = _pageIdOrTargetTagNavigationViewsDictionary.TryAdd(item.Id, item);
+            _ = _pageTypeNavigationViewsDictionary.TryAdd(item.TargetPageType!, item);
+        }
+
+        if (gone.Count > 0)
+        {
+            Forget(gone);
+        }
+
+        UpdateAutoSuggestBoxSuggestions();
+    }
+
+    /// <summary>Removes items that left the menus from the breadcrumb path, the saved paths and the selection.</summary>
+    /// <param name="gone">The items.</param>
+    private void Forget(HashSet<INavigationViewItem> gone)
+    {
+        foreach (var item in gone)
+        {
+            _ = _complexNavigationStackHistory.Remove(item);
+            if (item is NavigationViewItem removed)
+            {
+                removed.SubMenuChanged = null;
+            }
+        }
+
+        foreach (var saved in _complexNavigationStackHistory.Values)
+        {
+            _ = saved.RemoveAll(path => Array.Exists(path, step => gone.Contains(step!)));
+        }
+
+        var first = 0;
+        while (first < _navigationStack.Count && !gone.Contains(_navigationStack[first]))
+        {
+            first++;
+        }
+
+        // Everything after a removed step was reached through it.
+        for (var i = _navigationStack.Count - 1; i >= first; i--)
+        {
+            _navigationStack[i].Deactivate(this);
+            _navigationStack.RemoveAt(i);
+        }
+
+        if (SelectedItem is null || !gone.Contains(SelectedItem))
+        {
+            return;
+        }
+
+        SelectedItem = null;
+        OnSelectionChanged();
+    }
+
+    /// <summary>Reattaches everything unloading removed and refreshes the pane's visual state.</summary>
     /// <param name="sender">The event sender.</param>
     /// <param name="e">The event arguments.</param>
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -514,6 +519,27 @@ public partial class NavigationView : System.Windows.Controls.Control, INavigati
             fmi.CollectionChanged += OnMenuItems_CollectionChanged;
         }
 
+        _navigationStack.CollectionChanged -= NavigationStackOnCollectionChanged;
+        _navigationStack.CollectionChanged += NavigationStackOnCollectionChanged;
+
+        // Unloading empties the destination lookups, so the menus are read again.
+        AddItemsToDictionaries();
+
+        if (AutoSuggestBox is { } autoSuggestBox)
+        {
+            autoSuggestBox.SuggestionChosen -= AutoSuggestBoxOnSuggestionChosen;
+            autoSuggestBox.SuggestionChosen += AutoSuggestBoxOnSuggestionChosen;
+            autoSuggestBox.QuerySubmitted -= AutoSuggestBoxOnQuerySubmitted;
+            autoSuggestBox.QuerySubmitted += AutoSuggestBoxOnQuerySubmitted;
+        }
+
+        if (BreadcrumbBar is { } breadcrumbBar)
+        {
+            breadcrumbBar.ItemClicked -= BreadcrumbBarOnItemClicked;
+            breadcrumbBar.ItemClicked += BreadcrumbBarOnItemClicked;
+        }
+
+        AttachTemplateButtons();
         UpdateVisualState((NavigationView)sender);
     }
 
@@ -558,33 +584,10 @@ public partial class NavigationView : System.Windows.Controls.Control, INavigati
     /// <param name="args">The submitted query text.</param>
     private void AutoSuggestBoxOnQuerySubmitted(object? sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
-        var suggestions = new List<string>();
-        var querySplit = args.QueryText.Split(' ');
-
-        foreach (var item in _autoSuggestBoxItems)
-        {
-            var isMatch = true;
-
-            foreach (var queryToken in querySplit)
-            {
-                if (item.IndexOf(queryToken, StringComparison.CurrentCultureIgnoreCase) < 0)
-                {
-                    isMatch = false;
-                }
-            }
-
-            if (isMatch)
-            {
-                suggestions.Add(item);
-            }
-        }
-
-        if (suggestions.Count == 0)
+        if (NavigationSuggestions.FindBest(_autoSuggestBoxItems, args.QueryText) is not { } element)
         {
             return;
         }
-
-        var element = suggestions[0];
 
         if (NavigateToMenuItemFromAutoSuggestBox(MenuItems, element))
         {
@@ -594,10 +597,9 @@ public partial class NavigationView : System.Windows.Controls.Control, INavigati
         _ = NavigateToMenuItemFromAutoSuggestBox(FooterMenuItems, element);
     }
 
-    /// <summary>Mirrors additions, removals, root replacement and resets in the breadcrumb list.</summary>
+    /// <summary>Mirrors additions, removals and root replacement in the breadcrumb list.</summary>
     /// <param name="sender">The active path collection.</param>
-    /// <param name="e">The change to mirror. Moving an item is ignored.</param>
-    /// <exception cref="ArgumentOutOfRangeException">The collection notification has an unknown action.</exception>
+    /// <param name="e">The change to mirror.</param>
     [DebuggerStepThrough]
     private void NavigationStackOnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
@@ -613,23 +615,7 @@ public partial class NavigationView : System.Windows.Controls.Control, INavigati
             return;
         }
 
-        if (e.Action == NotifyCollectionChangedAction.Replace)
-        {
-            _breadcrumbBarItems[0] = new((INavigationViewItem)e.NewItems![0]!);
-            return;
-        }
-
-        if (e.Action == NotifyCollectionChangedAction.Move)
-        {
-            return;
-        }
-
-        if (e.Action == NotifyCollectionChangedAction.Reset)
-        {
-            _breadcrumbBarItems.Clear();
-            return;
-        }
-
-        throw new ArgumentOutOfRangeException();
+        // The path is never reordered or cleared, so the change left is a new first step.
+        _breadcrumbBarItems[0] = new((INavigationViewItem)e.NewItems![0]!);
     }
 }

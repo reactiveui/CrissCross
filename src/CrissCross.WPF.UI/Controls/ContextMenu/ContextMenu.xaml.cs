@@ -16,7 +16,7 @@ namespace CrissCross.WPF.UI.Styles.Controls;
 /// WPF creates these menus using an internal type. The dictionary looks up that type at runtime because XAML cannot name it.
 /// Based on the approach at https://stackoverflow.com/a/56736232/9759874.
 /// </remarks>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public partial class ContextMenu : ResourceDictionary
 {
     /// <summary>Initializes a new instance of the <see cref="ContextMenu"/> class.</summary>
@@ -27,27 +27,24 @@ public partial class ContextMenu : ResourceDictionary
         _ = Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(OnResourceDictionaryLoaded));
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
-    /// <summary>Looks for the editor context menu type in WPF's application assembly.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void OnResourceDictionaryLoaded() => AddEditorContextMenuDefaultStyle(typeof(Application).Assembly);
-
     /// <summary>Adds the editor menu style only when both the internal type and the base style are available.</summary>
+    /// <param name="dictionary">The dictionary holding the base style.</param>
     /// <param name="currentAssembly">The WPF assembly to search for the internal editor context menu type.</param>
-    private void AddEditorContextMenuDefaultStyle(Assembly currentAssembly)
+    internal static void AddEditorContextMenuDefaultStyle(ResourceDictionary dictionary, Assembly currentAssembly)
     {
         var editorContextMenuType = Type.GetType(
             $"System.Windows.Documents.TextEditorContextMenu+EditorContextMenu, {currentAssembly}");
 
-        if (editorContextMenuType is null || this["UiContextMenu"] is not Style contextMenuStyle)
+        if (editorContextMenuType is null || dictionary["UiContextMenu"] is not Style contextMenuStyle)
         {
             return;
         }
 
         var editorContextMenuStyle = new Style(editorContextMenuType, contextMenuStyle);
-        Add(editorContextMenuType, editorContextMenuStyle);
+        dictionary.Add(editorContextMenuType, editorContextMenuStyle);
     }
+
+    /// <summary>Looks for the editor context menu type in WPF's application assembly.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnResourceDictionaryLoaded() => AddEditorContextMenuDefaultStyle(this, typeof(Application).Assembly);
 }

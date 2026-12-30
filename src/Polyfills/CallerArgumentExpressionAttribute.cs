@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+#if !NET
 namespace System.Runtime.CompilerServices;
 
 /// <summary>Indicates that a parameter captures the expression passed for another parameter.</summary>
@@ -12,3 +13,4 @@ internal sealed class CallerArgumentExpressionAttribute(string parameterName) : 
     /// <summary>Gets the source parameter name.</summary>
     public string ParameterName { get; } = parameterName;
 }
+#endif

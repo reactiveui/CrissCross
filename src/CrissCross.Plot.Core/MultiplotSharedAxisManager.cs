@@ -18,31 +18,13 @@ public class MultiplotSharedAxisManager : IMultiplotPreRenderAction
 
     /// <summary>Links horizontal axis limits across the given plots.</summary>
     /// <param name="plots">The plots to synchronize horizontally.</param>
-    public void ShareX(IEnumerable<Plot> plots)
-    {
-        Plot[] linked = [.. plots];
-        _plotsWithSharedX = linked;
-
-        // reset remembered axis limits to force realignment on the next render
-        foreach (var plot in linked)
-        {
-            plot.RenderManager.ForgetLastRender();
-        }
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void ShareX(IEnumerable<Plot> plots) => _plotsWithSharedX = Link(plots);
 
     /// <summary>Links vertical axis limits across the given plots.</summary>
     /// <param name="plots">The plots to synchronize vertically.</param>
-    public void ShareY(IEnumerable<Plot> plots)
-    {
-        Plot[] linked = [.. plots];
-        _plotsWithSharedY = linked;
-
-        // reset remembered axis limits to force realignment on the next render
-        foreach (var plot in linked)
-        {
-            plot.RenderManager.ForgetLastRender();
-        }
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void ShareY(IEnumerable<Plot> plots) => _plotsWithSharedY = Link(plots);
 
     /// <summary>Updates the linked plots to match the first plot with changed limits.</summary>
     public void UpdateSharedPlotAxisLimits()
@@ -73,6 +55,20 @@ public class MultiplotSharedAxisManager : IMultiplotPreRenderAction
     /// <summary>Synchronizes linked limits before rendering.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Invoke() => UpdateSharedPlotAxisLimits();
+
+    /// <summary>Copies the plots to link, and makes each forget its last render so the next render lines them up.</summary>
+    /// <param name="plots">The plots.</param>
+    /// <returns>The copy.</returns>
+    internal static Plot[] Link(IEnumerable<Plot> plots)
+    {
+        Plot[] linked = [.. plots];
+        foreach (var plot in linked)
+        {
+            plot.RenderManager.ForgetLastRender();
+        }
+
+        return linked;
+    }
 
     /// <summary>Finds the first plot whose horizontal limits changed.</summary>
     /// <returns>The plot with changed limits, or <see langword="null"/> when none changed.</returns>

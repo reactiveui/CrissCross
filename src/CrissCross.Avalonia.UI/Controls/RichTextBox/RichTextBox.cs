@@ -132,6 +132,10 @@ public partial class RichTextBox : TemplatedControl
     public static readonly StyledProperty<long> MaxDroppedTextFileBytesProperty =
         AvaloniaProperty.Register<RichTextBox, long>(nameof(MaxDroppedTextFileBytes), 1_048_576);
 
+    /// <summary>Identifies the <see cref="ResourceLimits"/> property.</summary>
+    public static readonly StyledProperty<ControlResourceLimits?> ResourceLimitsProperty =
+        AvaloniaProperty.Register<RichTextBox, ControlResourceLimits?>(nameof(ResourceLimits));
+
     /// <summary>Identifies the <see cref="SelectionStart"/> property.</summary>
     public static readonly StyledProperty<int> SelectionStartProperty = AvaloniaProperty.Register<
         RichTextBox,
@@ -168,18 +172,6 @@ public partial class RichTextBox : TemplatedControl
             nameof(FormattingApplied),
             RoutingStrategies.Bubble);
 
-    /// <summary>The estimated character width as a fraction of the font size.</summary>
-    private const double CharacterWidthFontScale = 0.6D;
-
-    /// <summary>The estimated character width to use when the font size is not above 0.</summary>
-    private const double DefaultCharacterWidth = 8.4D;
-
-    /// <summary>The estimated line height as a multiple of the font size.</summary>
-    private const double LineHeightFontScale = 1.4D;
-
-    /// <summary>The estimated line height to use when the font size is not above 0.</summary>
-    private const double DefaultLineHeight = 19.6D;
-
     /// <summary>The small font size offered by the context menu.</summary>
     private const double SmallFontSize = 12D;
 
@@ -201,11 +193,8 @@ public partial class RichTextBox : TemplatedControl
     /// <summary>The action to run when each tracked property changes.</summary>
     private readonly Dictionary<AvaloniaProperty, Action> _propertyChangedHandlers;
 
-    /// <summary>The saved states that undo can restore.</summary>
-    private readonly Stack<RichTextHistoryEntry> _undoStack = new();
-
-    /// <summary>The saved states that redo can restore.</summary>
-    private readonly Stack<RichTextHistoryEntry> _redoStack = new();
+    /// <summary>The saved states that undo and redo can restore.</summary>
+    private readonly RichTextHistory _history = new();
 
     /// <summary>The in-memory clipboard used when no other clipboard is available.</summary>
     private readonly IRichTextClipboardAdapter _defaultClipboardAdapter =
@@ -216,6 +205,9 @@ public partial class RichTextBox : TemplatedControl
 
     /// <summary>The view from the control template that shows formatted content.</summary>
     private FormattedTextPresenter? _formattedPresenter;
+
+    /// <summary>Whether the document changed while the formatted view was hidden, so that it must be built before it is shown.</summary>
+    private bool _isFormattedViewStale;
 
     /// <summary>Scroll host for formatted display and image overlays.</summary>
     private global::Avalonia.Controls.ScrollViewer? _displayScrollViewer;
@@ -261,8 +253,10 @@ public partial class RichTextBox : TemplatedControl
         ClearFormattingCommand = new RichTextCommand(
             _ => ClearFormattingCore(),
             _ => !IsReadOnlyInternal && IsFormattingEnabled && (HasAnyFormatting() || _typingStyles.Count > 0));
+
+        // The command runs only when its predicate has seen a name.
         SetFontFamilyCommand = new RichTextCommand(
-            parameter => SetSelectionFontFamily(parameter?.ToString() ?? string.Empty),
+            parameter => SetSelectionFontFamily(parameter!.ToString()!),
             parameter => CanApplyFormatting && !string.IsNullOrWhiteSpace(parameter?.ToString()));
         SetFontSizeCommand = new RichTextCommand(
             parameter =>

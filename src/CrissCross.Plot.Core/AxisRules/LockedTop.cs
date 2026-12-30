@@ -4,23 +4,19 @@
 namespace CrissCross.Plot.AxisRules;
 
 /// <summary>Locks the maximum coordinate of a vertical axis.</summary>
-/// <param name="yAxis">The vertical axis to constrain.</param>
-/// <param name="yMax">The fixed maximum coordinate.</param>
+/// <param name="verticalAxis">The vertical axis to constrain.</param>
+/// <param name="maximumY">The fixed maximum coordinate.</param>
 [System.Diagnostics.DebuggerDisplay("LockedTop: {YAxis}")]
-[System.Diagnostics.CodeAnalysis.SuppressMessage(
-    "StyleSharp",
-    "SST1305",
-    Justification = "The constructor parameter names are retained for existing named-argument callers.")]
-public class LockedTop(IYAxis yAxis, double yMax) : IAxisRule
+public class LockedTop(IYAxis verticalAxis, double maximumY) : IAxisRule
 {
     /// <summary>The fixed maximum coordinate.</summary>
-    private readonly double _maximumCoordinate = yMax;
+    private readonly double _maximumCoordinate = maximumY;
 
     /// <summary>Gets the vertical axis constrained by this rule.</summary>
-    public IYAxis YAxis { get; } = yAxis;
+    public IYAxis YAxis { get; } = verticalAxis;
 
     /// <summary>Applies this rule by setting the vertical axis maximum.</summary>
     /// <param name="rp">The render pack containing the plot state.</param>
     /// <param name="beforeLayout">Whether the rule runs before layout.</param>
-    public void Apply(RenderPack rp, bool beforeLayout) => YAxis.Range.Max = _maximumCoordinate;
+    public void Apply(RenderPack rp, bool beforeLayout) => YAxis.Max = _maximumCoordinate;
 }

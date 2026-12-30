@@ -37,7 +37,7 @@ public partial class LiveChart
         var sourceArray = sources as IReactivePlotSource[] ?? CopyReactivePlotSources(sources);
         ConfigureReactivePlotXAxis(sourceArray);
         ViewModel.HideAllYAxis();
-        ReactivePlotBindingOptions options = new()
+        var options = ReactivePlotBindingOptions.Default with
         {
             UiScheduler = new MauiDispatcherSequencer(Dispatcher),
             MaxAxisCount = Math.Max(1, ViewModel.YAxisList.Count),
@@ -94,9 +94,16 @@ public partial class LiveChart
         CompleteDataChange();
     }
 
-    /// <summary>Shows the streams in <see cref="ScatterObservablesWithTimeStamp"/>.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void ChangeScatterObserver() => ChangeScatterObserver(new(ScatterObservablesWithTimeStamp));
+    /// <summary>Shows the streams in <see cref="ScatterObservablesWithTimeStamp"/>, if there are any.</summary>
+    private void ChangeScatterObserver()
+    {
+        if (ScatterObservablesWithTimeStamp is not { } data)
+        {
+            return;
+        }
+
+        ChangeScatterObserver(new(data));
+    }
 
     /// <summary>Resets the chart controls, shows the supplied observable signal streams and watches the crosshair setting.</summary>
     /// <param name="input">The signal streams to show.</param>
@@ -105,14 +112,20 @@ public partial class LiveChart
         ResetChartControls();
         ViewModel.InitializeSignalPlotLines(input.Data);
         CompleteDataChange();
-        _crosshairDisposable = this
-            .WhenAnyValue(static x => x.ViewModel.CrossHairEnabled)
-            .Subscribe(ApplyCrosshairVisibility);
+        var crossHairEnabled = this.WhenAnyValue(static x => x.ViewModel.CrossHairEnabled);
+        _crosshairDisposable = crossHairEnabled.Subscribe(ApplyCrosshairVisibility);
     }
 
-    /// <summary>Shows the streams in <see cref="SignalObservablesWithTimeStamp"/>.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void ChangeSignalObserver() => ChangeSignalObserver(new(SignalObservablesWithTimeStamp));
+    /// <summary>Shows the streams in <see cref="SignalObservablesWithTimeStamp"/>, if there are any.</summary>
+    private void ChangeSignalObserver()
+    {
+        if (SignalObservablesWithTimeStamp is not { } data)
+        {
+            return;
+        }
+
+        ChangeSignalObserver(new(data));
+    }
 
     /// <summary>Resets the chart controls and shows the supplied data logger streams.</summary>
     /// <param name="input">The data logger streams to show.</param>
@@ -123,9 +136,16 @@ public partial class LiveChart
         CompleteDataChange();
     }
 
-    /// <summary>Shows the streams in <see cref="DataLoggerObservablesWithPoints"/>.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void ChangeDataLoggerObserver() => ChangeDataLoggerObserver(new(DataLoggerObservablesWithPoints));
+    /// <summary>Shows the streams in <see cref="DataLoggerObservablesWithPoints"/>, if there are any.</summary>
+    private void ChangeDataLoggerObserver()
+    {
+        if (DataLoggerObservablesWithPoints is not { } data)
+        {
+            return;
+        }
+
+        ChangeDataLoggerObserver(new(data));
+    }
 
     /// <summary>Resets the chart controls and shows the supplied time-stamped signal data.</summary>
     /// <param name="input">The signal data to show.</param>
@@ -136,19 +156,27 @@ public partial class LiveChart
         CompleteDataChange();
     }
 
-    /// <summary>Shows the data in <see cref="DataWithTimeStamp"/>.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void ChangeSignalData() => ChangeSignalData(new(DataWithTimeStamp));
+    /// <summary>Shows the data in <see cref="DataWithTimeStamp"/>, if both of its lists are set.</summary>
+    private void ChangeSignalData()
+    {
+        var data = DataWithTimeStamp;
+        if (data.Y is null || data.X is null)
+        {
+            return;
+        }
+
+        ChangeSignalData(new(data));
+    }
 
     /// <summary>Shows one set of XY signal points.</summary>
     /// <param name="input">The signal points to show.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void ChangeSignalDataWithPoints(SignalXYPoints input) => ChangeSignalDataWithPoints(((string? Name, IList<double>? Y, IList<double> X, int Axis)[])[input.Data]);
+    private void ChangeSignalDataWithPoints(SignalXYPoints input) => ChangeSignalDataWithPoints((PlotSeriesPoints[])[input.Data]);
 
     /// <summary>Resets the chart controls, shows the sets of signal points and rebuilds the control menu.</summary>
     /// <param name="data">The sets of signal points.</param>
     private void ChangeSignalDataWithPoints(
-        IEnumerable<(string? Name, IList<double>? Value, IList<double> DateTime, int Axis)> data)
+        IEnumerable<PlotSeriesPoints> data)
     {
         ResetChartControls();
         ViewModel.InitializeLinesForSignalPoints(data);
@@ -156,18 +184,33 @@ public partial class LiveChart
         CompleteDataChange();
     }
 
-    /// <summary>Shows the set of points in <see cref="SignalWithPoints"/>.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void ChangeSignalDataWithPoints() => ChangeSignalDataWithPoints(((string? Name, IList<double>? Y, IList<double> X, int Axis)[])[SignalWithPoints]);
+    /// <summary>Shows the set of points in <see cref="SignalWithPoints"/>, if both of its lists are set.</summary>
+    private void ChangeSignalDataWithPoints()
+    {
+        var data = SignalWithPoints;
+        if (data.Y is null || data.X is null)
+        {
+            return;
+        }
+
+        ChangeSignalDataWithPoints(new SignalXYPoints(data));
+    }
 
     /// <summary>Shows several sets of XY signal points.</summary>
     /// <param name="input">The sets of points to show.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void ChangeSignalsDataWithPoints(SignalXYEnumPoints input) => ChangeSignalDataWithPoints(input.Data);
 
-    /// <summary>Shows the sets of points in <see cref="SignalsWithPoints"/>.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void ChangeSignalsDataWithPoints() => ChangeSignalsDataWithPoints(new(SignalsWithPoints));
+    /// <summary>Shows the sets of points in <see cref="SignalsWithPoints"/>, if there are any.</summary>
+    private void ChangeSignalsDataWithPoints()
+    {
+        if (SignalsWithPoints is not { } data)
+        {
+            return;
+        }
+
+        ChangeSignalsDataWithPoints(new(data));
+    }
 
     /// <summary>Resets the chart controls and shows the supplied streams as streamer plot lines.</summary>
     /// <param name="input">The point streams to show.</param>
@@ -181,9 +224,16 @@ public partial class LiveChart
         CompleteDataChange();
     }
 
-    /// <summary>Shows the streams in <see cref="SignalObservablesWithPoints"/> as streamer plot lines.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void ChangeSignalDataObserverWithPoints() => ChangeSignalDataObserverWithPoints(new(SignalObservablesWithPoints));
+    /// <summary>Shows the streams in <see cref="SignalObservablesWithPoints"/> as streamer plot lines, if there are any.</summary>
+    private void ChangeSignalDataObserverWithPoints()
+    {
+        if (SignalObservablesWithPoints is not { } data)
+        {
+            return;
+        }
+
+        ChangeSignalDataObserverWithPoints(new(data));
+    }
 
     /// <summary>Resets the chart controls, adds the supplied scatter points and rebuilds the control menu.</summary>
     /// <param name="input">The scatter points to show.</param>
@@ -195,9 +245,17 @@ public partial class LiveChart
         CompleteDataChange();
     }
 
-    /// <summary>Adds the points in <see cref="ScatterWithPoints"/>.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void ChangeScatterDataWithPoints() => ChangeScatterDataWithPoints(new(ScatterWithPoints));
+    /// <summary>Adds the points in <see cref="ScatterWithPoints"/>, if both of its lists are set.</summary>
+    private void ChangeScatterDataWithPoints()
+    {
+        var data = ScatterWithPoints;
+        if (data.X is null || data.Y is null)
+        {
+            return;
+        }
+
+        ChangeScatterDataWithPoints(new(data));
+    }
 
     /// <summary>Updates crosshair visibility for every active plot line.</summary>
     /// <param name="isVisible">A value indicating whether crosshairs are visible.</param>

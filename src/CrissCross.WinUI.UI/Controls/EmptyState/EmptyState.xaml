@@ -10,7 +10,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="controls:EmptyState">
-          <StackPanel
+          <StackPanel x:DataType="controls:EmptyState"
             MaxWidth="480"
             Margin="24"
             HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"

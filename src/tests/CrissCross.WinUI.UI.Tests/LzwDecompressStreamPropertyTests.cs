@@ -18,7 +18,7 @@ namespace CrissCross.WinUI.UI.Tests;
 public sealed class LzwDecompressStreamPropertyTests
 {
     /// <summary>The smallest code size of a GIF.</summary>
-    private const int MinimumCodeSize = 2;
+    private const int MinimumCodeSize = 1;
 
     /// <summary>The largest code size of a GIF.</summary>
     private const int MaximumCodeSize = 8;
@@ -36,7 +36,7 @@ public sealed class LzwDecompressStreamPropertyTests
     {
         var inputs = Gen.Int[MinimumCodeSize, MaximumCodeSize]
             .SelectMany(static size => Gen.Int[1, size].SelectMany(bits => Gen.Byte[0, (byte)((1 << bits) - 1)].Array[0, MaximumLength]
-                .Select(data => (Data: data, Size: size))));
+                .Select(data => new DataAndSize(data, size))));
         var count = 0;
 
         inputs.Sample(
@@ -59,7 +59,7 @@ public sealed class LzwDecompressStreamPropertyTests
     [Test]
     public async Task Read_AcceptsAnyBytes()
     {
-        var inputs = Gen.Select(Gen.Byte.Array[0, MaximumLength], Gen.Int[MinimumCodeSize, MaximumCodeSize]);
+        var inputs = Gen.Select(Gen.Byte.Array[0, MaximumLength], Gen.Int[MinimumCodeSize, MaximumCodeSize], Drawn.Of);
         var count = 0;
 
         inputs.Sample(

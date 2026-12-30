@@ -168,7 +168,7 @@
               </VisualStateGroup>
             </VisualStateManager.VisualStateGroups>
             <Grid
-              MinWidth="{Binding TemplateSettings.MinViewWidth, RelativeSource={RelativeSource TemplatedParent}}"
+              MinWidth="{Binding Path=TemplateSettings.MinViewWidth, RelativeSource={RelativeSource TemplatedParent}}"
               Margin="12"
               HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
               VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
@@ -192,11 +192,11 @@
                   Appearance="Secondary"
                   Background="Transparent"
                   BorderBrush="Transparent"
-                  Content="{Binding TemplateSettings.HeaderText, RelativeSource={RelativeSource TemplatedParent}}"
+                  Content="{Binding Path=TemplateSettings.HeaderText, RelativeSource={RelativeSource TemplatedParent}}"
                   FontSize="14"
                   FontWeight="Bold"
                   Foreground="{ThemeResource CalendarViewForeground}"
-                  IsEnabled="{Binding TemplateSettings.HasMoreViews, RelativeSource={RelativeSource TemplatedParent}}"
+                  IsEnabled="{Binding Path=TemplateSettings.HasMoreViews, RelativeSource={RelativeSource TemplatedParent}}"
                 />
                 <controls:Button
                   x:Name="PreviousButton"
@@ -212,7 +212,7 @@
                   Background="Transparent"
                   BorderBrush="Transparent"
                   Foreground="{ThemeResource CalendarViewButtonForeground}"
-                  IsEnabled="{Binding TemplateSettings.HasMoreContentBefore, RelativeSource={RelativeSource TemplatedParent}}"
+                  IsEnabled="{Binding Path=TemplateSettings.HasMoreContentBefore, RelativeSource={RelativeSource TemplatedParent}}"
                 >
                   <controls:Button.Icon>
                     <controls:SymbolIcon Filled="True" FontSize="26" Symbol="CaretUp20" />
@@ -232,7 +232,7 @@
                   Background="Transparent"
                   BorderBrush="Transparent"
                   Foreground="{ThemeResource CalendarViewButtonForeground}"
-                  IsEnabled="{Binding TemplateSettings.HasMoreContentAfter, RelativeSource={RelativeSource TemplatedParent}}"
+                  IsEnabled="{Binding Path=TemplateSettings.HasMoreContentAfter, RelativeSource={RelativeSource TemplatedParent}}"
                 >
                   <controls:Button.Icon>
                     <controls:SymbolIcon Filled="True" FontSize="26" Symbol="CaretDown20" />
@@ -241,14 +241,14 @@
               </Grid>
               <Grid x:Name="Views" Grid.Row="1">
                 <Grid.Clip>
-                  <RectangleGeometry Rect="{Binding TemplateSettings.ClipRect, RelativeSource={RelativeSource TemplatedParent}}" />
+                  <RectangleGeometry Rect="{Binding Path=TemplateSettings.ClipRect, RelativeSource={RelativeSource TemplatedParent}}" />
                 </Grid.Clip>
                 <Border x:Name="BackgroundLayer">
                   <Border.RenderTransform>
                     <ScaleTransform
                       x:Name="BackgroundTransform"
-                      CenterX="{Binding TemplateSettings.CenterX, RelativeSource={RelativeSource TemplatedParent}}"
-                      CenterY="{Binding TemplateSettings.CenterY, RelativeSource={RelativeSource TemplatedParent}}"
+                      CenterX="{Binding Path=TemplateSettings.CenterX, RelativeSource={RelativeSource TemplatedParent}}"
+                      CenterY="{Binding Path=TemplateSettings.CenterY, RelativeSource={RelativeSource TemplatedParent}}"
                     />
                   </Border.RenderTransform>
                 </Border>
@@ -260,8 +260,8 @@
                   <Grid.RenderTransform>
                     <ScaleTransform
                       x:Name="MonthViewTransform"
-                      CenterX="{Binding TemplateSettings.CenterX, RelativeSource={RelativeSource TemplatedParent}}"
-                      CenterY="{Binding TemplateSettings.CenterY, RelativeSource={RelativeSource TemplatedParent}}"
+                      CenterX="{Binding Path=TemplateSettings.CenterX, RelativeSource={RelativeSource TemplatedParent}}"
+                      CenterY="{Binding Path=TemplateSettings.CenterY, RelativeSource={RelativeSource TemplatedParent}}"
                     />
                   </Grid.RenderTransform>
                   <Grid x:Name="WeekDayNames">
@@ -278,43 +278,43 @@
                       x:Name="WeekDay1"
                       Grid.Column="0"
                       Style="{StaticResource CalendarWeekDayTextStyle}"
-                      Text="{Binding TemplateSettings.WeekDay1, RelativeSource={RelativeSource TemplatedParent}}"
+                      Text="{Binding Path=TemplateSettings.WeekDay1, RelativeSource={RelativeSource TemplatedParent}}"
                     />
                     <TextBlock
                       x:Name="WeekDay2"
                       Grid.Column="1"
                       Style="{StaticResource CalendarWeekDayTextStyle}"
-                      Text="{Binding TemplateSettings.WeekDay2, RelativeSource={RelativeSource TemplatedParent}}"
+                      Text="{Binding Path=TemplateSettings.WeekDay2, RelativeSource={RelativeSource TemplatedParent}}"
                     />
                     <TextBlock
                       x:Name="WeekDay3"
                       Grid.Column="2"
                       Style="{StaticResource CalendarWeekDayTextStyle}"
-                      Text="{Binding TemplateSettings.WeekDay3, RelativeSource={RelativeSource TemplatedParent}}"
+                      Text="{Binding Path=TemplateSettings.WeekDay3, RelativeSource={RelativeSource TemplatedParent}}"
                     />
                     <TextBlock
                       x:Name="WeekDay4"
                       Grid.Column="3"
                       Style="{StaticResource CalendarWeekDayTextStyle}"
-                      Text="{Binding TemplateSettings.WeekDay4, RelativeSource={RelativeSource TemplatedParent}}"
+                      Text="{Binding Path=TemplateSettings.WeekDay4, RelativeSource={RelativeSource TemplatedParent}}"
                     />
                     <TextBlock
                       x:Name="WeekDay5"
                       Grid.Column="4"
                       Style="{StaticResource CalendarWeekDayTextStyle}"
-                      Text="{Binding TemplateSettings.WeekDay5, RelativeSource={RelativeSource TemplatedParent}}"
+                      Text="{Binding Path=TemplateSettings.WeekDay5, RelativeSource={RelativeSource TemplatedParent}}"
                     />
                     <TextBlock
                       x:Name="WeekDay6"
                       Grid.Column="5"
                       Style="{StaticResource CalendarWeekDayTextStyle}"
-                      Text="{Binding TemplateSettings.WeekDay6, RelativeSource={RelativeSource TemplatedParent}}"
+                      Text="{Binding Path=TemplateSettings.WeekDay6, RelativeSource={RelativeSource TemplatedParent}}"
                     />
                     <TextBlock
                       x:Name="WeekDay7"
                       Grid.Column="6"
                       Style="{StaticResource CalendarWeekDayTextStyle}"
-                      Text="{Binding TemplateSettings.WeekDay7, RelativeSource={RelativeSource TemplatedParent}}"
+                      Text="{Binding Path=TemplateSettings.WeekDay7, RelativeSource={RelativeSource TemplatedParent}}"
                     />
                   </Grid>
                   <ScrollViewer x:Name="MonthViewScrollViewer" Grid.Row="1" Style="{StaticResource CalendarScrollViewerStyle}">
@@ -330,8 +330,8 @@
                   <ScrollViewer.RenderTransform>
                     <ScaleTransform
                       x:Name="YearViewTransform"
-                      CenterX="{Binding TemplateSettings.CenterX, RelativeSource={RelativeSource TemplatedParent}}"
-                      CenterY="{Binding TemplateSettings.CenterY, RelativeSource={RelativeSource TemplatedParent}}"
+                      CenterX="{Binding Path=TemplateSettings.CenterX, RelativeSource={RelativeSource TemplatedParent}}"
+                      CenterY="{Binding Path=TemplateSettings.CenterY, RelativeSource={RelativeSource TemplatedParent}}"
                     />
                   </ScrollViewer.RenderTransform>
                   <CalendarPanel x:Name="YearViewPanel" />
@@ -345,8 +345,8 @@
                   <ScrollViewer.RenderTransform>
                     <ScaleTransform
                       x:Name="DecadeViewTransform"
-                      CenterX="{Binding TemplateSettings.CenterX, RelativeSource={RelativeSource TemplatedParent}}"
-                      CenterY="{Binding TemplateSettings.CenterY, RelativeSource={RelativeSource TemplatedParent}}"
+                      CenterX="{Binding Path=TemplateSettings.CenterX, RelativeSource={RelativeSource TemplatedParent}}"
+                      CenterY="{Binding Path=TemplateSettings.CenterY, RelativeSource={RelativeSource TemplatedParent}}"
                     />
                   </ScrollViewer.RenderTransform>
                   <CalendarPanel x:Name="DecadeViewPanel" />

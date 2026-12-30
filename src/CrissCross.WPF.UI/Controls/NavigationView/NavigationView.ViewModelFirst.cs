@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Collections;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Windows.Threading;
 
@@ -14,18 +16,16 @@ namespace CrissCross.WPF.UI.Controls;
 /// <summary>Highlights matching menu items after navigation through a CrissCross host.</summary>
 public partial class NavigationView : IUseHostedNavigation, IDisposable
 {
-    /// <summary>Prevents multiple calls from disposing the navigation resources twice.</summary>
-    private int _disposed;
+    /// <summary>Gets the children of a menu item.</summary>
+    /// <param name="items">The list the item reports, which another implementation may leave unset.</param>
+    /// <returns>The children.</returns>
+    internal static IEnumerable ChildrenOf(IList? items) => items ?? Array.Empty<object>();
 
-    /// <summary>Tracks whether the view model selection handler has been installed.</summary>
-    private CompositeDisposable? _viewModelNavigationSubscriptions;
-
-    /// <summary>Releases the disposable resources owned by the navigation view.</summary>
-    public void Dispose()
-    {
-        Dispose(true);
-        GC.SuppressFinalize(this);
-    }
+    /// <summary>Gets the view model a page shows.</summary>
+    /// <param name="page">The page navigated to.</param>
+    /// <returns>Its data context, or <see langword="null"/>.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal static object? ViewModelOf(object? page) => (page as FrameworkElement)?.DataContext;
 
     /// <summary>Marks the view disposed and releases managed navigation resources when requested.</summary>
     /// <param name="disposing">True to release managed resources; otherwise, false.</param>
@@ -41,41 +41,34 @@ public partial class NavigationView : IUseHostedNavigation, IDisposable
             return;
         }
 
-        _viewModelNavigationSubscriptions?.Dispose();
-        _viewModelNavigationSubscriptions = null;
+        _state.ViewModelNavigationSubscriptions?.Dispose();
+        _state = _state with { ViewModelNavigationSubscriptions = null };
     }
 
     /// <summary>Installs a navigation handler that schedules menu selection from the page's view model type.</summary>
     private void EnsureViewModelFirstWiring()
     {
-        if (_viewModelNavigationSubscriptions is not null)
+        if (_state.ViewModelNavigationSubscriptions is not null)
         {
             return;
         }
 
-        _viewModelNavigationSubscriptions = [];
+        _state = _state with { ViewModelNavigationSubscriptions = [] };
 
-        // Hook into existing Navigated event; rely on DataContext/ViewModel assignment.
-        Navigated += (_, __) =>
+        // The content frame navigates later, so the new page comes from the event and not from the presenter.
+        // Its data context is read later too, because it is assigned after the event.
+        Navigated += (_, args) =>
         {
-            object? currentContent = null;
-            try
-            {
-                currentContent = NavigationViewContentPresenter?.Content;
-            }
-            catch (Exception exception)
-            {
-                Debug.WriteLine(exception);
-            }
-
-            var vm = (currentContent as FrameworkElement)?.DataContext;
-            if (vm is null || !HasAnyViewModelTargets())
-            {
-                return;
-            }
-
-            var viewModelType = vm.GetType();
-            _ = Dispatcher.BeginInvoke(() => ActivateItemForViewModel(viewModelType), DispatcherPriority.Background);
+            var page = args.Page;
+            _ = Dispatcher.BeginInvoke(
+                () =>
+                {
+                    if (ViewModelOf(page) is { } viewModel)
+                    {
+                        ActivateItemForViewModel(viewModel.GetType());
+                    }
+                },
+                DispatcherPriority.Background);
         };
     }
 
@@ -123,4 +116,10 @@ public partial class NavigationView : IUseHostedNavigation, IDisposable
         SelectedItem = match;
         OnSelectionChanged();
     }
+
+    /// <summary>Walks both menu trees.</summary>
+    /// <returns>All main and footer navigation items, including descendants, with the main menu first.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private IEnumerable<INavigationViewItem> EnumerateAllItems() =>
+        MenuTree.Walk<INavigationViewItem>(MenuItems, FooterMenuItems, static item => ChildrenOf(item.MenuItems));
 }

@@ -5,7 +5,7 @@ namespace CrissCross.Plot;
 
 /// <summary>Represents a labeled, colored slice in a pie chart.</summary>
 [System.Diagnostics.DebuggerDisplay("PieSlice: {Label}")]
-public class PieSlice : LabelStyleProperties, IHasLegendText, IHasLabel
+public partial class PieSlice : IHasLabel, IHasLegendText
 {
     /// <summary>Initializes a new instance of the <see cref="PieSlice"/> class. The value is zero, the color is the default color and the label is empty.</summary>
     public PieSlice()
@@ -45,7 +45,7 @@ public class PieSlice : LabelStyleProperties, IHasLegendText, IHasLabel
     public FillStyle Fill { get; set; } = new();
 
     /// <summary>Gets or sets the text style of the label. By default the label is aligned to its middle center.</summary>
-    public sealed override LabelStyle LabelStyle { get; set; } = new() { Alignment = Alignment.MiddleCenter };
+    public LabelStyle LabelStyle { get; set; } = new() { Alignment = Alignment.MiddleCenter };
 
     /// <summary>Gets or sets the slice fill color.</summary>
     public Color FillColor { get => Fill.Color; set => Fill.Color = value; }

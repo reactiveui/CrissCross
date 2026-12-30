@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
 using Point = System.Windows.Point;
 using Size = System.Windows.Size;
 
@@ -22,11 +23,9 @@ namespace CrissCross.WPF.UI.Controls;
 ///     Visibility="Visible" /&gt;
 /// </code>
 /// </example>
+[DebuggerDisplay("{ToString(),nq}")]
 public partial class Arc : System.Windows.Shapes.Shape
 {
-    /// <summary>The single layout child, created when the arc first needs it.</summary>
-    private System.Windows.Controls.Viewbox? _rootLayout;
-
     /// <summary>Initializes static members of the <see cref="Arc"/> class.</summary>
     static Arc() =>
         StrokeStartLineCapProperty.OverrideMetadata(
@@ -46,7 +45,7 @@ public partial class Arc : System.Windows.Shapes.Shape
             return;
         }
 
-        control.IsLargeArc = Math.Abs(control.EndAngle - control.StartAngle) > DegreesInHalfCircle;
+        control.IsLargeArc = ArcPoints.IsLarge(control.StartAngle, control.EndAngle);
         control.InvalidateVisual();
     }
 
@@ -85,38 +84,13 @@ public partial class Arc : System.Windows.Shapes.Shape
     /// <remarks><see href="https://stackoverflow.com/a/36756365/13224348">Based on Mark Feldman's implementation.</see></remarks>
     protected Point PointAtAngle(double angle)
     {
-        if (SweepDirection == SweepDirection.Counterclockwise)
-        {
-            angle += DegreesInRightAngle;
-            angle %= DegreesInFullCircle;
-            if (angle < 0)
-            {
-                angle += DegreesInFullCircle;
-            }
+        var (x, y) = ArcPoints.At(
+            angle,
+            SweepDirection == SweepDirection.Counterclockwise,
+            (RenderSize.Width - StrokeThickness) / RadiusDivisor,
+            (RenderSize.Height - StrokeThickness) / RadiusDivisor);
 
-            var radAngle = angle * (Math.PI / DegreesInHalfCircle);
-            var horizontalRadius = (RenderSize.Width - StrokeThickness) / RadiusDivisor;
-            var verticalRadius = (RenderSize.Height - StrokeThickness) / RadiusDivisor;
-
-            return new(
-                horizontalRadius + (horizontalRadius * Math.Cos(radAngle)),
-                verticalRadius - (verticalRadius * Math.Sin(radAngle)));
-        }
-
-        angle -= DegreesInRightAngle;
-        angle %= DegreesInFullCircle;
-        if (angle < 0)
-        {
-            angle += DegreesInFullCircle;
-        }
-
-        var clockwiseRadAngle = angle * (Math.PI / DegreesInHalfCircle);
-        var clockwiseHorizontalRadius = (RenderSize.Width - StrokeThickness) / RadiusDivisor;
-        var clockwiseVerticalRadius = (RenderSize.Height - StrokeThickness) / RadiusDivisor;
-
-        return new(
-            clockwiseHorizontalRadius + (clockwiseHorizontalRadius * Math.Cos(-clockwiseRadAngle)),
-            clockwiseVerticalRadius - (clockwiseVerticalRadius * Math.Sin(-clockwiseRadAngle)));
+        return new(x, y);
     }
 
     /// <summary>Returns the arc's single layout child and creates it if needed.</summary>
@@ -132,7 +106,7 @@ public partial class Arc : System.Windows.Shapes.Shape
 
         EnsureRootLayout();
 
-        return _rootLayout;
+        return _state.RootLayout;
     }
 
     /// <summary>Measures the layout child within the space the parent offers.</summary>
@@ -142,8 +116,8 @@ public partial class Arc : System.Windows.Shapes.Shape
     {
         EnsureRootLayout();
 
-        _rootLayout!.Measure(constraint);
-        return _rootLayout.DesiredSize;
+        _state.RootLayout!.Measure(constraint);
+        return _state.RootLayout.DesiredSize;
     }
 
     /// <summary>Arranges the layout child at the origin using the final size.</summary>
@@ -153,7 +127,7 @@ public partial class Arc : System.Windows.Shapes.Shape
     {
         EnsureRootLayout();
 
-        _rootLayout!.Arrange(new(default, finalSize));
+        _state.RootLayout!.Arrange(new(default, finalSize));
         return finalSize;
     }
 
@@ -173,12 +147,12 @@ public partial class Arc : System.Windows.Shapes.Shape
     /// <summary>Creates the layout child once and enables device-pixel snapping on it.</summary>
     private void EnsureRootLayout()
     {
-        if (_rootLayout is not null)
+        if (_state.RootLayout is not null)
         {
             return;
         }
 
-        _rootLayout = new System.Windows.Controls.Viewbox { SnapsToDevicePixels = true };
-        AddVisualChild(_rootLayout);
+        _state = _state with { RootLayout = new System.Windows.Controls.Viewbox { SnapsToDevicePixels = true } };
+        AddVisualChild(_state.RootLayout);
     }
 }

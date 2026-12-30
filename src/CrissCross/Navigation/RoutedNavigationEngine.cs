@@ -29,6 +29,9 @@ public sealed class RoutedNavigationEngine : IDisposable
     /// <summary>The offset from the end of the history to the previous entry.</summary>
     private const int PreviousEntryOffset = 2;
 
+    /// <summary>The history depth used when an app sets none.</summary>
+    private const int StandardHistoryDepth = 100;
+
     /// <summary>The host that owns this engine.</summary>
     private readonly IViewModelRoutedViewHost _host;
 
@@ -47,14 +50,8 @@ public sealed class RoutedNavigationEngine : IDisposable
     /// <summary>Publishes each view model that becomes current.</summary>
     private readonly Signal<INotifiyRoutableViewModel> _currentViewModel = new();
 
-    /// <summary>The entry on screen.</summary>
-    private Entry? _current;
-
-    /// <summary>The subscription to accepted requests.</summary>
-    private IDisposable? _subscription;
-
-    /// <summary>Whether a request is running.</summary>
-    private bool _running;
+    /// <summary>What changes as requests are made and run. It is only used on the UI thread.</summary>
+    private EngineState _state;
 
     /// <summary>Set to 1 once the engine is disposed.</summary>
     private int _disposed;
@@ -71,17 +68,27 @@ public sealed class RoutedNavigationEngine : IDisposable
         _surface = surface;
     }
 
+    /// <summary>Gets or sets the history depth of every engine that has none of its own, including the engines inside
+    /// the navigation hosts. The default is 100. Zero or less keeps every entry.</summary>
+    public static int DefaultMaximumHistoryDepth { get; set; } = StandardHistoryDepth;
+
+    /// <summary>Gets or sets the most entries the history keeps, counting the one on screen. The oldest entries, with their
+    /// views and view models, are released when an entry is added. Null, the default, follows
+    /// <see cref="DefaultMaximumHistoryDepth"/>. Zero or less keeps every entry, and one counts as two so that the entry just
+    /// left can be returned to.</summary>
+    public int? MaximumHistoryDepth { get; set; }
+
     /// <summary>Gets the visited view model types, newest last.</summary>
     public ObservableCollection<Type?> NavigationStack { get; } = [];
 
     /// <summary>Gets the view on screen.</summary>
-    public IViewFor? CurrentView => _current?.View;
+    public IViewFor? CurrentView => _state.Current?.View;
 
     /// <summary>Gets the view model on screen.</summary>
-    public IRxObject? ActiveViewModel => _current?.ViewModel;
+    public IRxObject? ActiveViewModel => _state.Current?.ViewModel;
 
     /// <summary>Gets the target of the latest request, even if that request was canceled.</summary>
-    public IRxObject? RequestedViewModel { get; private set; }
+    public IRxObject? RequestedViewModel => _state.Requested;
 
     /// <summary>Gets a stream that reports whether back navigation is possible.</summary>
     public IObservable<bool?> CanNavigateBackObservable => _canNavigateBack;
@@ -107,10 +114,13 @@ public sealed class RoutedNavigationEngine : IDisposable
             return;
         }
 
-        _subscription?.Dispose();
-        _subscription = observeOnMainThread
+        _state.Subscription?.Dispose();
+
+        // Subscribing can complete a request before it returns, so the state is read again afterwards.
+        var subscription = observeOnMainThread
             ? results.ObserveOn(RxSchedulers.MainThreadScheduler).Subscribe(Complete)
             : results.Subscribe(Complete);
+        _state = _state with { Subscription = subscription };
     }
 
     /// <summary>Requests a forward navigation. A request without a view or a view model is ignored.</summary>
@@ -125,7 +135,7 @@ public sealed class RoutedNavigationEngine : IDisposable
             return;
         }
 
-        RequestedViewModel = target;
+        _state = _state with { Requested = target };
         Run(new(new(target, view), null, NavigationType.New, parameter, resetHistory));
     }
 
@@ -148,7 +158,7 @@ public sealed class RoutedNavigationEngine : IDisposable
             return null;
         }
 
-        RequestedViewModel = viewModel;
+        _state = _state with { Requested = viewModel };
         Run(new(new(viewModel, view), previous, NavigationType.Back, parameter, ResetHistory: false));
         return viewModel;
     }
@@ -161,8 +171,8 @@ public sealed class RoutedNavigationEngine : IDisposable
     {
         ArgumentExceptionHelper.ThrowIfNull(viewModel);
         ArgumentExceptionHelper.ThrowIfNull(view);
-        _current = new(viewModel, view);
-        Append(_current);
+        _state = _state with { Current = new(viewModel, view) };
+        Append(_state.Current);
     }
 
     /// <summary>Records a back navigation that the platform has already completed. The last entry always stays.</summary>
@@ -173,7 +183,7 @@ public sealed class RoutedNavigationEngine : IDisposable
             return;
         }
 
-        _current = PreviousEntry ?? _current;
+        _state = _state with { Current = PreviousEntry ?? _state.Current };
         RemoveNewest();
     }
 
@@ -192,7 +202,7 @@ public sealed class RoutedNavigationEngine : IDisposable
             return;
         }
 
-        if (_current is { } current && !_surface.HasContent)
+        if (_state.Current is { } current && !_surface.HasContent)
         {
             _surface.Show(current.View, NavigationType.New);
         }
@@ -202,15 +212,7 @@ public sealed class RoutedNavigationEngine : IDisposable
             return;
         }
 
-        while (NavigationStack.Count > 1)
-        {
-            NavigationStack.RemoveAt(0);
-        }
-
-        if (_entries.Count > 1)
-        {
-            _entries.RemoveRange(0, _entries.Count - 1);
-        }
+        TrimHistory(1);
     }
 
     /// <summary>Publishes whether the history holds an earlier entry.</summary>
@@ -228,8 +230,8 @@ public sealed class RoutedNavigationEngine : IDisposable
     /// <summary>Stops completing requests and removes the host from the registry. The history stays.</summary>
     public void Unregister()
     {
-        _subscription?.Dispose();
-        _subscription = null;
+        _state.Subscription?.Dispose();
+        _state = _state with { Subscription = null };
         ViewModelRoutedViewHostMixins.UnregisterNavigationHost(_host);
     }
 
@@ -248,8 +250,7 @@ public sealed class RoutedNavigationEngine : IDisposable
 
         // The views are released, but the list of types can still be read after a window closes.
         _entries.Clear();
-        RequestedViewModel = null;
-        _current = null;
+        _state = _state with { Requested = null, Current = null };
     }
 
     /// <summary>Tells both sides about a completed navigation, through the view when it has a handler.</summary>
@@ -280,10 +281,10 @@ public sealed class RoutedNavigationEngine : IDisposable
 
     /// <summary>Runs a request now, or after the one in progress.</summary>
     /// <param name="request">The request.</param>
-    private void Run(Request request)
+    private void Run(in Request request)
     {
         _waiting.Enqueue(request);
-        if (_running)
+        if (_state.IsRunning)
         {
             return;
         }
@@ -294,7 +295,7 @@ public sealed class RoutedNavigationEngine : IDisposable
     /// <summary>Publishes every waiting request in order.</summary>
     private void RunWaiting()
     {
-        _running = true;
+        _state = _state with { IsRunning = true };
         try
         {
             while (_waiting.Count > 0)
@@ -306,14 +307,14 @@ public sealed class RoutedNavigationEngine : IDisposable
         {
             // A callback that throws must not leave later requests waiting for a navigation that never ends.
             _waiting.Clear();
-            _running = false;
+            _state = _state with { IsRunning = false };
         }
     }
 
     /// <summary>Offers a request to the view being left, or passes it straight on when that view has no handler.</summary>
     /// <param name="request">The request.</param>
     /// <remarks>The first navigation has no view to leave, so the target view is asked instead.</remarks>
-    private void Publish(Request request)
+    private void Publish(in Request request)
     {
         var target = request.Target;
         if (request.Type != NavigationType.Back)
@@ -322,8 +323,16 @@ public sealed class RoutedNavigationEngine : IDisposable
             target.View.ViewModel = target.ViewModel;
         }
 
-        var args = new PendingNavigation(this, request, _current?.ViewModel, _host.HostName);
-        if ((_current ?? target).View is INotifiyNavigation { ISetupNavigating: true })
+        // The arguments carry the request through the shared signals back to this engine.
+        var args = new ViewModelNavigatingEventArgs(
+            _state.Current?.ViewModel,
+            target.ViewModel,
+            request.Type,
+            target.View,
+            _host.HostName,
+            request.Parameter)
+        { Publisher = this, Claim = new(request) };
+        if ((_state.Current ?? target).View is INotifiyNavigation { ISetupNavigating: true })
         {
             ViewModelRoutedViewHostMixins.SetWhenNavigating.OnNext(args);
         }
@@ -337,48 +346,54 @@ public sealed class RoutedNavigationEngine : IDisposable
     /// <param name="args">The published request.</param>
     private void Complete(IViewModelNavigatingEventArgs args)
     {
-        if (IsDisposed || args is not PendingNavigation pending || !pending.TryClaim(this))
+        if (IsDisposed
+            || args is not ViewModelNavigatingEventArgs pending
+            || !ReferenceEquals(pending.Publisher, this)
+            || pending.Claim.Unclaimed is not { } request)
         {
             return;
         }
 
-        if (_running)
+        // A request completes once, even if several views pass it on.
+        pending.Claim = default;
+
+        if (_state.IsRunning)
         {
-            Commit(pending);
+            Commit(pending, request);
             return;
         }
 
-        _running = true;
+        _state = _state with { IsRunning = true };
         try
         {
-            Commit(pending);
+            Commit(pending, request);
         }
         finally
         {
-            _running = false;
+            _state = _state with { IsRunning = false };
         }
 
         RunWaiting();
     }
 
     /// <summary>Applies a request unless it was canceled or the history changed underneath it.</summary>
-    /// <param name="pending">The published request.</param>
-    private void Commit(PendingNavigation pending)
+    /// <param name="pending">The published navigation.</param>
+    /// <param name="request">The request it carried.</param>
+    private void Commit(ViewModelNavigatingEventArgs pending, in Request request)
     {
-        var previous = _current;
+        var previous = _state.Current;
         if (previous?.View is not INotifiyNavigation { ISetupNavigating: true })
         {
             previous?.ViewModel.WhenNavigating(pending);
         }
 
-        var request = pending.Request;
         if (pending.Cancel || !TryUpdateHistory(request))
         {
             return;
         }
 
         var target = request.Target;
-        _current = target;
+        _state = _state with { Current = target };
         target.View.ViewModel = target.ViewModel;
         _surface.Show(target.View, request.Type);
         PublishBackState();
@@ -393,7 +408,7 @@ public sealed class RoutedNavigationEngine : IDisposable
     /// <summary>Moves the history to the target of an accepted request.</summary>
     /// <param name="request">The accepted request.</param>
     /// <returns><see langword="false"/> if a back request no longer matches the history.</returns>
-    private bool TryUpdateHistory(Request request)
+    private bool TryUpdateHistory(in Request request)
     {
         if (request.Type == NavigationType.Back)
         {
@@ -426,6 +441,75 @@ public sealed class RoutedNavigationEngine : IDisposable
     {
         _entries.Add(entry);
         NavigationStack.Add(entry.ViewModel.GetType());
+
+        var depth = MaximumHistoryDepth ?? DefaultMaximumHistoryDepth;
+        if (depth <= 0)
+        {
+            return;
+        }
+
+        TrimHistory(Math.Max(PreviousEntryOffset, depth));
+    }
+
+    /// <summary>Removes the oldest entries until no more than a number remain.</summary>
+    /// <param name="count">The most entries to keep.</param>
+    private void TrimHistory(int count)
+    {
+        while (NavigationStack.Count > count)
+        {
+            NavigationStack.RemoveAt(0);
+        }
+
+        var excess = _entries.Count - count;
+        if (excess <= 0)
+        {
+            return;
+        }
+
+        var dropped = _surface is IRoutedNavigationHistorySurface ? _entries.GetRange(0, excess) : null;
+        _entries.RemoveRange(0, excess);
+        if (dropped is not null)
+        {
+            ReleaseViews((IRoutedNavigationHistorySurface)_surface, dropped);
+        }
+    }
+
+    /// <summary>Tells a surface which views of the dropped entries no remaining entry holds.</summary>
+    /// <param name="surface">The surface.</param>
+    /// <param name="dropped">The dropped entries.</param>
+    private void ReleaseViews(IRoutedNavigationHistorySurface surface, List<Entry> dropped)
+    {
+        List<IViewFor> released = [];
+        foreach (var entry in dropped)
+        {
+            if (!Holds(entry.View))
+            {
+                released.Add(entry.View);
+            }
+        }
+
+        if (released.Count == 0)
+        {
+            return;
+        }
+
+        surface.ReleaseViews(released);
+    }
+
+    /// <summary>Checks whether a history entry holds a view.</summary>
+    /// <param name="view">The view.</param>
+    /// <returns>Whether one does.</returns>
+    private bool Holds(IViewFor view)
+    {
+        foreach (var entry in _entries)
+        {
+            if (ReferenceEquals(entry.View, view))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Removes the newest entry from the history.</summary>
@@ -452,39 +536,16 @@ public sealed class RoutedNavigationEngine : IDisposable
         }
     }
 
-    /// <summary>The event arguments for a request, which carry the request through the shared signals.</summary>
-    /// <param name="owner">The engine that made the request.</param>
-    /// <param name="request">The request.</param>
-    /// <param name="from">The view model being left.</param>
-    /// <param name="hostName">The host name.</param>
-    private sealed class PendingNavigation(RoutedNavigationEngine owner, Request request, IRxObject? from, string hostName)
-        : ViewModelNavigatingEventArgs(from, request.Target.ViewModel, request.Type, request.Target.View, hostName, request.Parameter)
-    {
-        /// <summary>Whether the request has been completed.</summary>
-        private bool _claimed;
+    /// <summary>What changes in an engine as requests are made and run.</summary>
+    /// <param name="Current">The entry on screen.</param>
+    /// <param name="Requested">The target of the latest request.</param>
+    /// <param name="Subscription">The subscription to accepted requests.</param>
+    /// <param name="IsRunning">Whether a request is running.</param>
+    internal readonly record struct EngineState(Entry? Current, IRxObject? Requested, IDisposable? Subscription, bool IsRunning);
 
-        /// <summary>Gets the request.</summary>
-        public Request Request { get; } = request;
-
-        /// <summary>Claims the request, so that it completes once even if several views pass it on.</summary>
-        /// <param name="engine">The engine that received it.</param>
-        /// <returns>Whether the engine should complete the request.</returns>
-        public bool TryClaim(RoutedNavigationEngine engine)
-        {
-            if (_claimed || !ReferenceEquals(engine, owner))
-            {
-                return false;
-            }
-
-            _claimed = true;
-            return true;
-        }
-    }
-
-    /// <summary>A view model and the view that shows it.</summary>
-    /// <param name="ViewModel">The view model.</param>
-    /// <param name="View">The view.</param>
-    private sealed record Entry(IRxObject ViewModel, IViewFor View);
+    /// <summary>The request of a published navigation, until an engine takes it.</summary>
+    /// <param name="Unclaimed">The request, or <see langword="null"/> once it has been taken.</param>
+    internal readonly record struct ClaimState(Request? Unclaimed);
 
     /// <summary>A navigation that has not been accepted yet.</summary>
     /// <param name="Target">The entry to show.</param>
@@ -492,5 +553,10 @@ public sealed class RoutedNavigationEngine : IDisposable
     /// <param name="Type">The direction.</param>
     /// <param name="Parameter">Extra data passed with the navigation events.</param>
     /// <param name="ResetHistory">Whether to clear the history on acceptance.</param>
-    private sealed record Request(Entry Target, Entry? Replaces, NavigationType Type, object? Parameter, bool ResetHistory);
+    internal readonly record struct Request(Entry Target, Entry? Replaces, NavigationType Type, object? Parameter, bool ResetHistory);
+
+    /// <summary>A view model and the view that shows it.</summary>
+    /// <param name="ViewModel">The view model.</param>
+    /// <param name="View">The view.</param>
+    internal sealed record Entry(IRxObject ViewModel, IViewFor View);
 }

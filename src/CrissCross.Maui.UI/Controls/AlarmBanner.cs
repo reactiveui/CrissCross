@@ -21,7 +21,7 @@ namespace CrissCross.Maui.UI.Controls;
 public class AlarmBanner : ContentView
 {
     /// <summary>Bindable property for <see cref="IsActive"/>.</summary>
-    public static readonly BindableProperty IsActiveProperty = CreateProperty(nameof(IsActive), true);
+    public static readonly BindableProperty IsActiveProperty = CreateProperty(nameof(IsActive), CrissCross.ControlRules.ControlDefaults.AlarmIsActive);
 
     /// <summary>Bindable property for <see cref="IsClosable"/>.</summary>
     public static readonly BindableProperty IsClosableProperty = CreateProperty(nameof(IsClosable), true);

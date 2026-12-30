@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 
 #if REACTIVE_SHIM
 namespace CrissCross.Reactive.Maui.UI.Controls;
@@ -49,26 +50,20 @@ public class SearchBox : SearchBar
     public bool SubmitSearch()
     {
         var normalizedText = (Text ?? SearchState?.Text ?? string.Empty).Trim();
-        if (SubmitCommand?.CanExecute(normalizedText) != true)
-        {
-            return false;
-        }
-
-        SubmitCommand.Execute(normalizedText);
-        return true;
+        return CommandExecution.TryExecute(SubmitCommand, normalizedText);
     }
 
     /// <summary>Copies the text of a new search state to the search bar.</summary>
-    /// <param name="bindable">The search box whose state changed. Other object types are ignored.</param>
+    /// <param name="bindable">The search box whose state changed.</param>
     /// <param name="newValue">The new state. A value that is not a search state is ignored.</param>
     private static void OnSearchStateChanged(BindableObject bindable, object newValue)
     {
-        if (bindable is not SearchBox searchBox || newValue is not SearchQueryState state)
+        if (newValue is not SearchQueryState state)
         {
             return;
         }
 
-        searchBox.Text = state.Text;
+        ((SearchBox)bindable).Text = state.Text;
     }
 
     /// <summary>Submits the search when the user presses the search button.</summary>

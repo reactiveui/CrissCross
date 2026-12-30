@@ -13,19 +13,30 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Contains number-pad initialization behavior.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public partial class NumberPad
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <summary>Stops the timer that watches the value once the value is within its limits.</summary>
+    /// <param name="timer">The timer.</param>
+    /// <param name="value">The value, or null when there is none yet.</param>
+    /// <param name="minimum">The lowest value allowed, or null for none.</param>
+    /// <param name="maximum">The highest value allowed, or null for none.</param>
+    internal static void StopOnceWithinLimits(DispatcherTimer timer, double? value, double? minimum, double? maximum)
+    {
+        if (value is not { } number || number > maximum || number < minimum)
+        {
+            return;
+        }
+
+        timer.Stop();
+    }
 
     /// <inheritdoc />
     protected override void OnInitialized(EventArgs e)
     {
         base.OnInitialized(e);
         Unit.Content = _owner.Units;
-        _owner.IsEnabled = false;
+        HoldOwner();
         ObservePointerAndKeyboard();
         ObserveFocus();
         ObserveActions();
@@ -91,7 +102,7 @@ public partial class NumberPad
                         handler => Value.LostFocus += handler,
                         handler => Value.LostFocus -= handler)
                     .Select(static _ => false))
-            .Subscribe(x => _hasFocus = x)
+            .Subscribe(x => _state = _state with { HasFocus = x })
             .DisposeWith(_disposables);
 
     /// <summary>Observes keypad action buttons.</summary>
@@ -116,18 +127,13 @@ public partial class NumberPad
             .DisposeWith(_disposables);
 
     /// <summary>Configures the value limits timer.</summary>
-    private void ConfigureLimitsTimer() =>
-        _limitsTimer = new(
+    private void ConfigureLimitsTimer()
+    {
+        var timer = new DispatcherTimer(
             TimeSpan.FromSeconds(1),
             DispatcherPriority.Normal,
-            (_, _) =>
-            {
-                if (!Value.Value.HasValue || Value.Value.Value > _owner.Maximum || Value.Value.Value < _owner.Minimum)
-                {
-                    return;
-                }
-
-                _limitsTimer.Stop();
-            },
+            (_, _) => StopOnceWithinLimits(_state.LimitsTimer!, Value.Value, _owner.Minimum, _owner.Maximum),
             Dispatcher);
+        _state = _state with { LimitsTimer = timer };
+    }
 }

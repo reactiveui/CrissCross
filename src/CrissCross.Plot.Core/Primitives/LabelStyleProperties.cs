@@ -10,8 +10,6 @@ public abstract class LabelStyleProperties : IHasLabel
     /// <summary>Gets or sets the label style used by this object.</summary>
     public abstract LabelStyle LabelStyle { get; set; }
 
-    LabelStyle IHasLabel.LabelStyle => LabelStyle;
-
     /// <summary>Gets or sets the horizontal label offset.</summary>
     public float LabelOffsetX { get => LabelStyle.OffsetX; set => LabelStyle.OffsetX = value; }
 
@@ -21,9 +19,8 @@ public abstract class LabelStyleProperties : IHasLabel
     /// <summary>Gets or sets the label rotation.</summary>
     public float LabelRotation { get => LabelStyle.Rotation; set => LabelStyle.Rotation = value; }
 
-    /// <summary>Sets the label padding.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1421", Justification = "The write-only property is part of the existing public interface contract.")]
-    public float LabelPadding { set => LabelStyle.Padding = value; }
+    /// <summary>Gets or sets uniform label padding; reading gives the top padding.</summary>
+    public float LabelPadding { get => LabelStyle.PixelPadding.Top; set => LabelStyle.Padding = value; }
 
     /// <summary>Gets or sets the label padding in pixels.</summary>
     public PixelPadding LabelPixelPadding { get => LabelStyle.PixelPadding; set => LabelStyle.PixelPadding = value; }

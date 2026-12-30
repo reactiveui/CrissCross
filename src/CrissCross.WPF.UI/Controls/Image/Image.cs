@@ -11,7 +11,7 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Displays an image with a border and independently rounded corners.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class Image : Control
 {
     /// <summary>Identifies the dependency property for the displayed image source.</summary>
@@ -100,10 +100,6 @@ public class Image : Control
 
     /// <summary>Gets the rounded corners for the mask inside the image border.</summary>
     internal CornerRadius InnerCornerRadius => (CornerRadius)GetValue(InnerCornerRadiusProperty);
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <summary>Updates the inner radii by subtracting half the border thickness and rounding to nonnegative values.</summary>
     /// <param name="d">The image whose outer radii changed.</param>

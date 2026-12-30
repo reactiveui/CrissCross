@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+#if !NET
 namespace System.Diagnostics.CodeAnalysis;
 
 /// <summary>Specifies that the listed members are not null when the method or property returns.</summary>
@@ -12,3 +13,4 @@ internal sealed class MemberNotNullAttribute(params string[] members) : Attribut
     /// <summary>Gets the names of the fields and properties that are not null.</summary>
     public string[] Members { get; } = members;
 }
+#endif

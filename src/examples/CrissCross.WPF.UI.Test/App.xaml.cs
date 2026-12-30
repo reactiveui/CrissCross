@@ -2,10 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using CrissCross.WPF.UI.Test.Models;
-using CrissCross.WPF.UI.Test.ViewModels;
+using CrissCross.WPF.UI.Configuration;
 using CrissCross.WPF.UI.Test.Views;
-using CrissCross.WPF.UI.Test.Views.Pages;
 using ReactiveUI.Builder;
 
 namespace CrissCross.WPF.UI.Test;
@@ -15,26 +13,7 @@ namespace CrissCross.WPF.UI.Test;
 public partial class App
 {
     /// <summary>The host that registers demo pages, view models, and configuration.</summary>
-    private static readonly IHost _host = Host.CreateDefaultBuilder()
-        .ConfigureCrissCrossForPageNavigation(new PageNavigationRegistration<MainWindow, DashboardPage>())
-        .ConfigureServices(
-            static (context, services) =>
-            {
-                _ = services.AddSingleton<Tracker>();
-
-                // Register Main window View Model.
-                _ = services.AddSingleton<MainWindowViewModel>();
-
-                // Views and ViewModels
-                _ = services.AddSingleton<DashboardPage>().AddSingleton<DashboardViewModel>();
-                _ = services.AddSingleton<DataPage>().AddSingleton<DataViewModel>();
-                _ = services.AddSingleton<SettingsPage>().AddSingleton<SettingsViewModel>();
-                _ = services.AddSingleton<LoginPage>().AddSingleton<LoginViewModel>();
-
-                // Configuration
-                _ = services.Configure<AppConfig>(context.Configuration.GetSection(nameof(AppConfig)));
-            })
-        .Build();
+    private static readonly IHost _host = DemoHost.Create();
 
     /// <summary>The tracker that saves the placement and state of the main window when it closes.</summary>
     private readonly Tracker? _tracker;
@@ -67,9 +46,7 @@ public partial class App
             .Id(
                 static w => w.Name,
                 $"[Width={SystemParameters.VirtualScreenWidth},Height{SystemParameters.VirtualScreenHeight}]")
-            .Properties(static w => ValueTuple.Create(w.Height, w.Width, w.Left, w.Top, w.WindowState))
-            .PersistOn(static w => nameof(w.Closing))
-            .StopTrackingOn(static w => nameof(w.Closing));
+            .TrackWindowPlacement();
 
         await _host.StartAsync();
     }

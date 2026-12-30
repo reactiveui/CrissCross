@@ -10,10 +10,7 @@ namespace CrissCross.WinUI.UI.Controls;
 
 /// <summary>Arranges its children in rows and columns.</summary>
 /// <seealso cref="Microsoft.UI.Xaml.Controls.Grid" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 public partial class Grid : Microsoft.UI.Xaml.Controls.Grid
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

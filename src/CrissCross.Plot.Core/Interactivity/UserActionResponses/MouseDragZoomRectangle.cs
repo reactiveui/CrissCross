@@ -11,11 +11,8 @@ public class MouseDragZoomRectangle(MouseButton button) : IUserActionResponse
     /// <summary>The minimum pointer movement required to display the zoom rectangle.</summary>
     private const double MinimumDragDistance = 5;
 
-    /// <summary>The pointer position where the drag began.</summary>
-    private Pixel _mouseDownPixel = Pixel.NaN;
-
-    /// <summary>The plot currently being zoomed.</summary>
-    private Plot? _plotBeingDragged;
+    /// <summary>What changes as this is used.</summary>
+    private RectangleDragState _state = new(Pixel.NaN, null);
 
     /// <summary>Gets or sets the button that starts a zoom rectangle when <see cref="SecondaryKey"/> is held.</summary>
     public MouseButton SecondaryMouseButton { get; set; } = StandardMouseButtons.Left;
@@ -36,14 +33,14 @@ public class MouseDragZoomRectangle(MouseButton button) : IUserActionResponse
     /// <param name="plotControl">The plot control whose input state is reset.</param>
     public void ResetState(IPlotControl plotControl)
     {
-        _mouseDownPixel = Pixel.NaN;
+        _state = _state with { MouseDown = Pixel.NaN };
 
-        if (_plotBeingDragged is not null)
+        if (_state.Plot is not null)
         {
-            _plotBeingDragged.ZoomRectangle.IsVisible = false;
+            _state.Plot.ZoomRectangle.IsVisible = false;
         }
 
-        _plotBeingDragged = null;
+        _state = _state with { Plot = null };
     }
 
     /// <summary>Processes mouse actions for a zoom-rectangle interaction.</summary>
@@ -58,7 +55,7 @@ public class MouseDragZoomRectangle(MouseButton button) : IUserActionResponse
             return startResponse;
         }
 
-        if (_mouseDownPixel == Pixel.NaN || _plotBeingDragged is not { } plot)
+        if (_state.MouseDown == Pixel.NaN || _state.Plot is not { } plot)
         {
             return ResponseInfo.NoActionRequired;
         }
@@ -100,8 +97,7 @@ public class MouseDragZoomRectangle(MouseButton button) : IUserActionResponse
             return false;
         }
 
-        _mouseDownPixel = buttonAction.Pixel;
-        _plotBeingDragged = plotUnderMouse;
+        _state = _state with { MouseDown = buttonAction.Pixel, Plot = plotUnderMouse };
         response = new() { IsPrimary = isSecondaryButtonAndKey };
         return true;
     }
@@ -113,8 +109,8 @@ public class MouseDragZoomRectangle(MouseButton button) : IUserActionResponse
     /// <returns>The response for the in-progress drag.</returns>
     private ResponseInfo UpdateZoomRectangle(Plot plot, IMouseAction mouseMoveAction, KeyboardState keys)
     {
-        double horizontalDragDistance = Math.Abs(_mouseDownPixel.X - mouseMoveAction.Pixel.X);
-        double verticalDragDistance = Math.Abs(_mouseDownPixel.Y - mouseMoveAction.Pixel.Y);
+        double horizontalDragDistance = Math.Abs(_state.MouseDown.X - mouseMoveAction.Pixel.X);
+        double verticalDragDistance = Math.Abs(_state.MouseDown.Y - mouseMoveAction.Pixel.Y);
         if (horizontalDragDistance < MinimumDragDistance && verticalDragDistance < MinimumDragDistance)
         {
             var wasVisible = plot.ZoomRectangle.IsVisible;
@@ -125,7 +121,7 @@ public class MouseDragZoomRectangle(MouseButton button) : IUserActionResponse
         plot.ZoomRectangle.IsVisible = true;
         plot.ZoomRectangle.HorizontalSpan = keys.IsPressed(VerticalLockKey);
         plot.ZoomRectangle.VerticalSpan = keys.IsPressed(HorizontalLockKey);
-        MouseAxisManipulation.PlaceZoomRectangle(plot, _mouseDownPixel, mouseMoveAction.Pixel);
+        MouseAxisManipulation.PlaceZoomRectangle(plot, _state.MouseDown, mouseMoveAction.Pixel);
         return new() { RefreshNeeded = true, IsPrimary = true };
     }
 
@@ -134,7 +130,7 @@ public class MouseDragZoomRectangle(MouseButton button) : IUserActionResponse
     /// <returns>The response for the mouse-up action.</returns>
     private ResponseInfo CompleteZoomRectangle(Plot plot)
     {
-        _mouseDownPixel = Pixel.NaN;
+        _state = _state with { MouseDown = Pixel.NaN };
         if (!plot.ZoomRectangle.IsVisible)
         {
             return ResponseInfo.NoActionRequired;

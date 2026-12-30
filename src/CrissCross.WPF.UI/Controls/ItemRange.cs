@@ -9,7 +9,7 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Items range. Based on <see href="https://github.com/sbaeumlisberger/VirtualizingWrapPanel"/>.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public readonly record struct ItemRange
 {
     /// <summary>Initializes a new instance of the <see cref="ItemRange"/> struct.</summary>
@@ -33,10 +33,6 @@ public readonly record struct ItemRange
     /// The end index.
     /// </value>
     public int EndIndex { get; }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <summary>Determines whether this instance contains the object.</summary>
     /// <param name="itemIndex">Index of the item.</param>

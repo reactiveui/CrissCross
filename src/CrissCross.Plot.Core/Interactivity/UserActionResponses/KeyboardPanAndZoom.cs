@@ -9,8 +9,8 @@ namespace CrissCross.Plot.Interactivity.UserActionResponses;
 [System.Diagnostics.DebuggerDisplay("KeyboardPanAndZoom: {PanLeftKey}")]
 public class KeyboardPanAndZoom : IUserActionResponse
 {
-    /// <summary>The latest pointer position used to select the plot.</summary>
-    private Pixel _mousePixel = Pixel.Zero;
+    /// <summary>What changes as this is used.</summary>
+    private PointerPositionState _state = new(Pixel.Zero);
 
     /// <summary>Gets or sets the key used to pan left.</summary>
     public Key PanLeftKey { get; set; } = StandardKeys.Left;
@@ -61,7 +61,7 @@ public class KeyboardPanAndZoom : IUserActionResponse
     {
         if (userActions is MouseMove mouseMove)
         {
-            _mousePixel = mouseMove.Pixel;
+            _state = _state with { Position = mouseMove.Pixel };
             return ResponseInfo.NoActionRequired;
         }
 
@@ -100,7 +100,7 @@ public class KeyboardPanAndZoom : IUserActionResponse
     /// <returns>The response indicating whether the plot should refresh.</returns>
     private ResponseInfo HandleKeyDown(IPlotControl plotControl, KeyDown keyDown, KeyboardState keys)
     {
-        var plot = plotControl.GetPlotAtPixel(_mousePixel);
+        var plot = plotControl.GetPlotAtPixel(_state.Position);
         if (plot is null)
         {
             return ResponseInfo.NoActionRequired;

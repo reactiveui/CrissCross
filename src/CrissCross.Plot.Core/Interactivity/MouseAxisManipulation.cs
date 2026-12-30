@@ -1,6 +1,7 @@
 // Copyright (c) ReactiveUI and Contributors. All rights reserved.
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
+using System.Runtime.CompilerServices;
 namespace CrissCross.Plot.Interactivity;
 
 /// <summary>
@@ -23,8 +24,8 @@ public static class MouseAxisManipulation
             plot,
             plot.GetAxis(pixel),
             changeOpposingAxesTogether,
-            axis => axis.Range.ZoomFrac(fracX, axis.GetCoordinate(pixel.X, dataRect)),
-            axis => axis.Range.ZoomFrac(fracY, axis.GetCoordinate(pixel.Y, dataRect)));
+            axis => axis.Range = axis.Range.ZoomedByFraction(fracX, axis.GetCoordinate(pixel.X, dataRect)),
+            axis => axis.Range = axis.Range.ZoomedByFraction(fracY, axis.GetCoordinate(pixel.Y, dataRect)));
     }
 
     /// <summary>Pans the axes by the drag distance.</summary>
@@ -32,36 +33,16 @@ public static class MouseAxisManipulation
     /// <param name="mouseDown">The initial mouse position.</param>
     /// <param name="mouseNow">The current mouse position.</param>
     /// <param name="changeOpposingAxesTogether">Whether parallel axes should be panned together.</param>
-    public static void DragPan(Plot plot, Pixel mouseDown, Pixel mouseNow, bool changeOpposingAxesTogether)
-    {
-        mouseDown = mouseDown.Divide(plot.ScaleFactorF);
-        mouseNow = mouseNow.Divide(plot.ScaleFactorF);
-        var dataRect = plot.RenderManager.LastRender.DataRect;
-        ChangeAxes(
-            plot,
-            plot.GetAxis(mouseDown),
-            changeOpposingAxesTogether,
-            axis => axis.Range.PanMouse(mouseDown.X - mouseNow.X, dataRect.Width),
-            axis => axis.Range.PanMouse(mouseNow.Y - mouseDown.Y, dataRect.Height));
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void DragPan(Plot plot, Pixel mouseDown, Pixel mouseNow, bool changeOpposingAxesTogether) => DragAxes(plot, mouseDown, mouseNow, changeOpposingAxesTogether, false);
 
     /// <summary>Zooms the axes by the drag distance.</summary>
     /// <param name="plot">The plot whose axes should be zoomed.</param>
     /// <param name="mouseDown">The initial mouse position.</param>
     /// <param name="mouseNow">The current mouse position.</param>
     /// <param name="changeOpposingAxesTogether">Whether parallel axes should be zoomed together.</param>
-    public static void DragZoom(Plot plot, Pixel mouseDown, Pixel mouseNow, bool changeOpposingAxesTogether)
-    {
-        mouseDown = mouseDown.Divide(plot.ScaleFactorF);
-        mouseNow = mouseNow.Divide(plot.ScaleFactorF);
-        var dataRect = plot.RenderManager.LastRender.DataRect;
-        ChangeAxes(
-            plot,
-            plot.GetAxis(mouseDown),
-            changeOpposingAxesTogether,
-            axis => axis.Range.ZoomMouseDelta(mouseNow.X - mouseDown.X, dataRect.Width),
-            axis => axis.Range.ZoomMouseDelta(mouseDown.Y - mouseNow.Y, dataRect.Height));
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void DragZoom(Plot plot, Pixel mouseDown, Pixel mouseNow, bool changeOpposingAxesTogether) => DragAxes(plot, mouseDown, mouseNow, changeOpposingAxesTogether, true);
 
     /// <summary>Updates the zoom rectangle based on the mouse drag. Hides it when the drag starts on an axis that nothing uses.</summary>
     /// <param name="plot">The plot whose zoom rectangle should be updated.</param>
@@ -104,6 +85,33 @@ public static class MouseAxisManipulation
         }
 
         ChangeAxes(plot, axisUnderMouse, allParallelAxes, plot.Axes.AutoScaleX, plot.Axes.AutoScaleY);
+    }
+
+    /// <summary>Pans or zooms each affected axis by the distance dragged in its direction.</summary>
+    /// <param name="plot">The plot.</param>
+    /// <param name="mouseDown">The initial mouse position, in control pixels. Its axis, if any, limits what changes.</param>
+    /// <param name="mouseNow">The current mouse position, in control pixels.</param>
+    /// <param name="includeParallelAxes">Whether to change the axes parallel to the one under the mouse too.</param>
+    /// <param name="zoom">Whether to zoom instead of pan.</param>
+    internal static void DragAxes(Plot plot, Pixel mouseDown, Pixel mouseNow, bool includeParallelAxes, bool zoom)
+    {
+        mouseDown = mouseDown.Divide(plot.ScaleFactorF);
+        mouseNow = mouseNow.Divide(plot.ScaleFactorF);
+        var dataRect = plot.RenderManager.LastRender.DataRect;
+
+        // Dragging right and up zooms in, but pans toward lower values.
+        PixelSize distance = zoom
+            ? new(mouseNow.X - mouseDown.X, mouseDown.Y - mouseNow.Y)
+            : new(mouseDown.X - mouseNow.X, mouseNow.Y - mouseDown.Y);
+        Func<CoordinateRange, float, float, CoordinateRange> change = zoom
+            ? static (range, delta, length) => range.ZoomedByMouse(delta, length)
+            : static (range, delta, length) => range.PannedByMouse(delta, length);
+        ChangeAxes(
+            plot,
+            plot.GetAxis(mouseDown),
+            includeParallelAxes,
+            axis => axis.Range = change(axis.Range, distance.Width, dataRect.Width),
+            axis => axis.Range = change(axis.Range, distance.Height, dataRect.Height));
     }
 
     /// <summary>Changes the axis under the mouse, or every axis when the mouse is not over one.</summary>

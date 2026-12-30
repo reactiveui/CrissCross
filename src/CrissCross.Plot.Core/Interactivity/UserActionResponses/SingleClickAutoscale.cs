@@ -3,15 +3,26 @@
 // See the LICENSE file in the project root for full license information.
 namespace CrissCross.Plot.Interactivity.UserActionResponses;
 
-/// <summary>Autoscale the plot in response to a single click.</summary>
-/// <param name="button">The mouse button that triggers autoscaling.</param>
-public class SingleClickAutoscale(MouseButton button) : SingleClickResponse(button, AutoScale)
+/// <summary>Scales the clicked plot to its data.</summary>
+/// <param name="button">The button to watch.</param>
+[System.Diagnostics.DebuggerDisplay("SingleClickAutoscale: {MouseButton}")]
+public class SingleClickAutoscale(MouseButton button) : ISingleClickResponse
 {
-    /// <summary>Autoscale the plot beneath the clicked pixel.</summary>
-    /// <param name="plotControl">The control containing the plot.</param>
-    /// <param name="pixel">The clicked pixel position.</param>
+    /// <summary>Where the button was pressed.</summary>
+    private PointerPositionState _state = new(Pixel.NaN);
+
+    /// <inheritdoc/>
+    public MouseButton MouseButton { get; } = button;
+
+    /// <inheritdoc/>
+    public Action<IPlotControl, Pixel> ResponseAction { get; } = AutoScale;
+
+    /// <summary>Scales the plot under the pointer to its data.</summary>
+    /// <param name="plotControl">The control.</param>
+    /// <param name="pixel">The pointer position.</param>
     public static void AutoScale(IPlotControl plotControl, Pixel pixel)
     {
+        ArgumentExceptionHelper.ThrowIfNull(plotControl);
         var plot = plotControl.GetPlotAtPixel(pixel);
         if (plot is null)
         {
@@ -20,4 +31,13 @@ public class SingleClickAutoscale(MouseButton button) : SingleClickResponse(butt
 
         MouseAxisManipulation.AutoScale(plot, pixel, false);
     }
+
+    /// <inheritdoc/>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void ResetState(IPlotControl plotControl) => _state = _state with { Position = Pixel.NaN };
+
+    /// <inheritdoc/>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public ResponseInfo Execute(IPlotControl plotControl, IUserAction userActions, KeyboardState keys) =>
+        ResponseRules.SingleClick(ref _state, MouseButton, ResponseAction, plotControl, userActions);
 }

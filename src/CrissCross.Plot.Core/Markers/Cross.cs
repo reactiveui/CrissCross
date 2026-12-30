@@ -1,6 +1,7 @@
 // Copyright (c) ReactiveUI and Contributors. All rights reserved.
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
+using System.Runtime.CompilerServices;
 namespace CrissCross.Plot.Markers;
 
 /// <summary>Renders a cross-shaped marker.</summary>
@@ -10,17 +11,7 @@ internal sealed class Cross : IMarker
     private const float HalfSizeDivisor = 2;
 
     /// <inheritdoc/>
-    public void Render(SKCanvas canvas, Paint paint, Pixel center, float size, MarkerStyle markerStyle)
-    {
-        var offset = size / HalfSizeDivisor;
-
-        using SKPathBuilder builder = new();
-        builder.MoveTo(center.X + offset, center.Y);
-        builder.LineTo(center.X - offset, center.Y);
-        builder.MoveTo(center.X, center.Y + offset);
-        builder.LineTo(center.X, center.Y - offset);
-
-        using var path = builder.Detach();
-        Drawing.DrawPath(canvas, paint, path, markerStyle.LineStyle);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Render(SKCanvas canvas, Paint paint, Pixel center, float size, MarkerStyle markerStyle) =>
+        LineMarkerDrawing.DrawPlus(canvas, paint, center, size / HalfSizeDivisor, markerStyle.LineStyle);
 }

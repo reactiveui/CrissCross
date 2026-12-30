@@ -29,6 +29,9 @@ namespace CrissCross.Avalonia.Plot;
 [System.Diagnostics.DebuggerDisplay("AvaPlot: {Plot}")]
 public class AvaPlot : Controls.Control, IPlotControl
 {
+    /// <summary>Keeps at most one redraw queued on the UI thread.</summary>
+    private readonly PendingRedraw _redraw;
+
     /// <summary>The lazily initialized input processor.</summary>
     private Interactivity.UserInputProcessor? _userInputProcessor;
 
@@ -38,6 +41,7 @@ public class AvaPlot : Controls.Control, IPlotControl
     /// <summary>Initializes a new instance of the <see cref="AvaPlot"/> class.</summary>
     public AvaPlot()
     {
+        _redraw = new(InvalidateVisual, PostRedraw);
         Plot = new() { PlotControl = this };
         Multiplot = new PlotMultiplot(Plot);
         ClipToBounds = true;
@@ -77,28 +81,15 @@ public class AvaPlot : Controls.Control, IPlotControl
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Reset() => Reset(new() { PlotControl = this });
+    public void Reset() => Reset(new());
 
     /// <inheritdoc/>
-    public void Reset(PlotModel plot)
-    {
-        ArgumentExceptionHelper.ThrowIfNull(plot);
-        if (ReferenceEquals(Plot, plot))
-        {
-            return;
-        }
-
-        var oldPlot = Plot;
-        Plot = plot;
-        Plot.PlotControl = this;
-        Multiplot.Reset(plot);
-
-        // The render thread can still reach the old plot until the multiplot has let go of it.
-        oldPlot.Dispose();
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Reset(PlotModel plot) => PlotControlOperations.ReplacePlot(this, Multiplot, Plot, plot, static (control, next) => control.Plot = next);
 
     /// <inheritdoc/>
-    public void Refresh() => _ = Dispatcher.UIThread.InvokeAsync(InvalidateVisual, DispatcherPriority.Background);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Refresh() => _redraw.Request();
 
     /// <inheritdoc/>
     public void ShowContextMenu(Pixel position)
@@ -124,6 +115,34 @@ public class AvaPlot : Controls.Control, IPlotControl
         Rect controlBounds = new(Bounds.Size);
         CustomDrawOp customDrawOp = new(controlBounds, Multiplot);
         context.Custom(customDrawOp);
+    }
+
+    /// <summary>Lets a later refresh queue again when the dispatcher drops a queued redraw.</summary>
+    /// <param name="operation">The queued redraw.</param>
+    /// <param name="redraw">What keeps track of the queued redraw.</param>
+    /// <returns>False if the dispatcher will not run it.</returns>
+    internal static bool Follow(DispatcherOperation operation, PendingRedraw redraw)
+    {
+        operation.Aborted += (_, _) => redraw.Abandon();
+        return operation.Status != DispatcherOperationStatus.Aborted;
+    }
+
+    /// <summary>Draws the plot onto a leased Skia canvas. Nothing is drawn without Skia.</summary>
+    /// <param name="leaseFeature">The feature that lends the canvas, or <see langword="null"/> when the renderer is not Skia.</param>
+    /// <param name="multiplot">The plot renderer.</param>
+    /// <param name="bounds">The bounds of the control.</param>
+    internal static void Draw(ISkiaSharpApiLeaseFeature? leaseFeature, IMultiplot multiplot, in Rect bounds)
+    {
+        if (leaseFeature is null)
+        {
+            return;
+        }
+
+        using var lease = leaseFeature.Lease();
+        PlotPixelRect plotRect = new(0, (float)bounds.Width, (float)bounds.Height, 0);
+        using SKAutoCanvasRestore canvasRestore = new(lease.SkCanvas, false);
+        _ = lease.SkCanvas.SaveLayer();
+        multiplot.Render(lease.SkCanvas, plotRect);
     }
 
     /// <inheritdoc/>
@@ -177,8 +196,14 @@ public class AvaPlot : Controls.Control, IPlotControl
         UserInputProcessor.ProcessLostFocus();
     }
 
+    /// <summary>Queues a redraw on the UI thread.</summary>
+    /// <param name="redraw">The redraw.</param>
+    /// <returns>False if the dispatcher will not run it.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool PostRedraw(Action redraw) => Follow(Dispatcher.UIThread.InvokeAsync(redraw, DispatcherPriority.Background), _redraw);
+
     /// <summary>Draws the plot using Avalonia's Skia drawing context.</summary>
-    private sealed class CustomDrawOp : ICustomDrawOperation
+    internal sealed class CustomDrawOp : ICustomDrawOperation
     {
         /// <summary>The multiplot rendered by this operation.</summary>
         private readonly IMultiplot _multiplot;
@@ -210,20 +235,8 @@ public class AvaPlot : Controls.Control, IPlotControl
         }
 
         /// <inheritdoc/>
-        public void Render(ImmediateDrawingContext context)
-        {
-            var leaseFeature = context.TryGetFeature<ISkiaSharpApiLeaseFeature>();
-            if (leaseFeature is null)
-            {
-                return;
-            }
-
-            using var lease = leaseFeature.Lease();
-            PlotPixelRect plotRect = new(0, (float)Bounds.Width, (float)Bounds.Height, 0);
-            using SKAutoCanvasRestore canvasRestore = new(lease.SkCanvas, false);
-            _ = lease.SkCanvas.SaveLayer();
-            _multiplot.Render(lease.SkCanvas, plotRect);
-        }
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void Render(ImmediateDrawingContext context) => Draw(context.TryGetFeature<ISkiaSharpApiLeaseFeature>(), _multiplot, Bounds);
 
         /// <inheritdoc/>
         public override int GetHashCode() => RuntimeHelpers.GetHashCode(this);

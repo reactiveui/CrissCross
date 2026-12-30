@@ -10,7 +10,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="pickers:SquarePicker">
-          <Grid>
+          <Grid x:DataType="pickers:SquarePicker">
             <Grid.RowDefinitions>
               <RowDefinition Height="0.22*" />
               <RowDefinition Height="0.56*" />

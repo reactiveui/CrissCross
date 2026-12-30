@@ -14,17 +14,17 @@ public sealed class PaginationStatePropertyTests
     private const int SmallMaximum = 40;
 
     /// <summary>Generates small, extreme and arbitrary integers.</summary>
-    private static readonly Gen<int> AnyCount = Gen.Frequency(
-        (4, Gen.Int[-2, SmallMaximum]),
-        (1, Gen.OneOf(int.MinValue, int.MaxValue, int.MaxValue - 1)),
-        (2, Gen.Int));
+    private static readonly Gen<int> AnyCount = Weighted.Choose(
+        Weighted.Of(4, Gen.Int[-2, SmallMaximum]),
+        Weighted.Of(1, Gen.OneOf(int.MinValue, int.MaxValue, int.MaxValue - 1)),
+        Weighted.Of(2, Gen.Int));
 
     /// <summary>Checks every page number, item range and move flag.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
     public async Task State_MatchesWideArithmetic()
     {
-        var checkedInputs = PropertyCheck.Holds(Gen.Select(AnyCount, AnyCount, AnyCount), static input =>
+        var checkedInputs = PropertyCheck.Holds(Gen.Select(AnyCount, AnyCount, AnyCount, Drawn.Of), static input =>
         {
             var (index, size, total) = input;
             var state = new PaginationState(index, size, total);
@@ -56,7 +56,7 @@ public sealed class PaginationStatePropertyTests
     [Test]
     public async Task CreateRequest_StaysInsideThePages()
     {
-        var checkedInputs = PropertyCheck.Holds(Gen.Select(AnyCount, AnyCount, AnyCount), static input =>
+        var checkedInputs = PropertyCheck.Holds(Gen.Select(AnyCount, AnyCount, AnyCount, Drawn.Of), static input =>
         {
             var (index, size, total) = input;
             var state = new PaginationState(0, size, total);
@@ -65,6 +65,16 @@ public sealed class PaginationStatePropertyTests
                 && request.PageSize == state.PageSize
                 && request.Offset == (long)request.PageIndex * request.PageSize;
         });
+
+        await Assert.That(checkedInputs).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks a pager has items exactly when the total is positive.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Pagination_HasItemsWhenTheTotalIsPositive()
+    {
+        var checkedInputs = PropertyCheck.Holds(Gen.Int[-3, 3], static total => new PaginationState(0, 1, total).HasItems == total > 0);
 
         await Assert.That(checkedInputs).IsGreaterThan(0);
     }

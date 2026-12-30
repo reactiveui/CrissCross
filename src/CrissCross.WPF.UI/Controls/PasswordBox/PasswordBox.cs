@@ -6,6 +6,8 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Windows.Controls;
 
+using ReactiveUI;
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
 #else
@@ -14,8 +16,8 @@ namespace CrissCross.WPF.UI.Controls;
 
 /// <summary>Edits a password with optional reveal and a configurable mask character.</summary>
 /// <remarks>The password property always holds plain text. The text property exposes it only while the password is revealed.</remarks>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class PasswordBox : TextBox
+[DebuggerDisplay("{ToString(),nq}")]
+public partial class PasswordBox : System.Windows.Controls.TextBox, ITextInputHost
 {
     /// <summary>Property for <see cref="Password"/>.</summary>
     public static readonly DependencyProperty PasswordProperty = DependencyProperty.Register(
@@ -52,14 +54,15 @@ public partial class PasswordBox : TextBox
         typeof(EventHandler<RoutedEventArgs>),
         typeof(PasswordBox));
 
-    /// <summary>Reconstructs the password from edits to the masked text.</summary>
-    private PasswordHelper _passwordHelper = null!;
-
     /// <summary>Prevents a content update from handling the property changes that it causes.</summary>
     private int _lockUpdatingContents;
 
     /// <summary>Initializes a new instance of the <see cref="PasswordBox"/> class.</summary>
-    public PasswordBox() => Volatile.Write(ref _lockUpdatingContents, 0);
+    public PasswordBox()
+    {
+        SetValue(TemplateButtonCommandProperty, ReactiveCommand.Create<string?>(OnTemplateButtonClick));
+        CurrentPlaceholderEnabled = PlaceholderEnabled;
+    }
 
     /// <summary>Event fired from this text box when its inner content has been changed.</summary>
     /// <remarks>
@@ -126,7 +129,7 @@ public partial class PasswordBox : TextBox
 
     /// <summary>Triggered by clicking a button in the control template.</summary>
     /// <param name="parameter">Additional parameters.</param>
-    protected override void OnTemplateButtonClick(string? parameter)
+    protected virtual void OnTemplateButtonClick(string? parameter)
     {
 #if DEBUG
         System.Diagnostics.Debug.WriteLine(
@@ -142,7 +145,7 @@ public partial class PasswordBox : TextBox
             return;
         }
 
-        base.OnTemplateButtonClick(parameter);
+        OnClearButtonClick();
     }
 
     /// <summary>Called when <see cref="Password"/> is changed.</summary>
@@ -180,7 +183,7 @@ public partial class PasswordBox : TextBox
 
             if (isTriggeredByTextInput)
             {
-                Password = Text;
+                SetCurrentValue(PasswordProperty, Text);
             }
             else
             {
@@ -196,117 +199,22 @@ public partial class PasswordBox : TextBox
         }
 
         var caretIndex = CaretIndex;
-        var newPasswordValue = _passwordHelper.GetPassword();
+        var newPasswordValue = Password ?? string.Empty;
 
         if (isTriggeredByTextInput)
         {
-            newPasswordValue = _passwordHelper.GetNewPassword();
+            // Typing leaves an empty selection after the input. A drop leaves the dropped text selected.
+            newPasswordValue = MaskedEdit.Apply(newPasswordValue, Text, SelectionStart + SelectionLength, PasswordChar);
         }
 
         Volatile.Write(ref _lockUpdatingContents, 1);
 
-        Text = new(PasswordChar, newPasswordValue?.Length ?? 0);
-        Password = newPasswordValue ?? string.Empty;
+        Text = new(PasswordChar, newPasswordValue.Length);
+        SetCurrentValue(PasswordProperty, newPasswordValue);
         CaretIndex = caretIndex;
 
         RaiseEvent(new(PasswordChangedEvent));
 
         Volatile.Write(ref _lockUpdatingContents, 0);
-    }
-
-    /// <summary>Applies edits from a masked text box to its unmasked password.</summary>
-    /// <param name="passwordBox">The box that supplies the edit, caret position and mask character.</param>
-    private sealed class PasswordHelper(PasswordBox passwordBox)
-    {
-        /// <summary>The edited text, which can contain both mask characters and new input.</summary>
-        private string _currentText = string.Empty;
-
-        /// <summary>The password being reconstructed from the edit.</summary>
-        private string _newPasswordValue = string.Empty;
-
-        /// <summary>The unmasked password before applying the edit.</summary>
-        private string _currentPassword = string.Empty;
-
-        /// <summary>Applies deleted, inserted or replaced text to the unmasked password.</summary>
-        /// <returns>The password after applying the edit.</returns>
-        public string GetNewPassword()
-        {
-            _currentPassword = GetPassword();
-            _newPasswordValue = _currentPassword;
-            _currentText = passwordBox.Text;
-            var selectionIndex = passwordBox.SelectionStart;
-            var passwordChar = passwordBox.PasswordChar;
-            var newCharacters = _currentText.Replace(passwordChar.ToString(), string.Empty);
-            var isDeleted = false;
-
-            if (IsDeleteOption())
-            {
-                _newPasswordValue = _currentPassword.Remove(
-                    selectionIndex,
-                    _currentPassword.Length - _currentText.Length);
-                isDeleted = true;
-            }
-
-            if (newCharacters.Length > 1)
-            {
-                var index = _currentText.IndexOf(newCharacters[0]);
-
-                _newPasswordValue =
-                    index > _newPasswordValue.Length - 1
-                        ? _newPasswordValue + newCharacters
-                        : _newPasswordValue.Insert(index, newCharacters);
-            }
-            else if (newCharacters.Length == 1)
-            {
-                for (var i = 0; i < _currentText.Length; i++)
-                {
-                    if (_currentText[i] == passwordChar)
-                    {
-                        continue;
-                    }
-
-                    UpdatePasswordWithInputCharacter(i, _currentText[i].ToString());
-                    break;
-                }
-            }
-            else if (!isDeleted)
-            {
-                UpdatePasswordWithInputCharacter(selectionIndex - 1, passwordChar.ToString());
-            }
-
-            return _newPasswordValue;
-        }
-
-        /// <summary>Reads the unmasked password from the control.</summary>
-        /// <returns>The current password, or an empty string if none is set.</returns>
-        public string GetPassword() => passwordBox.Password ?? string.Empty;
-
-        /// <summary>Replaces a character for an edit of the same length, or inserts new text for a longer edit.</summary>
-        /// <param name="insertIndex">The zero-based insertion position in the password.</param>
-        /// <param name="insertValue">The text to insert at that position.</param>
-        private void UpdatePasswordWithInputCharacter(int insertIndex, string insertValue)
-        {
-            Debug.Assert(_currentText == passwordBox.Text, "_currentText == _passwordBox.Text");
-
-            if (_currentText.Length == _newPasswordValue.Length)
-            {
-                // If it's a direct character replacement, remove the existing one before inserting the new one.
-                _newPasswordValue = _newPasswordValue.Remove(insertIndex, 1).Insert(insertIndex, insertValue);
-            }
-            else
-            {
-                _newPasswordValue = _newPasswordValue.Insert(insertIndex, insertValue);
-            }
-        }
-
-        /// <summary>Checks whether the edit shortened the displayed text.</summary>
-        /// <returns><c>true</c> if the edited text is shorter than the prior password; otherwise, <c>false</c>.</returns>
-        private bool IsDeleteOption()
-        {
-            Debug.Assert(_currentText == passwordBox.Text, "_currentText == _passwordBox.Text");
-            Debug.Assert(_currentPassword == passwordBox.Password, "_currentPassword == _passwordBox.Password");
-
-            return _currentText.Length < _currentPassword.Length;
-        }
     }
 }

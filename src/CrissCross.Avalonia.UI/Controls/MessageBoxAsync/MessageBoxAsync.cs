@@ -53,7 +53,7 @@ public static class MessageBoxAsync
         string text,
         string title,
         MessageBoxButton buttons,
-        Window? owner)
+        global::Avalonia.Controls.Window? owner)
     {
         var messageBox = new MessageBox { Title = title, Content = text };
 
@@ -67,16 +67,8 @@ public static class MessageBoxAsync
     /// <param name="buttons">The button that receives a label.</param>
     private static void ConfigureButtons(MessageBox messageBox, MessageBoxButton buttons)
     {
-        var (primaryButtonText, secondaryButtonText, closeButtonText) = buttons switch
-        {
-            MessageBoxButton.Primary => ("OK", string.Empty, string.Empty),
-            MessageBoxButton.Secondary => (string.Empty, "Cancel", string.Empty),
-            MessageBoxButton.Close => (string.Empty, string.Empty, "Close"),
-            _ => (string.Empty, string.Empty, string.Empty),
-        };
-
-        messageBox.PrimaryButtonText = primaryButtonText;
-        messageBox.SecondaryButtonText = secondaryButtonText;
-        messageBox.CloseButtonText = closeButtonText;
+        messageBox.PrimaryButtonText = buttons == MessageBoxButton.Primary ? "OK" : string.Empty;
+        messageBox.SecondaryButtonText = buttons == MessageBoxButton.Secondary ? "Cancel" : string.Empty;
+        messageBox.CloseButtonText = buttons == MessageBoxButton.Close ? "Close" : string.Empty;
     }
 }

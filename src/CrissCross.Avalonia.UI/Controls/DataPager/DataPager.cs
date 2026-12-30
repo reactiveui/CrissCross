@@ -2,9 +2,12 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls.Primitives;
+using CrissCross.ControlRules;
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
 #else
@@ -62,10 +65,11 @@ public class DataPager : TemplatedControl
     /// <summary>Initializes a new instance of the <see cref="DataPager"/> class.</summary>
     public DataPager()
     {
-        _firstPageCommand = new(() => MoveToPage(0), () => PaginationState is { CanGoFirst: true });
-        _previousPageCommand = new(() => MoveToPage(PaginationState!.PageIndex - 1), () => PaginationState is { CanGoPrevious: true });
-        _nextPageCommand = new(() => MoveToPage(PaginationState!.PageIndex + 1), () => PaginationState is { CanGoNext: true });
-        _lastPageCommand = new(() => MoveToPage(PaginationState!.TotalPages - 1), () => PaginationState is { CanGoLast: true });
+        var commands = PagingRules.CreateCommands(() => PaginationState, MoveToPage);
+        _firstPageCommand = commands.First;
+        _previousPageCommand = commands.Previous;
+        _nextPageCommand = commands.Next;
+        _lastPageCommand = commands.Last;
     }
 
     /// <summary>Gets or sets the shared pagination state that the control displays. If it is null, the four page commands cannot run.</summary>
@@ -129,47 +133,27 @@ public class DataPager : TemplatedControl
     /// </param>
     /// <returns>The page request. The page size comes from <see cref="PaginationState"/>, or is 20 if that is null.</returns>
     /// <exception cref="ArgumentException"><see cref="PaginationState"/> reports fewer than one total page.</exception>
-    public PageRequest CreateRequest(int pageIndex)
-    {
-        const int defaultPageSize = 20;
-
-        var state = PaginationState;
-        var clampedPageIndex = state is null ? Math.Max(0, pageIndex) : Math.Clamp(pageIndex, 0, state.TotalPages - 1);
-        var pageSize = state?.PageSize ?? defaultPageSize;
-        return new(clampedPageIndex, pageSize, SortKey, SortDescending, QueryState);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public PageRequest CreateRequest(int pageIndex) =>
+        PagingRules.CreateRequest(PaginationState, pageIndex, SortKey, SortDescending, QueryState);
 
     /// <summary>Creates a page request, stores it in <see cref="CurrentRequest"/> and passes it to <see cref="PageRequestCommand"/>. The command runs only if it is set and says it can run.</summary>
     /// <param name="pageIndex">The page to move to, counting from zero. <see cref="CreateRequest"/> limits the value.</param>
     /// <exception cref="ArgumentException"><see cref="PaginationState"/> reports fewer than one total page.</exception>
-    public void MoveToPage(int pageIndex)
-    {
-        var request = CreateRequest(pageIndex);
-        CurrentRequest = request;
-
-        if (PageRequestCommand?.CanExecute(request) != true)
-        {
-            return;
-        }
-
-        PageRequestCommand.Execute(request);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void MoveToPage(int pageIndex) =>
+        CommandExecution.RecordAndExecute(this, CreateRequest(pageIndex), static (pager, request) => pager.CurrentRequest = request, PageRequestCommand);
 
     /// <inheritdoc/>
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         ArgumentExceptionHelper.ThrowIfNull(change);
-
         base.OnPropertyChanged(change);
-
         if (change.Property != PaginationStateProperty)
         {
             return;
         }
 
-        _firstPageCommand.RaiseCanExecuteChanged();
-        _previousPageCommand.RaiseCanExecuteChanged();
-        _nextPageCommand.RaiseCanExecuteChanged();
-        _lastPageCommand.RaiseCanExecuteChanged();
+        StateCommand.RaiseAll(_firstPageCommand, _previousPageCommand, _nextPageCommand, _lastPageCommand);
     }
 }

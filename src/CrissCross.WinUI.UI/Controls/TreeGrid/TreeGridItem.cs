@@ -9,13 +9,9 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Shows one row of a <see cref="TreeGrid"/>.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{Content?.ToString() ?? GetType().Name,nq}")]
 public partial class TreeGridItem : Microsoft.UI.Xaml.Controls.ListViewItem
 {
     /// <summary>Initializes a new instance of the <see cref="TreeGridItem"/> class.</summary>
-    public TreeGridItem() => DefaultStyleKey = typeof(TreeGridItem);
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => Content?.ToString() ?? GetType().Name;
+    public TreeGridItem() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(TreeGridItem));
 }

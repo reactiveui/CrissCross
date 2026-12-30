@@ -5,6 +5,7 @@
 using Avalonia;
 using Avalonia.Controls.Shapes;
 using Avalonia.Media;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -27,6 +28,9 @@ public class Arc : Shape
     /// <summary>Identifies the <see cref="SweepDirection"/> dependency property. The default value is clockwise.</summary>
     public static readonly StyledProperty<SweepDirection> SweepDirectionProperty =
         AvaloniaProperty.Register<Arc, SweepDirection>(nameof(SweepDirection), SweepDirection.Clockwise);
+
+    /// <summary>What the last drawing worked out.</summary>
+    private ArcState _state;
 
     /// <summary>Initializes static members of the <see cref="Arc"/> class. Angle and direction changes redraw the arc, and line ends are round by default.</summary>
     static Arc()
@@ -57,15 +61,33 @@ public class Arc : Shape
     }
 
     /// <summary>Gets a value indicating whether the arc covers more than 180 degrees. The value updates when the arc shape is rebuilt.</summary>
-    public bool IsLargeArc { get; private set; }
+    public bool IsLargeArc => _state.IsLargeArc;
+
+    /// <summary>Calculates the point on the arc's ellipse at an angle.</summary>
+    /// <param name="angle">The angle in degrees, measured from the top in the sweep direction.</param>
+    /// <param name="direction">The sweep direction.</param>
+    /// <param name="size">The size of the control.</param>
+    /// <param name="strokeThickness">The width of the arc's line.</param>
+    /// <returns>The point, before the shape is shifted by half the stroke thickness.</returns>
+    internal static Point PointAtAngle(double angle, SweepDirection direction, Size size, double strokeThickness)
+    {
+        const double half = 2.0;
+
+        var (x, y) = ArcPoints.At(
+            angle,
+            direction == SweepDirection.CounterClockwise,
+            (size.Width - strokeThickness) / half,
+            (size.Height - strokeThickness) / half);
+
+        return new(x, y);
+    }
 
     /// <inheritdoc />
     protected override Geometry? CreateDefiningGeometry()
     {
-        const double degreesInHalfCircle = 180.0;
         const double half = 2.0;
 
-        IsLargeArc = Math.Abs(EndAngle - StartAngle) > degreesInHalfCircle;
+        _state = new(ArcPoints.IsLarge(StartAngle, EndAngle));
 
         var geometryStream = new StreamGeometry();
         var strokeThickness = StrokeThickness;
@@ -75,10 +97,10 @@ public class Arc : Shape
 
         using (var context = geometryStream.Open())
         {
-            context.BeginFigure(PointAtAngle(Math.Min(StartAngle, EndAngle)), false);
+            context.BeginFigure(PointAtAngle(Math.Min(StartAngle, EndAngle), SweepDirection, Bounds.Size, strokeThickness), false);
 
             context.ArcTo(
-                PointAtAngle(Math.Max(StartAngle, EndAngle)),
+                PointAtAngle(Math.Max(StartAngle, EndAngle), SweepDirection, Bounds.Size, strokeThickness),
                 arcSize,
                 0,
                 IsLargeArc,
@@ -88,51 +110,5 @@ public class Arc : Shape
         geometryStream.Transform = new TranslateTransform(strokeThickness / half, strokeThickness / half);
 
         return geometryStream;
-    }
-
-    /// <summary>Calculates the point on the arc's ellipse at an angle.</summary>
-    /// <param name="angle">The angle in degrees, measured from the top in the sweep direction.</param>
-    /// <returns>The point, before the shape is shifted by half the stroke thickness.</returns>
-    private Point PointAtAngle(double angle)
-    {
-        const double degreesInHalfCircle = 180.0;
-        const double degreesInRightAngle = 90.0;
-        const double degreesInFullCircle = 360.0;
-        const double half = 2.0;
-
-        var strokeThickness = StrokeThickness;
-
-        if (SweepDirection == SweepDirection.CounterClockwise)
-        {
-            angle += degreesInRightAngle;
-            angle %= degreesInFullCircle;
-            if (angle < 0)
-            {
-                angle += degreesInFullCircle;
-            }
-
-            var radAngle = angle * (Math.PI / degreesInHalfCircle);
-            var horizontalRadius = (Bounds.Width - strokeThickness) / half;
-            var verticalRadius = (Bounds.Height - strokeThickness) / half;
-
-            return new(
-                horizontalRadius + (horizontalRadius * Math.Cos(radAngle)),
-                verticalRadius - (verticalRadius * Math.Sin(radAngle)));
-        }
-
-        angle -= degreesInRightAngle;
-        angle %= degreesInFullCircle;
-        if (angle < 0)
-        {
-            angle += degreesInFullCircle;
-        }
-
-        var clockwiseRadAngle = angle * (Math.PI / degreesInHalfCircle);
-        var clockwiseHorizontalRadius = (Bounds.Width - strokeThickness) / half;
-        var clockwiseVerticalRadius = (Bounds.Height - strokeThickness) / half;
-
-        return new(
-            clockwiseHorizontalRadius + (clockwiseHorizontalRadius * Math.Cos(-clockwiseRadAngle)),
-            clockwiseVerticalRadius - (clockwiseVerticalRadius * Math.Sin(-clockwiseRadAngle)));
     }
 }

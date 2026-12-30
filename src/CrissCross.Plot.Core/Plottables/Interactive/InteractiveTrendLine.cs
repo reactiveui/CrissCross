@@ -9,16 +9,6 @@ namespace CrissCross.Plot.Plottables.Interactive;
 [System.Diagnostics.DebuggerDisplay("InteractiveTrendLine: {IsVisible}")]
 public class InteractiveTrendLine : IPlottable, IHasInteractiveHandles
 {
-    /// <summary>Identifies one endpoint of the trend line.</summary>
-    private enum Node
-    {
-        /// <summary>The first endpoint.</summary>
-        Point1 = 0,
-
-        /// <summary>The second endpoint.</summary>
-        Point2 = 1,
-    }
-
     /// <summary>Gets or sets whether the trend line is visible.</summary>
     public bool IsVisible { get; set; } = true;
 
@@ -78,14 +68,9 @@ public class InteractiveTrendLine : IPlottable, IHasInteractiveHandles
         }
 
         // First check if the mouse is directly over one of the control points
-        if (rect.Contains(MutableLine.Point1))
+        if (LineEndpointHandles.Find(this, Cursor, MutableLine, rect) is { } endpoint)
         {
-            return new(this, Cursor);
-        }
-
-        if (rect.Contains(MutableLine.Point2))
-        {
-            return new(this, Cursor, (int)Node.Point2);
+            return endpoint;
         }
 
         // Check if the infinite line passes through the rect. This allows the user to manipulate the line without
@@ -102,7 +87,7 @@ public class InteractiveTrendLine : IPlottable, IHasInteractiveHandles
 
         return dist1 < dist2
             ? new InteractiveHandle(this, Cursor)
-            : new InteractiveHandle(this, Cursor, (int)Node.Point2);
+            : new InteractiveHandle(this, Cursor, LineEndpointHandles.SecondPoint);
     }
 
     /// <summary>Performs any required work when a trend-line handle is pressed.</summary>
@@ -116,20 +101,7 @@ public class InteractiveTrendLine : IPlottable, IHasInteractiveHandles
     /// <summary>Moves a trend-line endpoint to the specified coordinate.</summary>
     /// <param name="handle">The handle being moved.</param>
     /// <param name="point">The new endpoint coordinate.</param>
-    public virtual void MoveHandle(InteractiveHandle handle, Coordinates point)
-    {
-        if (handle.Index == (int)Node.Point1)
-        {
-            MutableLine.Point1 = point;
-        }
-
-        if (handle.Index != (int)Node.Point2)
-        {
-            return;
-        }
-
-        MutableLine.Point2 = point;
-    }
+    public virtual void MoveHandle(InteractiveHandle handle, Coordinates point) => LineEndpointHandles.Move(MutableLine, handle.Index, point);
 
     /// <summary>Renders the trend line and its endpoint markers.</summary>
     /// <param name="rp">The render context.</param>
@@ -153,7 +125,7 @@ public class InteractiveTrendLine : IPlottable, IHasInteractiveHandles
     /// <summary>Determines whether the infinite line passes through or near the given rectangle.</summary>
     /// <param name="rect">The coordinate rectangle to test.</param>
     /// <returns><see langword="true"/> when the line intersects the rectangle.</returns>
-    private bool LineIntersectsRect(CoordinateRect rect)
+    private bool LineIntersectsRect(in CoordinateRect rect)
     {
         var line = MutableLine.CoordinateLine;
         var deltaX = line.X2 - line.X1;

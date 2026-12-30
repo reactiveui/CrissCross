@@ -1,7 +1,6 @@
 // Copyright (c) ReactiveUI and Contributors. All rights reserved.
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace CrissCross.Plot.Plottables;
@@ -34,10 +33,11 @@ public class IsoLines : IPlottable, IHasLine
     /// <summary>The decimal places used for automatic tick labels.</summary>
     private const int DefaultTickLabelDecimalPlaces = 3;
 
+    /// <summary>The positions added by the user.</summary>
+    private readonly List<IsoLinePosition> _manualPositions = [];
+
     /// <summary>Gets the mutable list of manually specified isoline positions and labels.</summary>
-    [SuppressMessage("Design", "SST1414", Justification = "Naming the tuple elements changes the existing public tuple type.")]
-    [SuppressMessage("Design", "SST2322", Justification = "The public mutable list is the existing API for configuring manual isolines.")]
-    public List<(double, string)> ManualPositions { get; } = [];
+    public IReadOnlyList<IsoLinePosition> ManualPositions => _manualPositions;
 
     /// <summary>Gets or sets the style used to render tick labels.</summary>
     public LabelStyle TickLabelStyle { get; set; } = new();
@@ -82,6 +82,15 @@ public class IsoLines : IPlottable, IHasLine
     /// <returns>No axis limits.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public AxisLimits GetAxisLimits() => AxisLimits.NoLimits;
+
+    /// <summary>Adds an iso line position of your own. Once any is added, only these are drawn.</summary>
+    /// <param name="position">The position.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void AddManualPosition(IsoLinePosition position) => _manualPositions.Add(position);
+
+    /// <summary>Removes the positions that were added, so that positions are worked out again.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void ClearManualPositions() => _manualPositions.Clear();
 
     /// <summary>Renders the isolines and their labels.</summary>
     /// <param name="rp">The render context.</param>
@@ -258,8 +267,8 @@ public class IsoLines : IPlottable, IHasLine
     private List<IsoLine> GetLines()
     {
         List<IsoLine> lines = [];
-        var rangeX = Axes.XAxis.GetRange().Rectified();
-        var rangeY = Axes.YAxis.GetRange().Rectified();
+        var rangeX = Axes.XAxis.ToRange().Rectified();
+        var rangeY = Axes.YAxis.ToRange().Rectified();
         foreach (var (intercept, label) in ManualPositions)
         {
             AddLine(lines, rangeX, rangeY, intercept, label);
@@ -290,10 +299,13 @@ public class IsoLines : IPlottable, IHasLine
         var last = double.NaN;
         foreach (var tick in axis.TickGenerator.Ticks)
         {
-            if (tick.IsMajor)
+            if (!tick.IsMajor)
             {
-                (previous, last) = (last, tick.Position);
+                continue;
             }
+
+            previous = last;
+            last = tick.Position;
         }
 
         // A line that crosses the horizontal axis at a tick crosses the vertical axis at its opposite.

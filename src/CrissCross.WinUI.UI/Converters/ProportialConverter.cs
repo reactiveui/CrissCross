@@ -26,12 +26,7 @@ public sealed class ProportialConverter
     /// <param name="values">At least three inputs in order: the value to scale, available size, and a nonzero divisor. Each must be a double.</param>
     /// <param name="parameter">The unused converter argument.</param>
     /// <returns>The scaled value, or zero if any of the three inputs is not a double.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     public object Convert(object[] values, object? parameter) =>
-        values[PrimaryValueIndex] switch
-        {
-            double firstValue
-                when values[AvailableSizeIndex] is double secondValue
-                    && values[ScaleFactorIndex] is double scaleFactor => firstValue * (secondValue / scaleFactor),
-            _ => 0,
-        };
+        ConverterValues.Proportion(values[PrimaryValueIndex], values[AvailableSizeIndex], values[ScaleFactorIndex]);
 }

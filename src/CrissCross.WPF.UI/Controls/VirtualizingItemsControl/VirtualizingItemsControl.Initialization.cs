@@ -13,6 +13,11 @@ namespace CrissCross.WPF.UI.Controls;
 /// <summary>Contains virtualizing-items initialization behavior.</summary>
 public partial class VirtualizingItemsControl
 {
+    /// <summary>Initializes a new instance of the <see cref="VirtualizingItemsControl"/> class.</summary>
+    /// <remarks>Windows starts a panel on another unit, and setting the default again raises no change.</remarks>
+    public VirtualizingItemsControl() =>
+        SetValue(VirtualizingPanel.CacheLengthUnitProperty, VirtualizationCacheLengthUnit.Page);
+
     /// <inheritdoc />
     protected override void OnInitialized(EventArgs e)
     {

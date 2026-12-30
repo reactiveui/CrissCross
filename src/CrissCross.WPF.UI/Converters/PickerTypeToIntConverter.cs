@@ -12,13 +12,9 @@ namespace CrissCross.WPF.UI.Converters;
 
 /// <summary>Converts between a picker type and its integer value.</summary>
 [ValueConversion(typeof(PickerType), typeof(int))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public sealed class PickerTypeToIntConverter : IValueConverter
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <summary>Reads the integer value of the picker type.</summary>
     /// <param name="value">The boxed picker type or its underlying integer.</param>
     /// <param name="targetType">The unused target property type.</param>

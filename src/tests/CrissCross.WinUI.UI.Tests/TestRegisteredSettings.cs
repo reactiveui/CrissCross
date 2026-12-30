@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using ReactiveUI.Primitives.Disposables;
 
 #if REACTIVE_SHIM
 namespace CrissCross.Reactive.WinUI.UI.Tests;
@@ -54,19 +55,23 @@ internal sealed class TestRegisteredSettings
                 },
                 new[]
                 {
-                    new TrackedEventAccessor(
+                    TrackedEventAccessor.Create<TestRegisteredSettings>(
                         "Changed",
-                        static action => action,
-                        static (target, handler) => ((TestRegisteredSettings)target)._changed += (Action)handler,
-                        static (target, handler) => ((TestRegisteredSettings)target)._changed -= (Action)handler),
+                        static (target, action) =>
+                        {
+                            target._changed += action;
+                            return Scope.Create(new RegisterTargetAndAction(target, action), static state => state.Target._changed -= state.Action);
+                        }),
                 },
                 new[]
                 {
-                    new TrackedEventAccessor(
+                    TrackedEventAccessor.Create<TestRegisteredSettings>(
                         "Closed",
-                        static action => action,
-                        static (target, handler) => ((TestRegisteredSettings)target)._closed += (Action)handler,
-                        static (target, handler) => ((TestRegisteredSettings)target)._closed -= (Action)handler),
+                        static (target, action) =>
+                        {
+                            target._closed += action;
+                            return Scope.Create(new RegisterTargetAndAction(target, action), static state => state.Target._closed -= state.Action);
+                        }),
                 }));
 
     /// <summary>Reports a change.</summary>

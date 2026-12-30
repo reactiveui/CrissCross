@@ -3,8 +3,6 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
-using AngleSharp.Dom;
-using AngleSharp.Html.Parser;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -18,7 +16,7 @@ public partial class RichTextBox
     /// <summary>Unwraps an element or removes it.</summary>
     /// <param name="element">The annotation.</param>
     /// <param name="removeContent">Whether to delete its contents.</param>
-    private static void ResolveElement(IElement element, bool removeContent)
+    private static void ResolveElement(HtmlNode element, bool removeContent)
     {
         if (!removeContent && element.Parent is { } parent)
         {
@@ -36,9 +34,9 @@ public partial class RichTextBox
     /// <param name="attribute">The identifier attribute.</param>
     /// <param name="id">The identifier.</param>
     /// <returns>The matching element, or null.</returns>
-    private static IElement? FindStructure(IDocument document, string attribute, string id)
+    private static HtmlNode? FindStructure(HtmlNode document, string attribute, string id)
     {
-        foreach (var element in document.QuerySelectorAll($"[{attribute}]"))
+        foreach (var element in document.FindAll(new HtmlMatch(null, attribute)))
         {
             if (element.GetAttribute(attribute) == id)
             {
@@ -62,7 +60,7 @@ public partial class RichTextBox
         var start = Math.Min(SelectionStart, SelectionEnd);
         var length = Math.Abs(SelectionEnd - SelectionStart);
         var before = CaptureHistory();
-        SetHtmlCore(HtmlFormattingHelper.WrapMarkup(Document.Text, start, length, opening, closing), resetUndo: false);
+        SetHtmlCore(HtmlFormattingHelper.WrapMarkup(Document.Text, start, length, opening, closing, Limits), resetUndo: false);
         Select(start, length);
         CommitHistory(before);
     }
@@ -70,7 +68,7 @@ public partial class RichTextBox
     /// <summary>Parses the source while retaining element positions.</summary>
     /// <returns>The parsed document.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private IDocument ParseStructures() => new HtmlParser(new HtmlParserOptions { IsKeepingSourceReferences = true }).ParseDocument(Document.Text);
+    private HtmlNode ParseStructures() => HtmlDocumentParser.Parse(Document.Text);
 
     /// <summary>Rejects duplicate structure identifiers.</summary>
     /// <param name="attribute">The identifier attribute.</param>
@@ -94,7 +92,7 @@ public partial class RichTextBox
         ArgumentExceptionHelper.ThrowIfNullOrWhiteSpace(id);
         MutateStructures(document =>
         {
-            foreach (var element in document.QuerySelectorAll("[data-revision-id]"))
+            foreach (var element in document.FindAll(new HtmlMatch(null, "data-revision-id")))
             {
                 if (element.GetAttribute("data-revision-id") == id)
                 {
@@ -113,7 +111,7 @@ public partial class RichTextBox
         ArgumentExceptionHelper.ThrowIfNullOrWhiteSpace(id);
         MutateStructures(document =>
         {
-            foreach (var element in document.QuerySelectorAll($"[{attribute}]"))
+            foreach (var element in document.FindAll(new HtmlMatch(null, attribute)))
             {
                 if (element.GetAttribute(attribute) == id)
                 {
@@ -125,7 +123,7 @@ public partial class RichTextBox
 
     /// <summary>Commits a source structure mutation as a single undo operation.</summary>
     /// <param name="mutation">The mutation.</param>
-    private void MutateStructures(Action<IDocument> mutation)
+    private void MutateStructures(Action<HtmlNode> mutation)
     {
         if (IsReadOnlyInternal)
         {
@@ -136,7 +134,7 @@ public partial class RichTextBox
         var before = CaptureHistory();
         mutation(document);
         var start = Math.Min(SelectionStart, SelectionEnd);
-        SetHtmlCore(document.Head is { ChildElementCount: > 0 } ? document.DocumentElement.OuterHtml : document.Body?.InnerHtml ?? string.Empty, resetUndo: false);
+        SetHtmlCore(document.Head is { FirstElementChild: not null } ? document.DocumentElement!.OuterHtml : document.Body!.InnerHtml, resetUndo: false);
         Select(Math.Min(start, Document.Length), 0);
         CommitHistory(before);
     }

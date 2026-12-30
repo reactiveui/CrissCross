@@ -94,14 +94,14 @@ internal static class PlottableCatalogue
         ["Annotation"] = [static plot => plot.Add.Annotation("Note")],
         ["AnnularEllipticalSector"] =
         [
-            static plot => plot.Add.AnnularEllipticalSector(new(Middle, Middle), Near, Narrow, 1, Half, Degrees(ArcStart), Degrees(ArcSweep)),
-            static plot => plot.Add.AnnularEllipticalSector(Middle, Middle, Near, Narrow, 1, Half, Degrees(ArcStart), Degrees(ArcSweep)),
+            static plot => plot.Add.AnnularEllipticalSector(new(Middle, Middle), new(Near, Narrow), new(1, Half), Degrees(ArcStart), Degrees(ArcSweep)),
+            static plot => plot.Add.AnnularEllipticalSector(Middle, Middle, new(Near, Narrow), new(1, Half), Degrees(ArcStart), Degrees(ArcSweep)),
         ],
         ["AnnularSector"] =
         [
             static plot => plot.Add.AnnularSector(new(Middle, Middle), Near, 1, Degrees(ArcStart), Degrees(ArcSweep)),
             static plot => plot.Add.AnnularSector(Middle, Middle, Near, 1, Degrees(ArcStart), Degrees(ArcSweep)),
-            static plot => plot.Add.AnnularEllipticalSector(Middle, Middle, Near, Near, 1, 1, Degrees(ArcStart), Degrees(ArcSweep)),
+            static plot => plot.Add.AnnularEllipticalSector(Middle, Middle, new(Near, Near), new(1, 1), Degrees(ArcStart), Degrees(ArcSweep)),
         ],
         ["Arc"] =
         [
@@ -203,8 +203,8 @@ internal static class PlottableCatalogue
         ["FillY"] =
         [
             static plot => plot.Add.FillY(_xs, _low, _ys),
-            static plot => plot.Add.FillY([.. Array.ConvertAll(_wholeXs, static x => (_xs[x - 1], _low[x - 1], _ys[x - 1]))]),
-            static plot => plot.Add.FillY(_wholeXs, static x => (_xs[x - 1], _low[x - 1], _ys[x - 1])),
+            static plot => plot.Add.FillY([.. Array.ConvertAll(_wholeXs, static x => new FillYPoint(_xs[x - 1], _low[x - 1], _ys[x - 1]))]),
+            static plot => plot.Add.FillY(_wholeXs, static x => new(_xs[x - 1], _low[x - 1], _ys[x - 1])),
         ],
         ["FillYBetweenScatters"] = [static plot => plot.Add.FillY(new(new ScatterSourceDoubleArray(_xs, _low)), new(new ScatterSourceDoubleArray(_xs, _ys)))],
         ["FinancialTimeAxis"] = [static plot => plot.Add.Plottable(new FinancialTimeAxis(Array.ConvertAll(_prices, static price => price.DateTime)))],
@@ -281,8 +281,8 @@ internal static class PlottableCatalogue
         ],
         ["RadarFromGrid"] = [static plot => plot.Add.Radar(new RectangularGrid<double>(_grid))],
         ["RadialGaugePlot"] = [static plot => plot.Add.RadialGaugePlot(_ys)],
-        ["Ranges"] = [static plot => plot.Add.Ranges([(FirstName, new(1, Middle)), (SecondName, new(Near, Last))])],
-        ["RangesHorizontal"] = [static plot => plot.Add.Ranges([(FirstName, new(1, Middle)), (SecondName, new(Near, Last))], horizontal: true)],
+        ["Ranges"] = [static plot => plot.Add.Ranges([new(FirstName, new(1, Middle)), new(SecondName, new(Near, Last))])],
+        ["RangesHorizontal"] = [static plot => plot.Add.Ranges([new(FirstName, new(1, Middle)), new(SecondName, new(Near, Last))], null, true)],
         ["Rectangle"] =
         [
             static plot => plot.Add.Rectangle(1, Far, 1, Last),
@@ -338,8 +338,8 @@ internal static class PlottableCatalogue
             static plot => plot.Add.SignalXY(new SignalXYSourceDoubleArray(_xs, _ys)),
         ],
         ["SmithChartAxis"] = [static plot => plot.Add.SmithChartAxis()],
-        ["StackedRanges"] = [static plot => plot.Add.StackedRanges([(FirstName, [1, Near, Far]), (SecondName, [Near, Middle, Last])])[0]],
-        ["StackedRangesHorizontal"] = [static plot => plot.Add.StackedRanges([(FirstName, [1, Near, Far]), (SecondName, [Near, Middle, Last])], horizontal: true)[0]],
+        ["StackedRanges"] = [static plot => plot.Add.StackedRanges([new(FirstName, [1, Near, Far]), new(SecondName, [Near, Middle, Last])])[0]],
+        ["StackedRangesHorizontal"] = [static plot => plot.Add.StackedRanges([new(FirstName, [1, Near, Far]), new(SecondName, [Near, Middle, Last])], null, true)[0]],
         ["Text"] =
         [
             static plot => plot.Add.Text("Label", Near, Middle),

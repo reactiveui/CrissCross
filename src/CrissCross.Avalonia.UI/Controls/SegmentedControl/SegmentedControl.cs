@@ -5,6 +5,8 @@
 using System.Windows.Input;
 using Avalonia;
 using Avalonia.Data;
+using CrissCross.ControlRules;
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
 #else
@@ -34,7 +36,7 @@ public class SegmentedControl : global::Avalonia.Controls.ListBox
     >(nameof(SelectionChangedCommand));
 
     /// <summary>Tracks state-driven updates so they do not replay the selection command.</summary>
-    private bool _isSynchronizingSelection;
+    private UpdateState _state;
 
     /// <summary>Gets or sets the shared segmented selection state.</summary>
     public SegmentedSelectionState? SelectionState
@@ -69,6 +71,7 @@ public class SegmentedControl : global::Avalonia.Controls.ListBox
             if (change.GetNewValue<SegmentedSelectionState?>() is { } state)
             {
                 ItemsSource = state.Items;
+                SetCurrentValue(SelectedKeyProperty, state.SelectedKey);
                 SynchronizeSelection(state.SelectedKey);
             }
 
@@ -82,7 +85,7 @@ public class SegmentedControl : global::Avalonia.Controls.ListBox
         }
 
         if (change.Property != SelectedItemProperty
-            || _isSynchronizingSelection
+            || _state.IsUpdating
             || change.GetNewValue<object?>() is not SegmentItem { IsEnabled: true } item)
         {
             return;
@@ -94,16 +97,7 @@ public class SegmentedControl : global::Avalonia.Controls.ListBox
 
     /// <summary>Executes the reactive selection callback for a user-selected key.</summary>
     /// <param name="selectedKey">The selected segment key.</param>
-    private void ExecuteSelectionChanged(string selectedKey)
-    {
-        var command = SelectionChangedCommand;
-        if (command?.CanExecute(selectedKey) != true)
-        {
-            return;
-        }
-
-        command.Execute(selectedKey);
-    }
+    private void ExecuteSelectionChanged(string selectedKey) => _ = CommandExecution.TryExecute(SelectionChangedCommand, selectedKey);
 
     /// <summary>Selects the item matching a stable segment key.</summary>
     /// <param name="selectedKey">The segment key to select.</param>
@@ -127,9 +121,8 @@ public class SegmentedControl : global::Avalonia.Controls.ListBox
             break;
         }
 
-        _isSynchronizingSelection = true;
+        _state = new(true);
         SelectedItem = selectedItem;
-        SetCurrentValue(SelectedKeyProperty, selectedItem?.Key);
-        _isSynchronizingSelection = false;
+        _state = default;
     }
 }

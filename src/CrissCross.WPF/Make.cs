@@ -22,64 +22,98 @@ public static class Make
     /// <param name="appName">Name of the application.</param>
     /// <param name="uniquePerUser">if set to <c>true</c> [unique per user].</param>
     /// <exception cref="InvalidOperationException">Another application instance is already running.</exception>
-    public static void SingleInstance(string appName, bool uniquePerUser)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void SingleInstance(string appName, bool uniquePerUser) =>
+        SingleInstance(ref _mainInstanceRunning, appName, uniquePerUser, Application.Current);
+
+    /// <summary>Claims the application's instance event once for each launch.</summary>
+    /// <param name="launchClaimed">Zero until this launch of the application has made its claim.</param>
+    /// <param name="appName">Name of the application.</param>
+    /// <param name="uniquePerUser">Whether each user may run their own instance.</param>
+    /// <param name="app">The application whose main window a later instance activates.</param>
+    /// <exception cref="InvalidOperationException">Another application instance is already running.</exception>
+    internal static void SingleInstance(ref int launchClaimed, string appName, bool uniquePerUser, Application? app)
     {
-        if (Interlocked.Exchange(ref _mainInstanceRunning, 1) != 0)
+        if (Interlocked.Exchange(ref launchClaimed, 1) != 0)
         {
             return;
         }
 
-        var eventName = uniquePerUser
-            ? $"{appName}-{Environment.MachineName}-{Environment.UserDomainName}-{Environment.UserName}"
-            : $"{appName}-{Environment.MachineName}";
+        var eventName = BuildEventName(
+            appName,
+            uniquePerUser,
+            Environment.MachineName,
+            Environment.UserDomainName,
+            Environment.UserName);
 
-        var isSecondaryInstance = true;
-
-        EventWaitHandle? eventWaitHandle = null;
-        try
-        {
-            eventWaitHandle = EventWaitHandle.OpenExisting(eventName);
-        }
-        catch
-        {
-            // This code only runs on the first instance.
-            isSecondaryInstance = false;
-        }
-
-        if (isSecondaryInstance)
-        {
-            ActivateFirstInstanceWindow(eventWaitHandle);
-            throw new InvalidOperationException("Another application instance is already running.");
-        }
-
-        RegisterFirstInstanceWindowActivation(Application.Current, eventName);
+        ClaimOrThrow(eventName, app);
     }
 
-    /// <summary>Signals the first application instance to activate its window.</summary>
-    /// <param name="eventWaitHandle">The first-instance event handle.</param>
-    private static void ActivateFirstInstanceWindow(EventWaitHandle? eventWaitHandle) => _ = eventWaitHandle?.Set();
-
-    /// <summary>Registers activation for the first application instance.</summary>
-    /// <param name="app">The WPF application.</param>
+    /// <summary>Claims the instance event, and fails when another instance holds it.</summary>
     /// <param name="eventName">The event name.</param>
-    private static void RegisterFirstInstanceWindowActivation(Application app, string eventName)
+    /// <param name="app">The application whose main window a later instance activates.</param>
+    /// <exception cref="InvalidOperationException">Another application instance is already running.</exception>
+    internal static void ClaimOrThrow(string eventName, Application? app)
     {
-        var eventWaitHandle = new EventWaitHandle(false, EventResetMode.AutoReset, eventName);
-        _ = ThreadPool.RegisterWaitForSingleObject(eventWaitHandle, WaitOrTimerCallback, app, Timeout.Infinite, false);
-        eventWaitHandle.Close();
-    }
-
-    /// <summary>Runs the first-instance activation callback.</summary>
-    /// <param name="state">The callback state.</param>
-    /// <param name="timedOut">A value indicating whether the wait timed out.</param>
-    private static void WaitOrTimerCallback(object? state, bool timedOut)
-    {
-        if (timedOut)
+        if (TryClaimInstance(eventName, app))
         {
             return;
         }
 
-        _ = ((Application?)state)?.Dispatcher.BeginInvoke(
-            new Action(static () => _ = Application.Current.MainWindow.Activate()));
+        throw new InvalidOperationException("Another application instance is already running.");
     }
+
+    /// <summary>Builds the name of the system event that marks a running instance.</summary>
+    /// <param name="appName">Name of the application.</param>
+    /// <param name="uniquePerUser">Whether each user may run their own instance.</param>
+    /// <param name="machineName">The machine name.</param>
+    /// <param name="domainName">The user's domain name.</param>
+    /// <param name="userName">The user name.</param>
+    /// <returns>The event name.</returns>
+    internal static string BuildEventName(
+        string appName,
+        bool uniquePerUser,
+        string machineName,
+        string domainName,
+        string userName) =>
+        uniquePerUser ? $"{appName}-{machineName}-{domainName}-{userName}" : $"{appName}-{machineName}";
+
+    /// <summary>Creates the instance event, or signals it when another instance already created it.</summary>
+    /// <param name="eventName">The event name.</param>
+    /// <param name="app">The application whose main window a later instance activates.</param>
+    /// <returns><see langword="true"/> for the first instance.</returns>
+    internal static bool TryClaimInstance(string eventName, Application? app)
+    {
+        // One call both creates and tests the event, so two instances starting together cannot both win.
+        var eventWaitHandle = new EventWaitHandle(false, EventResetMode.AutoReset, eventName, out var createdNew);
+        if (createdNew)
+        {
+            // The registration keeps the native event open after this wrapper closes.
+            _ = ThreadPool.RegisterWaitForSingleObject(eventWaitHandle, OnActivationRequested, app, Timeout.Infinite, false);
+        }
+        else
+        {
+            _ = eventWaitHandle.Set();
+        }
+
+        eventWaitHandle.Close();
+        return createdNew;
+    }
+
+    /// <summary>Asks the application's dispatcher to activate its main window.</summary>
+    /// <param name="state">The application, if there was one.</param>
+    /// <param name="timedOut">Always false, because the wait has no time limit.</param>
+    internal static void OnActivationRequested(object? state, bool timedOut)
+    {
+        if (state is not Application app)
+        {
+            return;
+        }
+
+        _ = app.Dispatcher.BeginInvoke(new Action<Application>(ActivateMainWindow), app);
+    }
+
+    /// <summary>Activates the main window, which may not exist while the application starts.</summary>
+    /// <param name="app">The application.</param>
+    internal static void ActivateMainWindow(Application app) => _ = app.MainWindow?.Activate();
 }

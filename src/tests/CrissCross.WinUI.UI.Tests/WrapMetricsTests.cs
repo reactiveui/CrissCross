@@ -68,7 +68,7 @@ public sealed class WrapMetricsTests
     {
         const double itemWidth = 100D;
 
-        await Assert.That(WrapMetrics.GetSpacing(mode, rowWidth, itemWidth, itemsPerRow)).IsEqualTo((inner, outer));
+        await Assert.That(WrapRows.Spacing(mode, rowWidth, itemWidth, itemsPerRow)).IsEqualTo(new(inner, outer));
     }
 
     /// <summary>Stretched items share the row, up to their largest length.</summary>
@@ -150,7 +150,7 @@ public sealed class WrapMetricsTests
     [Arguments(450D, 100D, 500D, 400D)]
     [Arguments(50D, 100D, 80D, 0D)]
     public async Task CoerceOffset_StaysInTheContent(double offset, double viewport, double extent, double expected) =>
-        await Assert.That(WrapMetrics.CoerceOffset(offset, viewport, extent)).IsEqualTo(expected);
+        await Assert.That(WrapRows.ClampOffset(offset, viewport, extent)).IsEqualTo(expected);
 
     /// <summary>The view, from 100 to 300, moves only as far as an element needs. The start of a large element stays visible.</summary>
     /// <param name="position">The start of the element.</param>

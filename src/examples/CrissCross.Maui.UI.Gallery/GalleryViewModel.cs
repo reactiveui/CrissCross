@@ -4,9 +4,13 @@
 
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
+#if !REACTIVE_SHIM
 using CrissCross;
+#endif
 using Microsoft.Maui.Controls;
+#if !REACTIVE_SHIM
 using ReactiveUI;
+#endif
 
 namespace CrissCross.Maui.UI.Gallery;
 

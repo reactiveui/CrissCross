@@ -14,10 +14,7 @@ namespace CrissCross.WPF.UI.Controls;
 /// Initializes a new instance of the <see cref="AnimationCompletedEventArgs"/> class.
 /// </remarks>
 /// <seealso cref="System.Windows.RoutedEventArgs" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class AnimationCompletedEventArgs(object source) : RoutedEventArgs(AnimationBehavior.AnimationCompletedEvent, source)
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

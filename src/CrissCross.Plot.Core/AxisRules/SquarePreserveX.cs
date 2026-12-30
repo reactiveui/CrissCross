@@ -4,20 +4,16 @@
 namespace CrissCross.Plot.AxisRules;
 
 /// <summary>Adjusts the vertical range to preserve square data units on screen.</summary>
-/// <param name="xAxis">The horizontal axis used to calculate scale.</param>
-/// <param name="yAxis">The vertical axis whose range is adjusted.</param>
+/// <param name="horizontalAxis">The horizontal axis used to calculate scale.</param>
+/// <param name="verticalAxis">The vertical axis whose range is adjusted.</param>
 [System.Diagnostics.DebuggerDisplay("SquarePreserveX: {_horizontalAxis}")]
-[System.Diagnostics.CodeAnalysis.SuppressMessage(
-    "StyleSharp",
-    "SST1305",
-    Justification = "The constructor parameter names are retained for existing named-argument callers.")]
-public class SquarePreserveX(IXAxis xAxis, IYAxis yAxis) : IAxisRule
+public class SquarePreserveX(IXAxis horizontalAxis, IYAxis verticalAxis) : IAxisRule
 {
     /// <summary>The horizontal axis used to calculate scale.</summary>
-    private readonly IXAxis _horizontalAxis = xAxis;
+    private readonly IXAxis _horizontalAxis = horizontalAxis;
 
     /// <summary>The vertical axis whose range is adjusted.</summary>
-    private readonly IYAxis _verticalAxis = yAxis;
+    private readonly IYAxis _verticalAxis = verticalAxis;
 
     /// <summary>Applies this rule after layout to preserve square data units.</summary>
     /// <param name="rp">The render pack containing the data rectangle.</param>
@@ -29,6 +25,6 @@ public class SquarePreserveX(IXAxis xAxis, IYAxis yAxis) : IAxisRule
             return;
         }
 
-        AxisRangeResizer.SetLength(_verticalAxis.Range, Math.Abs(_horizontalAxis.Width) / rp.DataRect.Width * rp.DataRect.Height);
+        _verticalAxis.Range = AxisRangeResizer.WithLength(_verticalAxis.Range, Math.Abs(_horizontalAxis.Width) / rp.DataRect.Width * rp.DataRect.Height);
     }
 }

@@ -13,10 +13,11 @@ internal static class AxisRangeResizer
     /// <summary>Sets the length of a range.</summary>
     /// <param name="range">The range.</param>
     /// <param name="length">The new length, which is never negative.</param>
-    internal static void SetLength(CoordinateRangeMutable range, double length)
+    /// <returns>The range with that length about the same center.</returns>
+    internal static CoordinateRange WithLength(in CoordinateRange range, double length)
     {
         var center = range.Center;
-        var half = range.Min > range.Max ? -length * Half : length * Half;
-        range.Set(center - half, center + half);
+        var half = range.IsInverted ? -length * Half : length * Half;
+        return new(center - half, center + half);
     }
 }

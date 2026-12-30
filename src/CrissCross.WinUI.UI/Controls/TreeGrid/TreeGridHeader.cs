@@ -9,7 +9,7 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Describes a tree grid column's label and group.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{Title,nq} ({Group,nq})")]
 public partial class TreeGridHeader : Microsoft.UI.Xaml.Controls.Control
 {
     /// <summary>Property for <see cref="Title"/>.</summary>
@@ -27,7 +27,7 @@ public partial class TreeGridHeader : Microsoft.UI.Xaml.Controls.Control
         new(string.Empty, static (d, _) => (VisualTreeHelper.GetParent(d) as UIElement)?.InvalidateMeasure()));
 
     /// <summary>Initializes a new instance of the <see cref="TreeGridHeader"/> class.</summary>
-    public TreeGridHeader() => DefaultStyleKey = typeof(TreeGridHeader);
+    public TreeGridHeader() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(TreeGridHeader));
 
     /// <summary>Gets or sets the label shown above the column.</summary>
     public string Title
@@ -43,23 +43,13 @@ public partial class TreeGridHeader : Microsoft.UI.Xaml.Controls.Control
         set => SetValue(GroupProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => $"{Title} ({Group})";
-
     /// <summary>Works out the group of a header after its title changed.</summary>
     /// <param name="group">The current group.</param>
     /// <param name="title">The new title.</param>
     /// <returns>The current group, or the trimmed, lowercase title when no group is set.</returns>
-    internal static string GetGroup(string? group, string? title)
-    {
-        if (!string.IsNullOrEmpty(group))
-        {
-            return group;
-        }
-
-        return string.IsNullOrEmpty(title) ? string.Empty : title.Trim().ToLowerInvariant();
-    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal static string GetGroup(string? group, string? title) =>
+        CrissCross.ControlRules.TreeGridGroups.Resolve(group, title);
 
     /// <summary>Uses the trimmed, lowercase title as the group if no group is set and the title is nonempty.</summary>
     protected virtual void OnTitleChanged() => Group = GetGroup(Group, Title);

@@ -10,7 +10,7 @@ namespace CrissCross.Maui.UI.Controls;
 
 /// <summary>A button that holds the progress state of a command, such as idle or executing, for styles and templates to show.</summary>
 [System.Diagnostics.DebuggerDisplay("CommandButton: {State}")]
-public class CommandButton : Button
+public class CommandButton : Button, ICommandStateButton
 {
     /// <summary>Bindable property for <see cref="State"/>.</summary>
     public static readonly BindableProperty StateProperty = BindableProperty.Create(
@@ -25,7 +25,7 @@ public class CommandButton : Button
         typeof(bool),
         typeof(CommandButton),
         false,
-        propertyChanged: static (bindable, _, newValue) => OnIsExecutingChanged(bindable, newValue));
+        propertyChanged: CommandStateButtonOperations.IsExecutingChanged);
 
     /// <summary>Bindable property for <see cref="Progress"/>.</summary>
     public static readonly BindableProperty ProgressProperty = BindableProperty.Create(
@@ -81,29 +81,5 @@ public class CommandButton : Button
     {
         get => (string?)GetValue(ErrorTextProperty);
         set => SetValue(ErrorTextProperty, value);
-    }
-
-    /// <summary>Updates the button state when the running flag changes.</summary>
-    /// <param name="bindable">The button whose flag changed. Other object types are ignored.</param>
-    /// <param name="newValue">The new flag value.</param>
-    private static void OnIsExecutingChanged(BindableObject bindable, object newValue)
-    {
-        if (bindable is not CommandButton button)
-        {
-            return;
-        }
-
-        if (newValue is true)
-        {
-            button.SetValue(StateProperty, CommandButtonState.Executing);
-            return;
-        }
-
-        if (button.State != CommandButtonState.Executing)
-        {
-            return;
-        }
-
-        button.SetValue(StateProperty, CommandButtonState.Idle);
     }
 }

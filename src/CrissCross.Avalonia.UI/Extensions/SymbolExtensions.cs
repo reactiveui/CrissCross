@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Extensions;
@@ -18,14 +19,14 @@ public static class SymbolExtensions
     extension(Controls.SymbolFilled symbol)
     {
         /// <summary>Converts the <see cref="Controls.SymbolFilled"/> to its Unicode string representation.</summary>
-        /// <returns>The Unicode string representation of the symbol.</returns>
+        /// <returns>The glyph, or an empty string for no icon.</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public string GetString() => char.ConvertFromUtf32((int)symbol);
+        public string GetString() => SymbolText.FromCodePoint((int)symbol);
 
         /// <summary>Swaps the SymbolFilled to its SymbolRegular equivalent.</summary>
-        /// <returns>The regular version of the symbol if available, otherwise the same symbol value as
-        /// regular.</returns>
-        public Controls.SymbolRegular Swap() => (Controls.SymbolRegular)(int)symbol;
+        /// <returns>The regular symbol with the same name. A number that names no symbol gives the same number.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public Controls.SymbolRegular Swap() => Enum.Parse<Controls.SymbolRegular>(symbol.ToString());
     }
 
     /// <summary>Provides extension members for <see cref="Controls.SymbolRegular"/>.</summary>
@@ -33,12 +34,13 @@ public static class SymbolExtensions
     extension(Controls.SymbolRegular symbol)
     {
         /// <summary>Converts the <see cref="Controls.SymbolRegular"/> to its Unicode string representation.</summary>
-        /// <returns>The Unicode string representation of the symbol.</returns>
+        /// <returns>The glyph, or an empty string for no icon.</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public string GetString() => char.ConvertFromUtf32((int)symbol);
+        public string GetString() => SymbolText.FromCodePoint((int)symbol);
 
         /// <summary>Swaps the SymbolRegular to its SymbolFilled equivalent.</summary>
-        /// <returns>The filled version of the symbol if available, otherwise the same symbol value as filled.</returns>
-        public Controls.SymbolFilled Swap() => (Controls.SymbolFilled)(int)symbol;
+        /// <returns>The filled symbol with the same name if there is one, otherwise the same number as filled.</returns>
+        public Controls.SymbolFilled Swap() =>
+            Enum.TryParse(symbol.ToString(), out Controls.SymbolFilled filled) ? filled : (Controls.SymbolFilled)(int)symbol;
     }
 }

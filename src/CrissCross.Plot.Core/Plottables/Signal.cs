@@ -19,11 +19,6 @@ public class Signal(ISignalSource data) : IPlottable, IHasLine, IHasMarker, IHas
     /// <summary>Gets or sets the signal data source.</summary>
     public ISignalSource Data { get; set; } = data;
 
-    /// <summary>Gets or sets the legacy legend label.</summary>
-    [Obsolete("use LegendText")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("RoslynCommonAnalyzers", "SST2310", Justification = "Retained for public API compatibility; callers should use LegendText.")]
-    public string Label { get => LegendText; set => LegendText = value; }
-
     /// <summary>Gets or sets the text displayed for this signal in the legend.</summary>
     public string LegendText { get; set; } = string.Empty;
 

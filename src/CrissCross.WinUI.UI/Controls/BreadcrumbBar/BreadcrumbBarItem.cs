@@ -22,33 +22,12 @@ public partial class BreadcrumbBarItem : Microsoft.UI.Xaml.Controls.ContentContr
         typeof(BreadcrumbBarItem),
         new(null, static (d, e) => _ = IconValue.TryUnwrap(d, IconProperty!, e.NewValue)));
 
-    /// <summary>Property for <see cref="IconMargin"/>.</summary>
-    public static readonly DependencyProperty IconMarginProperty = DependencyProperty.Register(
-        nameof(IconMargin),
-        typeof(Thickness),
-        typeof(BreadcrumbBarItem),
-        new(new Thickness(0)));
-
     /// <summary>Property for <see cref="IsLast"/>.</summary>
     public static readonly DependencyProperty IsLastProperty = DependencyProperty.Register(
         nameof(IsLast),
         typeof(bool),
         typeof(BreadcrumbBarItem),
         new(false, static (d, _) => ((BreadcrumbBarItem)d).UpdatePositionState()));
-
-    /// <summary>Property for <see cref="Self"/>.</summary>
-    public static readonly DependencyProperty SelfProperty = DependencyProperty.Register(
-        nameof(Self),
-        typeof(BreadcrumbBarItem),
-        typeof(BreadcrumbBarItem),
-        new(null));
-
-    /// <summary>Property for <see cref="NavigationType"/>.</summary>
-    public static readonly DependencyProperty NavigationTypeProperty = DependencyProperty.Register(
-        nameof(NavigationType),
-        typeof(Type),
-        typeof(BreadcrumbBarItem),
-        new(null));
 
     /// <summary>The size of the default icon.</summary>
     private const double DefaultIconSize = 18D;
@@ -62,60 +41,21 @@ public partial class BreadcrumbBarItem : Microsoft.UI.Xaml.Controls.ContentContr
     /// <summary>The state of the last item.</summary>
     private const string LastState = "Last";
 
-    /// <summary>The button of the applied template.</summary>
-    private Microsoft.UI.Xaml.Controls.Button? _button;
-
-    /// <summary>The bar that shows this item, or null before the bar adds it.</summary>
-    private BreadcrumbBar? _owner;
+    /// <summary>The values that change.</summary>
+    private BreadcrumbBarItemState _state;
 
     /// <summary>Initializes a new instance of the <see cref="BreadcrumbBarItem"/> class.</summary>
     public BreadcrumbBarItem()
     {
-        DefaultStyleKey = typeof(BreadcrumbBarItem);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(BreadcrumbBarItem));
         Self = this;
-    }
-
-    /// <summary>Gets or sets the view model type that the bar navigates to when the item is clicked.</summary>
-    /// <value>Set this to a type registered with the navigation host.</value>
-    public Type NavigationType
-    {
-        get => (Type)GetValue(NavigationTypeProperty);
-        set => SetValue(NavigationTypeProperty, value);
-    }
-
-    /// <summary>Gets a reference to this item for use in template bindings.</summary>
-    public BreadcrumbBarItem Self
-    {
-        get => (BreadcrumbBarItem)GetValue(SelfProperty);
-        private set => SetValue(SelfProperty, value);
-    }
-
-    /// <summary>Gets or sets the icon beside the item content. The default is an arrow that points to the next item.</summary>
-    public IconElement? Icon
-    {
-        get => (IconElement)GetValue(IconProperty);
-        set => SetValue(IconProperty, value);
-    }
-
-    /// <summary>Gets or sets the space around the icon in device-independent pixels. The default is zero.</summary>
-    public Thickness IconMargin
-    {
-        get => (Thickness)GetValue(IconMarginProperty);
-        set => SetValue(IconMarginProperty, value);
-    }
-
-    /// <summary>Gets or sets a value indicating whether the current item is the last one.</summary>
-    public bool IsLast
-    {
-        get => (bool)GetValue(IsLastProperty);
-        set => SetValue(IsLastProperty, value);
     }
 
     /// <summary>Gives the item the command and content template of the bar that shows it.</summary>
     /// <param name="owner">The bar, or null when it removes the item.</param>
     internal void SetOwner(BreadcrumbBar? owner)
     {
-        _owner = owner;
+        _state = _state with { Owner = owner };
         ConnectButton();
     }
 
@@ -129,7 +69,7 @@ public partial class BreadcrumbBarItem : Microsoft.UI.Xaml.Controls.ContentContr
             Icon = new SymbolIcon(SymbolRegular.ChevronRight24, DefaultIconSize, false) { FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
         }
 
-        _button = GetTemplateChild(ButtonPartName) as Microsoft.UI.Xaml.Controls.Button;
+        _state = _state with { Button = GetTemplateChild(ButtonPartName) as Microsoft.UI.Xaml.Controls.Button };
         ConnectButton();
         UpdatePositionState();
     }
@@ -137,14 +77,14 @@ public partial class BreadcrumbBarItem : Microsoft.UI.Xaml.Controls.ContentContr
     /// <summary>Copies the settings of the bar to the button.</summary>
     private void ConnectButton()
     {
-        if (_button is not { } button)
+        if (_state.Button is not { } button)
         {
             return;
         }
 
-        button.Command = (System.Windows.Input.ICommand?)_owner?.TemplateButtonCommand;
-        button.ContentTemplate = _owner?.ItemTemplate;
-        button.ContentTemplateSelector = _owner?.ItemTemplateSelector;
+        button.Command = (System.Windows.Input.ICommand?)_state.Owner?.TemplateButtonCommand;
+        button.ContentTemplate = _state.Owner?.ItemTemplate;
+        button.ContentTemplateSelector = _state.Owner?.ItemTemplateSelector;
     }
 
     /// <summary>Shows the item as the current one if it is last.</summary>

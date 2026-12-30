@@ -40,6 +40,28 @@ public sealed class NavigationJournalPropertyTests
         await Assert.That(checkedInputs).IsGreaterThan(0);
     }
 
+    /// <summary>Checks every operation requires a journal, and recording requires an entry.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task NullArguments_AreRejected()
+    {
+        var checkedInputs = PropertyCheck.Holds(Gen.Select(Generators.RequiredText, Gen.Int, Drawn.Of), static input =>
+        {
+            var (entry, index) = input;
+            var current = index;
+            return Nulls.Rejected(() => _ = NavigationJournal.CanGoBack(null!, index), Nulls.Journal)
+                && Nulls.Rejected(() => _ = NavigationJournal.CanGoForward(null!, index), Nulls.Journal)
+                && Nulls.Rejected(() => _ = NavigationJournal.TryMoveBack(null!, index, out _, out _), Nulls.Journal)
+                && Nulls.Rejected(() => _ = NavigationJournal.TryMoveForward(null!, index, out _, out _), Nulls.Journal)
+                && Nulls.Rejected(() => NavigationJournal.Record(null!, ref current, entry), Nulls.Journal)
+                && Nulls.Rejected(() => NavigationJournal.Record([], ref current, null!), Nulls.EntryId)
+                && Nulls.Rejected(() => NavigationJournal.Clear(null!, ref current), Nulls.Journal)
+                && current == index;
+        });
+
+        await Assert.That(checkedInputs).IsGreaterThan(0);
+    }
+
     /// <summary>Runs one sequence against the journal and two stacks.</summary>
     /// <param name="moves">The operations.</param>
     /// <returns>Whether both agreed after every step.</returns>

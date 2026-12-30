@@ -9,10 +9,15 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Represents a single tab within a <see cref="TabView"/>.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{Header?.ToString() ?? GetType().Name,nq}")]
 public partial class TabViewItem : Microsoft.UI.Xaml.Controls.TabViewItem
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => Header?.ToString() ?? GetType().Name;
+    /// <summary>Initializes a new instance of the <see cref="TabViewItem"/> class.</summary>
+    public TabViewItem()
+    {
+        if (DerivedControlStyles.IsSubclass(GetType(), typeof(TabViewItem)))
+        {
+            Loading += static (sender, _) => DerivedControlStyles.Apply(sender, typeof(TabViewItem));
+        }
+    }
 }

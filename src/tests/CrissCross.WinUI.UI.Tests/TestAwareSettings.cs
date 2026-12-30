@@ -4,10 +4,12 @@
 
 #if REACTIVE_SHIM
 using CrissCross.Reactive.WinUI.UI.Configuration;
+using CrissCross.Reactive.WinUI.UI.Configuration.Attributes;
 
 namespace CrissCross.Reactive.WinUI.UI.Tests;
 #else
 using CrissCross.WinUI.UI.Configuration;
+using CrissCross.WinUI.UI.Configuration.Attributes;
 
 namespace CrissCross.WinUI.UI.Tests;
 #endif
@@ -19,6 +21,10 @@ public sealed class TestAwareSettings(string id) : TestSettings(id), ITrackingAw
 {
     /// <summary>The start of the store name.</summary>
     internal const string Prefix = "aware";
+
+    /// <summary>Gets or sets a saved value of its own. A derived type needs a marked member of its own to be generated.</summary>
+    [Trackable]
+    public int Extra { get; set; }
 
     /// <inheritdoc />
     public void ConfigureTracking(TrackingConfiguration configuration) =>

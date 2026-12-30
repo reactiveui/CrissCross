@@ -28,20 +28,20 @@ internal static class HighContrastThemeWriter
     /// <summary>A brush that every theme of this package has.</summary>
     private const string KnownBrushKey = "SystemAccentColorPrimaryBrush";
 
-    /// <summary>Whether the brushes have the high contrast colors now.</summary>
-    private static bool _isHighContrast;
+    /// <summary>The values that change.</summary>
+    private static HighContrastThemeWriterState _state;
 
     /// <summary>Gives the brushes of the light and dark themes the high contrast colors, or their own colors again.</summary>
     /// <param name="resources">The application resources.</param>
     /// <param name="isHighContrast">Whether the application uses the high contrast theme.</param>
     internal static void Write(ResourceDictionary resources, bool isHighContrast)
     {
-        if (!isHighContrast && !_isHighContrast)
+        if (!isHighContrast && !_state.IsHighContrast)
         {
             return;
         }
 
-        _isHighContrast = isHighContrast;
+        _state = _state with { IsHighContrast = isHighContrast };
         var highContrast = ThemesDictionary.GetHighContrastThemeName(SystemThemeManager.GetCachedSystemTheme());
         Write(resources, DarkKey, LoadTheme(isHighContrast ? highContrast : "Dark"));
         Write(resources, LightKey, LoadTheme(isHighContrast ? highContrast : "Light"));
@@ -52,16 +52,16 @@ internal static class HighContrastThemeWriter
     /// <param name="target">The brush to change.</param>
     internal static void CopyColors(object source, object target)
     {
-        switch (source, target)
+        switch (source)
         {
-            case (SolidColorBrush from, SolidColorBrush to):
+            case SolidColorBrush from when target is SolidColorBrush to:
             {
                 to.Color = from.Color;
                 to.Opacity = from.Opacity;
                 break;
             }
 
-            case (SolidColorBrush from, GradientBrush to):
+            case SolidColorBrush from when target is GradientBrush to:
             {
                 foreach (var stop in to.GradientStops)
                 {
@@ -71,7 +71,7 @@ internal static class HighContrastThemeWriter
                 break;
             }
 
-            case (GradientBrush from, GradientBrush to):
+            case GradientBrush from when target is GradientBrush to:
             {
                 var count = Math.Min(from.GradientStops.Count, to.GradientStops.Count);
                 for (var index = 0; index < count; index++)

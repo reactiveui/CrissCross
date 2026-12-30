@@ -24,13 +24,19 @@ public sealed class FlowDocument
     private static readonly char[] NewLineSeparators = ['\r', '\n'];
 
     /// <summary>The blocks built from the document segments.</summary>
-    private readonly ObservableCollection<Block> _blocks = new();
+    private readonly ObservableCollection<IFlowBlock> _blocks = new();
 
     /// <summary>The read-only view of the blocks.</summary>
-    private readonly ReadOnlyObservableCollection<Block> _readOnlyBlocks;
+    private readonly ReadOnlyObservableCollection<IFlowBlock> _readOnlyBlocks;
 
     /// <summary>The document that holds the content.</summary>
     private readonly RichTextDocument _coreDocument;
+
+    /// <summary>The segments the content was last refreshed from.</summary>
+    private IReadOnlyList<TextSegment>? _builtFrom;
+
+    /// <summary>Whether <see cref="Blocks"/> has been read. Until then no blocks are built, and afterwards every change builds them.</summary>
+    private bool _hasBlocks;
 
     /// <summary>Initializes a new instance of the <see cref="FlowDocument"/> class. It wraps a new, empty rich text document.</summary>
     public FlowDocument()
@@ -43,7 +49,6 @@ public sealed class FlowDocument
     {
         _coreDocument = document ?? throw new ArgumentNullException(nameof(document));
         _readOnlyBlocks = new(_blocks);
-        Blocks = _readOnlyBlocks;
         SyncBlocks();
     }
 
@@ -51,7 +56,20 @@ public sealed class FlowDocument
     public event EventHandler? TextChanged;
 
     /// <summary>Gets the block collection that represents the current layout.</summary>
-    public IReadOnlyList<Block> Blocks { get; }
+    public IReadOnlyList<IFlowBlock> Blocks
+    {
+        get
+        {
+            // The editor never reads the blocks, so a document nothing else reads them from does not build them.
+            if (!_hasBlocks)
+            {
+                _hasBlocks = true;
+                BuildBlocks();
+            }
+
+            return _readOnlyBlocks;
+        }
+    }
 
     /// <summary>Gets the parsed segments for the current document.</summary>
     public IReadOnlyList<TextSegment> Segments => _coreDocument.Segments;
@@ -61,6 +79,16 @@ public sealed class FlowDocument
 
     /// <summary>Gets the rendered plain text for the document.</summary>
     public string PlainText => _coreDocument.RenderedText;
+
+    /// <summary>
+    /// Gets or sets the limits of the underlying <see cref="RichTextDocument"/>, or <see langword="null"/> to follow
+    /// <see cref="ControlResourceLimits.Default"/>. A new value applies to the next change of the document.
+    /// </summary>
+    public ControlResourceLimits? ResourceLimits
+    {
+        get => _coreDocument.ResourceLimits;
+        set => _coreDocument.ResourceLimits = value;
+    }
 
     /// <summary>Gets the underlying markup/plain text.</summary>
     public string Text => _coreDocument.PlainText;
@@ -95,7 +123,7 @@ public sealed class FlowDocument
     public void Insert(int offset, string text)
     {
         ArgumentExceptionHelper.ThrowIfNullOrEmpty(text);
-        ValidateOffset(offset, allowEnd: true);
+        ValidateOffset(offset);
         UpdateDocument(() => _coreDocument.Insert(offset, text));
     }
 
@@ -107,8 +135,9 @@ public sealed class FlowDocument
     /// </exception>
     public void Delete(int offset, int length)
     {
-        ValidateOffset(offset, allowEnd: false);
-        ThrowIfNegative(length, nameof(length));
+        ArgumentOutOfRangeExceptionHelper.ThrowIfNegative(offset);
+        ArgumentOutOfRangeExceptionHelper.ThrowIfGreaterThanOrEqual(offset, Length);
+        ArgumentOutOfRangeExceptionHelper.ThrowIfNegative(length);
         UpdateDocument(() => _coreDocument.Delete(offset, length));
     }
 
@@ -121,8 +150,8 @@ public sealed class FlowDocument
     /// </exception>
     public void Replace(int offset, int length, string? text)
     {
-        ValidateOffset(offset, allowEnd: true);
-        ThrowIfNegative(length, nameof(length));
+        ValidateOffset(offset);
+        ArgumentOutOfRangeExceptionHelper.ThrowIfNegative(length);
         UpdateDocument(() => _coreDocument.Replace(offset, length, text));
     }
 
@@ -136,8 +165,8 @@ public sealed class FlowDocument
     /// </exception>
     public bool ToggleFormatting(int start, int length, TextFormatType formatType)
     {
-        ValidateOffset(start, allowEnd: true);
-        ThrowIfNegative(length, nameof(length));
+        ValidateOffset(start);
+        ArgumentOutOfRangeExceptionHelper.ThrowIfNegative(length);
         var applied = _coreDocument.ToggleFormatting(start, length, formatType);
         SyncBlocks();
         OnTextChanged();
@@ -147,6 +176,19 @@ public sealed class FlowDocument
     /// <summary>Removes all formatting, keeping only the textual content.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void ClearFormatting() => UpdateDocument(_coreDocument.ClearFormatting);
+
+    /// <summary>Clears character formatting from a range. Links, images, tables and paragraph settings stay.</summary>
+    /// <param name="offset">The zero-based start offset, from 0 to <see cref="Length"/>.</param>
+    /// <param name="length">The number of characters to clear.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="offset"/> is negative or greater than <see cref="Length"/>, or <paramref name="length"/> is negative.
+    /// </exception>
+    public void ClearFormatting(int offset, int length)
+    {
+        ValidateOffset(offset);
+        ArgumentOutOfRangeExceptionHelper.ThrowIfNegative(length);
+        UpdateDocument(() => _coreDocument.ClearFormatting(offset, length));
+    }
 
     /// <summary>Gets the source HTML fragment for a rendered document range.</summary>
     /// <param name="offset">The rendered start offset.</param>
@@ -161,7 +203,7 @@ public sealed class FlowDocument
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="offset"/> is negative or greater than <see cref="Length"/>.</exception>
     public TextPointer GetTextPointer(int offset)
     {
-        ValidateOffset(offset, allowEnd: true);
+        ValidateOffset(offset);
         return new(this, offset);
     }
 
@@ -173,20 +215,18 @@ public sealed class FlowDocument
     /// <exception cref="InvalidOperationException">A pointer belongs to a different document and this document has text.</exception>
     public string GetTextRange(TextPointer start, TextPointer end)
     {
-        var text = PlainText;
-        if (text.Length == 0)
+        var textLength = PlainText.Length;
+        if (textLength == 0)
         {
             return string.Empty;
         }
 
         var (rangeStart, rangeLength) = GetRange(start, end);
-        if (rangeStart >= text.Length || rangeLength <= 0)
-        {
-            return string.Empty;
-        }
 
-        var safeLength = Math.Min(rangeLength, text.Length - rangeStart);
-        return safeLength <= 0 ? string.Empty : _coreDocument.GetTextRange(rangeStart, safeLength);
+        // A pointer made before text was removed can be past the end.
+        return rangeStart >= textLength || rangeLength == 0
+            ? string.Empty
+            : _coreDocument.GetTextRange(rangeStart, Math.Min(rangeLength, textLength - rangeStart));
     }
 
     /// <summary>Gets numeric range information represented by two pointers.</summary>
@@ -195,13 +235,13 @@ public sealed class FlowDocument
     /// <returns>The zero-based start index and length. The two pointers may be given in either order.</returns>
     /// <exception cref="ArgumentNullException">A pointer is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">A pointer belongs to a different document.</exception>
-    public (int Start, int Length) GetRange(TextPointer start, TextPointer end)
+    public DocumentSpan GetRange(TextPointer start, TextPointer end)
     {
         ValidatePointer(start);
         ValidatePointer(end);
         var rangeStart = Math.Min(start.Offset, end.Offset);
         var rangeEnd = Math.Max(start.Offset, end.Offset);
-        return (rangeStart, rangeEnd - rangeStart);
+        return new(rangeStart, rangeEnd - rangeStart);
     }
 
     /// <summary>Rebuilds the block representation from the underlying document.</summary>
@@ -211,18 +251,30 @@ public sealed class FlowDocument
         OnTextChanged();
     }
 
-    /// <summary>Throws if a number is negative.</summary>
-    /// <param name="value">The number to check.</param>
-    /// <param name="name">The parameter name to report in the exception.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is negative.</exception>
-    private static void ThrowIfNegative(int value, string name)
+    /// <summary>Changes the content through the wrapped document as one edit, and rebuilds the blocks once.</summary>
+    /// <param name="edit">Makes the changes.</param>
+    internal void EditContent(Action<RichTextDocument> edit)
     {
-        if (value >= 0)
+        try
+        {
+            edit(_coreDocument);
+        }
+        finally
+        {
+            // A change that is refused part way leaves the earlier ones in place, so the blocks follow them too.
+            RefreshIfChanged();
+        }
+    }
+
+    /// <summary>Rebuilds the blocks and raises <see cref="TextChanged"/>, unless the blocks already show the content.</summary>
+    internal void RefreshIfChanged()
+    {
+        if (ReferenceEquals(_builtFrom, _coreDocument.ParsedSegments))
         {
             return;
         }
 
-        throw new ArgumentOutOfRangeException(name);
+        Refresh();
     }
 
     /// <summary>Creates a text run with the formatting of a segment.</summary>
@@ -242,34 +294,24 @@ public sealed class FlowDocument
             Background = segment.Background,
         };
 
-        if (segment.TextDecorations is not null)
+        if (segment.IsUnderline)
         {
-            foreach (var decoration in segment.TextDecorations)
-            {
-                run.TextDecorations.Add(decoration);
-            }
+            run.TextDecorations.Add(new TextDecoration { Location = TextDecorationLocation.Underline });
+        }
+
+        if (segment.IsStrikethrough)
+        {
+            run.TextDecorations.Add(new TextDecoration { Location = TextDecorationLocation.Strikethrough });
         }
 
         return run;
     }
-
-    /// <summary>Creates an inline image from a segment.</summary>
-    /// <param name="segment">The image segment.</param>
-    /// <returns>The inline image, or <see langword="null"/> if the segment has no image source.</returns>
-    private static ImageInline? CreateImageInline(TextSegment segment) => string.IsNullOrWhiteSpace(segment.ImageSource)
-        ? null
-        : new ImageInline(segment.ImageSource) { Alignment = segment.ImageAlignment, Width = segment.ImageWidth, Height = segment.ImageHeight, };
 
     /// <summary>Adds the text of a segment to a paragraph as runs, with a line break for each new line.</summary>
     /// <param name="paragraph">The paragraph that receives the runs.</param>
     /// <param name="segment">The text segment.</param>
     private static void AppendRuns(Paragraph paragraph, TextSegment segment)
     {
-        if (string.IsNullOrEmpty(segment.Text))
-        {
-            return;
-        }
-
         var text = segment.Text.AsSpan();
         var index = 0;
         while (index < text.Length)
@@ -277,22 +319,13 @@ public sealed class FlowDocument
             var newlineIndex = text[index..].IndexOfAny(NewLineSeparators);
             if (newlineIndex < 0)
             {
-                var remaining = text[index..].ToString();
-                if (remaining.Length > 0)
-                {
-                    paragraph.Inlines.Add(CreateRun(segment, remaining));
-                }
-
+                paragraph.Inlines.Add(CreateRun(segment, text[index..].ToString()));
                 break;
             }
 
             if (newlineIndex > 0)
             {
-                var runText = text.Slice(index, newlineIndex).ToString();
-                if (runText.Length > 0)
-                {
-                    paragraph.Inlines.Add(CreateRun(segment, runText));
-                }
+                paragraph.Inlines.Add(CreateRun(segment, text.Slice(index, newlineIndex).ToString()));
             }
 
             paragraph.Inlines.Add(new LineBreakInline());
@@ -305,151 +338,78 @@ public sealed class FlowDocument
         }
     }
 
-    /// <summary>Applies paragraph break metadata.</summary>
-    /// <param name="segment">The paragraph break segment.</param>
-    /// <param name="paragraph">The current paragraph.</param>
-    /// <param name="pendingAlignment">The pending paragraph alignment.</param>
-    private static void ApplyParagraphBreak(
-        TextSegment segment,
-        ref Paragraph? paragraph,
-        ref TextAlignment? pendingAlignment)
+    /// <summary>Adds the content of a segment to a paragraph.</summary>
+    /// <param name="paragraph">The paragraph.</param>
+    /// <param name="segment">The segment.</param>
+    private static void AppendContent(Paragraph paragraph, TextSegment segment)
     {
-        if (paragraph is not null && segment.ParagraphAlignment.HasValue)
+        if (segment.IsLineBreak)
         {
-            paragraph.TextAlignment = segment.ParagraphAlignment.Value;
+            paragraph.Inlines.Add(new LineBreakInline());
         }
-
-        paragraph = null;
-        pendingAlignment = segment.ParagraphAlignment;
+        else if (segment is { IsImage: true, ImageSource: { } source })
+        {
+            paragraph.Inlines.Add(new ImageInline(source) { Alignment = segment.ImageAlignment, Width = segment.ImageWidth, Height = segment.ImageHeight });
+        }
+        else if (segment.HasRenderableText)
+        {
+            AppendRuns(paragraph, segment);
+        }
     }
 
-    /// <summary>Appends an image inline when the segment contains a usable image source.</summary>
-    /// <param name="paragraph">The target paragraph.</param>
-    /// <param name="segment">The image segment.</param>
-    private static void AppendImage(Paragraph paragraph, TextSegment segment)
-    {
-        var imageInline = CreateImageInline(segment);
-        if (imageInline is null)
-        {
-            return;
-        }
-
-        paragraph.Inlines.Add(imageInline);
-    }
-
-    /// <summary>Checks that an offset is inside the document.</summary>
+    /// <summary>Checks that an offset is inside the document or at its end.</summary>
     /// <param name="offset">The zero-based offset to check.</param>
-    /// <param name="allowEnd">Whether the offset may equal the document length.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="offset"/> is outside the allowed range.</exception>
-    private void ValidateOffset(int offset, bool allowEnd)
+    private void ValidateOffset(int offset)
     {
         ArgumentOutOfRangeExceptionHelper.ThrowIfNegative(offset);
-
-        if (allowEnd)
-        {
-            ArgumentOutOfRangeExceptionHelper.ThrowIfGreaterThan(offset, Length);
-
-            return;
-        }
-
-        if (Length != 0 && offset < Length)
-        {
-            return;
-        }
-
-        throw new ArgumentOutOfRangeException(nameof(offset));
-    }
-
-    /// <summary>Gets the last block if it is a paragraph, or adds a new paragraph.</summary>
-    /// <param name="alignment">The alignment to set on the paragraph, or <see langword="null"/> to leave it unchanged.</param>
-    /// <returns>The paragraph.</returns>
-    private Paragraph EnsureParagraph(TextAlignment? alignment = null)
-    {
-        Paragraph paragraph;
-        if (_blocks.Count == 0 || _blocks[^1] is not Paragraph existing)
-        {
-            paragraph = new();
-            if (alignment.HasValue)
-            {
-                paragraph.TextAlignment = alignment.Value;
-            }
-
-            _blocks.Add(paragraph);
-        }
-        else
-        {
-            paragraph = existing;
-            if (alignment.HasValue)
-            {
-                paragraph.TextAlignment = alignment.Value;
-            }
-        }
-
-        return paragraph;
+        ArgumentOutOfRangeExceptionHelper.ThrowIfGreaterThan(offset, Length);
     }
 
     /// <summary>Applies a change, rebuilds the blocks and raises <see cref="TextChanged"/>.</summary>
     /// <param name="mutation">The change to apply to the document.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="mutation"/> is <see langword="null"/>.</exception>
     private void UpdateDocument(Action mutation)
     {
-        ArgumentExceptionHelper.ThrowIfNull(mutation);
         mutation();
         SyncBlocks();
         OnTextChanged();
     }
 
-    /// <summary>Clears the blocks and builds them again from the document segments.</summary>
+    /// <summary>Notes the content that is now shown, and builds the blocks again when they are in use.</summary>
     private void SyncBlocks()
     {
-        _blocks.Clear();
-        if (Segments.Count == 0)
+        _builtFrom = _coreDocument.ParsedSegments;
+        if (!_hasBlocks)
         {
             return;
         }
 
-        Paragraph? paragraph = null;
-        TextAlignment? pendingAlignment = null;
-
-        foreach (var segment in Segments)
-        {
-            SyncSegment(segment, ref paragraph, ref pendingAlignment);
-        }
+        BuildBlocks();
     }
 
-    /// <summary>Synchronizes one segment into the current block state.</summary>
-    /// <param name="segment">The segment to synchronize.</param>
-    /// <param name="paragraph">The current paragraph.</param>
-    /// <param name="pendingAlignment">The pending paragraph alignment.</param>
-    private void SyncSegment(TextSegment segment, ref Paragraph? paragraph, ref TextAlignment? pendingAlignment)
+    /// <summary>Clears the blocks and builds them again from the document segments.</summary>
+    private void BuildBlocks()
     {
-        if (segment.IsParagraphBreak)
+        _blocks.Clear();
+        Paragraph? paragraph = null;
+        foreach (var segment in Segments)
         {
-            ApplyParagraphBreak(segment, ref paragraph, ref pendingAlignment);
-            return;
+            if (segment.IsParagraphBreak)
+            {
+                // A break comes after its paragraph and holds the alignment of that paragraph.
+                paragraph?.TextAlignment = segment.ParagraphAlignment ?? paragraph.TextAlignment;
+                paragraph = null;
+                continue;
+            }
+
+            if (paragraph is null)
+            {
+                paragraph = new();
+                _blocks.Add(paragraph);
+            }
+
+            AppendContent(paragraph, segment);
         }
-
-        paragraph ??= EnsureParagraph(pendingAlignment);
-        pendingAlignment = null;
-
-        if (segment.IsLineBreak)
-        {
-            paragraph.Inlines.Add(new LineBreakInline());
-            return;
-        }
-
-        if (segment.IsImage)
-        {
-            AppendImage(paragraph, segment);
-            return;
-        }
-
-        if (!segment.HasRenderableText)
-        {
-            return;
-        }
-
-        AppendRuns(paragraph, segment);
     }
 
     /// <summary>Checks that a pointer belongs to this document.</summary>
@@ -473,7 +433,7 @@ public sealed class FlowDocument
 
     /// <summary>Base block element.</summary>
     [System.Diagnostics.DebuggerDisplay("Block: {Margin}")]
-    public class Block
+    public class Block : IFlowBlock
     {
         /// <summary>Gets or sets the block margin.</summary>
         public Thickness Margin { get; set; } = new(0);
@@ -484,18 +444,24 @@ public sealed class FlowDocument
 
     /// <summary>Paragraph block containing inline content.</summary>
     [System.Diagnostics.DebuggerDisplay("Paragraph: {Inlines}")]
-    public sealed class Paragraph : Block
+    public sealed class Paragraph : IFlowBlock
     {
         /// <summary>Initializes a new instance of the <see cref="Paragraph"/> class.</summary>
         public Paragraph() => Inlines = [];
 
         /// <summary>Gets the inline collection associated with this paragraph.</summary>
         public InlineCollection Inlines { get; }
+
+        /// <summary>Gets or sets the block margin.</summary>
+        public Thickness Margin { get; set; } = new(0);
+
+        /// <summary>Gets or sets the text alignment for the block.</summary>
+        public TextAlignment TextAlignment { get; set; } = TextAlignment.Left;
     }
 
     /// <summary>Base inline element.</summary>
     [System.Diagnostics.DebuggerDisplay("Inline: {FontWeight}")]
-    public class Inline
+    public class Inline : IFlowInline
     {
         /// <summary>Gets or sets the font weight.</summary>
         public FontWeight FontWeight { get; set; } = FontWeight.Normal;
@@ -504,7 +470,7 @@ public sealed class FlowDocument
         public FontStyle FontStyle { get; set; } = FontStyle.Normal;
 
         /// <summary>Gets the text decorations.</summary>
-        public TextDecorationCollection TextDecorations { get; } = [];
+        public TextDecorationCollection TextDecorations => field ??= [];
 
         /// <summary>Gets or sets the foreground brush.</summary>
         public IBrush? Foreground { get; set; }
@@ -521,18 +487,62 @@ public sealed class FlowDocument
 
     /// <summary>Represents a run of text.</summary>
     [System.Diagnostics.DebuggerDisplay("RunInline: {Text}")]
-    public sealed class RunInline : Inline
+    public sealed class RunInline : IFlowInline
     {
         /// <summary>Gets or sets the run text.</summary>
         public string Text { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the font weight.</summary>
+        public FontWeight FontWeight { get; set; } = FontWeight.Normal;
+
+        /// <summary>Gets or sets the font style.</summary>
+        public FontStyle FontStyle { get; set; } = FontStyle.Normal;
+
+        /// <summary>Gets the text decorations.</summary>
+        public TextDecorationCollection TextDecorations => field ??= [];
+
+        /// <summary>Gets or sets the foreground brush.</summary>
+        public IBrush? Foreground { get; set; }
+
+        /// <summary>Gets or sets the background brush.</summary>
+        public IBrush? Background { get; set; }
+
+        /// <summary>Gets or sets the font family.</summary>
+        public FontFamily? FontFamily { get; set; }
+
+        /// <summary>Gets or sets the font size.</summary>
+        public double? FontSize { get; set; }
     }
 
     /// <summary>Represents a line break.</summary>
-    public sealed class LineBreakInline : Inline;
+    [System.Diagnostics.DebuggerDisplay("LineBreakInline: {FontWeight}")]
+    public sealed class LineBreakInline : IFlowInline
+    {
+        /// <summary>Gets or sets the font weight.</summary>
+        public FontWeight FontWeight { get; set; } = FontWeight.Normal;
+
+        /// <summary>Gets or sets the font style.</summary>
+        public FontStyle FontStyle { get; set; } = FontStyle.Normal;
+
+        /// <summary>Gets the text decorations.</summary>
+        public TextDecorationCollection TextDecorations => field ??= [];
+
+        /// <summary>Gets or sets the foreground brush.</summary>
+        public IBrush? Foreground { get; set; }
+
+        /// <summary>Gets or sets the background brush.</summary>
+        public IBrush? Background { get; set; }
+
+        /// <summary>Gets or sets the font family.</summary>
+        public FontFamily? FontFamily { get; set; }
+
+        /// <summary>Gets or sets the font size.</summary>
+        public double? FontSize { get; set; }
+    }
 
     /// <summary>Represents an inline image.</summary>
     [System.Diagnostics.DebuggerDisplay("ImageInline: {Source}")]
-    public sealed class ImageInline : Inline
+    public sealed class ImageInline : IFlowInline
     {
         /// <summary>Initializes a new instance of the <see cref="ImageInline"/> class.</summary>
         /// <param name="source">The image source string, such as a file path or an address.</param>
@@ -549,8 +559,29 @@ public sealed class FlowDocument
 
         /// <summary>Gets or sets the image alignment.</summary>
         public HorizontalAlignment Alignment { get; set; } = HorizontalAlignment.Center;
+
+        /// <summary>Gets or sets the font weight.</summary>
+        public FontWeight FontWeight { get; set; } = FontWeight.Normal;
+
+        /// <summary>Gets or sets the font style.</summary>
+        public FontStyle FontStyle { get; set; } = FontStyle.Normal;
+
+        /// <summary>Gets the text decorations.</summary>
+        public TextDecorationCollection TextDecorations => field ??= [];
+
+        /// <summary>Gets or sets the foreground brush.</summary>
+        public IBrush? Foreground { get; set; }
+
+        /// <summary>Gets or sets the background brush.</summary>
+        public IBrush? Background { get; set; }
+
+        /// <summary>Gets or sets the font family.</summary>
+        public FontFamily? FontFamily { get; set; }
+
+        /// <summary>Gets or sets the font size.</summary>
+        public double? FontSize { get; set; }
     }
 
     /// <summary>Represents a mutable collection of <see cref="Inline"/> instances.</summary>
-    public sealed class InlineCollection : Collection<Inline>;
+    public sealed class InlineCollection : Collection<IFlowInline>;
 }

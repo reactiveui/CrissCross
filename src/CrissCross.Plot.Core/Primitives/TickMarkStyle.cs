@@ -28,9 +28,8 @@ public class TickMarkStyle
     /// <summary>Renders a tick mark using the configured style.</summary>
     /// <param name="canvas">The canvas to draw on.</param>
     /// <param name="paint">The paint to configure and use.</param>
-    /// <param name="pxLine">The line representing the tick mark.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1305", Justification = "The parameter name is retained for named-argument compatibility.")]
-    public void Render(SKCanvas canvas, Paint paint, PixelLine pxLine)
+    /// <param name="pixelLine">The line representing the tick mark.</param>
+    public void Render(SKCanvas canvas, Paint paint, PixelLine pixelLine)
     {
         ApplyToPaint(paint);
         if (Hairline)
@@ -38,7 +37,7 @@ public class TickMarkStyle
             paint.StrokeWidth = 1F / canvas.TotalMatrix.ScaleX;
         }
 
-        Drawing.DrawLine(canvas, paint, pxLine);
+        Drawing.DrawLine(canvas, paint, pixelLine);
     }
 
     /// <summary>Applies this style's settings to a paint object.</summary>

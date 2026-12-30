@@ -31,16 +31,14 @@ public interface IAxes
     Pixel GetPixel(Coordinates coordinates);
 
     /// <summary>Converts a horizontal coordinate to a pixel position.</summary>
-    /// <param name="xCoordinate">The horizontal coordinate to convert.</param>
+    /// <param name="coordinateX">The horizontal coordinate to convert.</param>
     /// <returns>The corresponding horizontal pixel position.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1305", Justification = "Parameter name is retained for existing named-argument callers.")]
-    float GetPixelX(double xCoordinate);
+    float GetPixelX(double coordinateX);
 
     /// <summary>Converts a vertical coordinate to a pixel position.</summary>
-    /// <param name="yCoordinate">The vertical coordinate to convert.</param>
+    /// <param name="coordinateY">The vertical coordinate to convert.</param>
     /// <returns>The corresponding vertical pixel position.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1305", Justification = "Parameter name is retained for existing named-argument callers.")]
-    float GetPixelY(double yCoordinate);
+    float GetPixelY(double coordinateY);
 
     /// <summary>Converts a pixel position to coordinates.</summary>
     /// <param name="pixel">The pixel position to convert.</param>

@@ -12,7 +12,7 @@ namespace CrissCross.WPF.UI.Controls;
 
 /// <summary>Tracks the active state of a WPF visual state group without adding a visible element.</summary>
 /// <seealso cref="FrameworkElement" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class VisualStateGroupListener : FrameworkElement
 {
     /// <summary>The group property.</summary>
@@ -57,10 +57,6 @@ public class VisualStateGroupListener : FrameworkElement
         get => (string)GetValue(CurrentStateNameProperty);
         private set => SetValue(CurrentStateNamePropertyKey, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 
     /// <summary>Reads the listener attached to the group.</summary>
     /// <param name="group">The visual state group to read.</param>

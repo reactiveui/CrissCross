@@ -42,16 +42,12 @@ public readonly struct MeasuredText : IEquatable<MeasuredText>
     public static bool operator !=(MeasuredText left, MeasuredText right) => !left.Equals(right);
 
     /// <inheritdoc />
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST1473",
-        Justification = "Value equality must compare exact measurements to remain transitive and consistent with GetHashCode; a tolerance would violate the equality contract.")]
     public bool Equals(MeasuredText other) =>
         Size.Equals(other.Size)
-        && LineHeight.Equals(other.LineHeight)
+        && ExactComparison.AreSameValue(LineHeight, other.LineHeight)
         && object.Equals(LineWidths, other.LineWidths)
-        && VerticalOffset.Equals(other.VerticalOffset)
-        && Bottom.Equals(other.Bottom);
+        && ExactComparison.AreSameValue(VerticalOffset, other.VerticalOffset)
+        && ExactComparison.AreSameValue(Bottom, other.Bottom);
 
     /// <inheritdoc />
     public override bool Equals(object? obj) => obj is MeasuredText other && Equals(other);

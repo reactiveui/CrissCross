@@ -146,7 +146,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="controls:CardExpander">
-          <Grid>
+          <Grid x:DataType="controls:CardExpander">
             <VisualStateManager.VisualStateGroups>
               <VisualStateGroup x:Name="ExpandStates">
                 <VisualState x:Name="ExpandUp">

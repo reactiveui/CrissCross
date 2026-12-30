@@ -24,14 +24,6 @@ namespace CrissCross.Avalonia.Plot;
 /// <summary>Provides Avalonia input conversions and plot input processing.</summary>
 internal static class AvaPlotExtensions
 {
-    /// <summary>The modifier keys mapped from Avalonia to plot input state.</summary>
-    private static readonly (KeyModifiers Modifier, PlotKey Key)[] ModifierKeyMappings =
-    [
-        (KeyModifiers.Alt, StandardKeys.Alt),
-        (KeyModifiers.Control, StandardKeys.Control),
-        (KeyModifiers.Shift, StandardKeys.Shift),
-    ];
-
     /// <summary>Converts Avalonia keys to plot keys.</summary>
     /// <param name="key">The Avalonia key.</param>
     extension(AvaKey key)
@@ -138,8 +130,7 @@ internal static class AvaPlotExtensions
         internal void ProcessMouseWheel(Pixel pixel, double delta, KeyModifiers mods)
         {
             processor.SyncModifierKeys(mods);
-            IUserAction action = delta > 0 ? new MouseWheelUp(pixel) : new MouseWheelDown(pixel);
-            processor.Process(action);
+            processor.Process(PlotInputActions.Wheel(delta, pixel));
         }
 
         /// <summary>Processes a key press.</summary>
@@ -154,19 +145,12 @@ internal static class AvaPlotExtensions
 
         /// <summary>Synchronizes plot modifier-key state with Avalonia input.</summary>
         /// <param name="mods">The active modifier keys.</param>
-        private void SyncModifierKeys(KeyModifiers mods)
-        {
-            processor.KeyState.Remove(StandardKeys.Alt);
-            processor.KeyState.Remove(StandardKeys.Control);
-            processor.KeyState.Remove(StandardKeys.Shift);
-
-            foreach ((KeyModifiers modifier, PlotKey key) in ModifierKeyMappings)
-            {
-                if ((mods & modifier) != 0)
-                {
-                    processor.KeyState.Add(key);
-                }
-            }
-        }
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void SyncModifierKeys(KeyModifiers mods) =>
+            PlotInputActions.SetModifierKeys(
+                processor,
+                (mods & KeyModifiers.Alt) != 0,
+                (mods & KeyModifiers.Control) != 0,
+                (mods & KeyModifiers.Shift) != 0);
     }
 }

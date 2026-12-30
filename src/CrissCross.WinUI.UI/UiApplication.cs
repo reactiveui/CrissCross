@@ -27,11 +27,8 @@ public class UiApplication
     /// <summary>The open windows whose content follows the application theme.</summary>
     private readonly List<Window> _windows = [];
 
-    /// <summary>The resources used outside an application.</summary>
-    private ResourceDictionary? _resources;
-
-    /// <summary>The window set by the application, or null to use the first registered one.</summary>
-    private Window? _mainWindow;
+    /// <summary>The values that change.</summary>
+    private UiApplicationState _state;
 
     /// <summary>Initializes a new instance of the <see cref="UiApplication"/> class.</summary>
     /// <param name="application">The application to wrap, or null to use separate resources.</param>
@@ -46,10 +43,10 @@ public class UiApplication
     /// <summary>Gets or sets the main window. The default is the first registered window.</summary>
     public Window? MainWindow
     {
-        get => _mainWindow ?? (_windows.Count > 0 ? _windows[0] : null);
+        get => _state.MainWindow ?? (_windows.Count > 0 ? _windows[0] : null);
         set
         {
-            _mainWindow = value;
+            _state = _state with { MainWindow = value };
             RegisterWindow(value);
         }
     }
@@ -58,7 +55,7 @@ public class UiApplication
     public IReadOnlyList<Window> Windows => _windows;
 
     /// <summary>Gets the application resources.</summary>
-    public ResourceDictionary Resources => _application?.Resources ?? (_resources ??= []);
+    public ResourceDictionary Resources => _application?.Resources ?? GetOwnResources();
 
     /// <summary>Adds a window whose content follows the application theme until it closes.</summary>
     /// <param name="window">The window. A null or registered window is ignored.</param>
@@ -82,6 +79,7 @@ public class UiApplication
         Resources.TryGetValue(resourceKey, out var resource) ? resource : null;
 
     /// <summary>Exits the application.</summary>
+    [ExcludeFromCodeCoverage]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Shutdown() => _application?.Exit();
 
@@ -90,11 +88,25 @@ public class UiApplication
     private void Forget(Window window)
     {
         _ = _windows.Remove(window);
-        if (!ReferenceEquals(_mainWindow, window))
+        if (!ReferenceEquals(_state.MainWindow, window))
         {
             return;
         }
 
-        _mainWindow = null;
+        _state = _state with { MainWindow = null };
+    }
+
+    /// <summary>Gets the resources used outside an application, which are made on first use.</summary>
+    /// <returns>The resources.</returns>
+    private ResourceDictionary GetOwnResources()
+    {
+        if (_state.Resources is { } existing)
+        {
+            return existing;
+        }
+
+        var resources = new ResourceDictionary();
+        _state = _state with { Resources = resources };
+        return resources;
     }
 }

@@ -9,16 +9,6 @@ namespace CrissCross.Plot.Plottables.Interactive;
 [System.Diagnostics.DebuggerDisplay("InteractiveLineSegment: {IsVisible}")]
 public class InteractiveLineSegment : IPlottable, IHasInteractiveHandles
 {
-    /// <summary>Identifies one endpoint of the line.</summary>
-    private enum Node
-    {
-        /// <summary>The first endpoint.</summary>
-        Point1 = 0,
-
-        /// <summary>The second endpoint.</summary>
-        Point2 = 1,
-    }
-
     /// <summary>Gets or sets whether the line segment is visible.</summary>
     public bool IsVisible { get; set; } = true;
 
@@ -70,20 +60,7 @@ public class InteractiveLineSegment : IPlottable, IHasInteractiveHandles
     /// <summary>Gets an interactive handle when an endpoint lies in the specified rectangle.</summary>
     /// <param name="rect">The coordinate rectangle to test.</param>
     /// <returns>The matching endpoint handle, or <see langword="null"/>.</returns>
-    public InteractiveHandle? GetHandle(CoordinateRect rect)
-    {
-        if (!IsVisible)
-        {
-            return null;
-        }
-
-        if (rect.Contains(MutableLine.Point1))
-        {
-            return new(this, Cursor);
-        }
-
-        return rect.Contains(MutableLine.Point2) ? new InteractiveHandle(this, Cursor, (int)Node.Point2) : null;
-    }
+    public InteractiveHandle? GetHandle(CoordinateRect rect) => IsVisible ? LineEndpointHandles.Find(this, Cursor, MutableLine, rect) : null;
 
     /// <summary>Performs any required work when an endpoint handle is pressed.</summary>
     /// <param name="handle">The pressed handle.</param>
@@ -96,20 +73,7 @@ public class InteractiveLineSegment : IPlottable, IHasInteractiveHandles
     /// <summary>Moves an endpoint handle to the specified coordinate.</summary>
     /// <param name="handle">The handle being moved.</param>
     /// <param name="point">The new coordinate of the handle.</param>
-    public virtual void MoveHandle(InteractiveHandle handle, Coordinates point)
-    {
-        if (handle.Index == (int)Node.Point1)
-        {
-            MutableLine.Point1 = point;
-        }
-
-        if (handle.Index != (int)Node.Point2)
-        {
-            return;
-        }
-
-        MutableLine.Point2 = point;
-    }
+    public virtual void MoveHandle(InteractiveHandle handle, Coordinates point) => LineEndpointHandles.Move(MutableLine, handle.Index, point);
 
     /// <summary>Renders the line segment and endpoint markers.</summary>
     /// <param name="rp">The render context.</param>

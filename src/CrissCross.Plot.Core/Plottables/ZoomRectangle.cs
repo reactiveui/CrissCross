@@ -33,41 +33,27 @@ public class ZoomRectangle(Plot plot) : IZoomRectangle
     public Plot Plot { get; } = plot;
 
     /// <summary>Applies the selected horizontal range to an X axis.</summary>
-    /// <param name="xAxes">The horizontal axis to update.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("RoslynCommonAnalyzers", "SST1305", Justification = "Retained public parameter name for named-argument source compatibility.")]
-    public void Apply(IXAxis xAxes)
+    /// <param name="horizontalAxes">The horizontal axis to update.</param>
+    public void Apply(IXAxis horizontalAxes)
     {
         if (HorizontalSpan)
         {
             return;
         }
 
-        var dataRect = Plot.RenderManager.LastRender.DataRect;
-        var x1 = xAxes.GetCoordinate(MouseDown.X, dataRect);
-        var x2 = xAxes.GetCoordinate(MouseUp.X, dataRect);
-        var minimumCoordinate = Math.Min(x1, x2);
-        var maximumCoordinate = Math.Max(x1, x2);
-        CoordinateRange horizontalRange = xAxes.IsInverted() ? new(maximumCoordinate, minimumCoordinate) : new(minimumCoordinate, maximumCoordinate);
-        xAxes.Range.Set(horizontalRange);
+        SetRangeFromDrag(horizontalAxes, MouseDown.X, MouseUp.X, Plot.RenderManager.LastRender.DataRect);
     }
 
     /// <summary>Applies the selected vertical range to a Y axis.</summary>
-    /// <param name="yAxes">The vertical axis to update.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("RoslynCommonAnalyzers", "SST1305", Justification = "Retained public parameter name for named-argument source compatibility.")]
-    public void Apply(IYAxis yAxes)
+    /// <param name="verticalAxes">The vertical axis to update.</param>
+    public void Apply(IYAxis verticalAxes)
     {
         if (VerticalSpan)
         {
             return;
         }
 
-        var dataRect = Plot.RenderManager.LastRender.DataRect;
-        var y1 = yAxes.GetCoordinate(MouseDown.Y, dataRect);
-        var y2 = yAxes.GetCoordinate(MouseUp.Y, dataRect);
-        var minimumCoordinate = Math.Min(y1, y2);
-        var maximumCoordinate = Math.Max(y1, y2);
-        CoordinateRange verticalRange = yAxes.IsInverted() ? new(maximumCoordinate, minimumCoordinate) : new(minimumCoordinate, maximumCoordinate);
-        yAxes.Range.Set(verticalRange);
+        SetRangeFromDrag(verticalAxes, MouseDown.Y, MouseUp.Y, Plot.RenderManager.LastRender.DataRect);
     }
 
     /// <summary>Renders the zoom selection within the data area.</summary>
@@ -97,6 +83,21 @@ public class ZoomRectangle(Plot plot) : IZoomRectangle
         Drawing.FillRectangle(canvas, rect.ToPixelRect(), rp.Paint, FillStyle);
         Drawing.DrawRectangle(canvas, rect.ToPixelRect(), rp.Paint, LineStyle);
         rp.CanvasState.Restore();
+    }
+
+    /// <summary>Sets an axis to the coordinates between two pixels, keeping the direction of the axis.</summary>
+    /// <param name="axis">The axis to set.</param>
+    /// <param name="startPixel">The pixel where the drag began, along the axis.</param>
+    /// <param name="endPixel">The pixel where the drag ended, along the axis.</param>
+    /// <param name="dataRect">The data area the pixels are in.</param>
+    internal static void SetRangeFromDrag(IAxis axis, float startPixel, float endPixel, PixelRect dataRect)
+    {
+        var start = axis.GetCoordinate(startPixel, dataRect);
+        var end = axis.GetCoordinate(endPixel, dataRect);
+        var minimum = Math.Min(start, end);
+        var maximum = Math.Max(start, end);
+        CoordinateRange range = axis.IsInverted() ? new(maximum, minimum) : new(minimum, maximum);
+        axis.Range = range;
     }
 
     /// <summary>Contains constants used by zoom rectangles.</summary>

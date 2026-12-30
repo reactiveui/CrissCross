@@ -15,7 +15,7 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Shows the view of a <see cref="ReactiveTreeItem"/> and selects the item in its tree on request.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{GetType().Name,nq}, {Item,nq}")]
 public partial class ReactiveTreeItemHost : ViewModelViewHost
 {
     /// <summary>Identifies the <see cref="Item"/> dependency property.</summary>
@@ -25,8 +25,8 @@ public partial class ReactiveTreeItemHost : ViewModelViewHost
         typeof(ReactiveTreeItemHost),
         new(null, static (d, _) => ((ReactiveTreeItemHost)d).ObserveItem()));
 
-    /// <summary>The item whose selection state is observed.</summary>
-    private ReactiveTreeItem? _observedItem;
+    /// <summary>The values that change.</summary>
+    private ReactiveTreeItemHostState _state;
 
     /// <summary>Initializes a new instance of the <see cref="ReactiveTreeItemHost"/> class.</summary>
     public ReactiveTreeItemHost()
@@ -42,22 +42,18 @@ public partial class ReactiveTreeItemHost : ViewModelViewHost
         set => SetValue(ItemProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => $"{GetType().Name}, {Item}";
-
     /// <summary>Finds the tree that contains an element.</summary>
     /// <param name="element">The element to start from.</param>
     /// <returns>The nearest tree, or <c>null</c> outside a tree.</returns>
-    private static TreeView? FindTree(DependencyObject element)
+    private static IReactiveTreeSelection? FindTree(DependencyObject element)
     {
         var current = VisualTreeHelper.GetParent(element);
-        while (current is not null and not TreeView)
+        while (current is not null and not IReactiveTreeSelection)
         {
             current = VisualTreeHelper.GetParent(current);
         }
 
-        return current as TreeView;
+        return current as IReactiveTreeSelection;
     }
 
     /// <summary>Starts observing the item when the host appears.</summary>
@@ -69,16 +65,16 @@ public partial class ReactiveTreeItemHost : ViewModelViewHost
     /// <summary>Stops observing the item when the host disappears.</summary>
     private void OnUnloaded()
     {
-        _observedItem?.PropertyChanged -= OnItemPropertyChanged;
-        _observedItem = null;
+        _state.ObservedItem?.PropertyChanged -= OnItemPropertyChanged;
+        _state = _state with { ObservedItem = null };
     }
 
     /// <summary>Observes the current item instead of the previous one.</summary>
     private void ObserveItem()
     {
-        _observedItem?.PropertyChanged -= OnItemPropertyChanged;
-        _observedItem = IsLoaded ? Item : null;
-        if (_observedItem is not { } item)
+        _state.ObservedItem?.PropertyChanged -= OnItemPropertyChanged;
+        _state = _state with { ObservedItem = IsLoaded ? Item : null };
+        if (_state.ObservedItem is not { } item)
         {
             return;
         }
@@ -97,12 +93,13 @@ public partial class ReactiveTreeItemHost : ViewModelViewHost
     /// <param name="e">The name of the changed property.</param>
     private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(ReactiveTreeItem.IsSelected) || sender is not ReactiveTreeItem item)
+        if (e.PropertyName != nameof(ReactiveTreeItem.IsSelected))
         {
             return;
         }
 
-        SelectItem(item);
+        // Only the observed item holds this handler.
+        SelectItem((ReactiveTreeItem)sender!);
     }
 
     /// <summary>Makes the selection of the tree match the state of the item.</summary>

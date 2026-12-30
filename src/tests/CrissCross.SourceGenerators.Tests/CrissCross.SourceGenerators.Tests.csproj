@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>$(CrissCrossModernTargets)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The generated settings accessors register with CrissCross, so the tests compile and run them against it. -->
+    <ProjectReference Include="..\..\CrissCross\CrissCross.csproj" />
+    <!-- An ordinary reference, not an analyzer, so that the tests drive the generators themselves. -->
+    <ProjectReference Include="..\..\CrissCross.SourceGenerators\CrissCross.SourceGenerators.csproj" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <Compile Include="..\CrissCross.Tests\PropertyCheck.cs" Link="PropertyCheck.cs" />
+    <Compile Include="..\Shared\Drawn\*.cs" Link="Drawn\%(Filename)%(Extension)" />
+    <Compile Include="..\Shared\Generators\*.cs" Link="Generators\%(Filename)%(Extension)" />
+    <Using Include="TUnit.Core" />
+    <Using Include="TUnit.Assertions" />
+    <Using Include="TUnit.Assertions.Extensions" />
+  </ItemGroup>
+</Project>

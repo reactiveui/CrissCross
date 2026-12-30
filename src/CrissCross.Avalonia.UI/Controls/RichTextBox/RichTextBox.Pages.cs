@@ -84,8 +84,8 @@ public partial class RichTextBox
             return;
         }
 
-        _pagedInputMethodClient?.PrepareCommit();
-        ReplaceSelection(text);
+        InputClient.PrepareCommit();
+        _ = TryEdit(() => ReplaceSelection(text));
         e.Handled = true;
         BringPageCaretIntoView();
     }
@@ -105,7 +105,7 @@ public partial class RichTextBox
         }
 
         _ = Focus();
-        _pagedInputMethodClient?.Cancel();
+        InputClient.Cancel();
         _pagedPresenter.UpdateLayout();
         var offset = _pagedPresenter.GetDocumentPosition(e.GetPosition(_pagedPresenter));
         _pageSelectionAnchor = (e.KeyModifiers & KeyModifiers.Shift) != 0 ? SelectionStart : offset;
@@ -141,7 +141,7 @@ public partial class RichTextBox
         var caret = Math.Clamp(CaretIndex, 0, Document.Length);
         if (e.Key == Key.Escape)
         {
-            _pagedInputMethodClient?.Cancel();
+            InputClient.Cancel();
             e.Handled = true;
             return true;
         }
@@ -175,7 +175,7 @@ public partial class RichTextBox
             return;
         }
 
-        _pagedInputMethodClient?.Cancel();
+        InputClient.Cancel();
         _pagedPresenter?.UpdateLayout();
     }
 
@@ -187,8 +187,8 @@ public partial class RichTextBox
     {
         Key.Left => GetAdjacentTextElement(caret, true),
         Key.Right => GetAdjacentTextElement(caret, false),
-        Key.Home => (e.KeyModifiers & KeyModifiers.Control) != 0 ? 0 : GetPageLineBoundary(caret, false),
-        Key.End => (e.KeyModifiers & KeyModifiers.Control) != 0 ? Document.Length : GetPageLineBoundary(caret, true),
+        Key.Home => (e.KeyModifiers & KeyModifiers.Control) != 0 ? 0 : LineBoundary(Document.PlainText, caret, false),
+        Key.End => (e.KeyModifiers & KeyModifiers.Control) != 0 ? Document.Length : LineBoundary(Document.PlainText, caret, true),
         Key.Up or Key.Down => GetVerticalPageOffset(caret, e.Key == Key.Up),
         _ => null,
     };
@@ -227,7 +227,7 @@ public partial class RichTextBox
             return false;
         }
 
-        ReplaceSelection("\t");
+        _ = TryEdit(() => ReplaceSelection("\t"));
         return true;
     }
 
@@ -247,7 +247,7 @@ public partial class RichTextBox
             Select(Math.Min(caret, adjacent), Math.Abs(caret - adjacent));
         }
 
-        ReplaceSelection(string.Empty);
+        _ = TryEdit(() => ReplaceSelection(string.Empty));
     }
 
     /// <summary>Moves to a Unicode text element boundary without splitting a grapheme.</summary>
@@ -277,38 +277,7 @@ public partial class RichTextBox
 
     /// <summary>Inserts a line or page break.</summary>
     /// <param name="page">Whether to insert a page break.</param>
-    private void InsertPageReturn(bool page)
-    {
-        if (page)
-        {
-            InsertPageBreak();
-        }
-        else
-        {
-            ReplaceSelection(Environment.NewLine);
-        }
-    }
-
-    /// <summary>Finds a paragraph boundary for Home and End.</summary>
-    /// <param name="caret">The caret position.</param>
-    /// <param name="end">Whether to seek the paragraph end.</param>
-    /// <returns>The boundary offset.</returns>
-    private int GetPageLineBoundary(int caret, bool end)
-    {
-        var text = Document.PlainText;
-        if (end)
-        {
-            var index = text.IndexOf('\n', caret);
-            if (index < 0)
-            {
-                return text.Length;
-            }
-
-            return index > 0 && text[index - 1] == '\r' ? index - 1 : index;
-        }
-
-        return caret == 0 ? 0 : text.LastIndexOf('\n', caret - 1) + 1;
-    }
+    private void InsertPageReturn(bool page) => _ = TryEdit(page ? InsertPageBreak : () => ReplaceSelection(Environment.NewLine));
 
     /// <summary>Updates selection without changing its direction.</summary>
     /// <param name="anchor">The anchor.</param>

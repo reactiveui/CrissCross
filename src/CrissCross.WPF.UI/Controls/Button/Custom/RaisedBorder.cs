@@ -13,7 +13,7 @@ namespace CrissCross.WPF.UI.Controls;
 
 /// <summary>Draws two rounded outlines around content to give the border a raised appearance.</summary>
 /// <seealso cref="System.Windows.Controls.ContentControl" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public partial class RaisedBorder : ContentControl
 {
     /// <summary>Property for <see cref="CornerRadius1"/>.</summary>
@@ -98,7 +98,7 @@ public partial class RaisedBorder : ContentControl
         group.Children.Add(geometry3);
         drawingContext.DrawGeometry(MinorBorderBrush1, pen2, group);
 
-        var border = Template.FindName("PART_MainBorder", this) as Border;
+        var border = Template.FindName("PART_MainBorder", this) as System.Windows.Controls.Border;
         if (border is not null)
         {
             border.Padding = new(
@@ -143,7 +143,7 @@ public partial class RaisedBorder : ContentControl
             borderThickness.Top,
             Math.Max(0, actualWidth - borderThickness.Left - borderThickness.Right),
             Math.Max(0, actualHeight - borderThickness.Top - borderThickness.Bottom));
-        var radius = NormalizeCornerRadius(cornerRadius, bounds.Width, bounds.Height);
+        var radius = CornerRadiusFit.Fit(cornerRadius, bounds.Width, bounds.Height);
         var figure = new PathFigure { StartPoint = new(bounds.Left + radius.TopLeft, bounds.Top), IsClosed = true };
 
         AddLine(figure, new(bounds.Right - radius.TopRight, bounds.Top));
@@ -180,35 +180,6 @@ public partial class RaisedBorder : ContentControl
     /// <param name="point">The end point.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void AddLine(PathFigure figure, Point point) => figure.Segments.Add(new LineSegment(point, false));
-
-    /// <summary>Calculates a scale factor for adjacent corner radii.</summary>
-    /// <param name="length">The available length.</param>
-    /// <param name="radiusSum">The combined radii.</param>
-    /// <returns>The scale factor.</returns>
-    private static double GetRadiusScale(double length, double radiusSum) =>
-        radiusSum > 0 && radiusSum > length ? length / radiusSum : 1;
-
-    /// <summary>Normalizes corner radii so adjacent corners fit the bounds.</summary>
-    /// <param name="cornerRadius">The requested corner radii.</param>
-    /// <param name="width">The available width.</param>
-    /// <param name="height">The available height.</param>
-    /// <returns>The normalized corner radii.</returns>
-    private static CornerRadius NormalizeCornerRadius(CornerRadius cornerRadius, double width, double height)
-    {
-        var scale = Math.Min(
-            Math.Min(
-                GetRadiusScale(width, cornerRadius.TopLeft + cornerRadius.TopRight),
-                GetRadiusScale(width, cornerRadius.BottomLeft + cornerRadius.BottomRight)),
-            Math.Min(
-                GetRadiusScale(height, cornerRadius.TopLeft + cornerRadius.BottomLeft),
-                GetRadiusScale(height, cornerRadius.TopRight + cornerRadius.BottomRight)));
-
-        return new(
-            Math.Max(0, cornerRadius.TopLeft * scale),
-            Math.Max(0, cornerRadius.TopRight * scale),
-            Math.Max(0, cornerRadius.BottomRight * scale),
-            Math.Max(0, cornerRadius.BottomLeft * scale));
-    }
 
     /// <summary>Installs a template with separate layers for the content and the glare highlight.</summary>
     private void CreateControlTemplate()

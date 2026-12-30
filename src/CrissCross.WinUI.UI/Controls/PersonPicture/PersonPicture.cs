@@ -4,6 +4,7 @@
 
 using System.Runtime.CompilerServices;
 using System.Threading;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Shapes;
@@ -16,7 +17,7 @@ namespace CrissCross.WinUI.UI.Controls;
 
 /// <summary>Shows a person or group as a profile image, initials or a default icon, with an optional badge.</summary>
 /// <seealso cref="Control" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 [TemplateVisualState(GroupName = "CommonStates", Name = "Photo")]
 [TemplateVisualState(GroupName = "CommonStates", Name = "Initials")]
 [TemplateVisualState(GroupName = "CommonStates", Name = "NoPhotoOrInitials")]
@@ -24,67 +25,15 @@ namespace CrissCross.WinUI.UI.Controls;
 [TemplateVisualState(GroupName = "BadgeStates", Name = "NoBadge")]
 [TemplateVisualState(GroupName = "BadgeStates", Name = "BadgeWithoutImageSource")]
 [TemplateVisualState(GroupName = "BadgeStates", Name = "BadgeWithImageSource")]
+[Microsoft.UI.Xaml.Data.Bindable]
 public partial class PersonPicture : Control, IDisposable
 {
-    /// <summary>Largest badge number displayed directly before using a capped label.</summary>
-    private const int BadgeMaximumDisplayNumber = 99;
-
-    /// <summary>Initials font size ratio relative to the picture width.</summary>
-    private const double InitialsFontSizeRatio = 0.42;
-
-    /// <summary>Badge ellipse size ratio relative to the picture size.</summary>
-    private const double BadgeSizeRatio = 0.5;
-
-    /// <summary>Badge text font size ratio relative to the badge ellipse height.</summary>
-    private const double BadgeFontSizeRatio = 0.6;
-
-    /// <summary>The visual state used when no badge is displayed.</summary>
-    private const string NoBadgeVisualState = "NoBadge";
-
-    /// <summary>The template element that displays the initials.</summary>
-    private Microsoft.UI.Xaml.Controls.TextBlock? _m_initialsTextBlock;
-
-    /// <summary>The template element that stands for one person.</summary>
-    private FrameworkElement? _m_contactIcon;
-
-    /// <summary>The template element that stands for a group.</summary>
-    private FrameworkElement? _m_peopleIcon;
-
-    /// <summary>The template element that displays the badge count.</summary>
-    private Microsoft.UI.Xaml.Controls.TextBlock? _m_badgeNumberTextBlock;
-
-    /// <summary>The template icon that displays a badge glyph.</summary>
-    private Microsoft.UI.Xaml.Controls.FontIcon? _m_badgeGlyphIcon;
-
-    /// <summary>The brush used to fill the badge with an image.</summary>
-    private ImageBrush? _m_badgeImageBrush;
-
-    /// <summary>The template ellipse used to draw the badge.</summary>
-    private Ellipse? _m_badgingEllipse;
-
-    /// <summary>The template ellipse behind the badge.</summary>
-    private Ellipse? _m_badgingBackgroundEllipse;
-
-    /// <summary>Prevents event handlers from being detached twice.</summary>
-    private int _disposed;
-
     /// <summary>Initializes a new instance of the <see cref="PersonPicture"/> class.</summary>
     public PersonPicture()
     {
-        DefaultStyleKey = typeof(PersonPicture);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(PersonPicture));
         TemplateSettings = new();
         SizeChanged += OnSizeChanged;
-    }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
-    /// <summary>Stops the picture from following size changes.</summary>
-    public void Dispose()
-    {
-        Dispose(true);
-        GC.SuppressFinalize(this);
     }
 
     /// <summary>Gets the square size required after a size change.</summary>
@@ -98,13 +47,12 @@ public partial class PersonPicture : Control, IDisposable
         var widthChanged = !DoubleComparison.AreClose(newWidth, oldWidth);
         var heightChanged = !DoubleComparison.AreClose(newHeight, oldHeight);
 
-        return (widthChanged, heightChanged) switch
+        if (widthChanged)
         {
-            (true, true) => Math.Min(newWidth, newHeight),
-            (true, false) => newWidth,
-            (false, true) => newHeight,
-            _ => null,
-        };
+            return heightChanged ? Math.Min(newWidth, newHeight) : newWidth;
+        }
+
+        return heightChanged ? newHeight : null;
     }
 
     /// <summary>Gets the font size for a part of the picture. A font size below 1 is not valid.</summary>
@@ -114,27 +62,44 @@ public partial class PersonPicture : Control, IDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static double GetFontSize(double size, double ratio) => Math.Max(1D, size * ratio);
 
+    /// <summary>Makes the picture square after a change of size, and sizes the parts to it.</summary>
+    /// <param name="previous">The size before the change.</param>
+    /// <param name="current">The size after the change.</param>
+    internal void Square(Size previous, Size current)
+    {
+        var squareSize = GetSquareSize(previous.Width, previous.Height, current.Width, current.Height);
+        if (squareSize is null)
+        {
+            return;
+        }
+
+        Height = squareSize.Value;
+        Width = squareSize.Value;
+
+        UpdatePartSizes(squareSize.Value);
+    }
+
     /// <inheritdoc />
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
 
-        _m_initialsTextBlock = GetTemplateChild("InitialsTextBlock") as Microsoft.UI.Xaml.Controls.TextBlock;
-        _m_contactIcon = GetTemplateChild("ContactIcon") as FrameworkElement;
-        _m_peopleIcon = GetTemplateChild("PeopleIcon") as FrameworkElement;
-        _m_badgeNumberTextBlock = GetTemplateChild("BadgeNumberTextBlock") as Microsoft.UI.Xaml.Controls.TextBlock;
-        _m_badgeGlyphIcon = GetTemplateChild("BadgeGlyphIcon") as Microsoft.UI.Xaml.Controls.FontIcon;
-        _m_badgingEllipse = GetTemplateChild("BadgingEllipse") as Ellipse;
-        _m_badgingBackgroundEllipse = GetTemplateChild("BadgingBackgroundEllipse") as Ellipse;
+        // The template declares the WinUI icon, which the FontIcon of this library does not match.
+        _state = _state with
+        {
+            InitialsTextBlock = GetTemplateChild("InitialsTextBlock") as Microsoft.UI.Xaml.Controls.TextBlock,
+            ContactIcon = GetTemplateChild("ContactIcon") as FrameworkElement,
+            PeopleIcon = GetTemplateChild("PeopleIcon") as FrameworkElement,
+            BadgeNumberTextBlock = GetTemplateChild("BadgeNumberTextBlock") as Microsoft.UI.Xaml.Controls.TextBlock,
+            BadgeGlyphIcon = GetTemplateChild("BadgeGlyphIcon") as Microsoft.UI.Xaml.Controls.FontIcon,
+            BadgingEllipse = GetTemplateChild("BadgingEllipse") as Ellipse,
+            BadgingBackgroundEllipse = GetTemplateChild("BadgingBackgroundEllipse") as Ellipse,
+        };
 
         UpdatePartSizes(Math.Min(ActualWidth, ActualHeight));
         UpdateBadge();
         UpdateIfReady();
     }
-
-    /// <summary>Returns class-specific automation peer.</summary>
-    /// <returns>The automation peer.</returns>
-    protected override AutomationPeer OnCreateAutomationPeer() => new PersonPictureAutomationPeer(this);
 
     /// <summary>Core dispose logic.</summary>
     /// <param name="disposing">True when called from Dispose.</param>
@@ -170,17 +135,17 @@ public partial class PersonPicture : Control, IDisposable
     /// <summary>Clears the number and the glyph of the badge.</summary>
     private void ClearBadgeText()
     {
-        if (_m_badgeNumberTextBlock is not null)
+        if (_state.BadgeNumberTextBlock is not null)
         {
-            _m_badgeNumberTextBlock.Text = string.Empty;
+            _state.BadgeNumberTextBlock.Text = string.Empty;
         }
 
-        if (_m_badgeGlyphIcon is null)
+        if (_state.BadgeGlyphIcon is null)
         {
             return;
         }
 
-        _m_badgeGlyphIcon.Glyph = string.Empty;
+        _state.BadgeGlyphIcon.Glyph = string.Empty;
     }
 
     /// <summary>Updates the state of the Badging element.</summary>
@@ -210,7 +175,7 @@ public partial class PersonPicture : Control, IDisposable
     /// <summary>Updates Badging Number text element.</summary>
     private void UpdateBadgeNumber()
     {
-        if (_m_badgingEllipse is null || _m_badgeNumberTextBlock is null)
+        if (_state.BadgingEllipse is null || _state.BadgeNumberTextBlock is null)
         {
             return;
         }
@@ -227,50 +192,37 @@ public partial class PersonPicture : Control, IDisposable
         // should have badging number to show if we are here
         _ = VisualStateManager.GoToState(this, "BadgeWithoutImageSource", false);
 
-        if (badgeNumber <= BadgeMaximumDisplayNumber)
-        {
-            _m_badgeNumberTextBlock.Text = badgeNumber.ToString(CultureInfo.CurrentCulture);
-        }
-        else
-        {
-            _m_badgeNumberTextBlock.Text = "99+";
-        }
+        _state.BadgeNumberTextBlock.Text = CrissCross.ControlRules.PersonText.Badge(badgeNumber, null);
     }
 
     /// <summary>Updates Badging Glyph element.</summary>
     private void UpdateBadgeGlyph()
     {
-        if (_m_badgingEllipse is null || _m_badgeGlyphIcon is null)
+        if (_state.BadgingEllipse is null || _state.BadgeGlyphIcon is null)
         {
             return;
         }
 
         ClearBadgeText();
-        var badgeGlyph = BadgeGlyph;
-
-        if (string.IsNullOrEmpty(badgeGlyph))
-        {
-            _ = VisualStateManager.GoToState(this, NoBadgeVisualState, false);
-            return;
-        }
 
         // should have badging Glyph to show if we are here
         _ = VisualStateManager.GoToState(this, "BadgeWithoutImageSource", false);
 
-        _m_badgeGlyphIcon.Glyph = badgeGlyph;
+        _state.BadgeGlyphIcon.Glyph = BadgeGlyph;
     }
 
-    /// <summary>Updates Badging Image element.</summary>
+    /// <summary>Shows the badge image.</summary>
     private void UpdateBadgeImageSource()
     {
-        if (_m_badgingEllipse is null)
+        if (_state.BadgingEllipse is null)
         {
             return;
         }
 
-        _m_badgeImageBrush ??= new() { Stretch = Stretch.UniformToFill };
-        _m_badgeImageBrush.ImageSource = BadgeImageSource;
-        _m_badgingEllipse.Fill = _m_badgeImageBrush;
+        var brush = _state.BadgeImageBrush ?? new() { Stretch = Stretch.UniformToFill };
+        _state = _state with { BadgeImageBrush = brush };
+        brush.ImageSource = BadgeImageSource;
+        _state.BadgingEllipse.Fill = brush;
         ClearBadgeText();
         _ = VisualStateManager.GoToState(this, "BadgeWithImageSource", false);
     }
@@ -278,47 +230,36 @@ public partial class PersonPicture : Control, IDisposable
     /// <summary>Keeps the picture square and adjusts the size of its initials and badge.</summary>
     /// <param name="sender">The event sender.</param>
     /// <param name="args">The event arguments.</param>
-    private void OnSizeChanged(object sender, SizeChangedEventArgs args)
-    {
-        var squareSize = GetSquareSize(args.PreviousSize.Width, args.PreviousSize.Height, args.NewSize.Width, args.NewSize.Height);
-        if (squareSize is null)
-        {
-            return;
-        }
-
-        Height = squareSize.Value;
-        Width = squareSize.Value;
-
-        UpdatePartSizes(squareSize.Value);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnSizeChanged(object sender, SizeChangedEventArgs args) => Square(args.PreviousSize, args.NewSize);
 
     /// <summary>Sizes the initials, the placeholder icons and the badge for the picture.</summary>
     /// <param name="size">The width and height of the picture.</param>
     private void UpdatePartSizes(double size)
     {
         var fontSize = GetFontSize(size, InitialsFontSizeRatio);
-        if (_m_initialsTextBlock is not null)
+        if (_state.InitialsTextBlock is not null)
         {
-            _m_initialsTextBlock.FontSize = fontSize;
+            _state.InitialsTextBlock.FontSize = fontSize;
         }
 
-        SetSquareSize(_m_contactIcon, fontSize);
-        SetSquareSize(_m_peopleIcon, fontSize);
+        SetSquareSize(_state.ContactIcon, fontSize);
+        SetSquareSize(_state.PeopleIcon, fontSize);
 
         var badgeSize = size * BadgeSizeRatio;
-        SetSquareSize(_m_badgingEllipse, badgeSize);
-        SetSquareSize(_m_badgingBackgroundEllipse, badgeSize);
+        SetSquareSize(_state.BadgingEllipse, badgeSize);
+        SetSquareSize(_state.BadgingBackgroundEllipse, badgeSize);
         var badgeFontSize = GetFontSize(badgeSize, BadgeFontSizeRatio);
-        if (_m_badgeNumberTextBlock is not null)
+        if (_state.BadgeNumberTextBlock is not null)
         {
-            _m_badgeNumberTextBlock.FontSize = badgeFontSize;
+            _state.BadgeNumberTextBlock.FontSize = badgeFontSize;
         }
 
-        if (_m_badgeGlyphIcon is null)
+        if (_state.BadgeGlyphIcon is null)
         {
             return;
         }
 
-        _m_badgeGlyphIcon.FontSize = badgeFontSize;
+        _state.BadgeGlyphIcon.FontSize = badgeFontSize;
     }
 }

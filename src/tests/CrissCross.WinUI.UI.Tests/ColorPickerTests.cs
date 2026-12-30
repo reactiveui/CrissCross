@@ -51,13 +51,10 @@ public sealed class ColorPickerTests
     [Test]
     public async Task SelectedColor_FollowsTheChannels()
     {
-        var (built, channel) = await WinUiThread.Run(static () =>
-        {
-            var picker = new ColorPicker { R = double.MaxValue };
-            var color = picker.SelectedColor;
-            picker.SelectedColor = Color.FromArgb(byte.MaxValue, 1, 0, 0);
-            return (color, picker.R);
-        });
+        var picker = new ColorPicker { R = double.MaxValue };
+        var color = picker.SelectedColor;
+        picker.SelectedColor = Color.FromArgb(byte.MaxValue, 1, 0, 0);
+        var (built, channel) = new ColorAndR(color, picker.R);
 
         await Assert.That(built).IsEqualTo(Color.FromArgb(byte.MaxValue, byte.MaxValue, 0, 0));
         await Assert.That(channel).IsEqualTo(1D);

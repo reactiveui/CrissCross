@@ -48,12 +48,21 @@ public sealed class DateTimeRangePresetDefinition(DateTimeRangePreset preset, st
     /// <summary>Creates a concrete range from the specified reference instant.</summary>
     /// <param name="referenceTime">The reference instant used to resolve relative presets.</param>
     /// <returns>The resolved date/time range.</returns>
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
     public DateTimeRange CreateRange(DateTimeOffset referenceTime)
     {
         var start = ResolveStart(referenceTime);
         var end = ResolveEnd(referenceTime);
         return new(start, end, Preset, DisplayName);
     }
+
+#if NET
+    /// <summary>Creates a range for the preset from a day, read at its start with no offset.</summary>
+    /// <param name="referenceDay">The day that the preset counts from.</param>
+    /// <returns>The range of the preset.</returns>
+    public DateTimeRange CreateRange(DateOnly referenceDay) =>
+        CreateRange(new(referenceDay.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero));
+#endif
 
     /// <summary>Resolves the preset start instant.</summary>
     /// <param name="referenceTime">The reference instant.</param>

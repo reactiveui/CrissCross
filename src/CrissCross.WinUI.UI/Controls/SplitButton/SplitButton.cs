@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using FlyoutBase = Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase;
+using NativeToggleButton = Microsoft.UI.Xaml.Controls.Primitives.ToggleButton;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WinUI.UI.Controls;
@@ -11,9 +12,10 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>A button with a second part that opens a flyout.</summary>
-[TemplatePart(Name = TemplateElementToggleButton, Type = typeof(ToggleButton))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class SplitButton : Button, IDisposable
+[TemplatePart(Name = TemplateElementToggleButton, Type = typeof(NativeToggleButton))]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
+[Microsoft.UI.Xaml.Data.Bindable]
+public partial class SplitButton : Microsoft.UI.Xaml.Controls.Button, IDisposable
 {
     /// <summary>Property for <see cref="Flyout"/>.</summary>
     public static new readonly DependencyProperty FlyoutProperty = DependencyProperty.Register(
@@ -32,14 +34,14 @@ public partial class SplitButton : Button, IDisposable
     /// <summary>The name of the part that opens the flyout.</summary>
     private const string TemplateElementToggleButton = "ToggleButton";
 
-    /// <summary>Opens the flyout.</summary>
-    private DropDownFlyout? _dropDown;
+    /// <summary>The values that change.</summary>
+    private SplitButtonState _state;
 
     /// <summary>Holds 1 after disposal.</summary>
     private int _disposedValue;
 
     /// <summary>Initializes a new instance of the <see cref="SplitButton"/> class.</summary>
-    public SplitButton() => DefaultStyleKey = typeof(SplitButton);
+    public SplitButton() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(SplitButton));
 
     /// <summary>Gets or sets the flyout of this button, such as a <see cref="Microsoft.UI.Xaml.Controls.MenuFlyout"/>.</summary>
     /// <remarks>It hides the flyout of the base class, which would open at its own position.</remarks>
@@ -62,14 +64,23 @@ public partial class SplitButton : Button, IDisposable
     }
 
     /// <summary>Gets or sets the part that opens the flyout. It is null until the template is applied.</summary>
-    protected ToggleButton? SplitButtonToggleButton { get; set; }
+    protected NativeToggleButton? SplitButtonToggleButton { get; set; }
 
-    /// <summary>Gets the helper that opens the flyout.</summary>
-    private DropDownFlyout DropDown => _dropDown ??= new(this, OnContextMenuOpened, OnContextMenuClosed);
+    /// <summary>Gets the flyout that shows the drop down, which is made on first use.</summary>
+    private DropDownFlyout DropDown
+    {
+        get
+        {
+            if (_state.DropDown is { } existing)
+            {
+                return existing;
+            }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+            var dropDown = new DropDownFlyout(this, OnContextMenuOpened, OnContextMenuClosed);
+            _state = _state with { DropDown = dropDown };
+            return dropDown;
+        }
+    }
 
     /// <summary>Releases the template part and the flyout.</summary>
     public void Dispose()
@@ -83,10 +94,16 @@ public partial class SplitButton : Button, IDisposable
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
+        UpdateIconState();
         ReleaseTemplateResources();
-        SplitButtonToggleButton = GetTemplateChild(TemplateElementToggleButton) as ToggleButton
-            ?? throw new InvalidOperationException(
-                $"Element {TemplateElementToggleButton} of type {typeof(ToggleButton)} not found in {typeof(SplitButton)}");
+
+        // The part is optional: a custom template without it leaves a button that opens nothing by itself.
+        SplitButtonToggleButton = GetTemplateChild(TemplateElementToggleButton) as NativeToggleButton;
+        if (SplitButtonToggleButton is null)
+        {
+            return;
+        }
+
         SplitButtonToggleButton.Click += OnSplitButtonToggleButtonOnClick;
         SplitButtonToggleButton.IsChecked = IsDropDownOpen;
     }
@@ -150,6 +167,6 @@ public partial class SplitButton : Button, IDisposable
         DropDown.SetIsOpen(true);
 
         // The click toggled the part, also when there was nothing to open.
-        SplitButtonToggleButton?.IsChecked = IsDropDownOpen;
+        ((NativeToggleButton)sender).IsChecked = IsDropDownOpen;
     }
 }

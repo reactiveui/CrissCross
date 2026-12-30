@@ -13,60 +13,61 @@ public class CacheScatterLimitsDecorator(IScatterSource source) : IScatterSource
     /// <summary>The wrapped scatter source.</summary>
     private readonly IScatterSource _source = source;
 
-    /// <summary>The cached complete axis limits.</summary>
-    private AxisLimits? _axisLimits;
-
-    /// <summary>The cached horizontal limits.</summary>
-    private CoordinateRange _limitsX = CoordinateRange.NotSet;
-
-    /// <summary>The cached vertical limits.</summary>
-    private CoordinateRange _limitsY = CoordinateRange.NotSet;
+    /// <summary>The limits worked out so far.</summary>
+    private ScatterLimitsState _state = ScatterLimitsState.Empty;
 
     /// <summary>Gets or sets the first point index included in rendering.</summary>
     public int MinRenderIndex
     {
         get => _source.MinRenderIndex;
-        set => _source.MinRenderIndex = value;
+        set
+        {
+            _source.MinRenderIndex = value;
+            ForgetLimits();
+        }
     }
 
     /// <summary>Gets or sets the last point index included in rendering.</summary>
     public int MaxRenderIndex
     {
         get => _source.MaxRenderIndex;
-        set => _source.MaxRenderIndex = value;
+        set
+        {
+            _source.MaxRenderIndex = value;
+            ForgetLimits();
+        }
     }
 
     /// <summary>Gets the cached axis limits.</summary>
     /// <returns>The axis limits.</returns>
     public AxisLimits GetLimits()
     {
-        _axisLimits ??= _source.GetLimits();
+        if (_state.Both is { } known)
+        {
+            return known;
+        }
 
-        return _axisLimits.Value;
+        var limits = _source.GetLimits();
+        _state = _state with { Both = limits };
+        return limits;
     }
 
     /// <summary>Gets the cached horizontal limits.</summary>
     /// <returns>The horizontal coordinate range.</returns>
     public CoordinateRange GetLimitsX()
     {
-        if (_limitsX == CoordinateRange.NotSet)
-        {
-            _limitsX = _source.GetLimitsX();
-        }
-
-        return _limitsX;
+        var range = Known(_state.X, _source, true);
+        _state = _state with { X = range };
+        return range;
     }
 
     /// <summary>Gets the cached vertical limits.</summary>
     /// <returns>The vertical coordinate range.</returns>
     public CoordinateRange GetLimitsY()
     {
-        if (_limitsY == CoordinateRange.NotSet)
-        {
-            _limitsY = _source.GetLimitsY();
-        }
-
-        return _limitsY;
+        var range = Known(_state.Y, _source, false);
+        _state = _state with { Y = range };
+        return range;
     }
 
     /// <summary>Gets the data point nearest to a location.</summary>
@@ -89,4 +90,23 @@ public class CacheScatterLimitsDecorator(IScatterSource source) : IScatterSource
     /// <returns>The scatter points.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public IReadOnlyList<Coordinates> GetScatterPoints() => _source.GetScatterPoints();
+
+    /// <summary>Gets the limits along one direction, asking the source only when they are not known yet.</summary>
+    /// <param name="cached">The limits read before.</param>
+    /// <param name="source">The source to ask.</param>
+    /// <param name="isHorizontal">Whether the horizontal limits are wanted.</param>
+    /// <returns>The limits.</returns>
+    internal static CoordinateRange Known(in CoordinateRange cached, IScatterSource source, bool isHorizontal)
+    {
+        if (cached != CoordinateRange.NotSet)
+        {
+            return cached;
+        }
+
+        return isHorizontal ? source.GetLimitsX() : source.GetLimitsY();
+    }
+
+    /// <summary>Drops the cached limits, which cover only the points that were shown when they were read.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void ForgetLimits() => _state = ScatterLimitsState.Empty;
 }

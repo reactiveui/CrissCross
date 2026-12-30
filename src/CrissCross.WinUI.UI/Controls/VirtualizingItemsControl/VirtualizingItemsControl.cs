@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Markup;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WinUI.UI.Controls;
@@ -14,8 +15,8 @@ namespace CrissCross.WinUI.UI.Controls;
 /// <remarks>
 /// Each element comes from the item template and has no container, so item container styles do not apply.
 /// </remarks>
-[TemplatePart(Name = PartItemsPanel, Type = typeof(VirtualizingPanelBase))]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[TemplatePart(Name = PartItemsPanel, Type = typeof(VirtualizingWrapPanel))]
+[DebuggerDisplay("{GetType().Name,nq}, {Items.Count,nq} items")]
 public partial class VirtualizingItemsControl : ItemsControl
 {
     /// <summary>Property for <see cref="CacheLengthUnit"/>.</summary>
@@ -28,13 +29,17 @@ public partial class VirtualizingItemsControl : ItemsControl
     /// <summary>The name of the panel in the template.</summary>
     private const string PartItemsPanel = "PART_ItemsPanel";
 
-    /// <summary>The panel of the current template.</summary>
-    private VirtualizingPanelBase? _panel;
+    /// <summary>A template that shows each item itself: an element as it is, and anything else as its text.</summary>
+    private const string PlainTemplateMarkup =
+        "<DataTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><ContentPresenter Content=\"{Binding}\"/></DataTemplate>";
+
+    /// <summary>The values that change.</summary>
+    private VirtualizingItemsControlState _state;
 
     /// <summary>Initializes a new instance of the <see cref="VirtualizingItemsControl"/> class.</summary>
     public VirtualizingItemsControl()
     {
-        DefaultStyleKey = typeof(VirtualizingItemsControl);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(VirtualizingItemsControl));
         _ = RegisterPropertyChangedCallback(ItemsSourceProperty, static (d, _) => ((VirtualizingItemsControl)d).UpdatePanel());
     }
 
@@ -45,16 +50,12 @@ public partial class VirtualizingItemsControl : ItemsControl
         set => SetValue(CacheLengthUnitProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => $"{GetType().Name}, {Items.Count} items";
-
     /// <summary>Shows the items in the panel of the new template.</summary>
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        _panel?.ItemsSource = null;
-        _panel = GetTemplateChild(PartItemsPanel) as VirtualizingPanelBase;
+        _state.Panel?.ItemsSource = null;
+        _state = _state with { Panel = GetTemplateChild(PartItemsPanel) as VirtualizingWrapPanel };
         UpdatePanel();
     }
 
@@ -81,7 +82,7 @@ public partial class VirtualizingItemsControl : ItemsControl
     /// <summary>Passes the items, their template and the cache unit to the panel.</summary>
     private void UpdatePanel()
     {
-        if (_panel is not { } panel)
+        if (_state.Panel is not { } panel)
         {
             return;
         }
@@ -89,6 +90,14 @@ public partial class VirtualizingItemsControl : ItemsControl
         panel.CacheLengthUnit = CacheLengthUnit;
         object? template = ItemTemplate;
         template ??= ItemTemplateSelector;
+
+        // ItemsRepeater refuses null, so a template that was taken away is replaced by one that shows the item itself.
+        if (template is null && panel.ItemTemplate is not null)
+        {
+            _state = _state with { PlainTemplate = _state.PlainTemplate ?? (DataTemplate)XamlReader.Load(PlainTemplateMarkup) };
+            template = _state.PlainTemplate;
+        }
+
         if (!ReferenceEquals(panel.ItemTemplate, template))
         {
             panel.ItemTemplate = template;

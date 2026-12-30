@@ -1,0 +1,76 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsWindowsOnlyTestProject>true</IsWindowsOnlyTestProject>
+    <TargetFrameworks>$(CrissCrossWindowsTargets)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- These tests change state that the whole process shares, so only one runs at a time. -->
+    <AssemblyAttribute Include="TUnit.Core.NotInParallelAttribute" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\CrissCross.Plot.Shared.Serial.Tests\*.cs" Exclude="..\CrissCross.Plot.Shared.Serial.Tests\IAppearancePropertyTests.Appearance.cs;..\CrissCross.Plot.Shared.Serial.Tests\LiveChartViewModelTests.cs" Link="Shared\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.Plot.Tests\ChartControlExtensions.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.Plot.Serial.Tests\AvaloniaReactivePlotAdapterPropertyTests.ReactivePlotAdapter.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.Plot.Serial.Tests\ReactivePlotBinderPropertyTests.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.Plot.Serial.Tests\ReactivePlotConnectionPropertyTests.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.Plot.Tests\ReactivePlotBinderPropertyTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Avalonia.Plot.Tests\Sequences.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\AxisDatesTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\ChartAxesTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\ColorNamesPropertyTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\ColorNamesTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\QueuedWork.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\ReactivePlotBinderTests.Batching.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\ReactivePlotBinderTests.SeriesLimit.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\ReactivePlotConnectionTests.ErrorHistory.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.Plot.Tests\CallArguments.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.Plot.Tests\ChartCall.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.Plot.Tests\ChartGen.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.Plot.Tests\ChartPointer.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.Plot.Tests\LiveChartPropertyTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.Plot.Tests\LiveChartPropertyTests.SettingsMembers.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.Plot.Tests\LiveChartTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.Plot.Tests\ManualPumpScheduler.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.Plot.Tests\ModalWindows.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.Plot.Tests\ReactivePlotSeriesSettingsTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.Plot.Tests\ShownWindow.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.Plot.Tests\WpfHoverTestExecutor.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WPF.Plot.Tests\WpfPlotBaseTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\CrissCross.WPF.Plot\CrissCross.WPF.Plot.csproj" />
+    <Using Include="CrissCross.WPF.Plot" />
+    <Using Include="CrissCross.WPF.Plot.Tests" />
+    <Using Include="CrissCross.WPF.Plot.WpfPlot" Alias="PlotControl" />
+    <Using Include="TUnit.Core" />
+    <Using Include="TUnit.Assertions" />
+    <Using Include="TUnit.Assertions.Extensions" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\CrissCross.Avalonia.Plot.Serial.Tests\ActionCountAndFlag.cs" Link="Observations\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\TextAndExpected.cs" Link="Observations\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\Weighted.cs" Link="Observations\%(Filename)%(Extension)" />
+
+    <Compile Include="..\CrissCross.WPF.Plot.Tests\AxisKindsKindsAndIsDate.cs" Link="Observations\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\CrissCross.Plot.Shared.Tests\WeightedGenerator.cs" Link="Observations\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+
+  <ItemGroup>
+    <Compile Include="..\CrissCross.WPF.Plot.Tests\ChartUiTestExecutor.cs" Link="Helpers\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <AssemblyAttribute Include="TUnit.Core.Executors.TestExecutorAttribute&lt;CrissCross.WPF.Plot.Tests.ChartUiTestExecutor&gt;" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\Drawn\*.cs" LinkBase="Drawn" />
+  </ItemGroup>
+</Project>

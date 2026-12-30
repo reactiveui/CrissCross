@@ -32,6 +32,9 @@ public partial class RightPropertiesView : ReactiveUserControl<RightPropertiesVi
     /// <summary>Prevents model updates while editor values are synchronized.</summary>
     private bool _updatingEditors;
 
+    /// <summary>Set from a change in an editor until the dispatcher has finished with it.</summary>
+    private bool _editing;
+
     /// <summary>Initializes a new instance of the <see cref="RightPropertiesView"/> class.</summary>
     public RightPropertiesView()
     {
@@ -103,10 +106,11 @@ public partial class RightPropertiesView : ReactiveUserControl<RightPropertiesVi
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private void ChoicesCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) => RefreshEditors();
 
-    /// <summary>Refreshes editors on the Avalonia UI dispatcher.</summary>
+    /// <summary>Refreshes editors on the Avalonia UI dispatcher. A refresh that a change in an editor caused is queued,
+    /// because replacing the choices of a selector inside its own selection change breaks its selection.</summary>
     private void RefreshEditors()
     {
-        if (!Dispatcher.UIThread.CheckAccess())
+        if (!Dispatcher.UIThread.CheckAccess() || _editing || _updatingEditors)
         {
             Dispatcher.UIThread.Post(UpdateEditors);
             return;
@@ -114,6 +118,10 @@ public partial class RightPropertiesView : ReactiveUserControl<RightPropertiesVi
 
         UpdateEditors();
     }
+
+    /// <summary>Allows refreshes to run at once again.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private void EndEdit() => _editing = false;
 
     /// <summary>Copies strongly typed model values into the editors.</summary>
     private void UpdateEditors()
@@ -149,6 +157,15 @@ public partial class RightPropertiesView : ReactiveUserControl<RightPropertiesVi
             return;
         }
 
+        if (e.Property != TextBox.TextProperty && e.Property != NumericUpDown.ValueProperty && e.Property != ComboBox.SelectedItemProperty)
+        {
+            return;
+        }
+
+        // Refreshes are queued until the dispatcher has finished with this change, so that handlers that the app
+        // adds to the editor, which run after this one, are covered too.
+        _editing = true;
+        Dispatcher.UIThread.Post(EndEdit);
         if (e.Property == TextBox.TextProperty)
         {
             model.ItemName = textbox1.Text;
@@ -157,7 +174,7 @@ public partial class RightPropertiesView : ReactiveUserControl<RightPropertiesVi
         {
             model.LineWidth = (double)(LineWidth.Value ?? 0);
         }
-        else if (e.Property == ComboBox.SelectedItemProperty)
+        else
         {
             ApplySelection(sender, model);
         }

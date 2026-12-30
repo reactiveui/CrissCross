@@ -54,12 +54,13 @@ public partial class RichTextBox
             return;
         }
 
+        var limits = Limits;
         var attributes = $"data-revision-id=\"{WebUtility.HtmlEncode(id)}\" data-author=\"{WebUtility.HtmlEncode(author)}\"";
         var start = Math.Min(SelectionStart, SelectionEnd);
         var length = Math.Abs(SelectionEnd - SelectionStart);
-        var deleted = HtmlFormattingHelper.WrapMarkup(Document.Text, start, length, $"<del {attributes}>", DeletionClosingMarkup);
+        var deleted = HtmlFormattingHelper.WrapMarkup(Document.Text, start, length, $"<del {attributes}>", DeletionClosingMarkup, limits);
         var insertion = string.IsNullOrEmpty(replacementHtml) ? string.Empty : $"<ins {attributes} style=\"text-decoration:underline;color:#008000\">{replacementHtml}</ins>";
-        var insertionOffset = HtmlTextProjection.Create(deleted).GetSourceInsertionOffset(start + length);
+        var insertionOffset = HtmlTextProjection.Create(deleted, limits).GetSourceInsertionOffset(start + length);
         if (deleted.AsSpan(insertionOffset).StartsWith(DeletionClosingMarkup, StringComparison.OrdinalIgnoreCase))
         {
             insertionOffset += DeletionClosingMarkup.Length;
@@ -67,7 +68,7 @@ public partial class RichTextBox
 
         var before = CaptureHistory();
         SetHtmlCore(deleted.Insert(insertionOffset, insertion), resetUndo: false);
-        var insertedLength = HtmlTextProjection.Create(replacementHtml).Length;
+        var insertedLength = HtmlTextProjection.Create(replacementHtml, limits).Length;
         Select(Math.Min(start + length + insertedLength, Document.Length), 0);
         CommitHistory(before);
     }

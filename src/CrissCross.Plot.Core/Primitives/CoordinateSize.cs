@@ -9,16 +9,16 @@ namespace CrissCross.Plot;
 /// <param name="width">The size width.</param>
 /// <param name="height">The size height.</param>
 [System.Diagnostics.DebuggerDisplay("CoordinateSize: {Area}")]
-public struct CoordinateSize(double width, double height) : IEquatable<CoordinateSize>
+public readonly struct CoordinateSize(double width, double height) : IEquatable<CoordinateSize>
 {
     /// <summary>Gets or sets the width.</summary>
-    public double Width { get; set; } = width;
+    public double Width { get; init; } = width;
 
     /// <summary>Gets or sets the height.</summary>
-    public double Height { get; set; } = height;
+    public double Height { get; init; } = height;
 
     /// <summary>Gets the size area.</summary>
-    public readonly double Area => Width * Height;
+    public double Area => Width * Height;
 
     /// <summary>Determines whether two sizes are equal.</summary>
     /// <param name="a">The first size.</param>
@@ -36,15 +36,14 @@ public struct CoordinateSize(double width, double height) : IEquatable<Coordinat
     /// <summary>Determines whether this size equals another size.</summary>
     /// <param name="other">The size to compare.</param>
     /// <returns><see langword="true"/> when both dimensions are equal.</returns>
-    public readonly bool Equals(CoordinateSize other) => Equals(Width, other.Width) && Equals(Height, other.Height);
+    public bool Equals(CoordinateSize other) => Equals(Width, other.Width) && Equals(Height, other.Height);
 
     /// <summary>Determines whether this size equals the specified object.</summary>
     /// <param name="obj">The object to compare.</param>
     /// <returns><see langword="true"/> when the object is an equal size.</returns>
-    public override readonly bool Equals(object? obj) => obj is CoordinateSize other && Equals(other);
+    public override bool Equals(object? obj) => obj is CoordinateSize other && Equals(other);
 
     /// <summary>Gets a hash code for this size.</summary>
     /// <returns>A hash code based on its dimensions.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("RoslynCommonAnalyzers", "SST1482", Justification = "Mutable public fields and value equality are retained for API compatibility.")]
-    public override readonly int GetHashCode() => Width.GetHashCode() ^ Height.GetHashCode();
+    public override int GetHashCode() => Width.GetHashCode() ^ Height.GetHashCode();
 }

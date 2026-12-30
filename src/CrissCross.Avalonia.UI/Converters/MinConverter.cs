@@ -27,7 +27,8 @@ public class MinConverter : IValueConverter
             return Math.Min(doubleValue, paramDouble);
         }
 
-        return value is double val && double.TryParse(parameter?.ToString(), out var paramValue)
+        // A limit written in markup is invariant, whatever culture the binding formats with.
+        return value is double val && double.TryParse(parameter?.ToString(), NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out var paramValue)
             ? Math.Min(val, paramValue)
             : value;
     }

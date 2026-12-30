@@ -4,6 +4,9 @@
 
 using CrissCross.Plot.Plottables;
 using SkiaSharp;
+using SkiaSharp.HarfBuzz;
+using static CrissCross.Plot.Core.Tests.DrawingOptionCases;
+using static CrissCross.Plot.Core.Tests.DrawingPrimitiveCases;
 
 namespace CrissCross.Plot.Core.Tests;
 
@@ -35,6 +38,18 @@ public sealed class DrawingTests
         await Assert.That(Math.Abs(first.Green - _translucent.Green)).IsLessThanOrEqualTo(Rounding);
         await Assert.That(bitmap.GetPixel(1, 0)).IsEqualTo(SKColors.Blue);
     }
+
+    /// <summary>Checks pixels too few to fill the bitmap are refused, so nothing is read past their end.</summary>
+    /// <param name="width">The bitmap width.</param>
+    /// <param name="height">The bitmap height.</param>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [Arguments(Size, Size)]
+    [Arguments(Rounding, Rounding)]
+    [Arguments(-1, 1)]
+    [Arguments(1, -1)]
+    public async Task Bitmap_RefusesPixelsThatDoNotFillIt(int width, int height) =>
+        await Assert.That(() => Drawing.BitmapFromArgbs([_translucent.ARGB], width, height).Dispose()).Throws<ArgumentException>();
 
     /// <summary>Checks a translucent heatmap cell is blended the same way by both ways of drawing.</summary>
     /// <param name="isBitmap">Whether the cells are drawn as a bitmap.</param>
@@ -142,6 +157,100 @@ public sealed class DrawingTests
         {
             folder.Delete(recursive: true);
         }
+    }
+
+    /// <summary>Checks circles, hairlines, rectangles of a path and shaped text are drawn, and hidden lines are not.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Shapes_AreDrawnOnlyWhenVisible()
+    {
+        var blank = Sketch(static (_, _) => { });
+        var fill = new FillStyle { Color = Colors.Red };
+        Pixel middle = new(DrawingOptionCases.Size * DrawingOptionCases.Half, DrawingOptionCases.Size * DrawingOptionCases.Half);
+        PixelRect rect = new(0, DrawingOptionCases.Size, DrawingOptionCases.Size, 0);
+        PixelLine diagonal = new(0, 0, DrawingOptionCases.Size, DrawingOptionCases.Size);
+        using var path = DrawingOptionCases.Triangle();
+
+        var circle = Sketch((canvas, paint) => Drawing.FillCircle(canvas, middle, DrawingOptionCases.Maximum, fill, paint));
+        var filled = Sketch((canvas, paint) => Drawing.FillPath(canvas, paint, path, fill, rect));
+        var hair = Sketch((canvas, paint) =>
+        {
+            var line = new LineStyle { Hairline = true, Color = Colors.Red };
+            Drawing.DrawLine(canvas, paint, diagonal, line);
+        });
+        var hidden = Sketch((canvas, paint) =>
+        {
+            var line = new LineStyle { IsVisible = false };
+            var none = new FillStyle { IsVisible = false };
+            Drawing.DrawLine(canvas, paint, diagonal, line);
+            Drawing.DrawCircle(canvas, middle, DrawingOptionCases.Maximum, line, paint);
+            Drawing.FillPath(canvas, paint, path, none, rect);
+            line.Render(canvas, diagonal, paint);
+        });
+        var shaped = Sketch((canvas, paint) =>
+        {
+            paint.Color = Colors.Black;
+            using var shaper = new SKShaper(paint.SKTypeface);
+            Drawing.DrawShapedText(canvas, shaper, "text", middle, paint);
+        });
+
+        await Assert.That(DrawingOptionCases.Same(circle, blank)).IsFalse();
+        await Assert.That(DrawingOptionCases.Same(filled, blank)).IsFalse();
+        await Assert.That(DrawingOptionCases.Same(hair, blank)).IsFalse();
+        await Assert.That(DrawingOptionCases.Same(hidden, blank)).IsTrue();
+        await Assert.That(shaped).IsNotEmpty();
+    }
+
+    /// <summary>Checks a surface is saved as the picture that was drawn.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task SavedSurface_ReadsBackAtItsSize()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.png");
+        using var surface = Drawing.CreateSurface(DrawingPrimitiveCases.Size, Corner);
+        Drawing.SavePng(surface, path);
+        using Image read = new(path);
+        File.Delete(path);
+
+        await Assert.That(read.Width).IsEqualTo(DrawingPrimitiveCases.Size);
+        await Assert.That(read.Height).IsEqualTo(Corner);
+    }
+
+    /// <summary>Checks a function with no range can be asked for its range before the plot has drawn.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task FunctionRange_BeforeDrawing_IsEndless()
+    {
+        using var plot = new Plot();
+
+        var function = plot.Add.Function(Math.Sin);
+
+        await Assert.That(Drawn.Of(function.MinX, function.MaxX)).IsEqualTo(Drawn.Of(double.NegativeInfinity, double.PositiveInfinity));
+    }
+
+    /// <summary>Checks drawing fills in the width, smoothing and marks left out.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Drawing_ShortFormsDraw()
+    {
+        using SKBitmap bitmap = new(SharedShortFormCases.Size, SharedShortFormCases.Size);
+        using SKCanvas canvas = new(bitmap);
+        using var paint = Paint.NewDisposablePaint();
+
+        Drawing.DrawLine(canvas, paint, new(0, SharedShortFormCases.Pixels), new(SharedShortFormCases.Size, SharedShortFormCases.Pixels), Colors.Red);
+        Drawing.DrawLine(
+            canvas,
+            paint,
+            new(0, SharedShortFormCases.MarkerSize * SharedShortFormCases.Twice),
+            new(
+            SharedShortFormCases.Size,
+            SharedShortFormCases.MarkerSize * SharedShortFormCases.Twice),
+            Colors.Blue,
+            SharedShortFormCases.Twice,
+            false);
+        Drawing.DrawDebugRectangle(canvas, paint, new(0, SharedShortFormCases.Size, SharedShortFormCases.Size, 0), null);
+
+        await Assert.That(bitmap.GetPixel(SharedShortFormCases.Size / SharedShortFormCases.Twice, (int)SharedShortFormCases.MarkerSize * SharedShortFormCases.Twice).Blue).IsEqualTo(byte.MaxValue);
     }
 
     /// <summary>Draws on an empty canvas.</summary>

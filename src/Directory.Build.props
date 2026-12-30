@@ -68,7 +68,7 @@
         <MauiLibraryTargetFrameworks>$(MauiLibraryTargetFrameworks);$(CrissCrossAppleTargets)</MauiLibraryTargetFrameworks>
         <MauiPlotTargetFrameworks>$(MauiPlotTargetFrameworks);$(CrissCrossAppleMobileTargets)</MauiPlotTargetFrameworks>
         <WindowsAppSDKSelfContained Condition="'$(MSBuildProjectName)' == 'CrissCross.Maui.Plot.Example' or '$(MSBuildProjectName)' == 'CrissCross.Maui.UI.Gallery'">true</WindowsAppSDKSelfContained>
-        <WindowsAppSDKSelfContained Condition="'$(MSBuildProjectName)' == 'CrissCross.MAUI.Benchmarks'">false</WindowsAppSDKSelfContained>
+        <WindowsAppSDKSelfContained Condition="'$(MSBuildProjectName)' == 'CrissCross.Maui.Benchmarks'">false</WindowsAppSDKSelfContained>
       </PropertyGroup>
     </When>
     <When Condition="$([MSBuild]::IsOsPlatform('OSX'))">
@@ -90,8 +90,12 @@
 
   <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
     <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
-    <!-- The packages for every target framework do not fit on the C: drive of GitHub's Windows runners, which holds the default folder. -->
-    <RestorePackagesPath Condition="'$(RUNNER_TEMP)' != ''">$([System.IO.Path]::Combine('$(RUNNER_TEMP)', 'nuget-packages'))</RestorePackagesPath>
+  </PropertyGroup>
+  <!-- WPF compiles each project a second time, as a temporary "_wpftmp" project, only so the markup compiler can see
+       the project's own types. The real compilation of the same sources runs every analyzer; running them again on
+       the copy only costs time and memory. -->
+  <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('_wpftmp'))">
+    <RunAnalyzers>false</RunAnalyzers>
   </PropertyGroup>
   <PropertyGroup Condition="'$(IsTestProject)' == 'true'">
     <IsPackable>false</IsPackable>
@@ -99,6 +103,10 @@
     <TUnitImplicitUsings>false</TUnitImplicitUsings>
     <TUnitAssertionsImplicitUsings>false</TUnitAssertionsImplicitUsings>
     <EnableVSTestReferences>false</EnableVSTestReferences>
+
+    <!-- With the background collector a test host lets garbage pile up while memory is free: the MAUI controls tests peaked
+         at 2.5 GB with it and 0.5 GB without, in the same time. Many hosts run at once, so each one stays small. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
 
   <!-- The compact names hold control characters, which the Cobertura coverage report cannot store. -->
@@ -119,8 +127,9 @@
     <Using Include="System.Object" Alias="Lock" />
   </ItemGroup>
   
-  <!-- AOT Compatibility Settings for non-test, non-WPF projects on modern .NET -->
-  <PropertyGroup Condition="$(MSBuildProjectName.Contains('WPF')) != 'true' and '$(IsTestProject)' != 'true' and $([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
+  <!-- AOT compatibility settings for shipping projects on modern .NET. WPF does not support trimming or Native AOT.
+       Windows Forms does not support them yet: drop the WinForms condition when it does. -->
+  <PropertyGroup Condition="$(MSBuildProjectName.Contains('WPF')) != 'true' and $(MSBuildProjectName.Contains('WinForms')) != 'true' and '$(IsTestProject)' != 'true' and $([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
     <!-- Mark this library as AOT-compatible -->
     <IsAotCompatible>true</IsAotCompatible>
 
@@ -153,6 +162,13 @@
     </None>
   </ItemGroup>
 
+  <!-- Every test project names the cultures of a test with the same attribute. The name decides, not IsTestProject:
+       Windows test projects clear that property off Windows, and WPF compiles through a renamed project. -->
+  <ItemGroup Condition="$(MSBuildProjectName.Contains('.Tests'))">
+    <Compile Include="$(MSBuildThisFileDirectory)tests\Shared\Culture\*.cs" LinkBase="Culture" />
+    <Using Include="CrissCross.Testing" />
+  </ItemGroup>
+
   <ItemGroup Condition="'$(IsTestProject)' != 'true'">
     <PackageReference Include="Microsoft.SourceLink.GitHub" PrivateAssets="All" />
   </ItemGroup>
@@ -167,7 +183,6 @@
     <PackageReference Include="StyleSharp.Analyzers" PrivateAssets="all" />
     <PackageReference Include="PerformanceSharp.Analyzers" PrivateAssets="all"/>
     <PackageReference Include="SecuritySharp.Analyzers" PrivateAssets="all"/>
-    <PackageReference Include="Roslynator.Analyzers" PrivateAssets="All" />
   </ItemGroup>
   <ItemGroup Condition="$(MSBuildProjectName.Contains('Avalonia'))">
     <!-- Changing helper-name compaction must invalidate incremental compiled XAML. -->
@@ -193,6 +208,50 @@
     <Using Include="ReactiveUI.Primitives.Disposables.Scope" Alias="Disposable" />
   </ItemGroup>
 
-  <!-- Shipping libraries compile the .NET Framework polyfills and bind the throw-helper names on every target. -->
-  <Import Project="$(MSBuildThisFileDirectory)Polyfills\Polyfills.props" Condition="'$(IsShippingProject)' == 'true' and '$(MSBuildProjectName)' != 'CrissCross.WPF.UI.SymbolGenerator' and '$(MSBuildProjectName)' != 'CrissCross.SourceGenerators'" />
+  <!-- The source generators target netstandard2.0 and compile only the polyfills they name themselves. -->
+  <PropertyGroup>
+    <CompilesPolyfills Condition="'$(IsShippingProject)' == 'true' and '$(MSBuildProjectName)' != 'CrissCross.WPF.UI.SymbolGenerator' and '$(MSBuildProjectName)' != 'CrissCross.SourceGenerators'">true</CompilesPolyfills>
+  </PropertyGroup>
+
+  <!-- Polyfills: there is no friend access between shipping assemblies, so each one compiles its own internal copy of
+       the base class library types it needs. The sources are guarded with #if !NET, so the include is limited to the
+       net4 targets. -->
+  <ItemGroup Condition="'$(CompilesPolyfills)' == 'true' and $(TargetFramework.StartsWith('net4'))">
+    <Compile Include="$(MSBuildThisFileDirectory)Polyfills\*.cs" Link="Polyfills\%(Filename)%(Extension)" />
+    <Using Include="System.FrameworkPolyfillExtensions" Static="true" />
+  </ItemGroup>
+
+  <!-- Only .NET 11 has the type behind closed classes. The WPF.UI and WinUI.UI libraries declare them. -->
+  <ItemGroup Condition="'$(CompilesPolyfills)' == 'true' and $(TargetFramework.StartsWith('net10.0')) and ($(MSBuildProjectName.StartsWith('CrissCross.WPF.UI')) or $(MSBuildProjectName.StartsWith('CrissCross.WinUI.UI')))">
+    <Compile Include="$(MSBuildThisFileDirectory)Polyfills\IsClosedTypeAttribute.cs" Link="Polyfills\IsClosedTypeAttribute.cs" />
+  </ItemGroup>
+
+  <!-- ArgumentExceptionHelper.ThrowIfNull(...) and the other helper names resolve straight to the runtime's own
+       throw helpers on .NET 10 and later, and to the polyfills on older targets. Call sites stay identical across
+       target frameworks; only the bound symbol changes. -->
+  <ItemGroup Condition="'$(CompilesPolyfills)' == 'true' and !$(TargetFramework.StartsWith('net4'))">
+    <Using Include="System.ArgumentNullException" Alias="ArgumentExceptionHelper" />
+    <Using Include="System.ArgumentOutOfRangeException" Alias="ArgumentOutOfRangeExceptionHelper" />
+    <Using Include="System.ObjectDisposedException" Alias="ObjectDisposedExceptionHelper" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(CompilesPolyfills)' == 'true' and $(TargetFramework.StartsWith('net4'))">
+    <Using Include="CrissCross.Polyfills.ArgumentExceptionHelper" Alias="ArgumentExceptionHelper" />
+    <Using Include="CrissCross.Polyfills.ArgumentOutOfRangeExceptionHelper" Alias="ArgumentOutOfRangeExceptionHelper" />
+    <Using Include="CrissCross.Polyfills.ObjectDisposedExceptionHelper" Alias="ObjectDisposedExceptionHelper" />
+  </ItemGroup>
+
+  <!-- Every target has this attribute. .NET Framework's has no Justification, so no call site gives one. -->
+  <ItemGroup Condition="'$(CompilesPolyfills)' == 'true'">
+    <Using Include="System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverageAttribute" Alias="ExcludeFromCodeCoverageAttribute" />
+  </ItemGroup>
+
+  <!-- .NET Framework has no LibraryImport generator of its own, so it uses the one in the SDK's targeting pack.
+       Analyzer items do not reach consumers of the packages. -->
+  <ItemGroup Condition="'$(CompilesPolyfills)' == 'true' and $(TargetFramework.StartsWith('net4'))">
+    <Analyzer Include="$([System.IO.Path]::Combine('$(NetCoreTargetingPackRoot)', 'Microsoft.NETCore.App.Ref', '$(BundledNETCoreAppPackageVersion)', 'analyzers', 'dotnet', 'cs', 'Microsoft.Interop.LibraryImportGenerator.dll'))" />
+    <Analyzer Include="$([System.IO.Path]::Combine('$(NetCoreTargetingPackRoot)', 'Microsoft.NETCore.App.Ref', '$(BundledNETCoreAppPackageVersion)', 'analyzers', 'dotnet', 'cs', 'Microsoft.Interop.SourceGeneration.dll'))" />
+  </ItemGroup>
+  <Target Name="CheckLibraryImportGenerator" BeforeTargets="CoreCompile" Condition="'$(CompilesPolyfills)' == 'true' and $(TargetFramework.StartsWith('net4')) and !Exists('$(NetCoreTargetingPackRoot)/Microsoft.NETCore.App.Ref/$(BundledNETCoreAppPackageVersion)/analyzers/dotnet/cs/Microsoft.Interop.LibraryImportGenerator.dll')">
+    <Error Text="The LibraryImport generator is missing from the .NET SDK targeting pack $(BundledNETCoreAppPackageVersion) under $(NetCoreTargetingPackRoot)." />
+  </Target>
 </Project>

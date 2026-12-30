@@ -30,19 +30,16 @@ public sealed class ExpanderTests
     {
         var isUp = false;
         var isDown = false;
-        await WinUiThread.Run(async () =>
+        var expander = isCard ? new CardExpander() : new Microsoft.UI.Xaml.Controls.Expander();
+        expander.Header = "Header";
+        expander.Content = "Content";
+        expander.IsExpanded = true;
+        await TestWindow.Show(expander, async () =>
         {
-            var expander = isCard ? new CardExpander() : new Microsoft.UI.Xaml.Controls.Expander();
-            expander.Header = "Header";
-            expander.Content = "Content";
-            expander.IsExpanded = true;
-            await TestWindow.Show(expander, async () =>
-            {
-                var rotation = TestWindow.Find<Microsoft.UI.Xaml.Controls.Grid>(expander, "ChevronGrid")?.RenderTransform as RotateTransform;
-                isUp = await TestWindow.WaitUntil(() => rotation?.Angle is ExpandedAngle);
-                expander.IsExpanded = false;
-                isDown = await TestWindow.WaitUntil(() => rotation?.Angle is 0D);
-            });
+            var rotation = TestWindow.Find<Microsoft.UI.Xaml.Controls.Grid>(expander, "ChevronGrid")?.RenderTransform as RotateTransform;
+            isUp = await TestWindow.WaitUntil(() => rotation?.Angle is ExpandedAngle);
+            expander.IsExpanded = false;
+            isDown = await TestWindow.WaitUntil(() => rotation?.Angle is 0D);
         });
 
         await Assert.That(isUp).IsTrue();

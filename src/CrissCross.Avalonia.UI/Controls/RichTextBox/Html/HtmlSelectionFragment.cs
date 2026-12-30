@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using System.Text;
 
 #if REACTIVELIST_REACTIVE
@@ -18,14 +19,26 @@ internal static class HtmlSelectionFragment
         "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr",
     ];
 
+    /// <summary>The list and table elements which are around the words of a copied list item or cell.</summary>
+    private static readonly HashSet<string> Containers = [with(StringComparer.Ordinal), "ul", "ol", "li", "table", "tbody", "thead", "tfoot", "tr", "td", "th"];
+
     /// <summary>Creates a balanced fragment for rendered document positions.</summary>
     /// <param name="source">The source markup.</param>
     /// <param name="start">The selected rendered offset.</param>
     /// <param name="length">The selected rendered length.</param>
     /// <returns>The selected markup with its inherited formatting.</returns>
-    internal static string Create(string source, int start, int length)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static string Create(string source, int start, int length) => Create(source, start, length, ControlResourceLimits.Default);
+
+    /// <summary>Creates a balanced fragment within the limits.</summary>
+    /// <param name="source">The source markup.</param>
+    /// <param name="start">The selected rendered offset.</param>
+    /// <param name="length">The selected rendered length.</param>
+    /// <param name="limits">The limits.</param>
+    /// <returns>The selected markup with its inherited formatting.</returns>
+    internal static string Create(string source, int start, int length, ControlResourceLimits limits)
     {
-        var projection = HtmlTextProjection.Create(source);
+        var projection = HtmlTextProjection.Create(source, limits);
         if (length <= 0 || start >= projection.Length)
         {
             return string.Empty;
@@ -37,7 +50,7 @@ internal static class HtmlSelectionFragment
         }
 
         var (sourceStart, sourceLength) = projection.GetSourceRange(start, length);
-        var ancestors = new List<(string Name, string Markup)>();
+        var ancestors = new List<OpenMarkupElement>();
         TrackElements(source, 0, sourceStart, ancestors);
         var result = new StringBuilder();
         foreach (var ancestor in ancestors)
@@ -55,29 +68,87 @@ internal static class HtmlSelectionFragment
         return result.ToString();
     }
 
+    /// <summary>
+    /// Gets markup as it goes into a selection. One paragraph or heading put inside another gives up its own element, because the
+    /// parser would otherwise end the outer one there and split the text.
+    /// </summary>
+    /// <param name="projection">The source.</param>
+    /// <param name="start">The rendered selection start.</param>
+    /// <param name="length">The rendered selection length.</param>
+    /// <param name="fragment">The markup.</param>
+    /// <returns>The markup to put there.</returns>
+    internal static string MergeIntoParagraph(HtmlTextProjection projection, int start, int length, string fragment)
+    {
+        // The whole document is replaced outright, so nothing is around the fragment.
+        if (start <= 0 && length >= projection.Length && length > 0)
+        {
+            return fragment;
+        }
+
+        if (FindOnlyText(HtmlDocumentNormalizer.ParseAsBody(fragment)) is not { } block)
+        {
+            return fragment;
+        }
+
+        var ancestors = new List<OpenMarkupElement>();
+        TrackElements(projection.Source, 0, projection.GetSourceRange(start, length).Start, ancestors);
+        foreach (var (name, _) in ancestors)
+        {
+            if (IsTextBlock(name))
+            {
+                return block.InnerHtml;
+            }
+        }
+
+        return fragment;
+    }
+
     /// <summary>Replaces a rendered range while balancing the retained formatting elements.</summary>
     /// <param name="source">The document markup.</param>
     /// <param name="start">The rendered start offset.</param>
     /// <param name="length">The rendered selection length.</param>
     /// <param name="replacement">The inserted markup.</param>
     /// <returns>The balanced document markup.</returns>
-    internal static string Replace(string source, int start, int length, string replacement)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static string Replace(string source, int start, int length, string replacement) =>
+        Replace(source, start, length, replacement, ControlResourceLimits.Default);
+
+    /// <summary>Replaces a rendered range within the limits.</summary>
+    /// <param name="source">The document markup.</param>
+    /// <param name="start">The rendered start offset.</param>
+    /// <param name="length">The rendered selection length.</param>
+    /// <param name="replacement">The inserted markup.</param>
+    /// <param name="limits">The limits.</param>
+    /// <returns>The balanced document markup.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static string Replace(string source, int start, int length, string replacement, ControlResourceLimits limits) =>
+        Replace(HtmlTextProjection.Create(source, limits), start, length, replacement);
+
+    /// <summary>Replaces a visible range of a source that has already been read.</summary>
+    /// <param name="projection">The projection of the source.</param>
+    /// <param name="start">The zero-based visible start offset.</param>
+    /// <param name="length">The visible character count.</param>
+    /// <param name="replacement">The replacement HTML.</param>
+    /// <returns>The updated HTML with balanced structural boundaries.</returns>
+    internal static string Replace(HtmlTextProjection projection, int start, int length, string replacement)
     {
-        var projection = HtmlTextProjection.Create(source);
+        var source = projection.Source;
         if (start <= 0 && length >= projection.Length && length > 0)
         {
             return replacement;
         }
 
         var (sourceStart, sourceLength) = projection.GetSourceRange(start, length);
-        var before = new List<(string Name, string Markup)>();
+        var before = new List<OpenMarkupElement>();
         TrackElements(source, 0, sourceStart, before);
-        var after = new List<(string Name, string Markup)>(before);
+        var after = new List<OpenMarkupElement>(before);
         TrackElements(source, sourceStart, sourceStart + sourceLength, after);
-        var shared = 0;
-        while (shared < before.Count && shared < after.Count && before[shared] == after[shared])
+        var shared = CountShared(before, after);
+
+        // Usually no tag has to be closed or opened again, and the three parts join without a buffer.
+        if (shared == before.Count && shared == after.Count)
         {
-            shared++;
+            return string.Concat(source.AsSpan(0, sourceStart), replacement, source.AsSpan(sourceStart + sourceLength));
         }
 
         var result = new StringBuilder(source.Length + replacement.Length);
@@ -96,54 +167,88 @@ internal static class HtmlSelectionFragment
         return result.ToString();
     }
 
+    /// <summary>Counts the outer elements that are open both before and after a replaced part.</summary>
+    /// <param name="before">The elements open before it.</param>
+    /// <param name="after">The elements open after it.</param>
+    /// <returns>The number that match from the outside in.</returns>
+    private static int CountShared(List<OpenMarkupElement> before, List<OpenMarkupElement> after)
+    {
+        var shared = 0;
+        while (shared < before.Count && shared < after.Count && before[shared] == after[shared])
+        {
+            shared++;
+        }
+
+        return shared;
+    }
+
+    /// <summary>
+    /// Gets the element that holds the words of markup which is one paragraph, heading, list item or cell, however many lists and
+    /// tables are around it, as a copy of part of one is.
+    /// </summary>
+    /// <param name="body">The markup.</param>
+    /// <returns>The innermost such element, or <see langword="null"/> when the markup is anything else.</returns>
+    private static HtmlNode? FindOnlyText(HtmlNode body)
+    {
+        HtmlNode? found = null;
+        var element = body;
+        while (element.FirstChild is { IsElement: true, NextSibling: null } child && (IsTextBlock(child.LocalName) || Containers.Contains(child.LocalName)))
+        {
+            element = child;
+            if (IsTextBlock(child.LocalName) || child.LocalName is "li" or "td" or "th")
+            {
+                found = child;
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>Gets whether an element is a paragraph or a heading, which the parser ends when another begins.</summary>
+    /// <param name="name">The element name.</param>
+    /// <returns><see langword="true"/> when it is.</returns>
+    private static bool IsTextBlock(string name) =>
+        name.Equals("p", StringComparison.OrdinalIgnoreCase) || (name.Length == 2 && name[0] is 'h' or 'H' && (uint)(name[1] - '1') <= '6' - '1');
+
     /// <summary>Tracks open elements in a source interval.</summary>
     /// <param name="source">The source markup.</param>
     /// <param name="start">The interval start.</param>
     /// <param name="end">The interval end.</param>
     /// <param name="elements">The open element stack.</param>
-    private static void TrackElements(string source, int start, int end, List<(string Name, string Markup)> elements)
+    private static void TrackElements(string source, int start, int end, List<OpenMarkupElement> elements)
     {
         var index = start;
         while (index < end)
         {
-            if (source[index] != '<')
+            if (!HtmlMarkup.IsMarkup(source, index))
             {
                 index++;
                 continue;
             }
 
-            var close = FindTagEnd(source, index + 1);
-            if (close < 0 || close >= end)
+            var next = HtmlMarkup.GetEnd(source, index);
+            if (next > end)
             {
                 break;
             }
 
-            var tag = source.AsSpan(index + 1, close - index - 1).Trim();
-            if (!tag.IsEmpty && tag[0] is not '!' and not '?')
+            // Comments and hidden elements end after their first tag, and leave nothing open.
+            if (next == HtmlMarkup.FindTagEnd(source, index) + 1 && source[index + 1] is not '!' and not '?')
             {
-                TrackTag(tag, source[index..(close + 1)], elements);
+                TrackTag(source[index..next], elements);
             }
 
-            index = close + 1;
+            index = next;
         }
     }
 
     /// <summary>Updates the open element stack for one tag.</summary>
-    /// <param name="tag">The tag content.</param>
-    /// <param name="markup">The original markup.</param>
+    /// <param name="markup">The tag.</param>
     /// <param name="elements">The open element stack.</param>
-    private static void TrackTag(ReadOnlySpan<char> tag, string markup, List<(string Name, string Markup)> elements)
+    private static void TrackTag(string markup, List<OpenMarkupElement> elements)
     {
-        var closing = tag[0] == '/';
-        var nameStart = closing ? 1 : 0;
-        var nameEnd = nameStart;
-        while (nameEnd < tag.Length && !char.IsWhiteSpace(tag[nameEnd]) && tag[nameEnd] != '/')
-        {
-            nameEnd++;
-        }
-
-        var name = tag[nameStart..nameEnd].ToString();
-        if (closing)
+        var name = HtmlMarkup.GetName(markup).ToString();
+        if (markup[1] == '/')
         {
             var match = elements.FindLastIndex(element => string.Equals(element.Name, name, StringComparison.OrdinalIgnoreCase));
             if (match >= 0)
@@ -151,39 +256,9 @@ internal static class HtmlSelectionFragment
                 elements.RemoveRange(match, elements.Count - match);
             }
         }
-        else if (!VoidElements.Contains(name) && tag[^1] != '/')
+        else if (!VoidElements.Contains(name) && !markup.EndsWith("/>", StringComparison.Ordinal))
         {
-            elements.Add((name, markup));
+            elements.Add(new(name, markup));
         }
-    }
-
-    /// <summary>Finds a tag boundary outside quoted attribute values.</summary>
-    /// <param name="source">The source markup.</param>
-    /// <param name="start">The search start.</param>
-    /// <returns>The boundary offset or minus one.</returns>
-    private static int FindTagEnd(string source, int start)
-    {
-        var quote = '\0';
-        for (var index = start; index < source.Length; index++)
-        {
-            var character = source[index];
-            if (quote != '\0')
-            {
-                if (character == quote)
-                {
-                    quote = '\0';
-                }
-            }
-            else if (character is '\'' or '"')
-            {
-                quote = character;
-            }
-            else if (character == '>')
-            {
-                return index;
-            }
-        }
-
-        return -1;
     }
 }

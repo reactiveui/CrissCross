@@ -18,11 +18,10 @@ public interface IAutoScaler
     // TODO: Add this so auto-scalers can provide scaling information without requiring plottable collections
     /// <summary>Returns the recommended axis limits for plottables that use the specified axes.</summary>
     /// <param name="plot">The plot containing the plottables.</param>
-    /// <param name="xAxis">The X axis whose limits are calculated.</param>
-    /// <param name="yAxis">The Y axis whose limits are calculated.</param>
+    /// <param name="horizontalAxis">The X axis whose limits are calculated.</param>
+    /// <param name="verticalAxis">The Y axis whose limits are calculated.</param>
     /// <returns>The recommended limits for the specified axes.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1305", Justification = "The established public parameter names support named-argument callers.")]
-    AxisLimits GetAxisLimits(Plot plot, IXAxis xAxis, IYAxis yAxis);
+    AxisLimits GetAxisLimits(Plot plot, IXAxis horizontalAxis, IYAxis verticalAxis);
 
     /// <summary>Autoscales every unset axis used by the specified plottables.</summary>
     /// <param name="plottables">The plottables whose axes are autoscaled.</param>

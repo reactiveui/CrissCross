@@ -8,6 +8,8 @@ using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls.Primitives;
 using Avalonia.Data;
+using CrissCross.ControlRules;
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
 #else
@@ -29,6 +31,18 @@ public class DateTimeRangePicker : TemplatedControl
         DateTimeRangePicker,
         DateTimeOffset?
     >(nameof(End), defaultBindingMode: BindingMode.TwoWay);
+
+    /// <summary>Identifies the <see cref="StartDay"/> styled property, which binds two ways by default.</summary>
+    public static readonly StyledProperty<DateOnly?> StartDayProperty = AvaloniaProperty.Register<
+        DateTimeRangePicker,
+        DateOnly?
+    >(nameof(StartDay), defaultBindingMode: BindingMode.TwoWay);
+
+    /// <summary>Identifies the <see cref="EndDay"/> styled property, which binds two ways by default.</summary>
+    public static readonly StyledProperty<DateOnly?> EndDayProperty = AvaloniaProperty.Register<
+        DateTimeRangePicker,
+        DateOnly?
+    >(nameof(EndDay), defaultBindingMode: BindingMode.TwoWay);
 
     /// <summary>Identifies the <see cref="CurrentRange"/> styled property.</summary>
     public static readonly StyledProperty<DateTimeRange?> CurrentRangeProperty = AvaloniaProperty.Register<
@@ -63,8 +77,8 @@ public class DateTimeRangePicker : TemplatedControl
     /// <summary>Initializes a new instance of the <see cref="DateTimeRangePicker"/> class.</summary>
     public DateTimeRangePicker()
     {
-        ApplyRangeCommand = new RangePickerCommand(ApplyRange);
-        ApplyPresetCommand = new RangePickerParameterCommand(ApplyPreset);
+        ApplyRangeCommand = new AlwaysAvailableCommand(_ => ApplyRange());
+        ApplyPresetCommand = new AlwaysAvailableCommand(ApplyPreset);
         CurrentRange = CreateRange();
     }
 
@@ -80,6 +94,22 @@ public class DateTimeRangePicker : TemplatedControl
     {
         get => GetValue(EndProperty);
         set => SetValue(EndProperty, value);
+    }
+
+    /// <summary>Gets or sets the day the range starts on, by the clock time of <see cref="Start"/>.</summary>
+    /// <value>The first day, or <see langword="null"/> when the range has no start. A new day keeps the time of day of <see cref="Start"/>, or starts at midnight.</value>
+    public DateOnly? StartDay
+    {
+        get => GetValue(StartDayProperty);
+        set => SetValue(StartDayProperty, value);
+    }
+
+    /// <summary>Gets or sets the day the range ends on, by the clock time of <see cref="End"/>.</summary>
+    /// <value>The last day, or <see langword="null"/> when the range has no end. A new day keeps the time of day of <see cref="End"/>, or is covered to its last moment.</value>
+    public DateOnly? EndDay
+    {
+        get => GetValue(EndDayProperty);
+        set => SetValue(EndDayProperty, value);
     }
 
     /// <summary>Gets or sets the current range, built from <see cref="Start"/>, <see cref="End"/>, <see cref="SelectedPreset"/> and <see cref="RangeLabel"/>.</summary>
@@ -154,15 +184,13 @@ public class DateTimeRangePicker : TemplatedControl
     /// </param>
     public void ApplyPreset(object? preset)
     {
-        var presetValue = ParsePreset(preset);
-        var definition = ResolvePresetDefinition(presetValue);
-        var range = definition.CreateRange(ResolveReferenceTime());
+        var choice = DateRangePresets.Choose(preset, DateRangePresets.ReferenceTime(ReferenceTime, TimeProvider));
 
-        SelectedPreset = presetValue;
-        RangeLabel = definition.DisplayName;
-        Start = range.Start;
-        End = range.End;
-        EmitRange(range);
+        SelectedPreset = choice.Preset;
+        RangeLabel = choice.DisplayName;
+        Start = choice.Range.Start;
+        End = choice.Range.End;
+        EmitRange(choice.Range);
     }
 
     /// <inheritdoc />
@@ -171,6 +199,18 @@ public class DateTimeRangePicker : TemplatedControl
         ArgumentExceptionHelper.ThrowIfNull(change);
 
         base.OnPropertyChanged(change);
+
+        if (change.Property == StartDayProperty)
+        {
+            SelectStartDay();
+            return;
+        }
+
+        if (change.Property == EndDayProperty)
+        {
+            SelectEndDay();
+            return;
+        }
 
         if (
             change.Property != StartProperty
@@ -181,110 +221,40 @@ public class DateTimeRangePicker : TemplatedControl
             return;
         }
 
+        SetCurrentValue(StartDayProperty, PickerDayAndTime.DayOf(Start));
+        SetCurrentValue(EndDayProperty, PickerDayAndTime.DayOf(End));
         CurrentRange = CreateRange();
     }
 
-    /// <summary>Converts a command parameter into a preset.</summary>
-    /// <param name="value">A preset value, a preset name or null.</param>
-    /// <returns>The matching preset, or <see cref="DateTimeRangePreset.Custom"/> if the value cannot be parsed.</returns>
-    private static DateTimeRangePreset ParsePreset(object? value)
+    /// <summary>Moves <see cref="Start"/> to the chosen day, unless that is the day it is on.</summary>
+    private void SelectStartDay()
     {
-        if (value is DateTimeRangePreset preset)
+        // The start reports its own day back here, which must not move it again.
+        if (Nullable.Equals(StartDay, PickerDayAndTime.DayOf(Start)))
         {
-            return preset;
+            return;
         }
 
-        return Enum.TryParse(
-            Convert.ToString(value, CultureInfo.InvariantCulture),
-            ignoreCase: true,
-            out DateTimeRangePreset parsed)
-            ? parsed
-            : DateTimeRangePreset.Custom;
+        SetCurrentValue(StartProperty, PickerDayAndTime.WithDay(Start, StartDay, TimeZoneInfo.Local));
     }
 
-    /// <summary>Finds the definition that calculates the range for a preset.</summary>
-    /// <param name="preset">The preset to look up.</param>
-    /// <returns>The matching definition, or the custom definition for any other value.</returns>
-    private static DateTimeRangePresetDefinition ResolvePresetDefinition(DateTimeRangePreset preset) =>
-        preset switch
+    /// <summary>Moves <see cref="End"/> to the chosen day, unless that is the day it is on.</summary>
+    private void SelectEndDay()
+    {
+        // The end reports its own day back here, which must not move it again.
+        if (Nullable.Equals(EndDay, PickerDayAndTime.DayOf(End)))
         {
-            DateTimeRangePreset.Today => DateTimeRangePresetDefinition.Today,
-            DateTimeRangePreset.Yesterday => DateTimeRangePresetDefinition.Yesterday,
-            DateTimeRangePreset.LastSevenDays => DateTimeRangePresetDefinition.LastSevenDays,
-            DateTimeRangePreset.ThisMonth => DateTimeRangePresetDefinition.ThisMonth,
-            _ => DateTimeRangePresetDefinition.Custom,
-        };
+            return;
+        }
+
+        SetCurrentValue(EndProperty, PickerDayAndTime.WithLastDay(End, EndDay, TimeZoneInfo.Local));
+    }
 
     /// <summary>Stores a range in <see cref="CurrentRange"/> and runs <see cref="RangeChangedCommand"/> if it can run.</summary>
     /// <param name="range">The range to store and send.</param>
     private void EmitRange(DateTimeRange range)
     {
         CurrentRange = range;
-        if (RangeChangedCommand?.CanExecute(range) != true)
-        {
-            return;
-        }
-
-        RangeChangedCommand.Execute(range);
-    }
-
-    /// <summary>Chooses the time used to calculate presets.</summary>
-    /// <returns><see cref="ReferenceTime"/> if it is set; otherwise, the local time from <see cref="TimeProvider"/>.</returns>
-    private DateTimeOffset ResolveReferenceTime() => ReferenceTime == default ? TimeProvider.GetLocalNow() : ReferenceTime;
-
-    /// <summary>A command that runs a range action and ignores the command parameter.</summary>
-    private sealed class RangePickerCommand : ICommand
-    {
-        /// <summary>The action that the command runs.</summary>
-        private readonly Action _execute;
-
-        /// <summary>Initializes a new instance of the <see cref="RangePickerCommand"/> class.</summary>
-        /// <param name="execute">The action to run.</param>
-        public RangePickerCommand(Action execute) => _execute = execute;
-
-        /// <summary>Occurs after the command has run its action.</summary>
-        public event EventHandler? CanExecuteChanged;
-
-        /// <summary>Checks whether the command can run.</summary>
-        /// <param name="parameter">Not used.</param>
-        /// <returns>Always true.</returns>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool CanExecute(object? parameter) => true;
-
-        /// <summary>Runs the action, then raises <see cref="CanExecuteChanged"/>.</summary>
-        /// <param name="parameter">Not used.</param>
-        public void Execute(object? parameter)
-        {
-            _execute();
-            CanExecuteChanged?.Invoke(this, EventArgs.Empty);
-        }
-    }
-
-    /// <summary>A command that passes its parameter to a range action.</summary>
-    private sealed class RangePickerParameterCommand : ICommand
-    {
-        /// <summary>The action that receives the command parameter.</summary>
-        private readonly Action<object?> _execute;
-
-        /// <summary>Initializes a new instance of the <see cref="RangePickerParameterCommand"/> class.</summary>
-        /// <param name="execute">The action to run with the command parameter.</param>
-        public RangePickerParameterCommand(Action<object?> execute) => _execute = execute;
-
-        /// <summary>Occurs after the command has run its action.</summary>
-        public event EventHandler? CanExecuteChanged;
-
-        /// <summary>Checks whether the command can run.</summary>
-        /// <param name="parameter">Not used.</param>
-        /// <returns>Always true.</returns>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool CanExecute(object? parameter) => true;
-
-        /// <summary>Runs the action with the parameter, then raises <see cref="CanExecuteChanged"/>.</summary>
-        /// <param name="parameter">The value passed to the action.</param>
-        public void Execute(object? parameter)
-        {
-            _execute(parameter);
-            CanExecuteChanged?.Invoke(this, EventArgs.Empty);
-        }
+        _ = CommandExecution.TryExecute(RangeChangedCommand, range);
     }
 }

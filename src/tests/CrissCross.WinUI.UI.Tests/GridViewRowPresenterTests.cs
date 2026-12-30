@@ -27,13 +27,10 @@ public sealed class GridViewRowPresenterTests
     public async Task DisplayMemberBinding_ShowsTheValue()
     {
         var isShown = false;
-        await WinUiThread.Run(async () =>
-        {
-            var view = new GridView();
-            view.Columns.Add(new() { Header = "Name", DisplayMemberBinding = new() });
-            var list = new ListView { View = view, ItemsSource = new[] { RowText } };
-            await TestWindow.Show(list, async () => isShown = await TestWindow.WaitUntil(() => ContainsText(list)));
-        });
+        var view = new GridView();
+        view.Columns.Add(new() { Header = "Name", DisplayMemberBinding = new() });
+        var list = new ListView { View = view, ItemsSource = new[] { RowText } };
+        await TestWindow.Show(list, async () => isShown = await TestWindow.WaitUntil(() => ContainsText(list)));
 
         await Assert.That(isShown).IsTrue();
     }

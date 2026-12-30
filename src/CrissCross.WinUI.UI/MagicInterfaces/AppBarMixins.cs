@@ -99,7 +99,7 @@ public static class AppBarMixins
         {
             ArgumentExceptionHelper.ThrowIfNull(dummy);
 
-            _showAppBarFunc.Current?.Invoke(isSticky);
+            HandlerHosts.Run(_showAppBarFunc, isSticky);
         }
 
         /// <summary>Hides the application bar.</summary>
@@ -107,7 +107,7 @@ public static class AppBarMixins
         {
             ArgumentExceptionHelper.ThrowIfNull(dummy);
 
-            _hideAppBarFunc.Current?.Invoke();
+            HandlerHosts.Run(_hideAppBarFunc);
         }
 
         /// <summary>Sets whether the application bar stays open.</summary>
@@ -116,7 +116,7 @@ public static class AppBarMixins
         {
             ArgumentExceptionHelper.ThrowIfNull(dummy);
 
-            _setAppBarIsStickyFunc.Current?.Invoke(value);
+            HandlerHosts.Run(_setAppBarIsStickyFunc, value);
         }
 
         /// <summary>Gets whether the application bar stays open.</summary>
@@ -206,5 +206,51 @@ public static class AppBarMixins
 
             HandlerHosts.Register(_hideAppBarFunc, dummy, e);
         }
+
+        /// <summary>Removes the handlers and control collections that the host registered.</summary>
+        /// <remarks>Call it for a host that no window shows. Handlers of a window are also removed when it closes.</remarks>
+        public void StopAppBarListeners()
+        {
+            ArgumentExceptionHelper.ThrowIfNull(dummy);
+
+            var window = HandlerHosts.GetWindow(dummy);
+            var key = window is ICanShowMessages ? window : (object)dummy;
+            Forget(dummy, key, _setAppBarIsStickyFunc);
+            Forget(dummy, key, _getAppBarIsStickyFunc);
+            Forget(dummy, key, _showAppBarFunc);
+            Forget(dummy, key, _hideAppBarFunc);
+            Forget(dummy, key, _getAppBarLeftFunc);
+            Forget(dummy, key, _getAppBarRightFunc);
+            Forget(dummy, key, _getNavBarLeftFunc);
+            Forget(dummy, key, _getNavBarFunc);
+            Forget(dummy, key, _getMainMenuFunc);
+        }
+    }
+
+    /// <summary>Removes the entries that an element registered under itself, and leaves the entries of its window.</summary>
+    /// <param name="element">The element.</param>
+    internal static void RemoveElementListeners(object element)
+    {
+        _setAppBarIsStickyFunc.Remove(element);
+        _getAppBarIsStickyFunc.Remove(element);
+        _showAppBarFunc.Remove(element);
+        _hideAppBarFunc.Remove(element);
+        _getAppBarLeftFunc.Remove(element);
+        _getAppBarRightFunc.Remove(element);
+        _getNavBarLeftFunc.Remove(element);
+        _getNavBarFunc.Remove(element);
+        _getMainMenuFunc.Remove(element);
+    }
+
+    /// <summary>Removes the entry of a host from one list.</summary>
+    /// <typeparam name="T">The type of the handler.</typeparam>
+    /// <param name="host">The host.</param>
+    /// <param name="key">The window that the host registered under, or the host.</param>
+    /// <param name="handlers">The list.</param>
+    private static void Forget<T>(object host, object key, HandlerList<T> handlers)
+        where T : class
+    {
+        handlers.Remove(host);
+        handlers.Remove(key);
     }
 }

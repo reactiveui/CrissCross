@@ -9,8 +9,8 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>A toggle button with a raised border of two layers.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class BezelToggleButton : CommonToggleButtonBase
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
+public partial class BezelToggleButton : Microsoft.UI.Xaml.Controls.Primitives.ToggleButton
 {
     /// <summary>Property for <see cref="GlareOpacityMask"/>.</summary>
     public static readonly DependencyProperty GlareOpacityMaskProperty = DependencyProperty.Register(
@@ -34,7 +34,7 @@ public partial class BezelToggleButton : CommonToggleButtonBase
         PropertyMetadata.Create(static () => new SolidColorBrush(Colors.Green)));
 
     /// <summary>Initializes a new instance of the <see cref="BezelToggleButton"/> class.</summary>
-    public BezelToggleButton() => DefaultStyleKey = typeof(BezelToggleButton);
+    public BezelToggleButton() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(BezelToggleButton));
 
     /// <summary>Gets or sets the mask that controls which parts of the glare are visible.</summary>
     public Brush GlareOpacityMask
@@ -56,11 +56,4 @@ public partial class BezelToggleButton : CommonToggleButtonBase
         get => (Brush)GetValue(PressedBrushProperty);
         set => SetValue(PressedBrushProperty, value);
     }
-
-    /// <inheritdoc />
-    private protected override bool IsIndicatorInset => true;
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

@@ -18,9 +18,21 @@ internal static class ButtonAppearance
     /// <param name="appearance">The appearance.</param>
     /// <param name="property">The brush property of <see cref="Button"/>.</param>
     /// <returns>The key, or <see langword="null"/> when the appearance keeps the brush of the style.</returns>
-    internal static string? GetKey(ControlAppearance appearance, DependencyProperty property)
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal static string? GetKey(ControlAppearance appearance, DependencyProperty property) =>
+        GetKey(
+            appearance,
+            property,
+            new(Button.MouseOverBackgroundProperty, Button.PressedBackgroundProperty, Button.PressedForegroundProperty, Button.PressedBorderBrushProperty));
+
+    /// <summary>Selects the theme brush of an appearance for one property of a button.</summary>
+    /// <param name="appearance">The appearance.</param>
+    /// <param name="property">The property that takes the brush.</param>
+    /// <param name="own">The button's own pointer and pressed brush properties.</param>
+    /// <returns>The resource key, or <see langword="null"/> when the style's brush applies.</returns>
+    internal static string? GetKey(ControlAppearance appearance, DependencyProperty property, in ButtonBrushProperties own)
     {
-        if (GetPart(property) is not { } part)
+        if (GetPart(property, own) is not { } part)
         {
             return null;
         }
@@ -38,6 +50,21 @@ internal static class ButtonAppearance
         };
     }
 
+    /// <summary>Creates the brushes that follow the appearance of a button.</summary>
+    /// <param name="owner">The button.</param>
+    /// <param name="own">The button's own pointer and pressed brush properties.</param>
+    /// <returns>The brushes.</returns>
+    internal static AppearanceBrushes CreateBrushes(Microsoft.UI.Xaml.Controls.Control owner, ButtonBrushProperties own) => new(
+        owner,
+        (appearance, property) => GetKey(appearance, property, own),
+        Microsoft.UI.Xaml.Controls.Control.BackgroundProperty,
+        own.MouseOverBackground,
+        own.PressedBackground,
+        Microsoft.UI.Xaml.Controls.Control.ForegroundProperty,
+        own.PressedForeground,
+        Microsoft.UI.Xaml.Controls.Control.BorderBrushProperty,
+        own.PressedBorderBrush);
+
     /// <summary>Gets the theme key of a brush in the primary appearance.</summary>
     /// <param name="part">The name of the brush property.</param>
     /// <returns>The key.</returns>
@@ -54,18 +81,19 @@ internal static class ButtonAppearance
 
     /// <summary>Gets the name of a brush property.</summary>
     /// <param name="property">The property.</param>
+    /// <param name="own">The button's own pointer and pressed brush properties.</param>
     /// <returns>The name, or <see langword="null"/> when the property is not one that an appearance changes.</returns>
-    private static string? GetPart(DependencyProperty property)
+    private static string? GetPart(DependencyProperty property, in ButtonBrushProperties own)
     {
-        ReadOnlySpan<(DependencyProperty Property, string Name)> parts =
+        ReadOnlySpan<ButtonPart> parts =
         [
-            (Microsoft.UI.Xaml.Controls.Control.BackgroundProperty, BackgroundPart),
-            (Button.MouseOverBackgroundProperty, "MouseOverBackground"),
-            (Button.PressedBackgroundProperty, "PressedBackground"),
-            (Microsoft.UI.Xaml.Controls.Control.ForegroundProperty, "Foreground"),
-            (Button.PressedForegroundProperty, "PressedForeground"),
-            (Microsoft.UI.Xaml.Controls.Control.BorderBrushProperty, "BorderBrush"),
-            (Button.PressedBorderBrushProperty, "PressedBorderBrush"),
+            new(Microsoft.UI.Xaml.Controls.Control.BackgroundProperty, BackgroundPart),
+            new(own.MouseOverBackground, "MouseOverBackground"),
+            new(own.PressedBackground, "PressedBackground"),
+            new(Microsoft.UI.Xaml.Controls.Control.ForegroundProperty, "Foreground"),
+            new(own.PressedForeground, "PressedForeground"),
+            new(Microsoft.UI.Xaml.Controls.Control.BorderBrushProperty, "BorderBrush"),
+            new(own.PressedBorderBrush, "PressedBorderBrush"),
         ];
 
         foreach (var (candidate, name) in parts)

@@ -82,19 +82,14 @@ public static class ControlExtensions
         {
             ArgumentExceptionHelper.ThrowIfNull(control);
 
-            Visual? root = null;
-            foreach (var visual in control.GetSelfAndVisualAncestors())
+            Visual root = control;
+            foreach (var visual in control.GetVisualAncestors())
             {
                 root = visual;
             }
 
-            if (root is null)
-            {
-                return default;
-            }
-
-            var transform = control.TransformToVisual(root);
-            return transform.HasValue ? new Rect(control.Bounds.Size).TransformToAABB(transform.Value) : default;
+            // A visual always has a transform to its own ancestor.
+            return new Rect(control.Bounds.Size).TransformToAABB(control.TransformToVisual(root)!.Value);
         }
     }
 }

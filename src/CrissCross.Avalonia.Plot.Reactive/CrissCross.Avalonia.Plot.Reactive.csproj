@@ -10,6 +10,7 @@
     <ReactiveMarkupMappings>ReactiveUI.Avalonia=ReactiveUI.Avalonia.Reactive|ReactiveUI.Avalonia.Reactive;CrissCross.Avalonia.UI=CrissCross.Reactive.Avalonia.UI|CrissCross.Avalonia.UI.Reactive;CrissCross.Avalonia.Plot=CrissCross.Reactive.Avalonia.Plot|CrissCross.Avalonia.Plot.Reactive;CrissCross.Avalonia=CrissCross.Reactive.Avalonia|CrissCross.Avalonia.Reactive;CrissCross=CrissCross.Reactive|CrissCross.Reactive</ReactiveMarkupMappings>
   </PropertyGroup>
   <ItemGroup>
+    <Using Include="CrissCross.Reactive.Avalonia.Plot.AvaPlot" Alias="PlotHost" />
     <Compile Include="..\CrissCross.Avalonia.Plot\**\*.cs" Exclude="..\CrissCross.Avalonia.Plot\bin\**;..\CrissCross.Avalonia.Plot\obj\**" LinkBase="CrissCross.Avalonia.Plot" />
     <_ReactiveMarkupSource Include="..\CrissCross.Avalonia.Plot\**\*.axaml" Exclude="..\CrissCross.Avalonia.Plot\bin\**;..\CrissCross.Avalonia.Plot\obj\**" Link="%(RecursiveDir)%(Filename)%(Extension)" />
     <AvaloniaXaml Include="@(_ReactiveMarkupSource->'$(IntermediateOutputPath)$(_ReactiveMarkupOutputSubdirectory)\%(Link)')" />
@@ -19,6 +20,8 @@
     <Using Include="CrissCross.Plot.Interactivity" Alias="Interactivity" />
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Skia" />
+    <!-- Avalonia.Skia asks for an older native SkiaSharp than the plotting engine loads, so apps need this one. -->
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" />
     <PackageReference Include="ReactiveUI.SourceGenerators" PrivateAssets="all" />
     <PackageReference Include="ReactiveUI.Binding.Reactive" />
     <PackageReference Include="ReactiveList.Reactive" />
@@ -30,6 +33,19 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="CrissCross.Avalonia.Plot.Reactive.Tests" />
+    <InternalsVisibleTo Include="CrissCross.Avalonia.Plot.Reactive.Serial.Tests" />
+    <AssemblyAttribute Include="System.Runtime.InteropServices.ComVisibleAttribute">
+      <_Parameter1>true</_Parameter1>
+      <_Parameter1_IsLiteral>true</_Parameter1_IsLiteral>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="Avalonia.Metadata.XmlnsDefinitionAttribute">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.ui</_Parameter1>
+      <_Parameter2>CrissCross.Reactive.Avalonia.Plot</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="Avalonia.Metadata.XmlnsPrefixAttribute">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.ui</_Parameter1>
+      <_Parameter2>ccui</_Parameter2>
+    </AssemblyAttribute>
   </ItemGroup>
   <Import Project="..\ReactiveMarkup.targets" />
   <Import Project="..\CrissCross.Plot.Shared\CrissCross.Plot.Shared.projitems" Label="Shared" />

@@ -9,19 +9,6 @@ namespace CrissCross.Plot.Plottables.Interactive;
 [System.Diagnostics.DebuggerDisplay("InteractiveVerticalSpan: {IsVisible}")]
 public class InteractiveVerticalSpan : IPlottable, IHasInteractiveHandles
 {
-    /// <summary>Identifies the part of the span selected by an interactive handle.</summary>
-    private enum Handles
-    {
-        /// <summary>The first edge of the span.</summary>
-        Edge1 = 0,
-
-        /// <summary>The body of the span.</summary>
-        Body = 1,
-
-        /// <summary>The second edge of the span.</summary>
-        Edge2 = 2,
-    }
-
     /// <summary>Gets or sets whether the span is visible.</summary>
     public bool IsVisible { get; set; } = true;
 
@@ -63,45 +50,18 @@ public class InteractiveVerticalSpan : IPlottable, IHasInteractiveHandles
     /// <summary>Gets an interactive handle when the specified coordinate rectangle intersects the span.</summary>
     /// <param name="rect">The coordinate rectangle to test.</param>
     /// <returns>The matching handle, or <see langword="null"/> when no handle is hit.</returns>
-    public InteractiveHandle? GetHandle(CoordinateRect rect)
-    {
-        if (!IsVisible)
-        {
-            return null;
-        }
-
-        if (rect.ContainsY(Y1))
-        {
-            return new(this, EdgeCursor);
-        }
-
-        if (rect.ContainsY(Y2))
-        {
-            return new(this, EdgeCursor, (int)Handles.Edge2);
-        }
-
-        return rect.Center.Y >= YMin && rect.Center.Y <= YMax ? new InteractiveHandle(this, BodyCursor, (int)Handles.Body) : null;
-    }
+    public InteractiveHandle? GetHandle(CoordinateRect rect) => IsVisible
+        ? IntervalHandles.Find(this, new(rect.ContainsY(Y1), rect.ContainsY(Y2), rect.Center.Y), new(Y1, Y2), EdgeCursor, BodyCursor)
+        : null;
 
     /// <summary>Moves the selected span handle to the specified coordinate.</summary>
     /// <param name="handle">The handle being moved.</param>
     /// <param name="point">The new coordinate of the handle.</param>
     public virtual void MoveHandle(InteractiveHandle handle, Coordinates point)
     {
-        if (handle.Index == (int)Handles.Edge1)
-        {
-            Y1 = point.Y;
-        }
-        else if (handle.Index == (int)Handles.Edge2)
-        {
-            Y2 = point.Y;
-        }
-        else if (handle.Index == (int)Handles.Body)
-        {
-            var span = Math.Abs(Y1 - Y2);
-            Y1 = point.Y - (span / Constants.Half);
-            Y2 = point.Y + (span / Constants.Half);
-        }
+        var moved = IntervalHandles.Move(handle.Index, new(Y1, Y2), point.Y);
+        Y1 = moved.First;
+        Y2 = moved.Second;
     }
 
     /// <summary>Performs any required work when a span handle is pressed.</summary>
@@ -139,8 +99,5 @@ public class InteractiveVerticalSpan : IPlottable, IHasInteractiveHandles
 
         /// <summary>The default fill opacity.</summary>
         public const float FillOpacity = 0.2F;
-
-        /// <summary>The divisor used to calculate half the span width.</summary>
-        public const double Half = 2;
     }
 }

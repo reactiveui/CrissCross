@@ -41,7 +41,7 @@ namespace CrissCross.WPF.UI.Controls;
 ///     cancellationToken);
 /// </code>
 /// </example>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public partial class ContentDialog : ContentControl
 {
     /// <summary>Property for <see cref="DialogMargin"/>.</summary>
@@ -49,41 +49,6 @@ public partial class ContentDialog : ContentControl
         nameof(DialogMargin),
         typeof(Thickness),
         typeof(ContentDialog));
-
-    /// <summary>Property for <see cref="PrimaryButtonText"/>.</summary>
-    public static readonly DependencyProperty PrimaryButtonTextProperty = DependencyProperty.Register(
-        nameof(PrimaryButtonText),
-        typeof(string),
-        typeof(ContentDialog),
-        new(string.Empty));
-
-    /// <summary>Property for <see cref="SecondaryButtonText"/>.</summary>
-    public static readonly DependencyProperty SecondaryButtonTextProperty = DependencyProperty.Register(
-        nameof(SecondaryButtonText),
-        typeof(string),
-        typeof(ContentDialog),
-        new(string.Empty));
-
-    /// <summary>Property for <see cref="IsPrimaryButtonEnabled"/>.</summary>
-    public static readonly DependencyProperty IsPrimaryButtonEnabledProperty = DependencyProperty.Register(
-        nameof(IsPrimaryButtonEnabled),
-        typeof(bool),
-        typeof(ContentDialog),
-        new(true));
-
-    /// <summary>Property for <see cref="IsSecondaryButtonEnabled"/>.</summary>
-    public static readonly DependencyProperty IsSecondaryButtonEnabledProperty = DependencyProperty.Register(
-        nameof(IsSecondaryButtonEnabled),
-        typeof(bool),
-        typeof(ContentDialog),
-        new(true));
-
-    /// <summary>Property for <see cref="IsFooterVisible"/>.</summary>
-    public static readonly DependencyProperty IsFooterVisibleProperty = DependencyProperty.Register(
-        nameof(IsFooterVisible),
-        typeof(bool),
-        typeof(ContentDialog),
-        new(true));
 
     /// <summary>Identifies the <see cref="Opened"/> routed event.</summary>
     public static readonly RoutedEvent OpenedEvent = EventManager.RegisterRoutedEvent(
@@ -184,20 +149,17 @@ public partial class ContentDialog : ContentControl
         set => SetValue(DialogHeightProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
-    /// <summary>Shows the dialog until a close request succeeds.</summary>
-    /// <returns>A task that supplies the result of the successful close request.</returns>
-    /// <exception cref="InvalidOperationException">The dialog has no presenter.</exception>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Task<ContentDialogResult> ShowAsync() => ShowAsync(CancellationToken.None);
+    /// <summary>Gets or sets the completion source for the current show operation.</summary>
+    protected TaskCompletionSource<ContentDialogResult>? Tcs
+    {
+        get => _state.Tcs;
+        set => _state = _state with { Tcs = value };
+    }
 
     /// <summary>Shows the dialog until a close request succeeds or the caller cancels it.</summary>
     /// <param name="cancellationToken">Cancels the wait and clears the dialog from the presenter.</param>
     /// <returns>A task that supplies the result of the successful close request.</returns>
-    /// <exception cref="InvalidOperationException">The dialog has no presenter.</exception>
+    /// <exception cref="InvalidOperationException">The dialog has no presenter, or it is already open.</exception>
     /// <exception cref="OperationCanceledException">The caller cancels the operation. The dialog reports a closed result of none to event handlers.</exception>
     public async Task<ContentDialogResult> ShowAsync(CancellationToken cancellationToken)
     {
@@ -206,9 +168,15 @@ public partial class ContentDialog : ContentControl
             throw new InvalidOperationException("ContentPresenter is not set");
         }
 
-        Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (Tcs is { Task.IsCompleted: false })
+        {
+            throw new InvalidOperationException("The dialog is already open.");
+        }
+
+        var completion = new TaskCompletionSource<ContentDialogResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _state = _state with { Tcs = completion };
         var tokenRegistration = cancellationToken.UnsafeRegister(
-            o => Tcs.TrySetCanceled((CancellationToken)o!),
+            o => _state.Tcs.TrySetCanceled((CancellationToken)o!),
             cancellationToken);
 
         var result = ContentDialogResult.None;
@@ -216,25 +184,17 @@ public partial class ContentDialog : ContentControl
         try
         {
             ContentPresenter.Content = this;
-            result = await Tcs.Task;
+            result = await _state.Tcs.Task;
 
             return result;
         }
         finally
         {
-#if NET6_0_OR_GREATER
             await tokenRegistration.DisposeAsync();
-#else
-            tokenRegistration.Dispose();
-#endif
             ContentPresenter.Content = null;
             OnClosed(result);
         }
     }
-
-    /// <summary>Requests to close the dialog with no button result.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Hide() => Hide(ContentDialogResult.None);
 
     /// <summary>Requests to close the dialog. A closing event handler can keep it open.</summary>
     /// <param name="result">The result to return to the caller if the request succeeds.</param>
@@ -249,7 +209,7 @@ public partial class ContentDialog : ContentControl
             return;
         }
 
-        Tcs?.TrySetResult(result);
+        _state.Tcs?.TrySetResult(result);
     }
 
     /// <summary>Raises the closed event after removing the dialog from its presenter.</summary>
@@ -307,6 +267,34 @@ public partial class ContentDialog : ContentControl
 
         RaiseEvent(new(OpenedEvent));
     }
+
+    /// <summary>The default and the change callback of <see cref="PrimaryButtonText"/>.</summary>
+    /// <returns>The metadata.</returns>
+    private static PropertyMetadata PrimaryButtonTextMetadata() =>
+        new(string.Empty);
+
+    /// <summary>The default and the change callback of <see cref="SecondaryButtonText"/>.</summary>
+    /// <returns>The metadata.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static PropertyMetadata SecondaryButtonTextMetadata() =>
+        PrimaryButtonTextMetadata();
+
+    /// <summary>The default and the change callback of <see cref="IsPrimaryButtonEnabled"/>.</summary>
+    /// <returns>The metadata.</returns>
+    private static PropertyMetadata IsPrimaryButtonEnabledMetadata() =>
+        new(true);
+
+    /// <summary>The default and the change callback of <see cref="IsSecondaryButtonEnabled"/>.</summary>
+    /// <returns>The metadata.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static PropertyMetadata IsSecondaryButtonEnabledMetadata() =>
+        IsPrimaryButtonEnabledMetadata();
+
+    /// <summary>The default and the change callback of <see cref="IsFooterVisible"/>.</summary>
+    /// <returns>The metadata.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static PropertyMetadata IsFooterVisibleMetadata() =>
+        IsSecondaryButtonEnabledMetadata();
 
     /// <summary>Subtracts the outside margin from the measured size and adds the inside padding.</summary>
     /// <param name="desiredSize">The size requested by the template root.</param>

@@ -12,9 +12,17 @@ public class Custom : IPalette
     /// <summary>Initializes a new instance of the <see cref="Custom"/> class from color values.</summary>
     /// <param name="colors">The colors in the palette.</param>
     /// <param name="name">The optional palette name.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Custom(IEnumerable<Color> colors, string? name)
+        : this(colors, name, null)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="Custom"/> class from color values.</summary>
+    /// <param name="colors">The colors in the palette.</param>
+    /// <param name="name">The optional palette name.</param>
     /// <param name="description">The optional palette description.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The optional description parameter is retained for source and binary compatibility.")]
-    public Custom(IEnumerable<Color> colors, string? name, string? description = null)
+    public Custom(IEnumerable<Color> colors, string? name, string? description)
     {
         Colors = [.. colors];
         Name = name ?? "unnamed";
@@ -23,10 +31,26 @@ public class Custom : IPalette
 
     /// <summary>Initializes a new instance of the <see cref="Custom"/> class from hex color values.</summary>
     /// <param name="hex">The hex color values.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Custom(string[] hex)
+        : this(hex, null, null)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="Custom"/> class from hex color values.</summary>
+    /// <param name="hex">The hex color values.</param>
+    /// <param name="name">The optional palette name.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public Custom(string[] hex, string? name)
+        : this(hex, name, null)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="Custom"/> class from hex color values.</summary>
+    /// <param name="hex">The hex color values.</param>
     /// <param name="name">The optional palette name.</param>
     /// <param name="description">The optional palette description.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The optional parameters are retained for source and binary compatibility.")]
-    public Custom(string[] hex, string? name = null, string? description = null)
+    public Custom(string[] hex, string? name, string? description)
         : this(Color.FromHex(hex), name, description)
     {
     }

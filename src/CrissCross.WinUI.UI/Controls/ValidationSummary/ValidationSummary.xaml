@@ -15,8 +15,8 @@
             CommandParameter="{Binding}"
           >
             <StackPanel>
-              <TextBlock FontWeight="SemiBold" Text="{Binding Severity, Converter={StaticResource ObjectToStringConverter}}" />
-              <TextBlock Text="{Binding DisplayText}" />
+              <TextBlock FontWeight="SemiBold" Text="{Binding Converter={StaticResource ModelMemberConverter}, ConverterParameter=Severity}" />
+              <TextBlock Text="{Binding Converter={StaticResource ModelMemberConverter}, ConverterParameter=DisplayText}" />
             </StackPanel>
           </Button>
         </DataTemplate>
@@ -25,7 +25,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="controls:ValidationSummary">
-          <Border
+          <Border x:DataType="controls:ValidationSummary"
             Padding="12"
             Background="#0FC42B1C"
             BorderBrush="#33C42B1C"
@@ -33,7 +33,7 @@
             CornerRadius="6"
           >
             <StackPanel>
-              <TextBlock FontWeight="SemiBold" Text="{Binding SummaryState.SummaryText, RelativeSource={RelativeSource TemplatedParent}}" />
+              <TextBlock FontWeight="SemiBold" Text="{Binding SummaryState, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ModelMemberConverter}, ConverterParameter=SummaryText}" />
               <ItemsPresenter Margin="0,8,0,0" />
             </StackPanel>
           </Border>

@@ -11,13 +11,9 @@ namespace CrissCross.WPF.UI.Controls;
 /// <summary>Lets a WPF window identify itself as the owner of message requests.</summary>
 /// <seealso cref="System.Windows.Window" />
 /// <seealso cref="ICanShowMessages" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class Window : System.Windows.Window, ICanShowMessages
 {
     /// <summary>Gets the window name used to route message requests to this owner.</summary>
     string ICanShowMessages.Owner => Name;
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

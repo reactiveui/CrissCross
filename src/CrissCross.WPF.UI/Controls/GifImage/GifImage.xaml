@@ -23,6 +23,7 @@
               controls:AnimationBehavior.AnimateInDesignMode="{TemplateBinding AnimateInDesignMode}"
               controls:AnimationBehavior.AutoStart="{TemplateBinding AutoStart}"
               controls:AnimationBehavior.RepeatBehavior="{TemplateBinding RepeatBehavior}"
+              controls:AnimationBehavior.ResourceLimits="{TemplateBinding ResourceLimits}"
               controls:AnimationBehavior.SourceUri="{TemplateBinding Source}"
               Stretch="{TemplateBinding Stretch}"
               StretchDirection="{TemplateBinding StretchDirection}"

@@ -7,14 +7,6 @@ namespace CrissCross.Plot.TickGenerators.TimeUnits;
 
 /// <summary>Represents a day time unit.</summary>
 [System.Diagnostics.DebuggerDisplay("Day: {Divisors}")]
-[System.Diagnostics.CodeAnalysis.SuppressMessage(
-    "StyleSharp",
-    "SST2016",
-    Justification = "This implementation must retain DateTime signatures defined by the public ITimeUnit API.")]
-[System.Diagnostics.CodeAnalysis.SuppressMessage(
-    "StyleSharp",
-    "SST2309",
-    Justification = "The default increment is part of the public ITimeUnit API contract.")]
 public class Day : ITimeUnit
 {
     /// <inheritdoc/>
@@ -24,7 +16,7 @@ public class Day : ITimeUnit
     public TimeSpan MinSize => TimeSpan.FromDays(1);
 
     /// <inheritdoc/>
-    public DateTime Snap(DateTime dateTime) => new(dateTime.Year, dateTime.Month, dateTime.Day, 0, 0, 0, DateTimeKind.Unspecified);
+    public DateTimeOffset Snap(DateTimeOffset dateTime) => new(dateTime.Year, dateTime.Month, dateTime.Day, 0, 0, 0, dateTime.Offset);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -32,5 +24,5 @@ public class Day : ITimeUnit
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public DateTime Next(DateTime dateTime, int increment = 1) => dateTime.AddDays(increment);
+    public DateTimeOffset Next(DateTimeOffset dateTime, int increment) => dateTime.AddDays(increment);
 }

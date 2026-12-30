@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
 #else
@@ -24,7 +25,7 @@ namespace CrissCross.WPF.UI.Controls;
 /// &lt;/ui:ListView&gt;
 /// </code>
 /// </example>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class GridViewColumn : System.Windows.Controls.GridViewColumn
 {
     /// <summary>Identifies the <see cref="MinWidth"/> dependency property.</summary>
@@ -57,20 +58,17 @@ public class GridViewColumn : System.Windows.Controls.GridViewColumn
         set => SetValue(MaxWidthProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
-    /// <summary>Limits a finite width to the range between <see cref="MinWidth"/> and <see cref="MaxWidth"/>.</summary>
-    /// <remarks>Automatic or infinite widths remain unchanged.</remarks>
+    /// <summary>Limits a set width to the range between <see cref="MinWidth"/> and <see cref="MaxWidth"/>.</summary>
+    /// <remarks>An automatic width remains unchanged. WPF refuses an infinite one.</remarks>
     internal void UpdateDesiredWidth()
     {
-        if (double.IsNaN(Width) || double.IsInfinity(Width))
+        if (double.IsNaN(Width))
         {
             return;
         }
 
-        Width = Math.Clamp(Width, MinWidth, MaxWidth);
+        // The minimum wins when the two limits cross, as it does for an element, so a layout pass never throws.
+        Width = Math.Max(MinWidth, Math.Min(Width, MaxWidth));
     }
 
     /// <summary>Lets derived columns respond to a change in the minimum width.</summary>
@@ -90,26 +88,14 @@ public class GridViewColumn : System.Windows.Controls.GridViewColumn
     /// <summary>Passes a minimum width change to a column's override.</summary>
     /// <param name="d">The object on which the minimum width changed.</param>
     /// <param name="e">The data describing the width change.</param>
-    private static void OnMinWidthChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        if (d is not GridViewColumn self)
-        {
-            return;
-        }
-
-        self.OnMinWidthChanged(e);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void OnMinWidthChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
+        ((GridViewColumn)d).OnMinWidthChanged(e);
 
     /// <summary>Passes a maximum width change to a column's override.</summary>
     /// <param name="d">The object on which the maximum width changed.</param>
     /// <param name="e">The data describing the width change.</param>
-    private static void OnMaxWidthChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        if (d is not GridViewColumn self)
-        {
-            return;
-        }
-
-        self.OnMaxWidthChanged(e);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void OnMaxWidthChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
+        ((GridViewColumn)d).OnMaxWidthChanged(e);
 }

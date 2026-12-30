@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.ComponentModel;
+using CrissCross.ControlRules;
 
 #if REACTIVE_SHIM
 namespace CrissCross.Reactive.Maui.UI.Controls;
@@ -19,20 +20,21 @@ public class DateTimeRangePicker : ContentView
         nameof(Range),
         typeof(DateTimeRange),
         typeof(DateTimeRangePicker),
-        propertyChanged: static (bindable, _, newValue) => OnRangeChanged(bindable, newValue));
+        propertyChanged: static (bindable, _, newValue) => ((DateTimeRangePicker)bindable).OnRangeChanged((DateTimeRange?)newValue));
 
     /// <summary>Bindable property for <see cref="ApplyRangeCommand"/>.</summary>
     public static readonly BindableProperty ApplyRangeCommandProperty = BindableProperty.Create(
         nameof(ApplyRangeCommand),
         typeof(ICommand),
         typeof(DateTimeRangePicker),
-        propertyChanged: OnApplyRangeCommandChanged);
+        propertyChanged: static (bindable, oldValue, newValue) =>
+            ((DateTimeRangePicker)bindable).OnApplyRangeCommandChanged((ICommand?)oldValue, (ICommand?)newValue));
 
     /// <summary>Provides spacing for the composed range picker rows.</summary>
     private const double LayoutSpacing = 8;
 
     /// <summary>Displays the current range summary or validation message.</summary>
-    private readonly Label _summaryLabel = CreateLabel(isEmphasized: true);
+    private readonly Label _summaryLabel = CreateSummaryLabel();
 
     /// <summary>Edits the start date.</summary>
     private readonly DatePicker _startDatePicker = new();
@@ -52,14 +54,8 @@ public class DateTimeRangePicker : ContentView
     /// <summary>Gates range application against current validation and command availability.</summary>
     private readonly Command _applyCommand;
 
-    /// <summary>Stores the external command currently observed for availability changes.</summary>
-    private ICommand? _observedApplyRangeCommand;
-
-    /// <summary>Stores the weak availability-change handler attached to the external command.</summary>
-    private EventHandler? _applyRangeCanExecuteChangedHandler;
-
-    /// <summary>Prevents control-generated changes while projecting a new state snapshot.</summary>
-    private bool _isApplyingState;
+    /// <summary>What changes as the control is used.</summary>
+    private RangePickerState _state;
 
     /// <summary>Initializes a new instance of the <see cref="DateTimeRangePicker"/> class.</summary>
     public DateTimeRangePicker()
@@ -74,6 +70,8 @@ public class DateTimeRangePicker : ContentView
         _applyButton.SetDynamicResource(Button.TextColorProperty, "CrissCrossAccentTextColor");
         Content = CreateLayout();
         ApplyRange(Range);
+        Loaded += OnControlLoaded;
+        Unloaded += OnControlUnloaded;
     }
 
     /// <summary>Gets or sets the shared CrissCross state projected by this control.</summary>
@@ -95,22 +93,26 @@ public class DateTimeRangePicker : ContentView
     public bool ApplyCurrentRange()
     {
         var range = CreateRangeFromInputs();
-        Range = range;
-        if (!range.IsValid || ApplyRangeCommand?.CanExecute(range) != true)
+        _state = _state with { IsStoringInputs = true };
+        try
         {
-            return false;
+            Range = range;
+        }
+        finally
+        {
+            _state = _state with { IsStoringInputs = false };
         }
 
-        ApplyRangeCommand.Execute(range);
-        return true;
+        return range.IsValid && CommandExecution.TryExecute(ApplyRangeCommand, range);
     }
 
     /// <summary>Combines a selected local date and time without inventing missing input.</summary>
     /// <param name="date">The selected date.</param>
     /// <param name="time">The selected time.</param>
     /// <param name="offset">The existing endpoint offset, when supplied.</param>
+    /// <param name="zone">The time zone that supplies the offset of a new endpoint.</param>
     /// <returns>The selected endpoint, or null for incomplete input.</returns>
-    private static DateTimeOffset? CreateEndpoint(DateTime? date, TimeSpan? time, TimeSpan? offset)
+    internal static DateTimeOffset? CreateEndpoint(DateTime? date, TimeSpan? time, TimeSpan? offset, TimeZoneInfo zone)
     {
         if (date is null || time is null)
         {
@@ -118,45 +120,32 @@ public class DateTimeRangePicker : ContentView
         }
 
         var localDateTime = DateOnly.FromDateTime(date.Value).ToDateTime(TimeOnly.FromTimeSpan(time.Value));
-        return new(localDateTime, offset ?? TimeZoneInfo.Local.GetUtcOffset(localDateTime));
+        return offset is { } kept ? new(localDateTime, kept) : CrissCross.ControlRules.LocalDateTimes.WithOffset(localDateTime, zone);
     }
 
-    /// <summary>Creates a display label.</summary>
-    /// <param name="isEmphasized">A value indicating whether the label should use emphasized text.</param>
-    /// <returns>The configured label.</returns>
-    private static Label CreateLabel(bool isEmphasized)
+    /// <summary>Creates a command availability handler that does not keep its target in memory.</summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="target">The weak reference to the target.</param>
+    /// <param name="refresh">The refresh to run while the target is alive.</param>
+    /// <returns>The event handler.</returns>
+    internal static EventHandler CreateWeakHandler<T>(WeakReference<T> target, Action<T> refresh)
+        where T : class => (_, _) =>
     {
-        var label = new Label { FontAttributes = isEmphasized ? FontAttributes.Bold : FontAttributes.None };
+        if (!target.TryGetTarget(out var alive))
+        {
+            return;
+        }
+
+        refresh(alive);
+    };
+
+    /// <summary>Creates the bold summary label.</summary>
+    /// <returns>The configured label.</returns>
+    private static Label CreateSummaryLabel()
+    {
+        var label = new Label { FontAttributes = FontAttributes.Bold };
         label.SetDynamicResource(Label.TextColorProperty, "CrissCrossTextColor");
         return label;
-    }
-
-    /// <summary>Applies a bindable range state change.</summary>
-    /// <param name="bindable">The bindable control.</param>
-    /// <param name="newValue">The new range value.</param>
-    private static void OnRangeChanged(BindableObject bindable, object newValue)
-    {
-        if (bindable is not DateTimeRangePicker picker)
-        {
-            return;
-        }
-
-        picker.ApplyRange(newValue as DateTimeRange);
-    }
-
-    /// <summary>Applies command availability changes to the current presentation.</summary>
-    /// <param name="bindable">The bindable control.</param>
-    /// <param name="oldValue">The previous command value.</param>
-    /// <param name="newValue">The new command value.</param>
-    private static void OnApplyRangeCommandChanged(BindableObject bindable, object oldValue, object newValue)
-    {
-        if (bindable is not DateTimeRangePicker picker)
-        {
-            return;
-        }
-
-        picker.ObserveApplyRangeCommand(oldValue as ICommand, newValue as ICommand);
-        picker.UpdateValidation(picker.CreateRangeFromInputs());
     }
 
     /// <summary>Creates the native MAUI layout.</summary>
@@ -181,7 +170,7 @@ public class DateTimeRangePicker : ContentView
     /// <param name="range">The range to project.</param>
     private void ApplyRange(DateTimeRange? range)
     {
-        _isApplyingState = true;
+        _state = _state with { IsApplyingState = true };
         try
         {
             _startDatePicker.Date = range?.Start?.Date;
@@ -191,7 +180,7 @@ public class DateTimeRangePicker : ContentView
         }
         finally
         {
-            _isApplyingState = false;
+            _state = _state with { IsApplyingState = false };
         }
 
         UpdateValidation(range ?? CreateRangeFromInputs());
@@ -202,8 +191,8 @@ public class DateTimeRangePicker : ContentView
     private DateTimeRange CreateRangeFromInputs()
     {
         var existingRange = Range;
-        var start = CreateEndpoint(_startDatePicker.Date, _startTimePicker.Time, existingRange?.Start?.Offset);
-        var end = CreateEndpoint(_endDatePicker.Date, _endTimePicker.Time, existingRange?.End?.Offset);
+        var start = CreateEndpoint(_startDatePicker.Date, _startTimePicker.Time, existingRange?.Start?.Offset, TimeZoneInfo.Local);
+        var end = CreateEndpoint(_endDatePicker.Date, _endTimePicker.Time, existingRange?.End?.Offset, TimeZoneInfo.Local);
         return existingRange is null ? new(start, end) : new(
             start,
             end,
@@ -223,39 +212,84 @@ public class DateTimeRangePicker : ContentView
         _applyButton.IsEnabled = _applyCommand.CanExecute(range);
     }
 
-    /// <summary>Observes external command availability without retaining the control from the command event.</summary>
+    /// <summary>Shows a new range, unless it was just built from the inputs.</summary>
+    /// <param name="range">The new range.</param>
+    private void OnRangeChanged(DateTimeRange? range)
+    {
+        if (_state.IsStoringInputs)
+        {
+            UpdateValidation(range!);
+            return;
+        }
+
+        ApplyRange(range);
+    }
+
+    /// <summary>Observes the availability of a new command, without the command keeping this control in memory.</summary>
     /// <param name="oldCommand">The previous command value.</param>
     /// <param name="newCommand">The new command value.</param>
-    private void ObserveApplyRangeCommand(ICommand? oldCommand, ICommand? newCommand)
+    private void OnApplyRangeCommandChanged(ICommand? oldCommand, ICommand? newCommand)
     {
-        if (ReferenceEquals(_observedApplyRangeCommand, newCommand))
+        StopListening(oldCommand);
+        if (!_state.IsUnloaded)
+        {
+            Listen(newCommand);
+        }
+
+        UpdateValidation(CreateRangeFromInputs());
+    }
+
+    /// <summary>Follows the availability of a command.</summary>
+    /// <param name="command">The command, or <see langword="null"/>.</param>
+    private void Listen(ICommand? command)
+    {
+        if (command is null)
         {
             return;
         }
 
-        if (oldCommand is not null && _applyRangeCanExecuteChangedHandler is not null)
-        {
-            oldCommand.CanExecuteChanged -= _applyRangeCanExecuteChangedHandler;
-        }
+        var handler = CreateWeakHandler(
+            new WeakReference<DateTimeRangePicker>(this),
+            static picker => picker.UpdateValidation(picker.CreateRangeFromInputs()));
+        _state = _state with { ApplyHandler = handler };
+        command.CanExecuteChanged += handler;
+    }
 
-        _observedApplyRangeCommand = newCommand;
-        if (newCommand is null)
+    /// <summary>Removes this control's handler from a command.</summary>
+    /// <param name="command">The command, or <see langword="null"/>.</param>
+    private void StopListening(ICommand? command)
+    {
+        if (command is null)
         {
-            _applyRangeCanExecuteChangedHandler = null;
             return;
         }
 
-        var weakPicker = new WeakReference<DateTimeRangePicker>(this);
-        _applyRangeCanExecuteChangedHandler = (_, _) =>
-        {
-            if (!weakPicker.TryGetTarget(out var picker))
-            {
-                return;
-            }
+        command.CanExecuteChanged -= _state.ApplyHandler;
+        _state = _state with { ApplyHandler = null };
+    }
 
-            picker.UpdateValidation(picker.CreateRangeFromInputs());
-        };
-        newCommand.CanExecuteChanged += _applyRangeCanExecuteChangedHandler;
+    /// <summary>Follows the command again after the control was unloaded.</summary>
+    /// <param name="sender">The event source.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnControlLoaded(object? sender, EventArgs e)
+    {
+        if (!_state.IsUnloaded)
+        {
+            return;
+        }
+
+        _state = _state with { IsUnloaded = false };
+        Listen(ApplyRangeCommand);
+        UpdateValidation(CreateRangeFromInputs());
+    }
+
+    /// <summary>Leaves nothing behind on the command while the control is unloaded.</summary>
+    /// <param name="sender">The event source.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnControlUnloaded(object? sender, EventArgs e)
+    {
+        _state = _state with { IsUnloaded = true };
+        StopListening(ApplyRangeCommand);
     }
 
     /// <summary>Updates validation after a date input changes.</summary>
@@ -265,7 +299,7 @@ public class DateTimeRangePicker : ContentView
     {
         _ = sender;
         _ = e;
-        if (_isApplyingState)
+        if (_state.IsApplyingState)
         {
             return;
         }
@@ -279,7 +313,7 @@ public class DateTimeRangePicker : ContentView
     private void OnTimePickerPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         _ = sender;
-        if (_isApplyingState || e.PropertyName != nameof(TimePicker.Time))
+        if (_state.IsApplyingState || e.PropertyName != nameof(TimePicker.Time))
         {
             return;
         }

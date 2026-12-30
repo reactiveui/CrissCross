@@ -14,7 +14,7 @@ namespace CrissCross.WPF.UI.Controls;
 /// <summary>Virtualized ItemsControl.</summary>
 [ToolboxItem(true)]
 [ToolboxBitmap(typeof(VirtualizingItemsControl), "VirtualizingItemsControl.bmp")]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public partial class VirtualizingItemsControl : ItemsControl
 {
     /// <summary>Property for <see cref="CacheLengthUnit"/>.</summary>
@@ -22,20 +22,19 @@ public partial class VirtualizingItemsControl : ItemsControl
         nameof(CacheLengthUnit),
         typeof(VirtualizationCacheLengthUnit),
         typeof(VirtualizingItemsControl),
-        new FrameworkPropertyMetadata(VirtualizationCacheLengthUnit.Page));
+        new FrameworkPropertyMetadata(VirtualizationCacheLengthUnit.Page, OnCacheLengthUnitChanged));
 
     /// <summary>Gets or sets the cache length unit.</summary>
     public VirtualizationCacheLengthUnit CacheLengthUnit
     {
-        get => VirtualizingPanel.GetCacheLengthUnit(this);
-        set
-        {
-            SetValue(CacheLengthUnitProperty, value);
-            VirtualizingPanel.SetCacheLengthUnit(this, value);
-        }
+        get => (VirtualizationCacheLengthUnit)GetValue(CacheLengthUnitProperty);
+        set => SetValue(CacheLengthUnitProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <summary>Passes the unit on to the virtualizing panel setting, however the property was set.</summary>
+    /// <param name="d">The control.</param>
+    /// <param name="e">The change.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void OnCacheLengthUnitChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
+        VirtualizingPanel.SetCacheLengthUnit(d, (VirtualizationCacheLengthUnit)e.NewValue);
 }

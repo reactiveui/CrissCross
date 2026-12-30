@@ -17,8 +17,8 @@
             CommandParameter="{Binding}"
           >
             <StackPanel>
-              <TextBlock FontWeight="SemiBold" Text="{Binding DisplayTitle}" />
-              <TextBlock FontSize="11" Opacity="0.68" Text="{Binding Status, Converter={StaticResource ObjectToStringConverter}}" />
+              <TextBlock FontWeight="SemiBold" Text="{Binding Converter={StaticResource ModelMemberConverter}, ConverterParameter=DisplayTitle}" />
+              <TextBlock FontSize="11" Opacity="0.68" Text="{Binding Converter={StaticResource ModelMemberConverter}, ConverterParameter=Status}" />
             </StackPanel>
           </Button>
         </DataTemplate>
@@ -34,8 +34,8 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="controls:Stepper">
-          <StackPanel>
-            <TextBlock Margin="0,0,0,8" Opacity="0.72" Text="{Binding State.ProgressText, RelativeSource={RelativeSource TemplatedParent}}" />
+          <StackPanel x:DataType="controls:Stepper">
+            <TextBlock Margin="0,0,0,8" Opacity="0.72" Text="{Binding State, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ModelMemberConverter}, ConverterParameter=ProgressText}" />
             <ItemsPresenter />
             <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
               <Button
@@ -43,21 +43,21 @@
                 Margin="0,0,8,0"
                 Command="{Binding PreviousStepCommand, RelativeSource={RelativeSource TemplatedParent}}"
                 Content="Previous"
-                IsEnabled="{Binding State.CanGoPrevious, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}"
+                IsEnabled="{Binding State, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ModelMemberConverter}, ConverterParameter=CanGoPrevious, FallbackValue=False}"
               />
               <Button
                 MinWidth="72"
                 Margin="0,0,8,0"
                 Command="{Binding NextStepCommand, RelativeSource={RelativeSource TemplatedParent}}"
                 Content="Next"
-                IsEnabled="{Binding State.CanGoNext, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}"
+                IsEnabled="{Binding State, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ModelMemberConverter}, ConverterParameter=CanGoNext, FallbackValue=False}"
               />
               <Button
                 MinWidth="72"
                 Margin="0,0,8,0"
                 Command="{TemplateBinding FinishCommand}"
                 Content="Finish"
-                IsEnabled="{Binding State.CanFinish, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}"
+                IsEnabled="{Binding State, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ModelMemberConverter}, ConverterParameter=CanFinish, FallbackValue=False}"
               />
               <Button
                 MinWidth="72"

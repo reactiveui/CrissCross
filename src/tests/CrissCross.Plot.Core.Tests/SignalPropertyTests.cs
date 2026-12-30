@@ -2,17 +2,19 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using CrissCross.Plot.DataSources;
+using CrissCross.Plot.Plottables;
 using CrissCross.Tests;
 using CsCheck;
+using static CrissCross.Plot.Core.Tests.NonFiniteLimitCases;
+using static CrissCross.Plot.Core.Tests.PlottableSettingDrawingCases;
 using Signal = CrissCross.Plot.Plottables.Signal;
 
 namespace CrissCross.Plot.Core.Tests;
 
 /// <summary>Checks evenly spaced signals against their values, for every kind of source.</summary>
-public sealed class SignalPropertyTests
+public sealed partial class SignalPropertyTests
 {
     /// <summary>The largest value, and the largest value at the start of an axis.</summary>
     private const int MaximumValue = 100;
@@ -64,7 +66,8 @@ public sealed class SignalPropertyTests
             var source = scene.CreateSource();
             var limits = source.GetLimits();
             var visible = scene.Ys.AsSpan(scene.First, scene.Last - scene.First + 1).ToArray();
-            var (bottom, top) = (double.PositiveInfinity, double.NegativeInfinity);
+            var bottom = double.PositiveInfinity;
+            var top = double.NegativeInfinity;
             foreach (var value in visible)
             {
                 bottom = Math.Min(bottom, (value * scene.Scale) - scene.Offset);
@@ -122,8 +125,8 @@ public sealed class SignalPropertyTests
     [Arguments(true)]
     public async Task Signal_FindsTheNearestValue(bool alongOnly)
     {
-        var pointers = Gen.Select(Gen.Double[0, 1], Gen.Double[0, 1], Gen.Int[1, MaximumDistance]);
-        var checks = PropertyCheck.Holds(Gen.Select(_scenes, pointers), input =>
+        var pointers = Gen.Select(Gen.Double[0, 1], Gen.Double[0, 1], Gen.Int[1, MaximumDistance], Drawn.Of);
+        var checks = PropertyCheck.Holds(Gen.Select(_scenes, pointers, Drawn.Of), input =>
         {
             var (scene, (across, up, distance)) = input;
             return scene.Draw((axes, details) =>
@@ -150,19 +153,165 @@ public sealed class SignalPropertyTests
         await Assert.That(checks).IsGreaterThan(0);
     }
 
+    /// <summary>Checks a signal is drawn whether it is sparse or dense, and leaves no trace when nothing is in view.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Signal_DrawsAtEveryDensity()
+    {
+        var inputs = Gen.Select(Gen.Int[2, MaximumCount * MaximumScale * MaximumScale], Gen.Bool, Gen.Bool, Drawn.Of);
+        var checks = PropertyCheck.HoldsForSlowRule(inputs, static input =>
+        {
+            var (count, lowOnly, inside) = input;
+            var values = new int[count];
+            for (var i = 0; i < count; i++)
+            {
+                values[i] = (i % MaximumScale) - 1;
+            }
+
+            var (start, end) = inside ? Drawn.Of(0, count - 1) : Drawn.Of(count + MaximumValue, count + MaximumValue + MaximumValue);
+            var drawn = Render(values, start, end, signal => signal.AlwaysUseLowDensityMode = lowOnly);
+            var hidden = Render(values, start, end, static signal => signal.IsVisible = false);
+            var emptied = Render(values, start, end, static signal =>
+            {
+                signal.MaxRenderIndex = 0;
+                signal.MinRenderIndex = 1;
+            });
+            return !drawn.AsSpan().SequenceEqual(hidden) == inside && emptied.AsSpan().SequenceEqual(hidden);
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
     /// <summary>Checks a source with its own search is used, and one with none is refused.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
     public async Task OtherSources_NeedTheirOwnSearch()
     {
-        var signal = new Signal(DispatchProxy.Create<ISearchableSource, SourceStandIn>());
+        var signal = new Signal(new SearchableStandIn());
 
         await Assert.That(signal.GetNearest(default, default).Index).IsEqualTo(nameof(IGetNearest.GetNearest).Length);
         await Assert.That(signal.GetNearestX(default, default).Index).IsEqualTo(nameof(IGetNearest.GetNearestX).Length);
 
-        signal.Data = DispatchProxy.Create<ISignalSource, SourceStandIn>();
+        signal.Data = new SourceStandIn();
         await Assert.That(() => signal.GetNearest(default, default)).Throws<NotSupportedException>();
         await Assert.That(() => signal.GetNearestX(default, default)).Throws<NotSupportedException>();
+    }
+
+    /// <summary>Checks a fast signal gives the values between two indexes that are also between its render indexes.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task FastSignal_GivesTheShownValues()
+    {
+        var index = Gen.Int[0, ListViewCases.Most - 1];
+        var checks = PropertyCheck.Holds(
+            Gen.Select(
+            Gen.Int[-ListViewCases.Reach, ListViewCases.Reach].Select(static value => (double)value).Array[ListViewCases.Most],
+            index,
+            index,
+            index,
+            index,
+            Drawn.Of),
+            static input =>
+        {
+            var (values, low, high, first, last) = input;
+            FastSignalSourceDouble source = new(values, 1) { MinimumIndex = low, MaximumIndex = high };
+            var expected = new List<double>();
+            for (var at = 0; at < values.Length; at++)
+            {
+                if (at >= low && at <= high && at >= first && at <= last)
+                {
+                    expected.Add(values[at]);
+                }
+            }
+
+            var given = new List<double>(source.GetYs(first, last));
+            return ListViewCases.Same(given, [.. expected]);
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks long signals, which are searched in blocks, are bounded by their finite values wherever the bad ones are.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task LongSignals_AreBoundedByTheirFiniteValues()
+    {
+        var at = Gen.Int[0, Long - 1];
+        var checks = PropertyCheck.Holds(Gen.Select(at, at, at, at, Gen.Int[0, Bad.Length - 1], Drawn.Of), static input =>
+        {
+            var (first, second, high, low, kind) = input;
+            var values = new double[Long];
+            values[high] = NonFiniteLimitCases.Reach;
+            values[low] = -NonFiniteLimitCases.Reach;
+            values[first] = Bad[kind];
+            values[second] = Bad[kind];
+            var top = 0D;
+            var bottom = 0D;
+            foreach (var value in values)
+            {
+                if (!NumericConversion.IsReal(value))
+                {
+                    continue;
+                }
+
+                top = Math.Max(top, value);
+                bottom = Math.Min(bottom, value);
+            }
+
+            var array = new SignalSourceDouble(values, 1).GetLimits();
+            var tree = new SignalConstSource<double>(values, 1).GetLimits();
+            return array.Top.CompareTo(top) == 0 && array.Bottom.CompareTo(bottom) == 0 && tree == array;
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks a higher marker limit does not draw smaller markers on a zoomed signal.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Signal_MaximumMarkerSizeLimitsItsMarkers()
+    {
+        var checks = PropertyCheck.HoldsForSlowRule(Gen.Select(Gen.Int[5, 10], Gen.Int[PlottableSettingDrawingCases.Rounding, 10], Drawn.Of), static input =>
+        {
+            var (size, more) = input;
+            return Marked(size + more) > Marked(size);
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks a signal running backwards has nothing to draw where its indexes cross over.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task BackwardsSignals_AndViews_AreDrawn()
+    {
+        var checks = PropertyCheck.HoldsForSlowRule(Gen.Int[SharedTailContractCases.Most, SharedTailContractCases.Side], static size =>
+        {
+            using var plot = new Plot();
+            var values = new double[size];
+            values[1] = size;
+            var signal = plot.Add.Signal(values);
+            plot.Axes.SetLimits(SharedTailContractCases.Most, 0, 0, size);
+            plot.RenderInMemory(SharedTailContractCases.Side, SharedTailContractCases.Side);
+            signal.Data.Period = -1;
+            plot.Axes.SetLimits(-SharedTailContractCases.Most, -SharedTailContractCases.Half, 0, size);
+            plot.RenderInMemory(SharedTailContractCases.Side, SharedTailContractCases.Side);
+            return plot.RenderManager.RenderCount > 0;
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Draws one signal in a fixed view.</summary>
+    /// <param name="values">The values.</param>
+    /// <param name="start">The value at the start of the horizontal axis.</param>
+    /// <param name="end">The value at the end of the horizontal axis.</param>
+    /// <param name="change">Changes the signal before it is drawn.</param>
+    /// <returns>The drawing.</returns>
+    private static byte[] Render(int[] values, int start, int end, Action<Signal> change)
+    {
+        using var plot = new Plot();
+        var signal = plot.Add.Signal(values);
+        change(signal);
+        plot.Axes.SetLimits(start, end, -MaximumScale, MaximumScale);
+        return plot.GetImage(MaximumCount, MaximumCount).GetImageBytes();
     }
 
     /// <summary>Converts whole numbers.</summary>
@@ -239,7 +388,8 @@ public sealed class SignalPropertyTests
         internal bool Reaches(ISignalSource source, IAxes axes, PixelColumn column)
         {
             var reach = 1 + (Period * axes.DataRect.Width / Math.Abs(End - Start)) + Tolerance;
-            var (hasTop, hasBottom) = (false, false);
+            var hasTop = false;
+            var hasBottom = false;
             for (var index = First; index <= Last; index++)
             {
                 var point = GetPixel(source, axes, index);

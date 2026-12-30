@@ -111,8 +111,7 @@ public readonly struct PixelSize : IEquatable<PixelSize>
     /// <summary>Determines whether this size equals another size.</summary>
     /// <param name="other">The size to compare.</param>
     /// <returns><see langword="true"/> when both dimensions match.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1473", Justification = "Exact dimension equality is required to remain consistent with the hash code.")]
-    public bool Equals(PixelSize other) => Width.Equals(other.Width) && Height.Equals(other.Height);
+    public bool Equals(PixelSize other) => ExactComparison.AreSameValue(Width, other.Width) && ExactComparison.AreSameValue(Height, other.Height);
 
     /// <summary>Determines whether this size equals the specified object.</summary>
     /// <param name="obj">The object to compare.</param>

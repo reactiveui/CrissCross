@@ -14,13 +14,30 @@ public static class Series
     /// <summary>Calculates a moving-window average for the given data. The first average belongs to the last value of the first full window.</summary>
     /// <param name="values">The input data.</param>
     /// <param name="window">The number of values in each window.</param>
+    /// <returns>The moving averages.</returns>
+    /// <exception cref="ArgumentException"><paramref name="window"/> is less than 2, or more than the number of values.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double[] MovingAverage(double[] values, int window) =>
+        MovingAverage(values, window, false);
+
+    /// <summary>Calculates a moving-window average for the given data. The first average belongs to the last value of the first full window.</summary>
+    /// <param name="values">The input data.</param>
+    /// <param name="window">The number of values in each window.</param>
     /// <param name="preserveLength">Whether to put NaN before the first full window, so that each average keeps the index of its last value.</param>
     /// <returns>The moving averages.</returns>
     /// <exception cref="ArgumentException"><paramref name="window"/> is less than 2, or more than the number of values.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The optional default is retained for source and binary compatibility.")]
-    public static double[] MovingAverage(double[] values, int window, bool preserveLength = false) =>
+    public static double[] MovingAverage(double[] values, int window, bool preserveLength) =>
         CalculateWindows(values, window, preserveLength, Descriptive.Mean);
+
+    /// <summary>Calculates a moving-window sample standard deviation for the given data. The first result belongs to the last value of the first full window.</summary>
+    /// <param name="values">The input data.</param>
+    /// <param name="window">The number of values in each window.</param>
+    /// <returns>The moving standard deviations.</returns>
+    /// <exception cref="ArgumentException"><paramref name="window"/> is less than 2, or more than the number of values.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double[] SimpleMovingStandardDeviation(double[] values, int window) =>
+        SimpleMovingStandardDeviation(values, window, false);
 
     /// <summary>Calculates a moving-window sample standard deviation for the given data. The first result belongs to the last value of the first full window.</summary>
     /// <param name="values">The input data.</param>
@@ -29,8 +46,7 @@ public static class Series
     /// <returns>The moving standard deviations.</returns>
     /// <exception cref="ArgumentException"><paramref name="window"/> is less than 2, or more than the number of values.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The optional default is retained for source and binary compatibility.")]
-    public static double[] SimpleMovingStandardDeviation(double[] values, int window, bool preserveLength = false) =>
+    public static double[] SimpleMovingStandardDeviation(double[] values, int window, bool preserveLength) =>
         CalculateWindows(values, window, preserveLength, Descriptive.StandardDeviation);
 
     /// <summary>Calculates one result for each full window.</summary>

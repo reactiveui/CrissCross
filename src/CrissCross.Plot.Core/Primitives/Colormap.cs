@@ -55,8 +55,21 @@ public static class Colormap
     /// <param name="width">The image width in pixels.</param>
     /// <param name="height">The image height in pixels.</param>
     /// <returns>The generated image.</returns>
-    public static Image GetImage(IColormap colormap, int width, int height)
+    /// <exception cref="ArgumentOutOfRangeException">The image would have too many pixels.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Image GetImage(IColormap colormap, int width, int height) => GetImage(colormap, width, height, null);
+
+    /// <summary>Creates an image showing the colors from a colormap, within limits of its own.</summary>
+    /// <param name="colormap">The colormap to render.</param>
+    /// <param name="width">The image width in pixels.</param>
+    /// <param name="height">The image height in pixels.</param>
+    /// <param name="limits">The limits, or <see langword="null"/> to follow <see cref="PlotResourceLimits.Default"/>.</param>
+    /// <returns>The generated image.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The image would have too many pixels.</exception>
+    public static Image GetImage(IColormap colormap, int width, int height, PlotResourceLimits? limits)
     {
+        ArgumentExceptionHelper.ThrowIfNull(colormap);
+        (limits ?? PlotResourceLimits.Default).ThrowIfTooManyPixels(width, height, nameof(width));
         using SKBitmap bmp = new(width, height);
         using SKCanvas canvas = new(bmp);
 
@@ -74,7 +87,7 @@ public static class Colormap
         using MemoryStream ms = new();
         _ = bmp.Encode(ms, SKEncodedImageFormat.Jpeg, quality: 85);
         var bytes = ms.ToArray();
-        return new(bytes);
+        return new(bytes, limits);
     }
 
     /// <summary>Creates a custom interpolated colormap from the specified colors.</summary>

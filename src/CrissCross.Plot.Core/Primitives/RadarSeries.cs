@@ -5,13 +5,13 @@ namespace CrissCross.Plot;
 
 /// <summary>Defines values and styling information for displaying a single shape on a radar chart.</summary>
 [System.Diagnostics.DebuggerDisplay("RadarSeries: {Values}")]
-public class RadarSeries : LabelStyleProperties, IHasLabel, IHasLegendText, IHasFill, IHasLine
+public partial class RadarSeries : IHasLabel, IHasLegendText, IHasFill, IHasLine
 {
     /// <summary>Gets or sets the values that determine the radar shape.</summary>
     public IReadOnlyList<double> Values { get; set; } = [];
 
     /// <summary>Gets or sets the label style for the series.</summary>
-    public sealed override LabelStyle LabelStyle { get; set; } = new() { Alignment = Alignment.MiddleCenter };
+    public LabelStyle LabelStyle { get; set; } = new() { Alignment = Alignment.MiddleCenter };
 
     /// <summary>Gets or sets the legend text through the label style.</summary>
     public string LegendText { get => LabelStyle.Text; set => LabelStyle.Text = value; }

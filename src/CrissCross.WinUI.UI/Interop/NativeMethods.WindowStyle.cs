@@ -71,7 +71,20 @@ internal static partial class NativeMethods
     /// <param name="x">The horizontal position in physical screen pixels.</param>
     /// <param name="y">The vertical position in physical screen pixels.</param>
     /// <param name="isMaximized"><see langword="true"/> if the window is maximized, so that it cannot move or resize.</param>
-    internal static void ShowSystemMenu(nint windowHandle, int x, int y, bool isMaximized)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void ShowSystemMenu(nint windowHandle, int x, int y, bool isMaximized) =>
+        ShowSystemMenu(windowHandle, new(x, y), isMaximized, TrackSystemMenu);
+
+    /// <summary>Shows the system menu of a window with a given way of choosing from it.</summary>
+    /// <param name="windowHandle">The window.</param>
+    /// <param name="position">The position in physical screen pixels.</param>
+    /// <param name="isMaximized"><see langword="true"/> if the window is maximized, so that it cannot move or resize.</param>
+    /// <param name="choose">Takes the menu, the position and the window, and returns the chosen command or zero.</param>
+    internal static void ShowSystemMenu(
+        nint windowHandle,
+        ScreenPoint position,
+        bool isMaximized,
+        Func<nint, ScreenPoint, nint, int> choose)
     {
         if (!IsValidWindow(windowHandle))
         {
@@ -79,17 +92,12 @@ internal static partial class NativeMethods
         }
 
         var menu = GetSystemMenu(windowHandle, false);
-        if (menu == 0)
-        {
-            return;
-        }
+        _ = EnableMenuItem(menu, RestoreCommand, GetMenuFlags(isMaximized));
+        _ = EnableMenuItem(menu, MoveCommand, GetMenuFlags(!isMaximized));
+        _ = EnableMenuItem(menu, SizeCommand, GetMenuFlags(!isMaximized));
+        _ = EnableMenuItem(menu, MaximizeCommand, GetMenuFlags(!isMaximized));
 
-        _ = EnableMenuItem(menu, RestoreCommand, isMaximized ? 0 : MenuGrayed);
-        _ = EnableMenuItem(menu, MoveCommand, isMaximized ? MenuGrayed : 0);
-        _ = EnableMenuItem(menu, SizeCommand, isMaximized ? MenuGrayed : 0);
-        _ = EnableMenuItem(menu, MaximizeCommand, isMaximized ? MenuGrayed : 0);
-
-        var command = TrackPopupMenuEx(menu, ReturnCommand, x, y, windowHandle, 0);
+        var command = choose(menu, position, windowHandle);
         if (command == 0)
         {
             return;
@@ -97,6 +105,11 @@ internal static partial class NativeMethods
 
         _ = PostMessage(windowHandle, SystemCommandMessage, command, 0);
     }
+
+    /// <summary>Gets the state of a system menu command.</summary>
+    /// <param name="isEnabled">Whether the command can be chosen.</param>
+    /// <returns>The menu flags.</returns>
+    internal static uint GetMenuFlags(bool isEnabled) => isEnabled ? 0 : MenuGrayed;
 
     /// <summary>Keeps a window in front of another one.</summary>
     /// <param name="windowHandle">The window.</param>
@@ -108,13 +121,7 @@ internal static partial class NativeMethods
             return;
         }
 
-        if (nint.Size == PointerSize64)
-        {
-            _ = SetWindowLongPtr64(windowHandle, OwnerIndex, ownerHandle);
-            return;
-        }
-
-        _ = SetWindowLong32(windowHandle, OwnerIndex, (int)ownerHandle);
+        WriteOwner(windowHandle, ownerHandle);
     }
 
     /// <summary>Turns mouse and keyboard input of a window on or off.</summary>
@@ -135,6 +142,40 @@ internal static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool ClientToScreen(nint windowHandle, ref ScreenPoint point);
 
+    /// <summary>Enables or grays a menu command.</summary>
+    /// <param name="menu">The menu.</param>
+    /// <param name="command">The command.</param>
+    /// <param name="flags">The new state.</param>
+    /// <returns>The earlier state.</returns>
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial int EnableMenuItem(nint menu, uint command, uint flags);
+
+    /// <summary>Writes the owner into the data of a window.</summary>
+    /// <param name="windowHandle">The window.</param>
+    /// <param name="ownerHandle">The owner, or zero for none.</param>
+    [ExcludeFromCodeCoverage]
+    private static void WriteOwner(nint windowHandle, nint ownerHandle)
+    {
+        if (nint.Size == PointerSize64)
+        {
+            _ = SetWindowLongPtr64(windowHandle, OwnerIndex, ownerHandle);
+            return;
+        }
+
+        _ = SetWindowLong32(windowHandle, OwnerIndex, (int)ownerHandle);
+    }
+
+    /// <summary>Shows the menu and waits for a choice.</summary>
+    /// <param name="menu">The menu.</param>
+    /// <param name="position">The screen position.</param>
+    /// <param name="windowHandle">The window that owns the menu.</param>
+    /// <returns>The chosen command, or zero.</returns>
+    [ExcludeFromCodeCoverage]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int TrackSystemMenu(nint menu, ScreenPoint position, nint windowHandle) =>
+        TrackPopupMenuEx(menu, ReturnCommand, position.X, position.Y, windowHandle, 0);
+
     /// <summary>Queues a message for a window.</summary>
     /// <param name="windowHandle">The window.</param>
     /// <param name="message">The message.</param>
@@ -153,15 +194,6 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static partial nint GetSystemMenu(nint windowHandle, [MarshalAs(UnmanagedType.Bool)] bool revert);
-
-    /// <summary>Enables or grays a menu command.</summary>
-    /// <param name="menu">The menu.</param>
-    /// <param name="command">The command.</param>
-    /// <param name="flags">The new state.</param>
-    /// <returns>The earlier state.</returns>
-    [LibraryImport("user32.dll")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static partial int EnableMenuItem(nint menu, uint command, uint flags);
 
     /// <summary>Shows a menu and waits for a choice.</summary>
     /// <param name="menu">The menu.</param>

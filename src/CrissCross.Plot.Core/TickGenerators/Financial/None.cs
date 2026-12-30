@@ -11,5 +11,5 @@ public class None : IFinancialTickGenerator
     /// <param name="minIndexInView">The first date index in view.</param>
     /// <param name="maxIndexInView">The last date index in view.</param>
     /// <returns>An empty list of tick positions and labels.</returns>
-    public List<(int Index, string Label)> GetTicks(DateTime[] dateTimes, int minIndexInView, int maxIndexInView) => [];
+    public List<FinancialTick> GetTicks(DateTimeOffset[] dateTimes, int minIndexInView, int maxIndexInView) => [];
 }

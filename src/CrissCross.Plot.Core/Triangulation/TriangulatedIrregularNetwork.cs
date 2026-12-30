@@ -9,34 +9,33 @@ namespace CrissCross.Plot.Triangulation;
 [System.Diagnostics.DebuggerDisplay("TriangulatedIrregularNetwork: {AxisLimits}")]
 public class TriangulatedIrregularNetwork
 {
-    /// <summary>The triangulation backing this network.</summary>
-    private Delaunator _delaunator = null!;
+    /// <summary>The points and what follows from them.</summary>
+    private TriangulatedIrregularNetworkState _state;
 
     /// <summary>Initializes a new instance of the <see cref="TriangulatedIrregularNetwork"/> class.</summary>
     /// <param name="coordinates">The three-dimensional points to triangulate.</param>
+    /// <exception cref="ArgumentException">Fewer than three points are supplied, or the points lie in a line.</exception>
     public TriangulatedIrregularNetwork(IEnumerable<Coordinates3d> coordinates) => Update(coordinates);
 
     /// <summary>Gets the bounds of the network.</summary>
-    public AxisLimits3d AxisLimits { get; private set; }
+    public AxisLimits3d AxisLimits => _state.AxisLimits;
 
     /// <summary>Gets the points used to construct the triangulation.</summary>
-    public Coordinates3d[] Points3D { get; private set; } = [];
+    public Coordinates3d[] Points3D => _state.Points3D;
 
     /// <summary>Gets the minimum Z coordinate.</summary>
-    public double MinZ { get; private set; }
+    public double MinZ => _state.MinZ;
 
     /// <summary>Gets the maximum Z coordinate.</summary>
-    public double MaxZ { get; private set; }
+    public double MaxZ => _state.MaxZ;
 
     /// <summary>Replaces the points and rebuilds the network triangulation.</summary>
     /// <param name="coordinates">The three-dimensional points to triangulate.</param>
     /// <exception cref="InvalidOperationException">Thrown when <c>points.Length == 0</c>.</exception>
+    /// <exception cref="ArgumentException">Fewer than three points are supplied, or the points lie in a line. The network keeps its old points.</exception>
     public void Update(IEnumerable<Coordinates3d> coordinates)
     {
         var points = new List<Coordinates3d>(coordinates).ToArray();
-        AxisLimits = AxisLimits3d.FromPoints(points);
-        Points3D = points;
-
         if (points.Length == 0)
         {
             throw new InvalidOperationException("Sequence contains no elements.");
@@ -50,25 +49,51 @@ public class TriangulatedIrregularNetwork
             maximumZ = Math.Max(maximumZ, points[i].Z);
         }
 
-        MinZ = minimumZ;
-        MaxZ = maximumZ;
-        _delaunator = new(Points3D);
+        _state = new(new(points), points, AxisLimits3d.FromPoints(points), minimumZ, maximumZ);
     }
 
     /// <summary>Gets evenly spaced Z coordinates for a requested number of contour intervals.</summary>
     /// <param name="count">The number of intervals between the minimum and maximum Z values.</param>
     /// <returns>The generated Z coordinates.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public double[] GetZsByCount(int count) => GetZsByInterval((MaxZ - MinZ) / (count + 1));
+    public double[] GetZsByCount(int count) => GetZsByCount(count, null);
+
+    /// <summary>Gets evenly spaced Z coordinates, within limits of its own.</summary>
+    /// <param name="count">The number of intervals between the minimum and maximum Z values.</param>
+    /// <param name="limits">The limits, or <see langword="null"/> to follow <see cref="PlotResourceLimits.Default"/>.</param>
+    /// <returns>The generated Z coordinates.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">There would be too many levels.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public double[] GetZsByCount(int count, PlotResourceLimits? limits) => GetZsByInterval((MaxZ - MinZ) / (count + 1.0), limits);
 
     /// <summary>Gets Z coordinates separated by the specified interval.</summary>
     /// <param name="interval">The distance between adjacent Z coordinates.</param>
     /// <returns>The generated Z coordinates.</returns>
-    public double[] GetZsByInterval(double interval)
-    {
-        var count = (int)((MaxZ - MinZ) / interval) + 1;
-        ArgumentOutOfRangeExceptionHelper.ThrowIfNegative(count);
+    /// <exception cref="ArgumentOutOfRangeException">The interval is not positive, or would give too many levels.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public double[] GetZsByInterval(double interval) => GetZsByInterval(interval, null);
 
+    /// <summary>Gets Z coordinates separated by an interval, within limits of its own.</summary>
+    /// <param name="interval">The distance between adjacent Z coordinates.</param>
+    /// <param name="limits">The limits, or <see langword="null"/> to follow <see cref="PlotResourceLimits.Default"/>.</param>
+    /// <returns>The generated Z coordinates.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The interval is not positive, or would give too many levels.</exception>
+    public double[] GetZsByInterval(double interval, PlotResourceLimits? limits)
+    {
+        var span = MaxZ - MinZ;
+
+        // Flat data has one level, whatever the spacing.
+        if (!(span > 0))
+        {
+            return [MinZ];
+        }
+
+        ArgumentOutOfRangeExceptionHelper.ThrowIfNegativeOrZero(interval);
+        var wanted = Math.Floor(span / interval) + 1;
+        var limit = (limits ?? PlotResourceLimits.Default).MaximumContourLevels;
+        PlotResourceLimits.ThrowIfOver(wanted, limit, nameof(PlotResourceLimits.MaximumContourLevels), nameof(interval), "Use a larger interval or fewer levels");
+
+        var count = (int)wanted;
         var zs = new double[count];
         for (int i = 0; i < count; i++)
         {
@@ -83,7 +108,7 @@ public class TriangulatedIrregularNetwork
     public CoordinateLine[] GetLines()
     {
         List<CoordinateLine> lines = [];
-        foreach (var edge in _delaunator.GetEdges())
+        foreach (var edge in _state.Delaunator.GetEdges())
         {
             lines.Add(edge.CoordinateLine);
         }
@@ -96,7 +121,7 @@ public class TriangulatedIrregularNetwork
     public CoordinatePath[] GetCells()
     {
         List<CoordinatePath> cells = [];
-        foreach (var cell in _delaunator.GetVoronoiCells())
+        foreach (var cell in _state.Delaunator.GetVoronoiCells())
         {
             cells.Add(cell.Path);
         }
@@ -111,7 +136,7 @@ public class TriangulatedIrregularNetwork
     {
         List<ContourLine> paths = [];
 
-        foreach (var triangle in _delaunator.GetTriangles())
+        foreach (var triangle in _state.Delaunator.GetTriangles())
         {
             List<Coordinates3d> trianglePoints = new(triangle.Points);
             foreach (var z in zs)
@@ -150,7 +175,8 @@ public class TriangulatedIrregularNetwork
             }
         }
 
-        return points.Count == 0 ? null : new ContourLine(CoordinatePath.Open(points), z);
+        // A height between the lowest and highest corner lies on at least one side, so there is always a point.
+        return new ContourLine(CoordinatePath.Open(points), z);
     }
 
     /// <summary>Finds the intersection of a 3D line segment with a Z plane.</summary>

@@ -3,9 +3,8 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Collections.ObjectModel;
-#if NET6_0_OR_GREATER
-using System.Runtime.InteropServices;
-#endif
+using System.Runtime.CompilerServices;
+using CrissCross.Collections;
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
 #else
@@ -18,55 +17,74 @@ namespace CrissCross.WPF.UI.Controls;
 public partial class NavigationView
 {
     /// <summary>The identifiers of visited items in journal order.</summary>
-    private readonly List<string> _journal = [with(capacity: 50)];
-
-    /// <summary>The active path shown in the breadcrumb trail.</summary>
-    private readonly ObservableCollection<INavigationViewItem> _navigationStack = [];
-
-    /// <summary>Reuses page instances when no service creates them and the item permits caching.</summary>
-    private readonly NavigationCache _cache = new();
+    private readonly List<string> _journal = [];
 
     /// <summary>Saves breadcrumb paths for destinations that may be revisited through the journal.</summary>
     private readonly Dictionary<INavigationViewItem, List<INavigationViewItem?[]>> _complexNavigationStackHistory = [];
 
-    /// <summary>The zero-based position of the current journal entry, or -1 if the journal is empty.</summary>
-    private int _currentIndexInJournal = -1;
+    /// <inheritdoc />
+    public virtual bool GoForward()
+    {
+        PruneJournal();
+
+        // Pruning leaves only pages that still have an item.
+        return NavigationJournal.TryMoveForward(_journal, _state.CurrentIndexInJournal, out var nextIndex, out var itemId)
+            && NavigateInternal(_pageIdOrTargetTagNavigationViewsDictionary[itemId!], null, false, false, true, nextIndex);
+    }
 
     /// <inheritdoc />
     public virtual bool GoBack()
     {
-        if (
-            !NavigationJournal.TryMoveBack(_journal, _currentIndexInJournal, out var nextIndex, out var itemId)
-            || itemId is null)
+        PruneJournal();
+
+        if (!NavigationJournal.TryMoveBack(_journal, _state.CurrentIndexInJournal, out var nextIndex, out var itemId))
         {
             return false;
         }
 
         OnBackRequested();
-        return _pageIdOrTargetTagNavigationViewsDictionary.TryGetValue(itemId, out var navigationViewItem)
-            && NavigateInternal(navigationViewItem, null, false, true, true, nextIndex);
+        return NavigateInternal(_pageIdOrTargetTagNavigationViewsDictionary[itemId!], null, false, true, true, nextIndex);
     }
 
     /// <inheritdoc />
     public virtual void ClearJournal()
     {
-        NavigationJournal.Clear(_journal, ref _currentIndexInJournal);
+        var index = _state.CurrentIndexInJournal;
+        NavigationJournal.Clear(_journal, ref index);
+        _state = _state with { CurrentIndexInJournal = index };
         _complexNavigationStackHistory.Clear();
+        IsBackEnabled = CanGoBack;
     }
 
-    /// <summary>Uses the page's attached header as the item's label if one is set.</summary>
-    /// <param name="viewItem">The navigation item to relabel.</param>
-    /// <param name="pageInstance">The page that may expose an attached header.</param>
-    private static void ApplyAttachedProperties(INavigationViewItem viewItem, object pageInstance)
+    /// <summary>Saves a path before its final destination so a later visit to that destination can restore it.</summary>
+    /// <param name="history">The saved paths of each destination.</param>
+    /// <param name="stack">The active path. Its last item is the destination.</param>
+    /// <param name="viewItem">The item marking where to start the saved path. If absent, start at the root.</param>
+    /// <param name="maxSaved">The most paths kept for one destination. The oldest are dropped.</param>
+    internal static void SavePath(
+        Dictionary<INavigationViewItem, List<INavigationViewItem?[]>> history,
+        IList<INavigationViewItem> stack,
+        INavigationViewItem viewItem,
+        int maxSaved)
     {
-        if (
-            pageInstance is not FrameworkElement frameworkElement
-            || GetHeaderContent(frameworkElement) is not { } headerContent)
+        var lastItem = stack[^1];
+        var startIndex = stack.IndexOf(viewItem);
+
+        if (startIndex < 0)
         {
-            return;
+            startIndex = 0;
         }
 
-        viewItem.Content = headerContent;
+        // Room for the few paths most destinations are reached by.
+        var historyList = DictionaryEntries.GetOrAdd(history, lastItem, static () => [with(capacity: 5)]);
+
+        var path = new INavigationViewItem?[stack.Count - 1 - startIndex];
+        for (var i = 0; i < path.Length; i++)
+        {
+            path[i] = stack[startIndex + i];
+        }
+
+        NavigationHistory.Save(historyList, path, maxSaved);
     }
 
     /// <summary>Creates an item for a page that has no registered destination.</summary>
@@ -86,10 +104,35 @@ public partial class NavigationView
             return false;
         }
 
+        _createdItems.Add(navigationViewItem);
         _pageTypeNavigationViewsDictionary.Add(pageType, navigationViewItem);
         _pageIdOrTargetTagNavigationViewsDictionary.Add(navigationViewItem.Id, navigationViewItem);
 
         return true;
+    }
+
+    /// <summary>Adds a page to the journal and keeps the journal within its limit.</summary>
+    /// <param name="pageId">The page navigated to.</param>
+    private void RecordInJournal(string pageId)
+    {
+        var index = _state.CurrentIndexInJournal;
+        NavigationJournal.Record(_journal, ref index, pageId);
+        _state = _state with { CurrentIndexInJournal = index };
+
+        PruneJournal();
+
+        index = _state.CurrentIndexInJournal;
+        NavigationHistory.TrimJournal(_journal, ref index, MaxSavedPaths);
+        _state = _state with { CurrentIndexInJournal = index };
+    }
+
+    /// <summary>Drops the journal entries whose items have left the view, so going back does not stick on them.</summary>
+    private void PruneJournal()
+    {
+        var index = _state.CurrentIndexInJournal;
+        NavigationHistory.Prune(_journal, ref index, _pageIdOrTargetTagNavigationViewsDictionary.ContainsKey);
+        _state = _state with { CurrentIndexInJournal = index };
+        IsBackEnabled = CanGoBack;
     }
 
     /// <summary>Opens a destination unless navigation is cancelled or repeats the current item outside the journal.</summary>
@@ -138,9 +181,10 @@ public partial class NavigationView
                 + $"{viewItem.TargetPageType} | NAVIGATED");
 #endif
 
-        OnNavigated(pageInstance);
-
+        // Wired before the event is raised, so the first navigation selects its item too.
         EnsureViewModelFirstWiring();
+
+        OnNavigated(pageInstance);
 
         ApplyAttachedProperties(viewItem, pageInstance);
         UpdateContent(pageInstance, dataContext);
@@ -167,17 +211,17 @@ public partial class NavigationView
     {
         if (isJournalNavigation)
         {
-            _currentIndexInJournal = journalIndex;
+            _state = _state with { CurrentIndexInJournal = journalIndex };
         }
         else
         {
-            NavigationJournal.Record(_journal, ref _currentIndexInJournal, viewItem.Id);
+            RecordInJournal(viewItem.Id);
         }
 
         IsBackEnabled = CanGoBack;
 
 #if DEBUG
-        System.Diagnostics.Debug.WriteLineIf(EnableDebugMessages, $"JOURNAL INDEX {_currentIndexInJournal}");
+        System.Diagnostics.Debug.WriteLineIf(EnableDebugMessages, $"JOURNAL INDEX {_state.CurrentIndexInJournal}");
 
         System.Diagnostics.Debug.WriteLineIf(
             EnableDebugMessages && _journal.Count > 0,
@@ -195,40 +239,18 @@ public partial class NavigationView
         ArgumentExceptionHelper.ThrowIfNull(viewItem.TargetPageType, "viewItem.TargetPageType");
         var targetPageType = viewItem.TargetPageType!;
 
-        return (_serviceProvider, _pageService) switch
+        if (_state.ServiceProvider is { } serviceProvider)
         {
-            ({ } serviceProvider, _) => serviceProvider.GetService(targetPageType)
-                ?? throw new InvalidOperationException($"{nameof(_serviceProvider.GetService)} returned null"),
-            (_, { } pageService) => pageService.GetPage(targetPageType)
-                ?? throw new InvalidOperationException($"{nameof(_pageService.GetPage)} returned null"),
-            _ => _cache.Remember(targetPageType, viewItem.NavigationCacheMode, ComputeCachedNavigationInstance)
-                ?? throw new ArgumentNullException(
-                    $"Unable to get or create instance of {targetPageType} from cache."),
-        };
-        object? ComputeCachedNavigationInstance() => GetPageInstanceFromCache(targetPageType);
-    }
-
-    /// <summary>Resolves or creates a page to use when the cache has no instance.</summary>
-    /// <param name="targetPageType">The page type to resolve, or null to skip creation.</param>
-    /// <returns>The resolved page, or null if no type was supplied.</returns>
-    private object? GetPageInstanceFromCache(Type? targetPageType)
-    {
-        return targetPageType is null ? default : ResolvePageInstance(targetPageType);
-
-        object ResolvePageInstance(Type pageType)
-        {
-            return (_serviceProvider, _pageService) switch
-            {
-                ({ } serviceProvider, _) => GetPageFromServiceProvider(serviceProvider),
-                (_, { } pageService) => pageService.GetPage(pageType)
-                    ?? throw new InvalidOperationException($"{nameof(_pageService.GetPage)} returned null"),
-                _ => NavigationViewActivator.CreateInstance(pageType)
-                    ?? throw new ArgumentException("Failed to create instance of the page"),
-            };
-
-            object GetPageFromServiceProvider(IServiceProvider serviceProvider) => serviceProvider.GetService(pageType)
-                    ?? throw new InvalidOperationException($"{nameof(_serviceProvider.GetService)} returned null");
+            return serviceProvider.GetService(targetPageType)
+                ?? throw new InvalidOperationException($"{nameof(_state.ServiceProvider.GetService)} returned null");
         }
+
+        return _state.PageService is { } pageService
+            ? pageService.GetPage(targetPageType) ?? throw new InvalidOperationException($"{nameof(_state.PageService.GetPage)} returned null")
+            : _cache.Remember(targetPageType, viewItem.NavigationCacheMode, CreatePage)!;
+
+        // Without services or a page service the page is built here.
+        object CreatePage() => NavigationViewActivator.CreateInstance(targetPageType)!;
     }
 
     /// <summary>Sets any supplied data context and tells the content presenter to show the page.</summary>
@@ -241,7 +263,7 @@ public partial class NavigationView
             frameworkViewContent.DataContext = dataContext;
         }
 
-        _ = NavigationViewContentPresenter.Navigate(content);
+        _ = NavigationViewContentPresenter?.Navigate(content);
     }
 
     /// <summary>Updates the active breadcrumb path to end at the destination.</summary>
@@ -283,7 +305,7 @@ public partial class NavigationView
 
         if (_navigationStack.Count > 1)
         {
-            AddToNavigationStackHistory(viewItem);
+            SavePath(_complexNavigationStackHistory, _navigationStack, viewItem, MaxSavedPaths);
         }
 
         if (_navigationStack.Count == 0)
@@ -317,7 +339,7 @@ public partial class NavigationView
             ReplaceFirstElementInNavigationStack(latestHistory[0]!);
         }
 
-        for (var i = startIndex; i < latestHistory.Length && latestHistory[i] is not null; i++)
+        for (var i = startIndex; i < latestHistory.Length; i++)
         {
             AddToNavigationStack(latestHistory[i]!, true, false);
         }
@@ -327,69 +349,7 @@ public partial class NavigationView
             _complexNavigationStackHistory.Remove(item);
         */
 
-#if NET6_0_OR_GREATER
-        System.Buffers.ArrayPool<INavigationViewItem>.Shared.Return(latestHistory!, true);
-#endif
-
         AddToNavigationStack(item, true, false);
-    }
-
-    /// <summary>Saves the active path before its final destination so a later visit can restore it.</summary>
-    /// <param name="viewItem">The item marking where to start the saved path. If absent, start at the root.</param>
-    private void AddToNavigationStackHistory(INavigationViewItem viewItem)
-    {
-        var lastItem = _navigationStack[^1];
-        var startIndex = _navigationStack.IndexOf(viewItem);
-
-        if (startIndex < 0)
-        {
-            startIndex = 0;
-        }
-
-#if NET6_0_OR_GREATER
-        ref var historyList = ref CollectionsMarshal.GetValueRefOrAddDefault(_complexNavigationStackHistory, lastItem, out var exists);
-        if (!exists)
-        {
-            const int initialHistoryCapacity = 5;
-            historyList = [with(capacity: initialHistoryCapacity)];
-        }
-#else
-        if (!_complexNavigationStackHistory.TryGetValue(lastItem, out var historyList))
-        {
-            const int initialHistoryCapacity = 5;
-            historyList = [with(capacity: initialHistoryCapacity)];
-            _complexNavigationStackHistory.Add(lastItem, historyList);
-        }
-#endif
-
-        var navigationHistory = historyList!;
-        var arrayLength = _navigationStack.Count - 1 - startIndex;
-
-        //// Initializing an array every time well... not an ideal
-#if NET6_0_OR_GREATER
-        var array = System.Buffers.ArrayPool<INavigationViewItem>.Shared.Rent(arrayLength);
-#else
-        var array = new INavigationViewItem[arrayLength];
-#endif
-
-        navigationHistory.Add(array);
-
-        var latestHistory = navigationHistory[^1];
-        var i = 0;
-
-        for (var j = startIndex; j < _navigationStack.Count - 1; j++)
-        {
-            latestHistory[i] = _navigationStack[j];
-            i++;
-        }
-
-        // Ensure unused slots are null when using pooled arrays to avoid stale references
-        if (i >= latestHistory.Length)
-        {
-            return;
-        }
-
-        System.Array.Clear(latestHistory, i, latestHistory.Length - i);
     }
 
     /// <summary>Removes the specified breadcrumb item and all items after it.</summary>
@@ -426,7 +386,7 @@ public partial class NavigationView
             return;
         }
 
-        AddToNavigationStackHistory(item);
+        SavePath(_complexNavigationStackHistory, _navigationStack, item, MaxSavedPaths);
         index++;
         ClearNavigationStack(index);
     }
@@ -443,12 +403,16 @@ public partial class NavigationView
     /// <summary>Handles frame navigation without capturing a navigation view instance.</summary>
     internal static class NavigationFrameEventHandler
     {
+        /// <summary>The one handler added to and removed from a presenter.</summary>
+        internal static readonly System.Windows.Navigation.NavigatedEventHandler Handler = OnNavigated;
+
         /// <summary>Removes the frame journal entry created by content navigation.</summary>
         /// <param name="sender">The event sender.</param>
         /// <param name="e">The navigation event arguments.</param>
         internal static void OnNavigated(object sender, System.Windows.Navigation.NavigationEventArgs e)
         {
-            if (sender is not System.Windows.Controls.Frame frame)
+            // A frame that is not on screen yet has no journal of its own, and asking it to drop an entry throws.
+            if (sender is not System.Windows.Controls.Frame { CanGoBack: true } frame)
             {
                 return;
             }

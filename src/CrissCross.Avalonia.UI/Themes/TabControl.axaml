@@ -10,6 +10,11 @@
         <Setter Property="Padding" Value="0" />
     </Style>
     
+    <!-- A TabView is a tab control with its own name, so it needs the same theme to show anything. -->
+    <Style Selector=":is(controls|TabView)">
+        <Setter Property="Theme" Value="{StaticResource {x:Type TabControl}}" />
+    </Style>
+
     <!-- Tab item styling within CrissCross TabControl -->
     <Style Selector=":is(controls|TabControl) TabItem">
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondary}" />

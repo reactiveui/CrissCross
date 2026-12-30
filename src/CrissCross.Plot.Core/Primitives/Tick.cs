@@ -66,8 +66,7 @@ public readonly struct Tick : IEquatable<Tick>
     /// <summary>Determines whether this tick equals another tick.</summary>
     /// <param name="other">The tick to compare.</param>
     /// <returns><see langword="true"/> when the position, label, and major state match.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST1473", Justification = "Exact position equality is required to remain consistent with the hash code.")]
-    public bool Equals(Tick other) => Position.Equals(other.Position) && string.Equals(Label, other.Label, StringComparison.Ordinal) && IsMajor == other.IsMajor;
+    public bool Equals(Tick other) => ExactComparison.AreSameValue(Position, other.Position) && string.Equals(Label, other.Label, StringComparison.Ordinal) && IsMajor == other.IsMajor;
 
     /// <summary>Determines whether this tick equals the specified object.</summary>
     /// <param name="obj">The object to compare.</param>

@@ -105,25 +105,25 @@ public class EmptyState : ContentView
     /// <param name="title">The empty-state title.</param>
     /// <param name="message">The empty-state message.</param>
     /// <returns>The combined accessibility description.</returns>
-    private static string GetAccessibleDescription(string title, string message) =>
+    internal static string GetAccessibleDescription(string title, string message) =>
         string.IsNullOrWhiteSpace(message) ? title : $"{title} {message}";
 
     /// <summary>Gets the glyph associated with an empty-state variant.</summary>
     /// <param name="variant">The empty-state variant.</param>
     /// <returns>The display glyph.</returns>
-    private static string GetVariantGlyph(EmptyStateVariant variant) => variant switch
+    internal static string GetVariantGlyph(EmptyStateVariant variant) => variant switch
     {
         EmptyStateVariant.Error => "!",
-        EmptyStateVariant.Offline => "↯",
-        EmptyStateVariant.NoResults => "⌕",
-        EmptyStateVariant.PermissionRequired => "⊘",
-        _ => "∅",
+        EmptyStateVariant.Offline => "\u21AF", // zigzag arrow
+        EmptyStateVariant.NoResults => "\u2315", // search glyph
+        EmptyStateVariant.PermissionRequired => "\u2298", // circled slash
+        _ => "\u2205", // empty set
     };
 
     /// <summary>Gets the title from the current model.</summary>
     /// <param name="model">The empty-state model.</param>
     /// <returns>The visible title.</returns>
-    private static string GetTitle(EmptyStateModel? model)
+    internal static string GetTitle(EmptyStateModel? model)
     {
         var title = model?.Title;
         return string.IsNullOrWhiteSpace(title) ? FallbackTitle : title!;

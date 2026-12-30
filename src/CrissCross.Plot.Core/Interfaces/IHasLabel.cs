@@ -3,11 +3,11 @@
 // See the LICENSE file in the project root for full license information.
 namespace CrissCross.Plot;
 
-/// <summary>Provides label styling settings for plottables.</summary>
-internal interface IHasLabel
+/// <summary>An item with a label that can be styled.</summary>
+public interface IHasLabel
 {
-    /// <summary>Gets the label style.</summary>
-    LabelStyle LabelStyle { get; }
+    /// <summary>Gets or sets the label style used by this object.</summary>
+    LabelStyle LabelStyle { get; set; }
 
     /// <summary>Gets or sets the horizontal label offset.</summary>
     float LabelOffsetX { get; set; }
@@ -15,14 +15,17 @@ internal interface IHasLabel
     /// <summary>Gets or sets the vertical label offset.</summary>
     float LabelOffsetY { get; set; }
 
-    /// <summary>Gets or sets the label rotation angle.</summary>
+    /// <summary>Gets or sets the label rotation.</summary>
     float LabelRotation { get; set; }
 
-    /// <summary>Sets the label padding.</summary>
-    float LabelPadding { set; }
+    /// <summary>Gets or sets uniform label padding; reading gives the top padding.</summary>
+    float LabelPadding { get; set; }
 
     /// <summary>Gets or sets the label padding in pixels.</summary>
     PixelPadding LabelPixelPadding { get; set; }
+
+    /// <summary>Gets the pixel rectangle used for the last label render.</summary>
+    PixelRect LabelLastRenderPixelRect { get; }
 
     /// <summary>Gets or sets the label text.</summary>
     string LabelText { get; set; }
@@ -45,20 +48,35 @@ internal interface IHasLabel
     /// <summary>Gets or sets whether the label font is bold.</summary>
     bool LabelBold { get; set; }
 
+    /// <summary>Gets or sets whether the label is underlined.</summary>
+    bool LabelUnderline { get; set; }
+
+    /// <summary>Gets or sets the label underline width.</summary>
+    double LabelUnderlineWidth { get; set; }
+
+    /// <summary>Gets or sets the label underline offset.</summary>
+    double LabelUnderlineOffset { get; set; }
+
     /// <summary>Gets or sets the label font color.</summary>
     Color LabelFontColor { get; set; }
 
     /// <summary>Gets or sets the label background color.</summary>
     Color LabelBackgroundColor { get; set; }
 
+    /// <summary>Gets or sets the label border radius.</summary>
+    float LabelBorderRadius { get; set; }
+
+    /// <summary>Gets or sets the horizontal label border radius.</summary>
+    float LabelBorderRadiusX { get; set; }
+
+    /// <summary>Gets or sets the vertical label border radius.</summary>
+    float LabelBorderRadiusY { get; set; }
+
     /// <summary>Gets or sets the label border width.</summary>
     float LabelBorderWidth { get; set; }
 
     /// <summary>Gets or sets the label border color.</summary>
     Color LabelBorderColor { get; set; }
-
-    /// <summary>Gets or sets the label border radius.</summary>
-    float LabelBorderRadius { get; set; }
 
     /// <summary>Gets or sets the label shadow color.</summary>
     Color LabelShadowColor { get; set; }

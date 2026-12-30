@@ -2,10 +2,21 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using System.Threading;
 using Microsoft.UI.Dispatching;
 #if !REACTIVE_SHIM
 using ReactiveUI;
+#endif
+
+#if REACTIVE_SHIM
+using DoubleReplaySignal =
+    ReactiveUI.Primitives.Reactive.Signals.ReplaySignal<CrissCross.Reactive.WinUI.UI.Controls.NumberPadReading<double>>;
+using FloatReplaySignal =
+    ReactiveUI.Primitives.Reactive.Signals.ReplaySignal<CrissCross.Reactive.WinUI.UI.Controls.NumberPadReading<float>>;
+#else
+using DoubleReplaySignal = ReactiveUI.Primitives.Signals.ReplaySignal<CrissCross.WinUI.UI.Controls.NumberPadReading<double>>;
+using FloatReplaySignal = ReactiveUI.Primitives.Signals.ReplaySignal<CrissCross.WinUI.UI.Controls.NumberPadReading<float>>;
 #endif
 
 #if REACTIVELIST_REACTIVE
@@ -15,7 +26,8 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Numeric Push Button.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
+[Microsoft.UI.Xaml.Data.Bindable]
 public partial class NumericPushButton : Microsoft.UI.Xaml.Controls.Button, INumberPadButton, IDisposable
 {
     /// <summary>Defaults decimal points.</summary>
@@ -104,14 +116,20 @@ public partial class NumericPushButton : Microsoft.UI.Xaml.Controls.Button, INum
     /// <summary>The timer used to close the keypad of a disabled button.</summary>
     private readonly DispatcherTimer _isEnabledFalseTimer = new() { Interval = TimeSpan.FromMilliseconds(IsEnabledFalseDelayMilliseconds) };
 
+    /// <summary>The values that change.</summary>
+    private NumericPushButtonState _state;
+
+    /// <summary>Whether a rejected value is being put back, which is not a change to announce.</summary>
+    private bool _isReverting;
+
     /// <summary>Initializes a new instance of the <see cref="NumericPushButton"/> class.</summary>
     public NumericPushButton()
     {
-        DefaultStyleKey = typeof(NumericPushButton);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(NumericPushButton));
         ShowKeypad = ReactiveCommand.Create(OpenKeypad);
         _isEnabledFalseTimer.Tick += (_, _) => DisposeKeypad();
         _errorTimer.Tick += (_, _) => ErrorVisible = Visibility.Collapsed;
-        Click += (_, _) => (ShowKeypad as System.Windows.Input.ICommand)?.Execute(null);
+        Click += (_, _) => ((System.Windows.Input.ICommand)ShowKeypad).Execute(null);
         IsEnabledChanged += (_, _) => OnEnabledChanged();
         Loaded += OnLoaded;
         Unloaded += UnloadedEvents.Create<NumericPushButton>(static element => element.OnUnloaded());
@@ -127,15 +145,8 @@ public partial class NumericPushButton : Microsoft.UI.Xaml.Controls.Button, INum
     public void DisposeKeypad()
     {
         _isEnabledFalseTimer.Stop();
-        _keypad?.Dispose();
-        _keypad = null;
-    }
-
-    /// <summary>Releases unmanaged and - optionally - managed resources.</summary>
-    public void Dispose()
-    {
-        Dispose(disposing: true);
-        GC.SuppressFinalize(this);
+        _state.Keypad?.Dispose();
+        _state = _state with { Keypad = null };
     }
 
     /// <summary>Formats a value and its units.</summary>
@@ -156,12 +167,11 @@ public partial class NumericPushButton : Microsoft.UI.Xaml.Controls.Button, INum
     /// <param name="minimum">The lower limit, or null for no limit.</param>
     /// <param name="maximum">The upper limit, or null for no limit.</param>
     /// <returns>The requested value if it is within the limits; otherwise, the previous value, moved within the limits.</returns>
-    internal static double Coerce(double value, double fallback, double? minimum, double? maximum)
-    {
-        var low = minimum ?? double.MinValue;
-        var high = maximum ?? double.MaxValue;
-        return value >= low && value <= high ? value : Math.Max(low, Math.Min(high, fallback));
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static double Coerce(double value, double fallback, double? minimum, double? maximum) =>
+        CrissCross.ControlRules.NumberLimits.IsWithin(value, minimum, maximum)
+            ? value
+            : Math.Max(minimum ?? double.MinValue, Math.Min(maximum ?? double.MaxValue, fallback));
 
     /// <summary>Disposes the specified disposing.</summary>
     /// <param name="disposing">if set to <c>true</c> [disposing].</param>
@@ -193,22 +203,23 @@ public partial class NumericPushButton : Microsoft.UI.Xaml.Controls.Button, INum
         }
 
         DisposeKeypad();
-        _keypad = new(this);
+        NumberPad? keypad = new(this);
+        _state = _state with { Keypad = keypad };
         ApplyKeypadStyle();
     }
 
     /// <summary>Applies the mask color and the theme setting to the open keypad.</summary>
     private void ApplyKeypadStyle()
     {
-        _keypad?.MaskColor = MaskColor;
-        _keypad?.UseCrissCrossThemeManager = UseCrissCrossThemeManager;
+        _state.Keypad?.MaskColor = MaskColor;
+        _state.Keypad?.UseCrissCrossThemeManager = UseCrissCrossThemeManager;
     }
 
     /// <summary>Updates the text and the open keypad.</summary>
     private void Refresh()
     {
         _ = this.UpdateSpinButtonContent();
-        _keypad?.Refresh();
+        _state.Keypad?.Refresh();
     }
 
     /// <summary>Moves the value within the new limits.</summary>
@@ -221,7 +232,7 @@ public partial class NumericPushButton : Microsoft.UI.Xaml.Controls.Button, INum
             Value = coerced;
         }
 
-        _keypad?.Refresh();
+        _state.Keypad?.Refresh();
     }
 
     /// <summary>Accepts a value within the limits and rejects other values.</summary>
@@ -230,7 +241,7 @@ public partial class NumericPushButton : Microsoft.UI.Xaml.Controls.Button, INum
     /// <param name="oldValue">The previous value.</param>
     private void OnValueChanged(DependencyProperty property, double value, double oldValue)
     {
-        if (DoubleComparison.AreClose(value, oldValue))
+        if (_isReverting || DoubleComparison.AreClose(value, oldValue))
         {
             return;
         }
@@ -238,7 +249,15 @@ public partial class NumericPushButton : Microsoft.UI.Xaml.Controls.Button, INum
         var coerced = Coerce(value, oldValue, Minimum, Maximum);
         if (!DoubleComparison.AreClose(value, coerced))
         {
+            // Writing the property calls back here at once.
+            _isReverting = DoubleComparison.AreClose(coerced, oldValue);
+            if (_isReverting)
+            {
+                UserChanged = false;
+            }
+
             SetValue(property, coerced);
+            _isReverting = false;
             return;
         }
 
@@ -256,8 +275,8 @@ public partial class NumericPushButton : Microsoft.UI.Xaml.Controls.Button, INum
             return;
         }
 
-        _valueD.OnNext((UserChanged, Value));
-        _valueF.OnNext((UserChanged, (float)Value));
+        _valueD.OnNext(new(UserChanged, Value));
+        _valueF.OnNext(new(UserChanged, (float)Value));
     }
 
     /// <summary>Hides a visible error after a delay.</summary>
@@ -277,7 +296,7 @@ public partial class NumericPushButton : Microsoft.UI.Xaml.Controls.Button, INum
     private void OnEnabledChanged()
     {
         _isEnabledFalseTimer.Stop();
-        if (IsEnabled || _keypad is null || Command?.CanExecute(CommandParameter) != false)
+        if (IsEnabled || _state.Keypad is null || Command?.CanExecute(CommandParameter) != false)
         {
             return;
         }

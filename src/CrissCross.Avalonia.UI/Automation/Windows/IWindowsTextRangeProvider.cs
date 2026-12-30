@@ -2,18 +2,13 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Runtime.InteropServices;
-
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls.Automation.Windows;
 #else
 namespace CrissCross.Avalonia.UI.Controls.Automation.Windows;
 #endif
 
-/// <summary>Declares the native UI Automation TextRangeProvider ABI.</summary>
-[ComVisible(true)]
-[Guid("5347ad7b-c355-46f8-aff5-909033582f63")]
-[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+/// <summary>The managed contract of the UI Automation TextRangeProvider pattern.</summary>
 public interface IWindowsTextRangeProvider
 {
     /// <summary>Exposes the corresponding native UI Automation operation.</summary>
@@ -23,7 +18,6 @@ public interface IWindowsTextRangeProvider
     /// <summary>Exposes the corresponding native UI Automation operation.</summary>
     /// <param name="range">The native range argument.</param>
     /// <returns>The native automation result.</returns>
-    [return: MarshalAs(UnmanagedType.Bool)]
     bool Compare(IWindowsTextRangeProvider range);
 
     /// <summary>Exposes the corresponding native UI Automation operation.</summary>
@@ -42,30 +36,22 @@ public interface IWindowsTextRangeProvider
     /// <param name="value">The native value argument.</param>
     /// <param name="backward">The native backward argument.</param>
     /// <returns>The native automation result.</returns>
-    IWindowsTextRangeProvider? FindAttribute(
-        int attributeId,
-        [MarshalAs(UnmanagedType.Struct)] object value,
-        [MarshalAs(UnmanagedType.Bool)] bool backward);
+    IWindowsTextRangeProvider? FindAttribute(int attributeId, object value, bool backward);
 
     /// <summary>Exposes the corresponding native UI Automation operation.</summary>
     /// <param name="text">The native text argument.</param>
     /// <param name="backward">The native backward argument.</param>
     /// <param name="ignoreCase">The native ignoreCase argument.</param>
     /// <returns>The native automation result.</returns>
-    IWindowsTextRangeProvider? FindText(
-        [MarshalAs(UnmanagedType.BStr)] string text,
-        [MarshalAs(UnmanagedType.Bool)] bool backward,
-        [MarshalAs(UnmanagedType.Bool)] bool ignoreCase);
+    IWindowsTextRangeProvider? FindText(string text, bool backward, bool ignoreCase);
 
     /// <summary>Exposes the corresponding native UI Automation operation.</summary>
     /// <param name="attributeId">The native attributeId argument.</param>
     /// <returns>The native automation result.</returns>
-    [return: MarshalAs(UnmanagedType.Struct)]
     object GetAttributeValue(int attributeId);
 
     /// <summary>Exposes the corresponding native UI Automation operation.</summary>
     /// <returns>The native automation result.</returns>
-    [return: MarshalAs(UnmanagedType.SafeArray, SafeArraySubType = VarEnum.VT_R8)]
     double[]
     GetBoundingRectangles();
 
@@ -76,7 +62,6 @@ public interface IWindowsTextRangeProvider
     /// <summary>Exposes the corresponding native UI Automation operation.</summary>
     /// <param name="maxLength">The native maxLength argument.</param>
     /// <returns>The native automation result.</returns>
-    [return: MarshalAs(UnmanagedType.BStr)]
     string GetText(int maxLength);
 
     /// <summary>Exposes the corresponding native UI Automation operation.</summary>
@@ -109,12 +94,10 @@ public interface IWindowsTextRangeProvider
 
     /// <summary>Exposes the corresponding native UI Automation operation.</summary>
     /// <param name="alignToTop">The native alignToTop argument.</param>
-    void ScrollIntoView([MarshalAs(UnmanagedType.Bool)]
-    bool alignToTop);
+    void ScrollIntoView(bool alignToTop);
 
     /// <summary>Exposes the corresponding native UI Automation operation.</summary>
     /// <returns>The native automation result.</returns>
-    [return: MarshalAs(UnmanagedType.SafeArray, SafeArraySubType = VarEnum.VT_UNKNOWN)]
     IWindowsRawElementProviderSimple[]
     GetChildren();
 }

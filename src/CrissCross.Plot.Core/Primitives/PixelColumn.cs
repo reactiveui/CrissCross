@@ -57,16 +57,12 @@ public readonly struct PixelColumn(float x, float enter, float exit, float botto
     /// <summary>Determines whether this column equals another pixel column.</summary>
     /// <param name="other">The pixel column to compare.</param>
     /// <returns><see langword="true"/> when all values match.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST1473",
-        Justification = "Exact component equality is required for consistent hash-based equality; tolerance-based equality would not be transitive.")]
     public bool Equals(PixelColumn other) =>
-        X.Equals(other.X)
-        && Enter.Equals(other.Enter)
-        && Exit.Equals(other.Exit)
-        && Bottom.Equals(other.Bottom)
-        && Top.Equals(other.Top);
+        ExactComparison.AreSameValue(X, other.X)
+        && ExactComparison.AreSameValue(Enter, other.Enter)
+        && ExactComparison.AreSameValue(Exit, other.Exit)
+        && ExactComparison.AreSameValue(Bottom, other.Bottom)
+        && ExactComparison.AreSameValue(Top, other.Top);
 
     /// <summary>Determines whether this column equals the specified object.</summary>
     /// <param name="obj">The object to compare.</param>

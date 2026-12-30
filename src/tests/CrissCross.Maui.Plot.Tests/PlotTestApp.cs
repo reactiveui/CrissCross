@@ -19,11 +19,21 @@ internal static class PlotTestApp
     private static readonly TimeSpan NotificationTimeout = TimeSpan.FromSeconds(5);
 
     /// <summary>Gets the number of callbacks that wait for the test dispatcher.</summary>
-    internal static int PendingCount => ((TestDispatcherProvider)DispatcherProvider.Current).Count;
+    internal static int PendingCount => TestDispatcherProvider.Current.Count;
+
+    /// <summary>Sets how the current test dispatcher treats callers.</summary>
+    /// <param name="isRequired">Whether the dispatcher says that callers must post their work.</param>
+    /// <param name="accepts">Whether the dispatcher takes posted work.</param>
+    internal static void SetDispatch(bool isRequired, bool accepts)
+    {
+        var dispatcher = TestDispatcherProvider.Current;
+        dispatcher.IsRequired = isRequired;
+        dispatcher.Accepts = accepts;
+    }
 
     /// <summary>Runs queued dispatch callbacks until the test dispatcher queue is empty.</summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-    internal static void Drain() => ((TestDispatcherProvider)DispatcherProvider.Current).Drain();
+    internal static void Drain() => TestDispatcherProvider.Current.Drain();
 
     /// <summary>Waits for asynchronous collection notifications while draining native dispatch work.</summary>
     /// <param name="ready">A check that returns true when the control reflects the expected update.</param>
@@ -45,63 +55,38 @@ internal static class PlotTestApp
         throw new TimeoutException("Native collection notifications did not complete.");
     }
 
-    /// <summary>Runs a MAUI control test with immediate reactive scheduling and a test dispatcher.</summary>
-    /// <typeparam name="T">The type of value produced by the test operation.</typeparam>
-    /// <param name="action">The control operation to run synchronously on the calling thread.</param>
-    /// <returns>A completed task that contains the operation's result.</returns>
-    /// <remarks>Restores the previous dispatcher, synchronization context, and reactive schedulers before returning.</remarks>
-    internal static Task<T> Run<T>(Func<T> action)
-    {
-        var previousProvider = DispatcherProvider.Current;
-        var previousScheduler = RxSchedulers.MainThreadScheduler;
-        var previousTaskpool = RxSchedulers.TaskpoolScheduler;
-        var previousContext = SynchronizationContext.Current;
-        var provider = new TestDispatcherProvider();
-        _ = DispatcherProvider.SetCurrent(provider);
-        SynchronizationContext.SetSynchronizationContext(new NativeSynchronizationContext(provider.GetForCurrentThread()));
-        RxSchedulers.MainThreadScheduler = ImmediateScheduler.Instance;
-        RxSchedulers.TaskpoolScheduler = ImmediateScheduler.Instance;
-        try
-        {
-            return Task.FromResult(action());
-        }
-        finally
-        {
-            _ = DispatcherProvider.SetCurrent(previousProvider);
-            RxSchedulers.MainThreadScheduler = previousScheduler;
-            RxSchedulers.TaskpoolScheduler = previousTaskpool;
-            SynchronizationContext.SetSynchronizationContext(previousContext);
-        }
-    }
-
     /// <summary>Marshals collection notifications to the test's native dispatcher.</summary>
     /// <param name="dispatcher">The test dispatcher that queues posted callbacks.</param>
-    private sealed class NativeSynchronizationContext(IDispatcher dispatcher) : SynchronizationContext
+    internal sealed class NativeSynchronizationContext(IDispatcher dispatcher) : SynchronizationContext
     {
         /// <inheritdoc />
         public override void Post(SendOrPostCallback d, object? state) => _ = dispatcher.Dispatch(() => d(state));
     }
 
-    /// <summary>Provides dispatch on the test's owning thread.</summary>
-    private sealed class TestDispatcherProvider : IDispatcherProvider
+    /// <summary>Gives every thread a dispatcher of its own, which is the thread's for as long as it lives.</summary>
+    internal sealed class TestDispatcherProvider : IDispatcherProvider
     {
-        /// <summary>Shares one queue-backed dispatcher across requests made during the test.</summary>
-        private readonly QueuedDispatcher _dispatcher = new();
+        /// <summary>The dispatcher of the current thread, once it has asked for one.</summary>
+        [ThreadStatic]
+        private static QueuedDispatcher? _dispatcher;
 
-        /// <summary>Gets the number of callbacks in the queue.</summary>
-        internal int Count => _dispatcher.Count;
+        /// <summary>Gets the dispatcher of the current thread.</summary>
+        internal static QueuedDispatcher Current => _dispatcher ??= new();
 
         /// <inheritdoc />
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-        public IDispatcher GetForCurrentThread() => _dispatcher;
+        public IDispatcher GetForCurrentThread() => Current;
 
-        /// <summary>Drains the test dispatcher queue.</summary>
-        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-        internal void Drain() => _dispatcher.Drain();
+        /// <summary>
+        /// Gives the current thread a new dispatcher. A test that waits lets its thread start another test, which must
+        /// not empty or reconfigure the queue the waiting test still drains.
+        /// </summary>
+        /// <returns>The new dispatcher.</returns>
+        internal static QueuedDispatcher Renew() => _dispatcher = new();
     }
 
     /// <summary>Queues immediate control work for the test to drain and does not support timers.</summary>
-    private sealed class QueuedDispatcher : IDispatcher
+    internal sealed class QueuedDispatcher : IDispatcher
     {
         /// <summary>Stores callbacks in the order the dispatcher accepted them.</summary>
         private readonly ConcurrentQueue<Action> _pending = new();
@@ -110,7 +95,13 @@ internal static class PlotTestApp
         private readonly int _ownerThread = Environment.CurrentManagedThreadId;
 
         /// <inheritdoc />
-        public bool IsDispatchRequired => Environment.CurrentManagedThreadId != _ownerThread;
+        public bool IsDispatchRequired => IsRequired || Environment.CurrentManagedThreadId != _ownerThread;
+
+        /// <summary>Gets or sets a value indicating whether the owning thread must post its work too.</summary>
+        internal bool IsRequired { get; set; }
+
+        /// <summary>Gets or sets a value indicating whether posted work is taken.</summary>
+        internal bool Accepts { get; set; } = true;
 
         /// <summary>Gets the number of callbacks in the queue.</summary>
         internal int Count => _pending.Count;
@@ -118,6 +109,11 @@ internal static class PlotTestApp
         /// <inheritdoc />
         public bool Dispatch(Action action)
         {
+            if (!Accepts)
+            {
+                return false;
+            }
+
             _pending.Enqueue(action);
             return true;
         }

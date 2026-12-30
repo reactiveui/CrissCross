@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive;
@@ -17,6 +18,9 @@ namespace CrissCross;
 [System.Diagnostics.DebuggerDisplay("StepperState: {Steps}")]
 public sealed class StepperState
 {
+    /// <summary>The list behind <see cref="Steps"/>, searched directly because the wrapper cannot be read as a span.</summary>
+    private readonly List<StepDescriptor> _stepList;
+
     /// <inheritdoc />
     public StepperState(IEnumerable<StepDescriptor> steps)
         : this(steps, null, StepperOrientation.Horizontal) { }
@@ -33,16 +37,19 @@ public sealed class StepperState
     {
         ArgumentExceptionHelper.ThrowIfNull(steps);
 
-        var stepList = new List<StepDescriptor>(steps);
+        _stepList = new(steps);
 
-        Steps = new ReadOnlyCollection<StepDescriptor>(stepList);
+        Steps = new ReadOnlyCollection<StepDescriptor>(_stepList);
         Orientation = orientation;
-        (CurrentKey, CurrentIndex) = ResolveCurrentStep(currentKey);
+        var position = ResolveCurrentStep(currentKey);
+        CurrentKey = position.Key;
+        CurrentIndex = position.Index;
         CurrentStep = CurrentIndex >= 0 ? Steps[CurrentIndex] : null;
         var completedCount = 0;
         var blockingStepCount = 0;
-        foreach (var step in Steps)
+        for (var index = 0; index < Steps.Count; index++)
         {
+            var step = Steps[index];
             if (step.Status == StepStatus.Completed)
             {
                 completedCount++;
@@ -106,34 +113,21 @@ public sealed class StepperState
     /// <summary>Gets the step with the specified stable key.</summary>
     /// <param name="key">The stable step key.</param>
     /// <returns>The matching step, or <c>null</c> when no step has the key.</returns>
-    public StepDescriptor? GetStep(string key)
-    {
-        foreach (var step in Steps)
-        {
-            if (string.Equals(step.Key, key, StringComparison.Ordinal))
-            {
-                return step;
-            }
-        }
-
-        return null;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public StepDescriptor? GetStep(string key) => KeyedItems.Find(_stepList, key);
 
     /// <summary>Resolves the current step key and index from a requested key or active step.</summary>
     /// <param name="requestedKey">The requested current key.</param>
     /// <returns>The resolved current step key and zero-based index.</returns>
-    private (string? Key, int Index) ResolveCurrentStep(string? requestedKey)
+    private StepPosition ResolveCurrentStep(string? requestedKey)
     {
         var normalizedKey = (requestedKey ?? string.Empty).Trim();
         if (normalizedKey.Length > 0)
         {
-            for (var index = 0; index < Steps.Count; index++)
+            var requested = KeyedItems.IndexOf(_stepList, normalizedKey);
+            if (requested >= 0)
             {
-                var step = Steps[index];
-                if (string.Equals(step.Key, normalizedKey, StringComparison.Ordinal))
-                {
-                    return (step.Key, index);
-                }
+                return new(normalizedKey, requested);
             }
         }
 
@@ -142,10 +136,10 @@ public sealed class StepperState
             var step = Steps[index];
             if (step.IsCurrent)
             {
-                return (step.Key, index);
+                return new(step.Key, index);
             }
         }
 
-        return Steps.Count > 0 ? (Steps[0].Key, 0) : (null, -1);
+        return Steps.Count > 0 ? new(Steps[0].Key, 0) : new(null, -1);
     }
 }

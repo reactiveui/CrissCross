@@ -4,94 +4,90 @@
 namespace CrissCross.Plot.NamedColors;
 
 /// <summary>Windows standard system colors.</summary>
-[System.Diagnostics.CodeAnalysis.SuppressMessage(
-    "Style",
-    "SST1471",
-    Justification = "RGB channel values are the authoritative public color data; named constants would obscure this color table and risk changing exact values.")]
 [NamedColorTable]
-public partial class WindowsStandardColors : NamedColorsBase
+public partial class WindowsStandardColors : INamedColors
 {
     /// <summary>Gets the ActiveBorder color.</summary>
-    public static Color ActiveBorder => new(212, 208, 200);
+    public static Color ActiveBorder => new(0xD4, 0xD0, 0xC8);
 
     /// <summary>Gets the ActiveCaption color.</summary>
-    public static Color ActiveCaption => new(10, 36, 106);
+    public static Color ActiveCaption => new(0x0A, 0x24, 0x6A);
 
     /// <summary>Gets the AppWorkspace color.</summary>
-    public static Color AppWorkspace => new(128, 128, 128);
+    public static Color AppWorkspace => new(0x80, 0x80, 0x80);
 
     /// <summary>Gets the Background color.</summary>
-    public static Color Background => new(58, 110, 165);
+    public static Color Background => new(0x3A, 0x6E, 0xA5);
 
     /// <summary>Gets the ButtonFace color.</summary>
-    public static Color ButtonFace => new(212, 208, 200);
+    public static Color ButtonFace => new(0xD4, 0xD0, 0xC8);
 
     /// <summary>Gets the ButtonHighlight color.</summary>
-    public static Color ButtonHighlight => new(255, 255, 255);
+    public static Color ButtonHighlight => new(0xFF, 0xFF, 0xFF);
 
     /// <summary>Gets the ButtonShadow color.</summary>
-    public static Color ButtonShadow => new(128, 128, 128);
+    public static Color ButtonShadow => new(0x80, 0x80, 0x80);
 
     /// <summary>Gets the ButtonText color.</summary>
-    public static Color ButtonText => new(000, 000, 000);
+    public static Color ButtonText => new(0x00, 0x00, 0x00);
 
     /// <summary>Gets the CaptionText color.</summary>
-    public static Color CaptionText => new(255, 255, 255);
+    public static Color CaptionText => new(0xFF, 0xFF, 0xFF);
 
     /// <summary>Gets the GrayText color.</summary>
-    public static Color GrayText => new(128, 128, 128);
+    public static Color GrayText => new(0x80, 0x80, 0x80);
 
     /// <summary>Gets the Highlight color.</summary>
-    public static Color Highlight => new(10, 36, 106);
+    public static Color Highlight => new(0x0A, 0x24, 0x6A);
 
     /// <summary>Gets the HighlightText color.</summary>
-    public static Color HighlightText => new(255, 255, 255);
+    public static Color HighlightText => new(0xFF, 0xFF, 0xFF);
 
     /// <summary>Gets the InactiveBorder color.</summary>
-    public static Color InactiveBorder => new(212, 208, 200);
+    public static Color InactiveBorder => new(0xD4, 0xD0, 0xC8);
 
     /// <summary>Gets the InactiveCaption color.</summary>
-    public static Color InactiveCaption => new(128, 128, 128);
+    public static Color InactiveCaption => new(0x80, 0x80, 0x80);
 
     /// <summary>Gets the InactiveCaptionText color.</summary>
-    public static Color InactiveCaptionText => new(212, 208, 200);
+    public static Color InactiveCaptionText => new(0xD4, 0xD0, 0xC8);
 
     /// <summary>Gets the InfoBackground color.</summary>
-    public static Color InfoBackground => new(255, 255, 225);
+    public static Color InfoBackground => new(0xFF, 0xFF, 0xE1);
 
     /// <summary>Gets the InfoText color.</summary>
-    public static Color InfoText => new(000, 000, 000);
+    public static Color InfoText => new(0x00, 0x00, 0x00);
 
     /// <summary>Gets the Menu color.</summary>
-    public static Color Menu => new(212, 208, 200);
+    public static Color Menu => new(0xD4, 0xD0, 0xC8);
 
     /// <summary>Gets the MenuText color.</summary>
-    public static Color MenuText => new(000, 000, 000);
+    public static Color MenuText => new(0x00, 0x00, 0x00);
 
     /// <summary>Gets the Scrollbar color.</summary>
-    public static Color Scrollbar => new(212, 208, 200);
+    public static Color Scrollbar => new(0xD4, 0xD0, 0xC8);
 
     /// <summary>Gets the ThreeDDarkShadow color.</summary>
-    public static Color ThreeDDarkShadow => new(64, 64, 64);
+    public static Color ThreeDDarkShadow => new(0x40, 0x40, 0x40);
 
     /// <summary>Gets the ThreeDFace color.</summary>
-    public static Color ThreeDFace => new(212, 208, 200);
+    public static Color ThreeDFace => new(0xD4, 0xD0, 0xC8);
 
     /// <summary>Gets the ThreeDHighlight color.</summary>
-    public static Color ThreeDHighlight => new(255, 255, 255);
+    public static Color ThreeDHighlight => new(0xFF, 0xFF, 0xFF);
 
     /// <summary>Gets the ThreeDLightShadow color.</summary>
-    public static Color ThreeDLightShadow => new(212, 208, 200);
+    public static Color ThreeDLightShadow => new(0xD4, 0xD0, 0xC8);
 
     /// <summary>Gets the ThreeDShadow color.</summary>
-    public static Color ThreeDShadow => new(128, 128, 128);
+    public static Color ThreeDShadow => new(0x80, 0x80, 0x80);
 
     /// <summary>Gets the Window color.</summary>
-    public static Color Window => new(255, 255, 255);
+    public static Color Window => new(0xFF, 0xFF, 0xFF);
 
     /// <summary>Gets the WindowFrame color.</summary>
-    public static Color WindowFrame => new(000, 000, 000);
+    public static Color WindowFrame => new(0x00, 0x00, 0x00);
 
     /// <summary>Gets the WindowText color.</summary>
-    public static Color WindowText => new(000, 000, 000);
+    public static Color WindowText => new(0x00, 0x00, 0x00);
 }

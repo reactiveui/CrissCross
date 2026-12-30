@@ -23,7 +23,7 @@ namespace CrissCross.WPF.UI;
 #endif
 
 /// <summary>Shows message requests in a window overlay and returns a standard or custom button result.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public partial class MessageBoxAsync : IListenForMessages
 {
     /// <summary>Identifies the Buttons dependency property.</summary>
@@ -80,26 +80,8 @@ public partial class MessageBoxAsync : IListenForMessages
     /// <summary>Records the result of the tenth custom button.</summary>
     private readonly ReactiveCommand<Unit, CustomMessageBoxResult>? _custom9Command;
 
-    /// <summary>Holds the custom button result while the request waits for a selection.</summary>
-    private CustomMessageBoxResult _customMessageBoxResult;
-
-    /// <summary>Holds the standard button result while the request waits for a selection.</summary>
-    private MessageBoxResult _messageBoxResult;
-
-    /// <summary>The reusable Cancel button, created on first use.</summary>
-    private Button? _cancelButton;
-
-    /// <summary>The reusable Close button, created on first use.</summary>
-    private Button? _closeButton;
-
-    /// <summary>The reusable No button, created on first use.</summary>
-    private Button? _noButton;
-
-    /// <summary>The reusable OK button, created on first use.</summary>
-    private Button? _okbutton;
-
-    /// <summary>The reusable Yes button, created on first use.</summary>
-    private Button? _yesButton;
+    /// <summary>The values that change while the instance is in use.</summary>
+    private MessageBoxAsyncState _state;
 
     /// <summary>Initializes static members of the <see cref="MessageBoxAsync" /> class.</summary>
     static MessageBoxAsync()
@@ -117,27 +99,27 @@ public partial class MessageBoxAsync : IListenForMessages
     {
         InitializeComponent();
         Visibility = Visibility.Collapsed;
-        _closeOkCommand = ReactiveCommand.Create(() => _messageBoxResult = MessageBoxResult.OK);
-        CloseTrueCommand = ReactiveCommand.Create(() => _messageBoxResult = MessageBoxResult.Yes);
-        CloseFalseCommand = ReactiveCommand.Create(() => _messageBoxResult = MessageBoxResult.No);
-        CloseCommand = ReactiveCommand.Create(() => _messageBoxResult = MessageBoxResult.Cancel);
-        _custom0Command = ReactiveCommand.Create(() => _customMessageBoxResult = CustomMessageBoxResult.Custom0);
-        _custom1Command = ReactiveCommand.Create(() => _customMessageBoxResult = CustomMessageBoxResult.Custom1);
-        _custom2Command = ReactiveCommand.Create(() => _customMessageBoxResult = CustomMessageBoxResult.Custom2);
-        _custom3Command = ReactiveCommand.Create(() => _customMessageBoxResult = CustomMessageBoxResult.Custom3);
-        _custom4Command = ReactiveCommand.Create(() => _customMessageBoxResult = CustomMessageBoxResult.Custom4);
-        _custom5Command = ReactiveCommand.Create(() => _customMessageBoxResult = CustomMessageBoxResult.Custom5);
-        _custom6Command = ReactiveCommand.Create(() => _customMessageBoxResult = CustomMessageBoxResult.Custom6);
-        _custom7Command = ReactiveCommand.Create(() => _customMessageBoxResult = CustomMessageBoxResult.Custom7);
-        _custom8Command = ReactiveCommand.Create(() => _customMessageBoxResult = CustomMessageBoxResult.Custom8);
-        _custom9Command = ReactiveCommand.Create(() => _customMessageBoxResult = CustomMessageBoxResult.Custom9);
+        _closeOkCommand = ReactiveCommand.Create(() => Choose(MessageBoxResult.OK));
+        CloseTrueCommand = ReactiveCommand.Create(() => Choose(MessageBoxResult.Yes));
+        CloseFalseCommand = ReactiveCommand.Create(() => Choose(MessageBoxResult.No));
+        CloseCommand = ReactiveCommand.Create(() => Choose(MessageBoxResult.Cancel));
+        _custom0Command = ReactiveCommand.Create(() => Choose(CustomMessageBoxResult.Custom0));
+        _custom1Command = ReactiveCommand.Create(() => Choose(CustomMessageBoxResult.Custom1));
+        _custom2Command = ReactiveCommand.Create(() => Choose(CustomMessageBoxResult.Custom2));
+        _custom3Command = ReactiveCommand.Create(() => Choose(CustomMessageBoxResult.Custom3));
+        _custom4Command = ReactiveCommand.Create(() => Choose(CustomMessageBoxResult.Custom4));
+        _custom5Command = ReactiveCommand.Create(() => Choose(CustomMessageBoxResult.Custom5));
+        _custom6Command = ReactiveCommand.Create(() => Choose(CustomMessageBoxResult.Custom6));
+        _custom7Command = ReactiveCommand.Create(() => Choose(CustomMessageBoxResult.Custom7));
+        _custom8Command = ReactiveCommand.Create(() => Choose(CustomMessageBoxResult.Custom8));
+        _custom9Command = ReactiveCommand.Create(() => Choose(CustomMessageBoxResult.Custom9));
 
         SetValue(ButtonsPropertyKey, new ObservableCollection<Button>([CloseButton]));
         ButtonsSource.ItemsSource = Buttons;
         Loaded += (_, _) =>
         {
             // Set up magic functions
-            this.ListenForMessages(message => MessageBoxShow(message.Item1, message.Item2, message.Item3));
+            this.ListenForMessages(message => MessageBoxShow(message.Message, message.Title, message.Buttons));
             this.ListenForCustomMessages(MessageBoxShow);
         };
     }
@@ -155,54 +137,150 @@ public partial class MessageBoxAsync : IListenForMessages
     public ICommand CloseTrueCommand { get; }
 
     /// <summary>Gets the Cancel button, which responds to Escape when shown.</summary>
-    public Button CancelButton => _cancelButton ??= CreateDialogButton("Cancel", false, true, CloseCommand);
+    public Button CancelButton
+    {
+        get
+        {
+            if (_state.CancelButton is null)
+            {
+                var cancelButton = CreateDialogButton("Cancel", false, true, CloseCommand);
+                _state = _state with { CancelButton = cancelButton };
+            }
+
+            return _state.CancelButton;
+        }
+    }
 
     /// <summary>Gets the default Close button. It reports Cancel.</summary>
-    public Button CloseButton => _closeButton ??= CreateDialogButton("Close", true, false, CloseCommand);
+    public Button CloseButton
+    {
+        get
+        {
+            if (_state.CloseButton is null)
+            {
+                var closeButton = CreateDialogButton("Close", true, false, CloseCommand);
+                _state = _state with { CloseButton = closeButton };
+            }
+
+            return _state.CloseButton;
+        }
+    }
 
     /// <summary>Gets the default Yes button for questions.</summary>
-    public Button YesButton => _yesButton ??= CreateDialogButton("Yes", true, false, CloseTrueCommand);
+    public Button YesButton
+    {
+        get
+        {
+            if (_state.YesButton is null)
+            {
+                var yesButton = CreateDialogButton("Yes", true, false, CloseTrueCommand);
+                _state = _state with { YesButton = yesButton };
+            }
+
+            return _state.YesButton;
+        }
+    }
 
     /// <summary>Gets the No button, which can act as the escape action.</summary>
-    public Button NoButton => _noButton ??= CreateDialogButton("No", false, true, CloseFalseCommand);
+    public Button NoButton
+    {
+        get
+        {
+            if (_state.NoButton is null)
+            {
+                var noButton = CreateDialogButton("No", false, true, CloseFalseCommand);
+                _state = _state with { NoButton = noButton };
+            }
+
+            return _state.NoButton;
+        }
+    }
 
     /// <summary>Gets the default OK button for acknowledgments.</summary>
-    public Button OkButton => _okbutton ??= CreateDialogButton("Ok", true, false, _closeOkCommand);
+    public Button OkButton
+    {
+        get
+        {
+            if (_state.Okbutton is null)
+            {
+                var okbutton = CreateDialogButton("Ok", true, false, _closeOkCommand);
+                _state = _state with { Okbutton = okbutton };
+            }
+
+            return _state.Okbutton;
+        }
+    }
 
     /// <summary>Gets the first custom button, which is also the default action.</summary>
     /// <value>Null until a request creates this button.</value>
-    public Button? CustomButton0 { get; private set; }
+    public Button? CustomButton0
+    {
+        get => _state.CustomButton0;
+        private set => _state = _state with { CustomButton0 = value };
+    }
 
     /// <summary>Gets the second custom button from the latest request to supply one.</summary>
-    public Button? CustomButton1 { get; private set; }
+    public Button? CustomButton1
+    {
+        get => _state.CustomButton1;
+        private set => _state = _state with { CustomButton1 = value };
+    }
 
     /// <summary>Gets the third custom button from the latest request to supply one.</summary>
-    public Button? CustomButton2 { get; private set; }
+    public Button? CustomButton2
+    {
+        get => _state.CustomButton2;
+        private set => _state = _state with { CustomButton2 = value };
+    }
 
     /// <summary>Gets the fourth custom button from the latest request to supply one.</summary>
-    public Button? CustomButton3 { get; private set; }
+    public Button? CustomButton3
+    {
+        get => _state.CustomButton3;
+        private set => _state = _state with { CustomButton3 = value };
+    }
 
     /// <summary>Gets the fifth custom button from the latest request to supply one.</summary>
-    public Button? CustomButton4 { get; private set; }
+    public Button? CustomButton4
+    {
+        get => _state.CustomButton4;
+        private set => _state = _state with { CustomButton4 = value };
+    }
 
     /// <summary>Gets the sixth custom button from the latest request to supply one.</summary>
-    public Button? CustomButton5 { get; private set; }
+    public Button? CustomButton5
+    {
+        get => _state.CustomButton5;
+        private set => _state = _state with { CustomButton5 = value };
+    }
 
     /// <summary>Gets the seventh custom button from the latest request to supply one.</summary>
-    public Button? CustomButton6 { get; private set; }
+    public Button? CustomButton6
+    {
+        get => _state.CustomButton6;
+        private set => _state = _state with { CustomButton6 = value };
+    }
 
     /// <summary>Gets the eighth custom button from the latest request to supply one.</summary>
-    public Button? CustomButton7 { get; private set; }
+    public Button? CustomButton7
+    {
+        get => _state.CustomButton7;
+        private set => _state = _state with { CustomButton7 = value };
+    }
 
     /// <summary>Gets the ninth custom button from the latest request to supply one.</summary>
-    public Button? CustomButton8 { get; private set; }
+    public Button? CustomButton8
+    {
+        get => _state.CustomButton8;
+        private set => _state = _state with { CustomButton8 = value };
+    }
 
     /// <summary>Gets the tenth custom button from the latest request to supply one.</summary>
-    public Button? CustomButton9 { get; private set; }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    public Button? CustomButton9
+    {
+        get => _state.CustomButton9;
+        private set => _state = _state with { CustomButton9 = value };
+    }
 
     /// <summary>Creates a message box button with consistent spacing and minimum size.</summary>
     /// <param name="content">The label shown on the button.</param>
@@ -239,21 +317,18 @@ public partial class MessageBoxAsync : IListenForMessages
             await Task.Delay(MessagePollingDelayMilliseconds).ConfigureAwait(true);
         }
 
-        await Dispatcher.InvokeAsync(() =>
+        // Shown without yielding: a request posted to the dispatcher would let another pass the wait above as well.
+        MessageTitle.Text = request.Title;
+        MessageContent.Content = new BBCodeBlock { BBCode = request.BBCode, Margin = new(0, 0, 0, MessageContentBottomMargin), };
+        Buttons.Clear();
+        foreach (var button in GetButtons(request.Buttons))
         {
-            MessageTitle.Text = request.Title;
-            MessageContent.Content = new BBCodeBlock { BBCode = request.BBCode, Margin = new(0, 0, 0, MessageContentBottomMargin), };
-            Buttons.Clear();
-            foreach (var button in GetButtons(request.Buttons))
-            {
-                Buttons.Add(button);
-            }
-
-            Visibility = Visibility.Visible;
-        });
+            Buttons.Add(button);
+        }
 
         // Reset the result
-        _customMessageBoxResult = CustomMessageBoxResult.None;
+        _state = _state with { CustomMessageBoxResult = CustomMessageBoxResult.None };
+        Visibility = Visibility.Visible;
 
         // Wait for response
         var customMessageBoxResult = GetCustomMessageBoxResult();
@@ -284,21 +359,19 @@ public partial class MessageBoxAsync : IListenForMessages
             await Task.Delay(MessagePollingDelayMilliseconds).ConfigureAwait(true);
         }
 
-        await Dispatcher.InvokeAsync(() =>
+        // Shown without yielding, as for custom buttons.
+        var buttons = GetButtons(button);
+        MessageTitle.Text = title;
+        MessageContent.Content = new BBCodeBlock { BBCode = bbcode, Margin = new(0, 0, 0, MessageContentBottomMargin), };
+        Buttons.Clear();
+        foreach (var choice in buttons)
         {
-            MessageTitle.Text = title;
-            MessageContent.Content = new BBCodeBlock { BBCode = bbcode, Margin = new(0, 0, 0, MessageContentBottomMargin), };
-            Buttons.Clear();
-            foreach (var button in GetButtons(button))
-            {
-                Buttons.Add(button);
-            }
-
-            Visibility = Visibility.Visible;
-        });
+            Buttons.Add(choice);
+        }
 
         // Reset the result
-        _messageBoxResult = MessageBoxResult.None;
+        _state = _state with { MessageBoxResult = MessageBoxResult.None };
+        Visibility = Visibility.Visible;
 
         // Wait for response
         var messageBoxResult = GetMessageBoxResult();
@@ -319,25 +392,25 @@ public partial class MessageBoxAsync : IListenForMessages
     private List<Button> GetButtons(IReadOnlyList<string> buttonLabels)
     {
         var result = new List<Button>();
-        var buttonDefinitions = new (ICommand? Command, Action<Button> Assign)[]
+        var buttonDefinitions = new CustomButtonSlot[]
         {
-            (_custom0Command, button => CustomButton0 = button),
-            (_custom1Command, button => CustomButton1 = button),
-            (_custom2Command, button => CustomButton2 = button),
-            (_custom3Command, button => CustomButton3 = button),
-            (_custom4Command, button => CustomButton4 = button),
-            (_custom5Command, button => CustomButton5 = button),
-            (_custom6Command, button => CustomButton6 = button),
-            (_custom7Command, button => CustomButton7 = button),
-            (_custom8Command, button => CustomButton8 = button),
-            (_custom9Command, button => CustomButton9 = button),
+            new(_custom0Command, button => CustomButton0 = button),
+            new(_custom1Command, button => CustomButton1 = button),
+            new(_custom2Command, button => CustomButton2 = button),
+            new(_custom3Command, button => CustomButton3 = button),
+            new(_custom4Command, button => CustomButton4 = button),
+            new(_custom5Command, button => CustomButton5 = button),
+            new(_custom6Command, button => CustomButton6 = button),
+            new(_custom7Command, button => CustomButton7 = button),
+            new(_custom8Command, button => CustomButton8 = button),
+            new(_custom9Command, button => CustomButton9 = button),
         };
 
         for (var index = 0; index < Math.Min(buttonLabels.Count, buttonDefinitions.Length); index++)
         {
-            var (command, assign) = buttonDefinitions[index];
-            var button = CreateDialogButton(buttonLabels[index], result.Count == 0, false, command);
-            assign(button);
+            var slot = buttonDefinitions[index];
+            var button = CreateDialogButton(buttonLabels[index], result.Count == 0, false, slot.Command);
+            slot.Assign(button);
             result.Add(button);
         }
 
@@ -361,10 +434,28 @@ public partial class MessageBoxAsync : IListenForMessages
     /// <summary>Gets the current custom message box result.</summary>
     /// <returns>The current custom message box result.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private CustomMessageBoxResult GetCustomMessageBoxResult() => _customMessageBoxResult;
+    private CustomMessageBoxResult GetCustomMessageBoxResult() => _state.CustomMessageBoxResult;
 
     /// <summary>Gets the current message box result.</summary>
     /// <returns>The current message box result.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private MessageBoxResult GetMessageBoxResult() => _messageBoxResult;
+    private MessageBoxResult GetMessageBoxResult() => _state.MessageBoxResult;
+
+    /// <summary>Records the answer a standard button gives.</summary>
+    /// <param name="result">The answer.</param>
+    /// <returns>The answer, which the command publishes.</returns>
+    private MessageBoxResult Choose(MessageBoxResult result)
+    {
+        _state = _state with { MessageBoxResult = result };
+        return result;
+    }
+
+    /// <summary>Records the answer a custom button gives.</summary>
+    /// <param name="result">The answer.</param>
+    /// <returns>The answer, which the command publishes.</returns>
+    private CustomMessageBoxResult Choose(CustomMessageBoxResult result)
+    {
+        _state = _state with { CustomMessageBoxResult = result };
+        return result;
+    }
 }

@@ -2,18 +2,13 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Runtime.InteropServices;
-
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls.Automation.Windows;
 #else
 namespace CrissCross.Avalonia.UI.Controls.Automation.Windows;
 #endif
 
-/// <summary>Declares the native UI Automation ExpandCollapseProvider ABI.</summary>
-[ComVisible(true)]
-[Guid("d847d3a5-cab0-4a98-8c32-ecb45c59ad24")]
-[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+/// <summary>The managed contract of the UI Automation ExpandCollapseProvider pattern.</summary>
 public interface IWindowsExpandCollapseProvider
 {
     /// <summary>Exposes the corresponding native UI Automation operation.</summary>

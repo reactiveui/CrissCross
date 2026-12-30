@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsWindowsOnlyTestProject>true</IsWindowsOnlyTestProject>
+    <TargetFrameworks>$(CrissCrossWindowsTargets)</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWinUI>false</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained Condition="$([MSBuild]::IsOsPlatform('Windows'))">true</WindowsAppSDKSelfContained>
+    <!-- The test host must match the architecture of the installed .NET runtime. -->
+    <RuntimeIdentifier Condition="$([MSBuild]::IsOSPlatform('Windows')) and $([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture) == 'Arm64'">win-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- These tests change state that the whole process shares, so only one runs at a time. -->
+    <AssemblyAttribute Include="TUnit.Core.NotInParallelAttribute" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\CrissCross.WinUI.Tests\BrowserHistoryModel.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinUI.Tests\ReleasingShell.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinUI.Tests\NonElementView.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinUI.Tests\BrowserPages.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinUI.Tests\BrowserStep.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinUI.Tests\BrowserMove.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinUI.Tests\HostHistoryStep.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinUI.Tests\DerivedControlXamlType.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinUI.Tests\DerivedStillTestView.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinUI.Tests\HostHistoryModel.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinUI.Tests\HostRegistration.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinUI.Tests\HostStep.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinUI.Tests\MakePropertyTests.Members.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinUI.Tests\NativeWait.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinUI.Tests\StillTestView.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinUI.Tests\TestHosts.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinUI.Tests\TestLocator.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinUI.Tests\TestView.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinUI.Tests\TestViewModel.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinUI.Tests\WinUiThread.cs" Link="Helpers\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../CrissCross.WinUI/CrissCross.WinUI.csproj" />
+    <Using Include="ReactiveUI.Binding" />
+    <Using Include="TUnit.Core" />
+    <Using Include="TUnit.Assertions" />
+    <Using Include="TUnit.Assertions.Extensions" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\Drawn\*.cs" LinkBase="Drawn" />
+    <Compile Include="..\Shared\Generators\*.cs" LinkBase="Generators" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\CrissCross.WinUI.Tests\WinUiTestExecutor.cs" Link="Helpers\%(Filename)%(Extension)" />
+    <Compile Include="..\CrissCross.WinUI.Tests\WinUiApplicationTestExecutor.cs" Link="Helpers\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

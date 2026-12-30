@@ -29,35 +29,35 @@ public static class IPaletteExtensions
 
         /// <summary>Creates a palette with every color inverted.</summary>
         /// <returns>The palette containing inverted colors.</returns>
-        public IPalette Inverted()
-        {
-            var sourceColors = palette.Colors;
-            var invertedColors = new Color[sourceColors.Length];
-            for (int i = 0; i < sourceColors.Length; i++)
-            {
-                invertedColors[i] = sourceColors[i].Inverted();
-            }
-
-            return new Palettes.Custom(invertedColors, $"{palette.Name} (inverted)", palette.Description);
-        }
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public IPalette Inverted() =>
+            palette.Recolored(static color => color.Inverted(), "inverted");
 
         /// <summary>Creates a palette with every color's hue inverted.</summary>
         /// <returns>The palette containing hue-inverted colors.</returns>
-        public IPalette InvertedHue()
-        {
-            var sourceColors = palette.Colors;
-            var invertedColors = new Color[sourceColors.Length];
-            for (int i = 0; i < sourceColors.Length; i++)
-            {
-                invertedColors[i] = sourceColors[i].InvertedHue();
-            }
-
-            return new Palettes.Custom(invertedColors, $"{palette.Name} (inverted hue)", palette.Description);
-        }
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public IPalette InvertedHue() =>
+            palette.Recolored(static color => color.InvertedHue(), "inverted hue");
 
         /// <summary>Gets the number of colors in the palette.</summary>
         /// <returns>The number of colors.</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int Count() => palette.Colors.Length;
+
+        /// <summary>Makes a copy of the palette with each color changed.</summary>
+        /// <param name="change">The change to one color.</param>
+        /// <param name="suffix">What the name of the copy says about the change.</param>
+        /// <returns>The new palette.</returns>
+        private Palettes.Custom Recolored(Func<Color, Color> change, string suffix)
+        {
+            var sourceColors = palette.Colors;
+            var colors = new Color[sourceColors.Length];
+            for (int i = 0; i < sourceColors.Length; i++)
+            {
+                colors[i] = change(sourceColors[i]);
+            }
+
+            return new(colors, $"{palette.Name} ({suffix})", palette.Description);
+        }
     }
 }

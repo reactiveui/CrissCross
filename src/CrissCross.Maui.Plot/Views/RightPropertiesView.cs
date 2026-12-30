@@ -35,6 +35,9 @@ public sealed class RightPropertiesView : ContentView, IDisposable
     /// <summary>Prevents synchronization loops.</summary>
     private bool _updatingEditors;
 
+    /// <summary>Set from a change in an editor until the dispatcher has finished with it.</summary>
+    private bool _editing;
+
     /// <summary>Initializes a new instance of the <see cref="RightPropertiesView"/> class.</summary>
     public RightPropertiesView()
     {
@@ -94,6 +97,18 @@ public sealed class RightPropertiesView : ContentView, IDisposable
         GC.SuppressFinalize(this);
     }
 
+    /// <summary>Reconnects editor observations.</summary>
+    /// <param name="sender">The control.</param>
+    /// <param name="args">The event.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void ViewLoaded(object? sender, EventArgs args) => ObserveModel();
+
+    /// <summary>Disconnects editor observations.</summary>
+    /// <param name="sender">The control.</param>
+    /// <param name="args">The event.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void ViewUnloaded(object? sender, EventArgs args) => StopObserving();
+
     /// <summary>Observes the selected model without reflection.</summary>
     private void ObserveModel()
     {
@@ -148,7 +163,7 @@ public sealed class RightPropertiesView : ContentView, IDisposable
             }
 
             ItemNameTextBox.Text = model.ItemName;
-            LineWidthNumberBox.Text = model.LineWidth.ToString(CultureInfo.InvariantCulture);
+            LineWidthNumberBox.Text = model.LineWidth.ToString(CultureInfo.CurrentCulture);
             ColorsComboBox.SelectedItem = model.LineColor;
             VisibilityComboBox.SelectedItem = model.ItemVisibility;
         }
@@ -158,10 +173,12 @@ public sealed class RightPropertiesView : ContentView, IDisposable
         }
     }
 
-    /// <summary>Refreshes editors on their native dispatcher.</summary>
+    /// <summary>Refreshes editors on their native dispatcher. A refresh that a change in an editor caused is queued,
+    /// because a picker applies a value that is written to it inside its own change event only after the event
+    /// returns. The value then looks like a new choice, and the editor and the view model can swap two values forever.</summary>
     private void RefreshEditors()
     {
-        if (Dispatcher.IsDispatchRequired)
+        if (_editing || _updatingEditors || Dispatcher.IsDispatchRequired)
         {
             _ = Dispatcher.Dispatch(UpdateEditors);
             return;
@@ -169,6 +186,18 @@ public sealed class RightPropertiesView : ContentView, IDisposable
 
         UpdateEditors();
     }
+
+    /// <summary>Queues refreshes until the dispatcher has finished with the current change of an editor. This covers
+    /// handlers that the app adds to an editor, which run after this view's handler.</summary>
+    private void HoldRefreshes()
+    {
+        _editing = true;
+        _ = Dispatcher.Dispatch(EndEdit);
+    }
+
+    /// <summary>Allows refreshes to run at once again.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void EndEdit() => _editing = false;
 
     /// <summary>Applies edited text.</summary>
     /// <param name="sender">The entry.</param>
@@ -180,13 +209,15 @@ public sealed class RightPropertiesView : ContentView, IDisposable
             return;
         }
 
+        HoldRefreshes();
         if (ReferenceEquals(sender, ItemNameTextBox))
         {
             model.ItemName = ItemNameTextBox.Text;
         }
-        else if (double.TryParse(LineWidthNumberBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var width) && double.IsFinite(width) && width >= 0)
+        else if (ChartInputValidation.IsLineWidth(LineWidthNumberBox.Text, CultureInfo.CurrentCulture))
         {
-            model.LineWidth = width;
+            // The numeric keyboard types the decimal separator of the user's culture.
+            model.LineWidth = double.Parse(LineWidthNumberBox.Text, CultureInfo.CurrentCulture);
         }
     }
 
@@ -200,6 +231,7 @@ public sealed class RightPropertiesView : ContentView, IDisposable
             return;
         }
 
+        HoldRefreshes();
         if (ReferenceEquals(sender, ColorsComboBox))
         {
             model.LineColor = ColorsComboBox.SelectedItem as string;
@@ -220,17 +252,5 @@ public sealed class RightPropertiesView : ContentView, IDisposable
     /// <param name="sender">The collection.</param>
     /// <param name="args">The collection event.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void ChoicesChanged(object? sender, NotifyCollectionChangedEventArgs args) => Dispatcher.Dispatch(UpdateEditors);
-
-    /// <summary>Reconnects editor observations.</summary>
-    /// <param name="sender">The control.</param>
-    /// <param name="args">The event.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void ViewLoaded(object? sender, EventArgs args) => ObserveModel();
-
-    /// <summary>Disconnects editor observations.</summary>
-    /// <param name="sender">The control.</param>
-    /// <param name="args">The event.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void ViewUnloaded(object? sender, EventArgs args) => StopObserving();
+    private void ChoicesChanged(object? sender, NotifyCollectionChangedEventArgs args) => RefreshEditors();
 }

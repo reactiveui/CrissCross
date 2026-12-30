@@ -13,7 +13,7 @@ namespace CrissCross.WinUI.UI.Controls;
 
 /// <summary>Names another control. The access key of the label moves the focus to that control.</summary>
 /// <remarks>In text content, the character after an underscore is the access key.</remarks>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 [TemplatePart(Name = PartAccessText, Type = typeof(AccessText))]
 [TemplateVisualState(GroupName = "ContentStates", Name = TextState)]
 [TemplateVisualState(GroupName = "ContentStates", Name = ElementState)]
@@ -35,14 +35,14 @@ public partial class Label : ContentControl
     /// <summary>The state for all other content.</summary>
     private const string ElementState = "ElementContent";
 
-    /// <summary>The template part that shows text content.</summary>
-    private AccessText? _accessText;
+    /// <summary>The values that change.</summary>
+    private LabelState _state;
 
     /// <summary>Initializes a new instance of the <see cref="Label"/> class.</summary>
     public Label()
     {
-        DefaultStyleKey = typeof(Label);
-        AccessKeyInvoked += static (sender, e) => ((Label)sender).OnAccessKeyInvoked(e);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(Label));
+        AccessKeyInvoked += OnAccessKeyInvoked;
     }
 
     /// <summary>Gets or sets the control that gets the focus when the user presses the access key.</summary>
@@ -52,15 +52,16 @@ public partial class Label : ContentControl
         set => SetValue(TargetProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <summary>Gives the focus to the target of a label.</summary>
+    /// <param name="label">The label.</param>
+    /// <returns>Whether a target took the focus.</returns>
+    internal static bool FocusTarget(Label label) => label.Target is { } target && target.Focus(FocusState.Keyboard);
 
     /// <inheritdoc />
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        _accessText = GetTemplateChild(PartAccessText) as AccessText;
+        _state = _state with { AccessText = GetTemplateChild(PartAccessText) as AccessText };
         UpdateContent();
     }
 
@@ -79,24 +80,18 @@ public partial class Label : ContentControl
     }
 
     /// <summary>Moves the focus to the target.</summary>
+    /// <param name="sender">The label.</param>
     /// <param name="e">The event data.</param>
-    private void OnAccessKeyInvoked(AccessKeyInvokedEventArgs e)
-    {
-        if (Target is not { } target)
-        {
-            return;
-        }
-
-        e.Handled = target.Focus(FocusState.Keyboard);
-    }
+    [ExcludeFromCodeCoverage]
+    private static void OnAccessKeyInvoked(UIElement sender, AccessKeyInvokedEventArgs e) => e.Handled |= FocusTarget((Label)sender);
 
     /// <summary>Shows text content with its access key, or other content as it is.</summary>
     private void UpdateContent()
     {
         var text = ContentTemplate is null && ContentTemplateSelector is null ? Content as string : null;
-        if (_accessText is not null)
+        if (_state.AccessText is not null)
         {
-            _accessText.Text = text ?? string.Empty;
+            _state.AccessText.Text = text ?? string.Empty;
         }
 
         _ = VisualStateManager.GoToState(this, text is null ? ElementState : TextState, false);

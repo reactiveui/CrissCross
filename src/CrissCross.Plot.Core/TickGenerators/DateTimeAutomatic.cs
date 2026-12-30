@@ -23,11 +23,14 @@ public class DateTimeAutomatic : IDateTimeTickGenerator
         new Year(),
     ];
 
+    /// <summary>What was chosen for the last ticks.</summary>
+    private DateTimeAutomaticState _state;
+
     /// <summary>Gets or sets if assigned, this function will be used to create tick labels.</summary>
-    public Func<DateTime, string>? LabelFormatter { get; set; }
+    public Func<DateTimeOffset, string>? LabelFormatter { get; set; }
 
     /// <summary>Gets the time unit currently used to generate ticks.</summary>
-    public ITimeUnit? TimeUnit { get; private set; }
+    public ITimeUnit? TimeUnit => _state.TimeUnit;
 
     /// <summary>Gets or sets the generated ticks.</summary>
     public Tick[] Ticks { get; set; } = [];
@@ -38,7 +41,7 @@ public class DateTimeAutomatic : IDateTimeTickGenerator
     /// <summary>Converts dates to coordinate-space values.</summary>
     /// <param name="dates">The dates to convert.</param>
     /// <returns>The coordinate-space values corresponding to the dates.</returns>
-    public IEnumerable<double> ConvertToCoordinateSpace(IEnumerable<DateTime> dates)
+    public IEnumerable<double> ConvertToCoordinateSpace(IEnumerable<DateTimeOffset> dates)
     {
         foreach (var date in dates)
         {
@@ -73,7 +76,9 @@ public class DateTimeAutomatic : IDateTimeTickGenerator
         PixelSize tickLabelBounds = new(maxExpectedTickLabelWidth, TickLabelHeight);
         var coordinatesPerPixel = range.Length / size.Length;
 
-        while (true)
+        // The loop ends when the labels of the ticks fit beside each other.
+        var isPlaced = false;
+        while (!isPlaced)
         {
             // determine the ideal spacing to use between ticks
             var increment = coordinatesPerPixel * tickLabelBounds.Width / timeUnit.MinSize.TotalDays;
@@ -90,12 +95,13 @@ public class DateTimeAutomatic : IDateTimeTickGenerator
                 niceIncrement = (int)Math.Ceiling(increment);
             }
 
-            TimeUnit = timeUnit;
+            _state = new(timeUnit);
             var (ticks, tooLarge) = GenerateTicks(range, timeUnit, niceIncrement.Value, tickLabelBounds, paint, labelStyle);
             if (tooLarge is null)
             {
                 Ticks = ticks.ToArray();
-                return;
+                isPlaced = true;
+                continue;
             }
 
             // The labels would overlap, so leave more room for them and try again.
@@ -169,7 +175,7 @@ public class DateTimeAutomatic : IDateTimeTickGenerator
     /// <param name="paint">The paint settings used for measuring labels.</param>
     /// <param name="labelStyle">The tick-label style.</param>
     /// <returns>The ticks, or the size of the first label that does not fit.</returns>
-    private (List<Tick> Ticks, PixelSize? TooLarge) GenerateTicks(in CoordinateRange range, ITimeUnit unit, int increment, PixelSize tickLabelBounds, Paint paint, LabelStyle labelStyle)
+    private GeneratedTicks GenerateTicks(in CoordinateRange range, ITimeUnit unit, int increment, PixelSize tickLabelBounds, Paint paint, LabelStyle labelStyle)
     {
         const int MaximumTicks = 1_000;
         var rangeMin = NumericConversion.ToDateTime(range.Min);
@@ -178,7 +184,7 @@ public class DateTimeAutomatic : IDateTimeTickGenerator
         // Starting on a larger unit keeps the ticks on the same dates while the axis moves.
         var start = unit.Next(GetLargerTimeUnit(unit).Snap(rangeMin), -increment);
         List<Tick> ticks = [];
-        for (DateTime? next = start; next is { } date && date <= rangeMax && ticks.Count < MaximumTicks; next = unit.Advance(date, increment))
+        for (DateTimeOffset? next = start; next is { } date && date <= rangeMax && ticks.Count < MaximumTicks; next = unit.Advance(date, increment))
         {
             // A range outside the calendar is moved to its closest date, which is not in view.
             var position = NumericConversion.ToNumber(date);
@@ -188,18 +194,18 @@ public class DateTimeAutomatic : IDateTimeTickGenerator
             }
 
             var tickLabel = LabelFormatter is null
-                ? date.ToString(unit.GetDateTimeFormatString())
+                ? DateLabels.Format(date, unit.GetDateTimeFormatString())
                 : LabelFormatter(date);
 
             var tickLabelSize = labelStyle.Measure(tickLabel, paint).Size;
             if (!tickLabelBounds.Contains(tickLabelSize))
             {
-                return (ticks, tickLabelSize);
+                return new(ticks, tickLabelSize);
             }
 
             ticks.Add(new(position, tickLabel, isMajor: true));
         }
 
-        return (ticks, null);
+        return new(ticks, null);
     }
 }

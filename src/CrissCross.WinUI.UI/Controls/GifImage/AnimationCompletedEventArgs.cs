@@ -10,10 +10,12 @@ namespace CrissCross.WinUI.UI.Controls;
 
 /// <summary>Reports that GIF playback reached its repeat limit.</summary>
 /// <param name="source">The image or brush that shows the animation.</param>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public class AnimationCompletedEventArgs(object source) : AnimationEventArgs(source)
+[DebuggerDisplay("Source: {Source}")]
+public class AnimationCompletedEventArgs(object source) : EventArgs, IAnimationEventArgs
 {
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <inheritdoc/>
+    public object Source { get; } = source;
+
+    /// <inheritdoc/>
+    public bool Handled { get; set; }
 }

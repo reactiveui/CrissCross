@@ -5,11 +5,18 @@
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <DefineConstants>$(DefineConstants);CRISSCROSS_AVALONIA</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\Shared\Common\RuleCommand.cs;..\Shared\Common\AlwaysAvailableCommand*Tests.cs;..\Shared\Common\CommandExecution*Tests.cs;..\Shared\Common\StateCommand*Tests.cs;..\Shared\Common\EnumText*Tests.cs;..\Shared\Common\PagingRules*Tests.cs" LinkBase="Shared" />
+    <Compile Include="..\Shared\Common\QuerySnapshots*Tests.cs;..\Shared\Common\DateRangePresets*Tests.cs;..\Shared\Common\StepTransitions*Tests.cs;..\Shared\Common\RatingScale*Tests.cs;..\Shared\Common\BreadcrumbTrail*Tests.cs;..\Shared\Common\ProgressArc*Tests.cs;..\Shared\Common\ListContents*Tests.cs;..\Shared\Common\BoundedQueue*Tests.cs;..\Shared\Common\ColorConversions*Tests.cs;..\Shared\Common\DepthGuard*Tests.cs;..\Shared\Common\IPAddressJsonConverter*Tests.cs;..\Shared\Common\SettingsFile*Tests.cs" LinkBase="Shared" />
+    <Compile Include="..\Shared\Common\ScrollRules*Tests.cs;..\Shared\Common\TreeGridGroups*Tests.cs;..\Shared\Common\NumberText*Tests.cs;..\Shared\Common\ApplicationFolder*Tests.cs;..\Shared\Common\ApplicationFile*Tests.cs;..\Shared\Common\BbCodeImageAttributes*Tests.cs;..\Shared\Common\BbCodeTags*Tests.cs;..\Shared\Common\GaugeText*Tests.cs;..\Shared\Common\AppBarPresses*Tests.cs;..\Shared\Common\ThemeChoices*Tests.cs;..\Shared\Common\PickerTimes*Tests.cs;..\Shared\Common\NumberLimits*Tests.cs;..\Shared\Common\ControlDefaults*Tests.cs;..\Shared\Common\NumberEntry*Tests.cs;..\Shared\Common\PercentChange*Tests.cs;..\Shared\Common\SnackbarQueue*Tests.cs;..\Shared\Common\TextBoxRules*Tests.cs;..\Shared\Common\NavigationSuggestions*Tests.cs;..\Shared\Common\ProcessValueSnapshots*Tests.cs;..\Shared\Common\SuggestionFilter*Tests.cs;..\Shared\Common\InitialsGeneratorExtensions*.cs" LinkBase="Shared" />
+    <Compile Include="..\Shared\Gauges\*.cs" LinkBase="Shared" />
+    <Compile Include="..\Shared\Controls\BbCodeParserPropertyTests.cs" LinkBase="Shared" />
     <!-- The gallery is built on the packages without System.Reactive. -->
     <Compile Include="..\CrissCross.Avalonia.UI.Tests\*.cs" Exclude="..\CrissCross.Avalonia.UI.Tests\*Gallery*.cs" Link="%(Filename)%(Extension)" />
     <None Include="..\..\examples\CrissCross.Avalonia.UI.Gallery\Fixtures\WordNativeSample.docx" Link="Fixtures\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <AvaloniaResource Include="..\CrissCross.Avalonia.UI.Tests\Assets\pixel.png" Link="Assets\pixel.png" />
     <ProjectReference Include="..\..\CrissCross.Avalonia.Reactive\CrissCross.Avalonia.Reactive.csproj" />
     <ProjectReference Include="..\..\CrissCross.Avalonia.UI.Reactive\CrissCross.Avalonia.UI.Reactive.csproj" />
     <PackageReference Include="Avalonia.Fonts.Inter" />
@@ -26,4 +33,13 @@
     <Using Include="TUnit.Assertions" />
     <Using Include="TUnit.Assertions.Extensions" />
   </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\Drawn\*.cs" LinkBase="Drawn" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\CrissCross.Avalonia.UI\Automation\Windows\INative*.cs" Link="NativeDeclarations\%(Filename).txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
+

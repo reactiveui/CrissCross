@@ -7,14 +7,6 @@ namespace CrissCross.Plot.TickGenerators.TimeUnits;
 
 /// <summary>Represents a month time unit.</summary>
 [System.Diagnostics.DebuggerDisplay("Month: {Divisors}")]
-[System.Diagnostics.CodeAnalysis.SuppressMessage(
-    "StyleSharp",
-    "SST2016",
-    Justification = "This implementation must retain DateTime signatures defined by the public ITimeUnit API.")]
-[System.Diagnostics.CodeAnalysis.SuppressMessage(
-    "StyleSharp",
-    "SST2309",
-    Justification = "The default increment is part of the public ITimeUnit API contract.")]
 public class Month : ITimeUnit
 {
     /// <inheritdoc/>
@@ -24,7 +16,7 @@ public class Month : ITimeUnit
     public TimeSpan MinSize => TimeSpan.FromDays(TimeUnitConstants.ApproximateDaysPerMonth);
 
     /// <inheritdoc/>
-    public DateTime Snap(DateTime dateTime) => new(dateTime.Year, dateTime.Month, 1, 0, 0, 0, DateTimeKind.Unspecified);
+    public DateTimeOffset Snap(DateTimeOffset dateTime) => new(dateTime.Year, dateTime.Month, 1, 0, 0, 0, dateTime.Offset);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -32,5 +24,5 @@ public class Month : ITimeUnit
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public DateTime Next(DateTime dateTime, int increment = 1) => dateTime.AddMonths(increment);
+    public DateTimeOffset Next(DateTimeOffset dateTime, int increment) => dateTime.AddMonths(increment);
 }

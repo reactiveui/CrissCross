@@ -30,6 +30,9 @@ public static class ItemCommand
         typeof(ItemCommand),
         new(null, OnCommandNameChanged));
 
+    /// <summary>The handler that connects a button when it loads.</summary>
+    private static readonly RoutedEventHandler ButtonLoaded = OnButtonLoaded;
+
     /// <summary>Reads the command name of a button.</summary>
     /// <param name="button">The button to read.</param>
     /// <returns>The name of the command property, or <see langword="null"/> when none is set.</returns>
@@ -58,14 +61,14 @@ public static class ItemCommand
             return;
         }
 
-        button.Loaded -= OnButtonLoaded;
+        button.Loaded -= ButtonLoaded;
         if (e.NewValue is not string)
         {
             button.ClearValue(ButtonBase.CommandProperty);
             return;
         }
 
-        button.Loaded += OnButtonLoaded;
+        button.Loaded += ButtonLoaded;
         Connect(button);
     }
 
@@ -79,12 +82,8 @@ public static class ItemCommand
     /// <param name="button">The button to bind.</param>
     private static void Connect(ButtonBase button)
     {
-        var name = GetCommandName(button);
-        if (name is null)
-        {
-            return;
-        }
-
+        // A button listens for Loaded and reaches this only while it has a name.
+        var name = GetCommandName(button)!;
         for (var parent = VisualTreeHelper.GetParent(button); parent is not null; parent = VisualTreeHelper.GetParent(parent))
         {
             if (parent is not IItemCommandSource source || !source.HasItemCommand(name))

@@ -98,14 +98,11 @@ public class WebView2Wpf : ContentControl, IWebView2
     /// <summary>Stores the web browser.</summary>
     private readonly WebView2 _webBrowser;
 
-    /// <summary>Holds the child window host that shows WPF content over the browser.</summary>
-    private WindowHost<Window>? _windowHost;
+    /// <summary>The overlay over the browser and the window it waits for.</summary>
+    private BrowserOverlayState _state;
 
     /// <summary>Records whether disposal has started so cleanup runs only once.</summary>
     private int _disposedValue;
-
-    /// <summary>Holds the containing window so overlay setup can wait for that window to load.</summary>
-    private Window? _parentWindow;
 
     /// <summary>Initializes static members of the <see cref="WebView2Wpf"/> class.</summary>
     static WebView2Wpf()
@@ -127,7 +124,15 @@ public class WebView2Wpf : ContentControl, IWebView2
     }
 
     /// <summary>Initializes a new instance of the <see cref="WebView2Wpf"/> class.</summary>
-    public WebView2Wpf() => _webBrowser = new() { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+    public WebView2Wpf()
+    {
+        _webBrowser = new() { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+
+        // The browser changes these itself, so copy them back to keep this control's properties and bindings current.
+        _webBrowser.SourceChanged += (_, _) => SetCurrentValue(SourceProperty, _webBrowser.Source);
+        _webBrowser.ZoomFactorChanged += (_, _) => SetCurrentValue(ZoomFactorProperty, _webBrowser.ZoomFactor);
+        _webBrowser.CoreWebView2InitializationCompleted += OnBrowserInitialized;
+    }
 
     /// <summary>Occurs when [content loading].</summary>
     public event EventHandler<CoreWebView2ContentLoadingEventArgs> ContentLoading
@@ -343,15 +348,6 @@ public class WebView2Wpf : ContentControl, IWebView2
         set => SetValue(AutoDisposeProperty, value);
     }
 
-    /// <summary>Gets a value indicating whether the overlay window host is loaded.</summary>
-    internal bool IsOverlayHostLoaded => _windowHost is not null;
-
-    /// <summary>Gets a value indicating whether the parent window reference is assigned.</summary>
-    internal bool IsParentWindowAssigned => _parentWindow is not null;
-
-    /// <summary>Gets a value indicating whether this instance has been disposed.</summary>
-    internal bool IsDisposed => Volatile.Read(ref _disposedValue) != 0;
-
     /// <summary>Releases managed and unmanaged resources.</summary>
     public void Dispose()
     {
@@ -402,7 +398,7 @@ public class WebView2Wpf : ContentControl, IWebView2
     ///     If CoreWebView2 hasn't been initialized yet then does nothing.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void GoBack() => _webBrowser?.GoBack();
+    public void GoBack() => _webBrowser.GoBack();
 
     /// <summary>
     /// Navigates the WebView to the next page in the navigation history. Equivalent
@@ -411,7 +407,7 @@ public class WebView2Wpf : ContentControl, IWebView2
     ///     If CoreWebView2 hasn't been initialized yet then does nothing.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void GoForward() => _webBrowser?.GoForward();
+    public void GoForward() => _webBrowser.GoForward();
 
     /// <summary>
     /// Initiates a navigation to htmlContent as source HTML of a new document. Equivalent
@@ -420,14 +416,14 @@ public class WebView2Wpf : ContentControl, IWebView2
     /// </summary>
     /// <param name="htmlContent">Content of the HTML.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void NavigateToString(string htmlContent) => _webBrowser?.NavigateToString(htmlContent);
+    public void NavigateToString(string htmlContent) => _webBrowser.NavigateToString(htmlContent);
 
     /// <summary>
     /// Reloads the current page. Equivalent to calling Microsoft.Web.WebView2.Core.CoreWebView2.Reload
     ///     on Microsoft.Web.WebView2.Wpf.WebView2.CoreWebView2.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Reload() => _webBrowser?.Reload();
+    public void Reload() => _webBrowser.Reload();
 
     /// <summary>
     /// Stops all navigations and pending resource fetches. Equivalent to calling
@@ -435,7 +431,7 @@ public class WebView2Wpf : ContentControl, IWebView2
     ///     on Microsoft.Web.WebView2.Wpf.WebView2.CoreWebView2.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Stop() => _webBrowser?.Stop();
+    public void Stop() => _webBrowser.Stop();
 
     /// <summary>
     /// Raises the <see cref="E:System.Windows.FrameworkElement.Initialized" /> event. This method is invoked whenever
@@ -445,11 +441,16 @@ public class WebView2Wpf : ContentControl, IWebView2
     protected override void OnInitialized(EventArgs e)
     {
         base.OnInitialized(e);
-        _parentWindow = Window.GetWindow(this);
-
-        if (_parentWindow?.IsLoaded == false)
+        if (Volatile.Read(ref _disposedValue) != 0)
         {
-            _parentWindow.Loaded += ParentWindow_Loaded;
+            return;
+        }
+
+        _state = _state with { ParentWindow = Window.GetWindow(this) };
+
+        if (_state.ParentWindow?.IsLoaded == false)
+        {
+            _state.ParentWindow.Loaded += ParentWindow_Loaded;
             return;
         }
 
@@ -462,27 +463,23 @@ public class WebView2Wpf : ContentControl, IWebView2
     /// </param>
     protected virtual void Dispose(bool disposing)
     {
-        if (Interlocked.Exchange(ref _disposedValue, 1) != 0)
+        // A call without managed resources must leave the flag free for a later Dispose().
+        if (!disposing || Interlocked.Exchange(ref _disposedValue, 1) != 0)
         {
             return;
         }
 
-        if (!disposing)
+        if (_state.ParentWindow is not null)
         {
-            return;
-        }
-
-        if (_parentWindow is not null)
-        {
-            _parentWindow.Loaded -= ParentWindow_Loaded;
+            _state.ParentWindow.Loaded -= ParentWindow_Loaded;
         }
 
         _webBrowser.Unloaded -= OnWebBrowserUnloaded;
         _webBrowser.Dispose();
-        _windowHost?.Close();
-        _windowHost?.Dispose();
-        _windowHost = null;
-        _parentWindow = null;
+        _state.WindowHost?.Close();
+        _state.WindowHost?.Dispose();
+        _state = _state with { WindowHost = null };
+        _state = _state with { ParentWindow = null };
     }
 
     /// <summary>Copies the new background color to the browser.</summary>
@@ -490,60 +487,32 @@ public class WebView2Wpf : ContentControl, IWebView2
     /// <param name="args">The dependency property changed event arguments.</param>
     private static void DefaultBackgroundColorPropertyChanged(
         DependencyObject dependencyObject,
-        DependencyPropertyChangedEventArgs args)
-    {
-        if (dependencyObject is not WebView2Wpf browser || args.NewValue is not System.Drawing.Color color)
-        {
-            return;
-        }
-
-        browser._webBrowser.DefaultBackgroundColor = color;
-    }
+        DependencyPropertyChangedEventArgs args) =>
+        ((WebView2Wpf)dependencyObject)._webBrowser.DefaultBackgroundColor = (System.Drawing.Color)args.NewValue;
 
     /// <summary>Copies the new zoom factor to the browser.</summary>
     /// <param name="dependencyObject">The dependency object.</param>
     /// <param name="args">The dependency property changed event arguments.</param>
     private static void ZoomFactorPropertyChanged(
         DependencyObject dependencyObject,
-        DependencyPropertyChangedEventArgs args)
-    {
-        if (dependencyObject is not WebView2Wpf browser || args.NewValue is not double zoom)
-        {
-            return;
-        }
-
-        browser._webBrowser.ZoomFactor = zoom;
-    }
+        DependencyPropertyChangedEventArgs args) =>
+        ((WebView2Wpf)dependencyObject)._webBrowser.ZoomFactor = (double)args.NewValue;
 
     /// <summary>Updates whether the browser accepts items dragged from outside it.</summary>
     /// <param name="dependencyObject">The dependency object.</param>
     /// <param name="args">The dependency property changed event arguments.</param>
     private static void AllowExternalDropPropertyChanged(
         DependencyObject dependencyObject,
-        DependencyPropertyChangedEventArgs args)
-    {
-        if (dependencyObject is not WebView2Wpf browser || args.NewValue is not bool allowDrop)
-        {
-            return;
-        }
-
-        browser._webBrowser.AllowExternalDrop = allowDrop;
-    }
+        DependencyPropertyChangedEventArgs args) =>
+        ((WebView2Wpf)dependencyObject)._webBrowser.AllowExternalDrop = (bool)args.NewValue;
 
     /// <summary>Copies the new design-time foreground color to the browser.</summary>
     /// <param name="dependencyObject">The dependency object.</param>
     /// <param name="args">The dependency property changed event arguments.</param>
     private static void DesignModeForegroundColorChanged(
         DependencyObject dependencyObject,
-        DependencyPropertyChangedEventArgs args)
-    {
-        if (dependencyObject is not WebView2Wpf browser || args.NewValue is not System.Drawing.Color color)
-        {
-            return;
-        }
-
-        browser._webBrowser.DesignModeForegroundColor = color;
-    }
+        DependencyPropertyChangedEventArgs args) =>
+        ((WebView2Wpf)dependencyObject)._webBrowser.DesignModeForegroundColor = (System.Drawing.Color)args.NewValue;
 
     /// <summary>Copies non-null WebView2 creation settings to the browser.</summary>
     /// <param name="dependencyObject">The dependency object.</param>
@@ -582,35 +551,56 @@ public class WebView2Wpf : ContentControl, IWebView2
     /// <param name="args">The dependency property changed event arguments.</param>
     private static void ContentChanged(DependencyObject dependencyObject, DependencyPropertyChangedEventArgs args)
     {
-        if (dependencyObject is not WebView2Wpf browser || browser._windowHost?.Window is null)
+        if (dependencyObject is not WebView2Wpf { _state.WindowHost: { } host })
         {
             return;
         }
 
-        browser._windowHost.Window.Content = args.NewValue;
+        host.Window.Content = args.NewValue;
     }
 
     /// <summary>Adds or removes the unload handler that disposes the browser and overlay.</summary>
     /// <param name="dependencyObject">The dependency object.</param>
     /// <param name="args">The dependency property changed event arguments.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void AutoDisposePropertyChanged(
         DependencyObject dependencyObject,
-        DependencyPropertyChangedEventArgs args)
-    {
-        if (dependencyObject is not WebView2Wpf browser)
-        {
-            return;
-        }
+        DependencyPropertyChangedEventArgs args) =>
+        ((WebView2Wpf)dependencyObject).UpdateAutoDispose((bool)args.NewValue);
 
-        // Always ensure previous subscription is removed before (re)adding.
-        browser._webBrowser.Unloaded -= browser.OnWebBrowserUnloaded;
-        var autoDispose = args.NewValue is bool value ? value : browser.AutoDispose;
+    /// <summary>Leaves at most one unload handler attached, and none when automatic disposal is off.</summary>
+    /// <param name="autoDispose">Whether to dispose when the browser unloads.</param>
+    private void UpdateAutoDispose(bool autoDispose)
+    {
+        _webBrowser.Unloaded -= OnWebBrowserUnloaded;
         if (!autoDispose)
         {
             return;
         }
 
-        browser._webBrowser.Unloaded += browser.OnWebBrowserUnloaded;
+        _webBrowser.Unloaded += OnWebBrowserUnloaded;
+    }
+
+    /// <summary>Follows the browser's history once its core exists.</summary>
+    /// <param name="sender">The event sender.</param>
+    /// <param name="e">The initialization result.</param>
+    private void OnBrowserInitialized(object? sender, CoreWebView2InitializationCompletedEventArgs e)
+    {
+        if (!e.IsSuccess)
+        {
+            return;
+        }
+
+        _webBrowser.CoreWebView2.HistoryChanged += OnHistoryChanged;
+    }
+
+    /// <summary>Publishes whether the browser can move through its history.</summary>
+    /// <param name="sender">The event sender.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnHistoryChanged(object? sender, object e)
+    {
+        SetValue(CanGoBackPropertyKey, _webBrowser.CoreWebView2.CanGoBack);
+        SetValue(CanGoForwardPropertyKey, _webBrowser.CoreWebView2.CanGoForward);
     }
 
     /// <summary>Creates the overlay after the parent window loads.</summary>
@@ -618,22 +608,23 @@ public class WebView2Wpf : ContentControl, IWebView2
     /// <param name="e">The routed event arguments.</param>
     private void ParentWindow_Loaded(object? sender, RoutedEventArgs e)
     {
-        _parentWindow!.Loaded -= ParentWindow_Loaded;
+        _state.ParentWindow!.Loaded -= ParentWindow_Loaded;
         LoadHostedContent();
     }
 
     /// <summary>Creates the child window and places it over the browser to display the control's content.</summary>
     private void LoadHostedContent()
     {
-        _windowHost = new(Name);
-        _windowHost.Window.HorizontalAlignment = HorizontalAlignment;
-        _windowHost.Window.VerticalAlignment = VerticalAlignment;
-        _windowHost.Window.Content = Content;
+        WindowHost<Window> windowHost = new(Name);
+        _state = _state with { WindowHost = windowHost };
+        windowHost.Window.HorizontalAlignment = HorizontalAlignment;
+        windowHost.Window.VerticalAlignment = VerticalAlignment;
+        windowHost.Window.Content = Content;
         var layoutRoot = new Grid();
         _ = layoutRoot.Children.Add(_webBrowser);
-        _ = layoutRoot.Children.Add(_windowHost);
+        _ = layoutRoot.Children.Add(windowHost);
         base.Content = layoutRoot;
-        AutoDisposePropertyChanged(this, new(AutoDisposeProperty, null, null));
+        UpdateAutoDispose(AutoDispose);
     }
 
     /// <summary>Disposes this control when the underlying browser unloads.</summary>

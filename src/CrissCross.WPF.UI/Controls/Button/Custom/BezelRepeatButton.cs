@@ -2,16 +2,39 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Windows.Input;
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
 #else
 namespace CrissCross.WPF.UI.Controls;
 #endif
 
-/// <summary>Represents GenericRepeatButton.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public class BezelRepeatButton : CommonRepeatButtonBase
+/// <summary>A repeat button with a raised border of two layers and a glare highlight.</summary>
+[DebuggerDisplay("{ToString(),nq}")]
+public partial class BezelRepeatButton : System.Windows.Controls.Primitives.RepeatButton, ILayeredButton
 {
+    /// <summary>Property for <see cref="CornerRadius1"/>.</summary>
+    public static readonly DependencyProperty CornerRadius1Property = LayeredButtonProperties.CornerRadius1Property.AddOwner(typeof(BezelRepeatButton));
+
+    /// <summary>Property for <see cref="CornerRadius2"/>.</summary>
+    public static readonly DependencyProperty CornerRadius2Property = LayeredButtonProperties.CornerRadius2Property.AddOwner(typeof(BezelRepeatButton));
+
+    /// <summary>Property for <see cref="FocusBorderThickness"/>.</summary>
+    public static readonly DependencyProperty FocusBorderThicknessProperty = LayeredButtonProperties.FocusBorderThicknessProperty.AddOwner(typeof(BezelRepeatButton));
+
+    /// <summary>Property for <see cref="FocusBrush"/>.</summary>
+    public static readonly DependencyProperty FocusBrushProperty = LayeredButtonProperties.FocusBrushProperty.AddOwner(typeof(BezelRepeatButton));
+
+    /// <summary>Property for <see cref="GlareBrush"/>.</summary>
+    public static readonly DependencyProperty GlareBrushProperty = LayeredButtonProperties.GlareBrushProperty.AddOwner(typeof(BezelRepeatButton));
+
+    /// <summary>Property for <see cref="MinorBorderBrush1"/>.</summary>
+    public static readonly DependencyProperty MinorBorderBrush1Property = LayeredButtonProperties.MinorBorderBrush1Property.AddOwner(typeof(BezelRepeatButton));
+
+    /// <summary>Property for <see cref="MinorBorderThickness1"/>.</summary>
+    public static readonly DependencyProperty MinorBorderThickness1Property = LayeredButtonProperties.MinorBorderThickness1Property.AddOwner(typeof(BezelRepeatButton));
+
     /// <summary>The glare opacity mask property.</summary>
     public static readonly DependencyProperty GlareOpacityMaskProperty = DependencyProperty.Register(
         nameof(GlareOpacityMask),
@@ -28,29 +51,8 @@ public class BezelRepeatButton : CommonRepeatButtonBase
 
     /// <summary>Initializes a new instance of the <see cref="BezelRepeatButton"/> class.</summary>
     public BezelRepeatButton()
-        : base(typeof(BezelRepeatButton).FullName!) { }
-
-    /// <summary>Gets or sets the glare opacity mask.</summary>
-    /// <value>
-    /// The glare opacity mask.
-    /// </value>
-    public Brush GlareOpacityMask
     {
-        get => (Brush)GetValue(GlareOpacityMaskProperty);
-        set => SetValue(GlareOpacityMaskProperty, value);
+        IsEnabledChanged += LayeredButtonOutline.OnIsEnabledChanged;
+        Loaded += LayeredButtonOutline.OnLoaded;
     }
-
-    /// <summary>Gets or sets the pressed brush.</summary>
-    /// <value>
-    /// The pressed brush.
-    /// </value>
-    public Brush PressedBrush
-    {
-        get => (Brush)GetValue(PressedBrushProperty);
-        set => SetValue(PressedBrushProperty, value);
-    }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

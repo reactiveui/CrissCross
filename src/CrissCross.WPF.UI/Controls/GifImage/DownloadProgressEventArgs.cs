@@ -15,7 +15,7 @@ namespace CrissCross.WPF.UI.Controls;
 /// Initializes a new instance of the <see cref="DownloadProgressEventArgs"/> class.
 /// </remarks>
 /// <seealso cref="System.Windows.RoutedEventArgs" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class DownloadProgressEventArgs(object source, int progress) : RoutedEventArgs(AnimationBehavior.DownloadProgressEvent, source)
 {
     /// <summary>Gets or sets the progress.</summary>
@@ -23,8 +23,4 @@ public class DownloadProgressEventArgs(object source, int progress) : RoutedEven
     /// The progress.
     /// </value>
     public int Progress { get; set; } = progress;
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

@@ -11,7 +11,7 @@ namespace CrissCross.WPF.UI.Controls;
 /// <summary>Represents a header for a group of menu items in a NavigationMenu.</summary>
 [ToolboxItem(true)]
 [System.Drawing.ToolboxBitmap(typeof(NavigationViewItemHeader), "NavigationViewItemHeader.bmp")]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class NavigationViewItemHeader : System.Windows.Controls.Control
 {
     /// <summary>Property for <see cref="Text"/>.</summary>
@@ -24,7 +24,7 @@ public class NavigationViewItemHeader : System.Windows.Controls.Control
     /// <summary>Property for <see cref="Icon"/>.</summary>
     public static readonly DependencyProperty IconProperty = DependencyProperty.Register(
         nameof(Icon),
-        typeof(IconElement),
+        typeof(IIconElement),
         typeof(NavigationViewItemHeader),
         new(null));
 
@@ -42,13 +42,9 @@ public class NavigationViewItemHeader : System.Windows.Controls.Control
     /// </value>
     [Bindable(true)]
     [Category("Appearance")]
-    public IconElement? Icon
+    public IIconElement? Icon
     {
-        get => (IconElement)GetValue(IconProperty);
+        get => (IIconElement)GetValue(IconProperty);
         set => SetValue(IconProperty, value);
     }
-
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
 }

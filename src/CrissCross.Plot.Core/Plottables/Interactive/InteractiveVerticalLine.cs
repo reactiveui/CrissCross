@@ -1,13 +1,12 @@
 // Copyright (c) ReactiveUI and Contributors. All rights reserved.
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
-using System.Runtime.CompilerServices;
 
 namespace CrissCross.Plot.Plottables.Interactive;
 
 /// <summary>Renders a vertical line with an interactive handle and label.</summary>
 [System.Diagnostics.DebuggerDisplay("InteractiveVerticalLine: {IsVisible}")]
-public class InteractiveVerticalLine : LabelStyleProperties, IPlottable, IRenderLast, IHasInteractiveHandles, IHasLine, IHasLegendText
+public partial class InteractiveVerticalLine : IHasLabel, IPlottable, IRenderLast, IHasInteractiveHandles, IHasLine, IHasLegendText
 {
     /// <summary>Gets or sets whether the line is visible.</summary>
     public bool IsVisible { get; set; } = true;
@@ -31,7 +30,7 @@ public class InteractiveVerticalLine : LabelStyleProperties, IPlottable, IRender
     public double X { get; set; }
 
     /// <summary>Gets or sets the label style used by this line.</summary>
-    public override LabelStyle LabelStyle { get; set; } = new() { ForeColor = Colors.White, Bold = true, Padding = Constants.LabelPadding };
+    public virtual LabelStyle LabelStyle { get; set; } = new() { ForeColor = Colors.White, Bold = true, Padding = Constants.LabelPadding };
 
     /// <summary>Gets or sets the line width.</summary>
     public float LineWidth { get => LineStyle.Width; set => LineStyle.Width = value; }
@@ -47,11 +46,6 @@ public class InteractiveVerticalLine : LabelStyleProperties, IPlottable, IRender
 
     /// <summary>Gets or sets the line label text.</summary>
     public string Text { get => LabelStyle.Text; set => LabelStyle.Text = value; }
-
-    /// <summary>Gets the axis limits occupied by the line.</summary>
-    /// <returns>The horizontal limits at the line's x-coordinate.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public AxisLimits GetAxisLimits() => AxisLimits.HorizontalOnly(X, X);
 
     /// <summary>Gets an interactive handle when the specified rectangle contains the line.</summary>
     /// <param name="rect">The coordinate rectangle to test.</param>

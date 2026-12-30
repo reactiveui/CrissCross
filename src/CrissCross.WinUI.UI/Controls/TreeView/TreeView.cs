@@ -9,8 +9,8 @@ namespace CrissCross.WinUI.UI.Controls;
 #endif
 
 /// <summary>Shows a hierarchy of items and reports the selected <see cref="ReactiveTreeItem"/>.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class TreeView : Microsoft.UI.Xaml.Controls.TreeView
+[DebuggerDisplay("{GetType().Name,nq}, {SelectedItem,nq}")]
+public partial class TreeView : Microsoft.UI.Xaml.Controls.TreeView, IReactiveTreeSelection
 {
     /// <summary>Identifies the <see cref="SelectedItem"/> dependency property.</summary>
     public static new readonly DependencyProperty SelectedItemProperty = DependencyProperty.Register(
@@ -19,11 +19,19 @@ public partial class TreeView : Microsoft.UI.Xaml.Controls.TreeView
         typeof(TreeView),
         new(null, OnSelectedItemPropertyChanged));
 
+    /// <summary>Whether the tree is passing its selection on to the WinUI tree.</summary>
+    private bool _isPushingSelection;
+
     /// <summary>Initializes a new instance of the <see cref="TreeView"/> class.</summary>
     public TreeView()
     {
-        DefaultStyleKey = typeof(TreeView);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(TreeView));
         SelectionChanged += OnSelectionChanged;
+
+        if (DerivedControlStyles.IsSubclass(GetType(), typeof(TreeView)))
+        {
+            Loading += static (sender, _) => DerivedControlStyles.Apply(sender, typeof(TreeView));
+        }
     }
 
     /// <summary>Gets or sets the currently selected item in the tree.</summary>
@@ -37,33 +45,15 @@ public partial class TreeView : Microsoft.UI.Xaml.Controls.TreeView
         set => SetValue(SelectedItemProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => $"{GetType().Name}, {SelectedItem}";
-
     /// <summary>Selects the new item in the tree and updates the state of both items.</summary>
     /// <param name="d">The tree whose selection changed.</param>
     /// <param name="e">The old and new items.</param>
     private static void OnSelectedItemPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        var tree = (Microsoft.UI.Xaml.Controls.TreeView)d;
-        if (e.OldValue is ReactiveTreeItem oldItem)
-        {
-            oldItem.IsSelected = false;
-        }
+        var tree = (TreeView)d;
 
-        if (e.NewValue is ReactiveTreeItem newItem)
-        {
-            newItem.ExpandAncestors();
-            newItem.IsSelected = true;
-        }
-
-        if (ReferenceEquals(tree.SelectedItem, e.NewValue))
-        {
-            return;
-        }
-
-        tree.SelectedItem = e.NewValue;
+        // The WinUI tree clears its selection before it selects the new item, and reports the empty selection as a change.
+        TreeSelection.Apply(tree, e.OldValue, e.NewValue, ref tree._isPushingSelection);
     }
 
     /// <summary>Takes over the item that the user selected.</summary>
@@ -71,5 +61,13 @@ public partial class TreeView : Microsoft.UI.Xaml.Controls.TreeView
     /// <param name="args">The added and removed items.</param>
     private void OnSelectionChanged(
         Microsoft.UI.Xaml.Controls.TreeView sender,
-        Microsoft.UI.Xaml.Controls.TreeViewSelectionChangedEventArgs args) => SelectedItem = sender.SelectedItem as ReactiveTreeItem;
+        Microsoft.UI.Xaml.Controls.TreeViewSelectionChangedEventArgs args)
+    {
+        if (_isPushingSelection)
+        {
+            return;
+        }
+
+        SelectedItem = sender.SelectedItem as ReactiveTreeItem;
+    }
 }

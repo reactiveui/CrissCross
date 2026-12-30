@@ -49,19 +49,19 @@ public partial class NavigationViewContentPresenter : Frame
     /// <summary>The state in which the page gets the size of the frame.</summary>
     private const string ScrollDisabledState = "ScrollDisabled";
 
-    /// <summary>The page that a native navigation replaces.</summary>
-    private object? _previousContent;
+    /// <summary>The values that change.</summary>
+    private NavigationViewContentPresenterState _state;
 
     /// <summary>Initializes a new instance of the <see cref="NavigationViewContentPresenter"/> class.</summary>
     public NavigationViewContentPresenter()
     {
-        DefaultStyleKey = typeof(NavigationViewContentPresenter);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(NavigationViewContentPresenter));
 
         // The parent view keeps the journal, so the frame only reports what a direct call to it opened.
         Navigating += static (sender, _) =>
         {
             var self = (NavigationViewContentPresenter)sender;
-            self._previousContent = self.Content;
+            self._state = self._state with { PreviousContent = self.Content };
         };
         Navigated += static (sender, e) => ((NavigationViewContentPresenter)sender).OnFrameNavigated(e.Content);
 
@@ -138,6 +138,19 @@ public partial class NavigationViewContentPresenter : Frame
         return content;
     }
 
+    /// <summary>Handles a page that was opened by its type on the frame itself.</summary>
+    /// <param name="content">The new page.</param>
+    internal void OnFrameNavigated(object content)
+    {
+        var previousContent = _state.PreviousContent;
+        _state = _state with { PreviousContent = null };
+        BackStack.Clear();
+
+        Notify(content, static target => target.OnNavigatedTo());
+        Notify(previousContent, static target => target.OnNavigatedFrom());
+        OnNavigated(new() { Page = content });
+    }
+
     /// <summary>Selects the scroll state of a new template.</summary>
     protected override void OnApplyTemplate()
     {
@@ -165,7 +178,9 @@ public partial class NavigationViewContentPresenter : Frame
     protected virtual void OnNavigated(NavigatedEventArgs eventArgs)
     {
         ArgumentExceptionHelper.ThrowIfNull(eventArgs);
-        ApplyTransitionEffectToNavigatedPage(eventArgs.Page);
+
+        // The provider skips durations too short to show and content that is not an element.
+        _ = TransitionAnimationProvider.ApplyTransition(eventArgs.Page, Transition, TransitionDuration);
         IsDynamicScrollViewerEnabled = CanScroll(eventArgs.Page);
         PageNavigated?.Invoke(this, eventArgs);
     }
@@ -210,35 +225,6 @@ public partial class NavigationViewContentPresenter : Frame
         {
             notify(awareContext);
         }
-    }
-
-    /// <summary>Handles a page that was opened by its type on the frame itself.</summary>
-    /// <param name="content">The new page.</param>
-    private void OnFrameNavigated(object? content)
-    {
-        var previousContent = _previousContent;
-        _previousContent = null;
-        BackStack.Clear();
-        if (content is null)
-        {
-            return;
-        }
-
-        Notify(content, static target => target.OnNavigatedTo());
-        Notify(previousContent, static target => target.OnNavigatedFrom());
-        OnNavigated(new() { Page = content });
-    }
-
-    /// <summary>Starts the configured transition if the new page exists and the duration is at least one millisecond.</summary>
-    /// <param name="content">The page to animate, or null to skip the transition.</param>
-    private void ApplyTransitionEffectToNavigatedPage(object? content)
-    {
-        if (content is null || TransitionDuration < 1)
-        {
-            return;
-        }
-
-        _ = TransitionAnimationProvider.ApplyTransition(content, Transition, TransitionDuration);
     }
 
     /// <summary>Lets the page scroll or gives it the size of the frame.</summary>

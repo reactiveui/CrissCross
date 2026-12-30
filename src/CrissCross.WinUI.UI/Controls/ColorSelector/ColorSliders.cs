@@ -19,9 +19,31 @@ namespace CrissCross.WinUI.UI;
 [TemplateVisualState(Name = HslState, GroupName = "ColorModelStates")]
 [TemplateVisualState(Name = AlphaVisibleState, GroupName = "AlphaStates")]
 [TemplateVisualState(Name = AlphaHiddenState, GroupName = "AlphaStates")]
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class ColorSliders : PickerControlBase
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
+[Microsoft.UI.Xaml.Data.Bindable]
+public partial class ColorSliders : Control, IColorPickerHost
 {
+    /// <summary>Property for <see cref="ColorState"/>.</summary>
+    public static readonly DependencyProperty ColorStateProperty = DependencyProperty.Register(
+        nameof(ColorState),
+        typeof(ColorState),
+        typeof(ColorSliders),
+        ColorPickers.ColorStateMetadata());
+
+    /// <summary>Property for <see cref="SelectedColor"/>.</summary>
+    public static readonly DependencyProperty SelectedColorProperty = DependencyProperty.Register(
+        nameof(SelectedColor),
+        typeof(Color),
+        typeof(ColorSliders),
+        ColorPickers.SelectedColorMetadata());
+
+    /// <summary>Property for <see cref="Color"/>.</summary>
+    public static readonly DependencyProperty ColorProperty = DependencyProperty.Register(
+        nameof(Color),
+        typeof(NotifyableColor),
+        typeof(ColorSliders),
+        new(null));
+
     /// <summary>Property for <see cref="SmallChange"/>.</summary>
     public static readonly DependencyProperty SmallChangeProperty = DependencyProperty.Register(
         nameof(SmallChange),
@@ -60,18 +82,14 @@ public partial class ColorSliders : PickerControlBase
     /// <summary>The index of the HSL tab.</summary>
     private const int HslTabIndex = 2;
 
-    /// <summary>The color model tabs in the current template.</summary>
-    private SelectorBar? _selector;
+    /// <summary>The values that change.</summary>
+    private PickerControlBaseState _picker = ColorPickers.NewState();
+
+    /// <summary>The values that change.</summary>
+    private ColorSlidersState _state;
 
     /// <summary>Initializes a new instance of the <see cref="ColorSliders"/> class.</summary>
-    public ColorSliders() => DefaultStyleKey = typeof(ColorSliders);
-
-    /// <summary>Gets or sets the step of an arrow key or a wheel notch, in the units of each slider. The default is 1.</summary>
-    public double SmallChange
-    {
-        get => (double)GetValue(SmallChangeProperty);
-        set => SetValue(SmallChangeProperty, value);
-    }
+    public ColorSliders() => DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(ColorSliders));
 
     /// <summary>Gets or sets a value indicating whether the user can see and edit the opacity. The default is true.</summary>
     public bool ShowAlpha
@@ -80,9 +98,11 @@ public partial class ColorSliders : PickerControlBase
         set => SetValue(ShowAlphaProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    /// <inheritdoc/>
+    ref PickerControlBaseState IColorPickerHost.PickerState => ref _picker;
+
+    /// <inheritdoc/>
+    NotifyableColor? IColorPickerHost.ExistingColor => GetValue(ColorProperty) as NotifyableColor;
 
     /// <summary>Finds the state that shows the sliders of a tab.</summary>
     /// <param name="tabIndex">The index of the tab. An index without a tab shows the first color model.</param>
@@ -98,21 +118,34 @@ public partial class ColorSliders : PickerControlBase
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        if (_selector is not null)
+
+        // Reading the model creates it, which connects the bindings of the template.
+        _ = Color;
+        if (_state.Selector is not null)
         {
-            _selector.SelectionChanged -= OnSelectionChanged;
+            _state.Selector.SelectionChanged -= OnSelectionChanged;
         }
 
-        _selector = GetTemplateChild(SelectorPart) as SelectorBar;
-        if (_selector is not null)
+        _state = _state with { Selector = GetTemplateChild(SelectorPart) as SelectorBar };
+        if (_state.Selector is not null)
         {
-            _selector.SelectedItem ??= _selector.Items.Count > 0 ? _selector.Items[0] : null;
-            _selector.SelectionChanged += OnSelectionChanged;
+            _state.Selector.SelectedItem ??= _state.Selector.Items.Count > 0 ? _state.Selector.Items[0] : null;
+            _state.Selector.SelectionChanged += OnSelectionChanged;
         }
 
         UpdateModelState();
         UpdateAlphaState();
     }
+
+    /// <inheritdoc/>
+    void IColorPickerHost.OnComponentsChanged()
+    {
+        // Nothing but the channel model follows the channels.
+    }
+
+    /// <inheritdoc/>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    void IColorPickerHost.RaiseColorChanged(Windows.UI.Color color) => ColorChanged?.Invoke(this, new(color));
 
     /// <summary>Shows the sliders of the tab that the user selects.</summary>
     /// <param name="sender">The tabs.</param>
@@ -123,7 +156,7 @@ public partial class ColorSliders : PickerControlBase
     /// <summary>Shows the sliders of the selected tab.</summary>
     private void UpdateModelState()
     {
-        var index = _selector?.SelectedItem is { } item ? _selector.Items.IndexOf(item) : 0;
+        var index = _state.Selector?.SelectedItem is { } item ? _state.Selector.Items.IndexOf(item) : 0;
         _ = VisualStateManager.GoToState(this, GetModelState(index), false);
     }
 

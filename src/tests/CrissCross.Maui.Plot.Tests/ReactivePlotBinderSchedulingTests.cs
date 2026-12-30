@@ -61,30 +61,6 @@ public sealed partial class ReactivePlotBinderTests
         await Assert.That(connection.CurrentState).IsEqualTo(ReactivePlotConnectionState.Active);
     }
 
-    /// <summary>Verifies Bind BatchesHighFrequencyUpdatesBeforeUiScheduler.</summary>
-    /// <returns>A task that represents the asynchronous operation.</returns>
-    [Test]
-    public async Task Bind_BatchesHighFrequencyUpdatesBeforeUiScheduler()
-    {
-        var factory = new RecordingReactivePlotAdapterFactory();
-        var scheduler = new ManualPumpScheduler();
-        var updates = CreateSequentialSignalUpdates("Fast", HighFrequencyUpdateCount);
-        PlotSeriesKey key = new("Fast", DefaultAxisIndex);
-
-        using var connection = new ReactivePlotBinder(factory).Bind(
-            [
-                ReactivePlotSource.FromUpdates(
-                    key,
-                    PlotType.Signal,
-                    updates.ToObservable()),],
-            new() { UiScheduler = scheduler, BatchWindow = TimeSpan.FromMilliseconds(BatchWindowMilliseconds), MaxBatchSize = HighFrequencyMaxBatchSize });
-        scheduler.RunAll();
-
-        var adapter = GetSingle(factory.Adapters);
-        await Assert.That(adapter.ApplyCallCount).IsLessThan(HighFrequencyUpdateCount);
-        await Assert.That(adapter.Updates[^1].Sequence).IsEqualTo(LastHighFrequencySequence);
-    }
-
     /// <summary>Verifies Bind DropOldestOverflowKeepsLatestVisiblePoints.</summary>
     /// <returns>A task that represents the asynchronous operation.</returns>
     [Test]
@@ -114,17 +90,12 @@ public sealed partial class ReactivePlotBinderTests
     public async Task DataLoggerAdapter_PreservesLegacyMaxPointCount()
     {
         var points = Observable.Return(
-            (
-                Name: (string?)"Logger",
-                Value: (IList<double>?)[LoggerFirstValue, LoggerSecondValue],
-                Axis: DefaultAxisIndex,
-                NMaxPoints: LegacyMaxPointCount));
+            new CappedSeriesValues((string?)"Logger", (IList<double>?)[LoggerFirstValue, LoggerSecondValue], DefaultAxisIndex, LegacyMaxPointCount));
         var source = ReactivePlotSource.FromDataLoggerPoints(points);
 
         var update = await source.Updates.FirstAsync();
-        var maxPoints = typeof(ReactivePlotUpdate).GetProperty("MaxPoints")?.GetValue(update);
 
-        await Assert.That(maxPoints).IsEqualTo(LegacyMaxPointCount);
+        await Assert.That(update.MaxPoints).IsEqualTo(LegacyMaxPointCount);
     }
 
     /// <summary>Verifies Bind BatchingPreservesMixedSeriesKeys.</summary>

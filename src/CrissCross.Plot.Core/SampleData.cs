@@ -10,13 +10,11 @@ namespace CrissCross.Plot;
 /// <summary>Sample data used for testing.</summary>
 public static class SampleData
 {
-    /// <summary>The first 100 prime numbers.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "SST1471", Justification = "Literal values are the sample dataset; naming each value would obscure the data.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST1499",
-        Justification = "This public array is an established sample-data API; replacing it with an immutable type would break consumers.")]
-    public static readonly double[] FirstHundredPrimes =
+    /// <summary>The count used when none is given.</summary>
+    private const int DefaultCount = 1234;
+
+    /// <summary>Gets the first 100 prime numbers.</summary>
+    public static IReadOnlyList<double> FirstHundredPrimes { get; } = new double[]
     {
         2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79,
         83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167,
@@ -29,16 +27,16 @@ public static class SampleData
     /*
     --- NOTICE BEGIN ---
     Open Data Commons Open Database License (ODbL) v1.0
-    Contains information from GeyserTimes.org (https://geysertimes.org/index.php), 
-    which is made available here under the Open Database License 
+    Contains information from GeyserTimes.org (https://geysertimes.org/index.php),
+    which is made available here under the Open Database License
     (https://opendatacommons.org/licenses/odbl/1-0/).
     --- NOTICE END ---
     Other sources of the Faithful dataset are under GPL, and we do not want that.
     This was taken from the gap between the first 500 eruptions of 2024,
     filtered to those where the gap was less than 3 hours.
     */
+
     /// <summary>Gets sample time gaps, in minutes, between selected Old Faithful eruptions in 2024.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "SST1471", Justification = "Literal values are the sample dataset; naming each value would obscure the data.")]
     public static double[] Faithful { get; } = [
         64, 116, 63, 105, 66, 95, 95, 103, 110, 98, 105, 104, 79, 93, 108, 76, 100, 90, 98, 96, 99, 101, 67, 105, 83, 109, 106, 101, 104, 101, 77, 102, 86, 98, 64, 104, 99, 70, 103, 98,
         91, 101, 65, 108, 98, 101, 96, 97, 92, 63, 111, 90, 103, 89, 113, 104, 99, 103, 107, 75, 97, 100, 72, 114, 101, 62, 102, 106, 93, 102, 66, 101, 70, 109, 78, 102, 98, 106, 102, 103,
@@ -81,25 +79,33 @@ public static class SampleData
     }
 
     /// <summary>Generates sample male heights using a normal distribution.</summary>
+    /// <returns>The generated heights, in centimeters.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double[] MaleHeights() =>
+        MaleHeights(DefaultCount);
+
+    /// <summary>Generates sample male heights using a normal distribution.</summary>
     /// <param name="count">The number of heights to generate.</param>
     /// <returns>The generated heights, in centimeters.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The optional count is part of the existing public API.")]
-    public static double[] MaleHeights(int count = 1234) => Generate.RandomNormal(count, mean: 178.4, stdDev: 7.6);
+    public static double[] MaleHeights(int count) => Generate.RandomNormal(count, mean: 178.4, stdDev: 7.6);
+
+    /// <summary>Generates sample female heights using a normal distribution.</summary>
+    /// <returns>The generated heights, in centimeters.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double[] FemaleHeights() =>
+        FemaleHeights(DefaultCount);
 
     /// <summary>Generates sample female heights using a normal distribution.</summary>
     /// <param name="count">The number of heights to generate.</param>
     /// <returns>The generated heights, in centimeters.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The optional count is part of the existing public API.")]
-    public static double[] FemaleHeights(int count = 1234) => Generate.RandomNormal(count, mean: 164.7, stdDev: 7.1);
+    public static double[] FemaleHeights(int count) => Generate.RandomNormal(count, mean: 164.7, stdDev: 7.1);
 
     /// <summary>Stores the grayscale data for the Mona Lisa sample image.</summary>
     private static class MonaLisaImage
     {
         /// <summary>Contains the literal grayscale pixel values for the sample image.</summary>
-        [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "SST1471", Justification = "Literal values are the sample dataset; naming each value would obscure the data.")]
-
         private static readonly RectangularGrid<double> Pixels = new(
         [
             [

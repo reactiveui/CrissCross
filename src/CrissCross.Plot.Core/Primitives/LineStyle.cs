@@ -189,9 +189,16 @@ public class LineStyle
     /// <param name="canvas">The destination canvas.</param>
     /// <param name="rect">The rectangle to outline.</param>
     /// <param name="paint">The paint to use.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public void Render(SKCanvas canvas, PixelRect rect, Paint paint) =>
+        Render(canvas, rect, paint, false);
+
+    /// <summary>Renders a rectangle outline.</summary>
+    /// <param name="canvas">The destination canvas.</param>
+    /// <param name="rect">The rectangle to outline.</param>
+    /// <param name="paint">The paint to use.</param>
     /// <param name="contract">Whether to contract the rectangle by half the line width.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2309", Justification = "The optional parameter default is part of the existing public API.")]
-    public void Render(SKCanvas canvas, PixelRect rect, Paint paint, bool contract = false)
+    public void Render(SKCanvas canvas, PixelRect rect, Paint paint, bool contract)
     {
         if (!IsVisible)
         {
@@ -227,22 +234,6 @@ public class LineStyle
         }
 
         Drawing.DrawPath(canvas, paint, path, this);
-    }
-
-    /// <summary>Renders a pixel line using the legacy paint argument order.</summary>
-    /// <param name="canvas">The destination canvas.</param>
-    /// <param name="paint">The paint to use.</param>
-    /// <param name="line">The line to render.</param>
-    [Obsolete("use the overload where the paint is passed last")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleSharp", "SST2310", Justification = "The obsolete overload is retained for source and binary compatibility.")]
-    public void Render(SKCanvas canvas, Paint paint, PixelLine line)
-    {
-        if (!IsVisible)
-        {
-            return;
-        }
-
-        Drawing.DrawLine(canvas, paint, line, this);
     }
 
     /// <summary>Applies this style's settings to a paint.</summary>

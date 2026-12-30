@@ -10,8 +10,8 @@ namespace CrissCross.WPF.UI;
 
 /// <summary>Represents StandardColorPicker.</summary>
 /// <seealso cref="DualPickerControlBase" />
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
-public partial class StandardColorPicker : DualPickerControlBase
+[DebuggerDisplay("{ToString(),nq}")]
+public partial class StandardColorPicker : System.Windows.Controls.UserControl, IDualColorPicker
 {
     /// <summary>The picker type property.</summary>
     public static readonly DependencyProperty PickerTypeProperty = DependencyProperty.Register(

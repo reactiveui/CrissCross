@@ -11,7 +11,8 @@
     <Setter Property="MinHeight" Value="32" />
   </Style>
 
-  <Style TargetType="{x:Type controls:AsyncCommandButton}" BasedOn="{StaticResource {x:Type controls:CommandButton}}">
+  <Style TargetType="{x:Type controls:AsyncCommandButton}" BasedOn="{StaticResource DefaultUiButtonStyle}">
+    <Setter Property="MinHeight" Value="32" />
     <Setter Property="ExecutingContent" Value="Working..." />
   </Style>
 </ResourceDictionary>

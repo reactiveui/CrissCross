@@ -17,7 +17,7 @@ namespace CrissCross.WinUI.UI.Controls;
 
 /// <summary>Edits a password with optional reveal and a configurable mask character.</summary>
 /// <remarks>The password property always holds plain text. The text property exposes it only while the password is revealed.</remarks>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString() ?? GetType().Name,nq}")]
 [TemplatePart(Name = PartInput, Type = typeof(NativePasswordBox))]
 [TemplatePart(Name = PartRevealIcon, Type = typeof(SymbolIcon))]
 [TemplateVisualState(GroupName = InputStates.Group, Name = InputStates.Normal)]
@@ -148,19 +148,13 @@ public partial class PasswordBox : Control, IIconControl
     /// <summary>The mask character of a new password box.</summary>
     private const char DefaultPasswordChar = '*';
 
-    /// <summary>The input that edits the password.</summary>
-    private NativePasswordBox? _input;
-
-    /// <summary>The icon of the reveal button.</summary>
-    private SymbolIcon? _revealIcon;
-
-    /// <summary>True while the pointer is over the control.</summary>
-    private bool _isPointerOver;
+    /// <summary>The values that change.</summary>
+    private PasswordBoxState _state;
 
     /// <summary>Initializes a new instance of the <see cref="PasswordBox"/> class.</summary>
     public PasswordBox()
     {
-        DefaultStyleKey = typeof(PasswordBox);
+        DefaultStyleKey = DerivedControlTypes.StyleKey(this, typeof(PasswordBox));
         SetValue(TemplateButtonCommandProperty, ReactiveCommand.Create<string?>(OnTemplateButtonClick));
         IsEnabledChanged += static (sender, _) => ((PasswordBox)sender).OnIsEnabledChanged();
     }
@@ -242,11 +236,11 @@ public partial class PasswordBox : Control, IIconControl
     public IReactiveCommand TemplateButtonCommand => (IReactiveCommand)GetValue(TemplateButtonCommandProperty);
 
     /// <summary>Gets a value indicating whether the input has the focus.</summary>
-    private bool HasFocus => _input is not null && _input.FocusState != FocusState.Unfocused;
+    private bool HasFocus => _state.Input is not null && _state.Input.FocusState != FocusState.Unfocused;
 
     /// <summary>Selects all characters of the password.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void SelectAll() => _input?.SelectAll();
+    public void SelectAll() => _state.Input?.SelectAll();
 
     /// <summary>Gets the text to show for a password.</summary>
     /// <param name="password">The password.</param>
@@ -263,22 +257,29 @@ public partial class PasswordBox : Control, IIconControl
         return isRevealed ? password : new(mask, password.Length);
     }
 
+    /// <summary>Records whether the pointer is over the box and shows the matching state.</summary>
+    /// <param name="over">Whether the pointer is over the box.</param>
+    internal void SetPointerOver(bool over)
+    {
+        _state = _state with { IsPointerOver = over };
+        UpdateCommonState();
+    }
+
     /// <inheritdoc />
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        if (_input is not null)
+        if (_state.Input is not null)
         {
-            _input.PasswordChanged -= OnInputPasswordChanged;
+            _state.Input.PasswordChanged -= OnInputPasswordChanged;
         }
 
-        _input = GetTemplateChild(PartInput) as NativePasswordBox;
-        _revealIcon = GetTemplateChild(PartRevealIcon) as SymbolIcon;
-        if (_input is not null)
+        _state = _state with { Input = GetTemplateChild(PartInput) as NativePasswordBox, RevealIcon = GetTemplateChild(PartRevealIcon) as SymbolIcon };
+        if (_state.Input is not null)
         {
-            _input.Password = Password ?? string.Empty;
-            _input.PasswordChar = PasswordChar.ToString();
-            _input.PasswordChanged += OnInputPasswordChanged;
+            _state.Input.Password = Password ?? string.Empty;
+            _state.Input.PasswordChar = PasswordChar.ToString();
+            _state.Input.PasswordChanged += OnInputPasswordChanged;
         }
 
         UpdateRevealMode();
@@ -306,28 +307,28 @@ public partial class PasswordBox : Control, IIconControl
     }
 
     /// <inheritdoc />
+    [ExcludeFromCodeCoverage]
     protected override void OnPointerEntered(PointerRoutedEventArgs e)
     {
         base.OnPointerEntered(e);
-        _isPointerOver = true;
-        UpdateCommonState();
+        SetPointerOver(true);
     }
 
     /// <inheritdoc />
+    [ExcludeFromCodeCoverage]
     protected override void OnPointerExited(PointerRoutedEventArgs e)
     {
         base.OnPointerExited(e);
-        _isPointerOver = false;
-        UpdateCommonState();
+        SetPointerOver(false);
     }
 
     /// <summary>Is called when <see cref="Password"/> property is changing.</summary>
     protected virtual void OnPasswordChanged()
     {
         var password = Password ?? string.Empty;
-        if (_input is not null && !string.Equals(_input.Password, password, StringComparison.Ordinal))
+        if (_state.Input is not null && !string.Equals(_state.Input.Password, password, StringComparison.Ordinal))
         {
-            _input.Password = password;
+            _state.Input.Password = password;
         }
 
         UpdateText();
@@ -339,9 +340,9 @@ public partial class PasswordBox : Control, IIconControl
     /// <summary>Is called when <see cref="PasswordChar"/> property is changing.</summary>
     protected virtual void OnPasswordCharChanged()
     {
-        if (_input is not null)
+        if (_state.Input is not null)
         {
-            _input.PasswordChar = PasswordChar.ToString();
+            _state.Input.PasswordChar = PasswordChar.ToString();
         }
 
         UpdateText();
@@ -368,7 +369,7 @@ public partial class PasswordBox : Control, IIconControl
         }
 
         IsPasswordRevealed = !IsPasswordRevealed;
-        _ = _input?.Focus(FocusState.Programmatic);
+        _ = _state.Input?.Focus(FocusState.Programmatic);
     }
 
     /// <summary>Checks whether the placeholder should appear after its enabled setting changes.</summary>
@@ -393,17 +394,17 @@ public partial class PasswordBox : Control, IIconControl
     /// <summary>Shows or masks the password in the input and selects the icon of the reveal button.</summary>
     private void UpdateRevealMode()
     {
-        if (_input is not null)
+        if (_state.Input is not null)
         {
-            _input.PasswordRevealMode = IsPasswordRevealed ? PasswordRevealMode.Visible : PasswordRevealMode.Hidden;
+            _state.Input.PasswordRevealMode = IsPasswordRevealed ? PasswordRevealMode.Visible : PasswordRevealMode.Hidden;
         }
 
-        if (_revealIcon is null)
+        if (_state.RevealIcon is null)
         {
             return;
         }
 
-        _revealIcon.Symbol = IsPasswordRevealed ? SymbolRegular.EyeOff24 : SymbolRegular.Eye24;
+        _state.RevealIcon.Symbol = IsPasswordRevealed ? SymbolRegular.EyeOff24 : SymbolRegular.Eye24;
     }
 
     /// <summary>Decides whether the placeholder shows.</summary>
@@ -429,7 +430,7 @@ public partial class PasswordBox : Control, IIconControl
     /// <summary>Shows or hides the clear button.</summary>
     private void UpdateClearButtonState() => _ = VisualStateManager.GoToState(
         this,
-        TextBox.IsClearButtonVisible(ShowClearButton, ClearButtonEnabled, false, IsEnabled)
+        TextInputs.IsClearButtonVisible(ShowClearButton, ClearButtonEnabled, false, IsEnabled)
             ? TextBox.ClearButtonVisibleState
             : TextBox.ClearButtonCollapsedState,
         false);
@@ -442,5 +443,5 @@ public partial class PasswordBox : Control, IIconControl
 
     /// <summary>Moves to the state for the focus and the pointer.</summary>
     private void UpdateCommonState() =>
-        _ = VisualStateManager.GoToState(this, InputStates.GetState(IsEnabled, HasFocus, _isPointerOver), false);
+        _ = VisualStateManager.GoToState(this, InputStates.GetState(IsEnabled, HasFocus, _state.IsPointerOver), false);
 }

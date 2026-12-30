@@ -35,13 +35,13 @@ internal static class GlareMask
     /// <param name="alphas">The stops of the mask, in order of offset.</param>
     /// <param name="maskOpacity">The opacity of the mask.</param>
     /// <returns>The combined stops, in order of offset.</returns>
-    internal static (double Offset, Color Color)[] Multiply(
-        ReadOnlySpan<(double Offset, Color Color)> colors,
+    internal static BrushStop[] Multiply(
+        ReadOnlySpan<BrushStop> colors,
         double colorOpacity,
-        ReadOnlySpan<(double Offset, Color Color)> alphas,
+        ReadOnlySpan<BrushStop> alphas,
         double maskOpacity)
     {
-        var result = new (double Offset, Color Color)[colors.Length + alphas.Length];
+        var result = new BrushStop[colors.Length + alphas.Length];
         var colorIndex = 0;
         var alphaIndex = 0;
         for (var index = 0; index < result.Length; index++)
@@ -61,7 +61,7 @@ internal static class GlareMask
 
             var color = GetColor(colors, colorIndex, offset);
             var alpha = color.A * colorOpacity * GetColor(alphas, alphaIndex, offset).A * maskOpacity / byte.MaxValue;
-            result[index] = (offset, Color.FromArgb((byte)Math.Clamp(Math.Round(alpha), 0D, byte.MaxValue), color.R, color.G, color.B));
+            result[index] = new(offset, Color.FromArgb((byte)Math.Clamp(Math.Round(alpha), 0D, byte.MaxValue), color.R, color.G, color.B));
         }
 
         return result;
@@ -71,7 +71,7 @@ internal static class GlareMask
     /// <param name="stops">The stops, in order of offset.</param>
     /// <param name="offset">The offset.</param>
     /// <returns>The color between the nearest stops, or transparent when there are no stops.</returns>
-    internal static Color GetColor(ReadOnlySpan<(double Offset, Color Color)> stops, double offset)
+    internal static Color GetColor(ReadOnlySpan<BrushStop> stops, double offset)
     {
         if (stops.IsEmpty)
         {
@@ -108,7 +108,7 @@ internal static class GlareMask
     /// <param name="read">The number of stops that were already read. None of them lies after the offset.</param>
     /// <param name="offset">The offset.</param>
     /// <returns>The color.</returns>
-    private static Color GetColor(ReadOnlySpan<(double Offset, Color Color)> stops, int read, double offset) =>
+    private static Color GetColor(ReadOnlySpan<BrushStop> stops, int read, double offset) =>
         read > 0 && stops[read - 1].Offset >= offset ? stops[read - 1].Color : GetColor(stops, offset);
 
     /// <summary>Mixes two channel values.</summary>
@@ -121,7 +121,7 @@ internal static class GlareMask
     /// <summary>Reads the stops of a brush.</summary>
     /// <param name="brush">The brush.</param>
     /// <returns>The stops in order of offset, or null when the brush has no colors to read.</returns>
-    private static (double Offset, Color Color)[]? GetStops(Brush brush)
+    private static BrushStop[]? GetStops(Brush brush)
     {
         IList<GradientStop>? source = brush switch
         {
@@ -132,13 +132,13 @@ internal static class GlareMask
 
         if (source is null)
         {
-            return brush is SolidColorBrush solid ? [(0D, solid.Color)] : null;
+            return brush is SolidColorBrush solid ? [new(0D, solid.Color)] : null;
         }
 
-        var stops = new (double Offset, Color Color)[source.Count];
+        var stops = new BrushStop[source.Count];
         for (var index = 0; index < stops.Length; index++)
         {
-            stops[index] = (source[index].Offset, source[index].Color);
+            stops[index] = new(source[index].Offset, source[index].Color);
         }
 
         Array.Sort(stops, static (left, right) => left.Offset.CompareTo(right.Offset));
@@ -149,7 +149,7 @@ internal static class GlareMask
     /// <param name="shape">The brush whose shape is copied.</param>
     /// <param name="stops">The colors.</param>
     /// <returns>The new brush.</returns>
-    private static Brush CreateBrush(Brush shape, (double Offset, Color Color)[] stops)
+    private static Brush CreateBrush(Brush shape, BrushStop[] stops)
     {
         if (shape is RadialGradientBrush radial)
         {

@@ -4,7 +4,6 @@
 
 using System.Globalization;
 using System.Xml.Linq;
-using AngleSharp.Dom;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -31,23 +30,26 @@ internal static partial class DocxDocumentConverter
     /// <param name="parts">The Word package.</param>
     /// <param name="native">The native revision number.</param>
     /// <returns>The logical identity, or the native number for ordinary Word documents.</returns>
-    private static string? LogicalRevisionIdentifier(Dictionary<string, byte[]> parts, string? native)
-    {
-        if (native is null || !parts.TryGetValue(RevisionIdentifiersPart, out var bytes))
-        {
-            return native;
-        }
+    private static string? LogicalRevisionIdentifier(Dictionary<string, byte[]> parts, string? native) =>
+        native is null || !parts.ContainsKey(RevisionIdentifiersPart)
+            ? native
+            : ((DocxPackage)parts).GetRevisionIdentities().GetValueOrDefault(native, native);
 
-        var root = ReadXml(bytes).Root;
-        foreach (var identifier in root?.Elements(RevisionIdentifiersNamespace + "revision") ?? [])
+    /// <summary>Indexes the revision identities of a package.</summary>
+    /// <param name="root">The identity metadata.</param>
+    /// <returns>The first logical identity for each native number.</returns>
+    private static Dictionary<string, string> ReadRevisionIdentities(XElement root)
+    {
+        Dictionary<string, string> identities = [with(StringComparer.Ordinal)];
+        foreach (var identifier in root.Elements(RevisionIdentifiersNamespace + "revision"))
         {
-            if ((string?)identifier.Attribute(RevisionNativeAttribute) == native)
+            if ((string?)identifier.Attribute(RevisionNativeAttribute) is { } native)
             {
-                return (string?)identifier.Attribute(RevisionLogicalAttribute) ?? native;
+                _ = identities.TryAdd(native, (string?)identifier.Attribute(RevisionLogicalAttribute) ?? native);
             }
         }
 
-        return native;
+        return identities;
     }
 
     /// <summary>Assigns numeric Word IDs independently of user-supplied revision names.</summary>
@@ -63,7 +65,7 @@ internal static partial class DocxDocumentConverter
         /// <param name="element">The editor revision element.</param>
         /// <param name="logical">The user-supplied revision name.</param>
         /// <returns>The native Word identifier.</returns>
-        private string NativeRevisionIdentifier(IElement element, string logical)
+        private string NativeRevisionIdentifier(HtmlNode element, string logical)
         {
             var preferred = element.GetAttribute("data-docx-native-revision-id") ?? logical;
             var native = int.TryParse(preferred, NumberStyles.None, CultureInfo.InvariantCulture, out var numeric)

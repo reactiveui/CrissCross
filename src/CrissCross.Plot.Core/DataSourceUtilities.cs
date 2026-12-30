@@ -1,244 +1,56 @@
 // Copyright (c) ReactiveUI and Contributors. All rights reserved.
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
-using CrissCross.Plot.Collections;
 
 namespace CrissCross.Plot;
 
 /// <summary>Provides utilities for searching, scaling, and locating values in plot data sources.</summary>
-[SuppressMessage("Style", "SST1704", Justification = "DataSourceUtilities is the established public API name and renaming it would be a breaking change.")]
 public static class DataSourceUtilities
 {
-    /// <summary>Extension members for <c>IDataSource</c>.</summary>
-    /// <param name="dataSource">The data source to evaluate.</param>
-    extension(IDataSource dataSource)
-    {
-        /// <summary>Creates a new <see cref="IndexRange"/></summary>
-        /// <returns>an IndexRange representing a the minimum and maximum indexes to render.</returns>
-        [MethodImpl(NumericConversion.ImplOptions)]
-        public IndexRange GetRenderIndexRange()
-        {
-            if (dataSource is null || dataSource.Length == 0)
-            {
-                return IndexRange.None;
-            }
-
-            var min = Math.Min(dataSource.Length - 1, dataSource.MinRenderIndex);
-            var max = Math.Min(dataSource.Length - 1, dataSource.MaxRenderIndex);
-            return min > max || min < 0 || max < 0 ? IndexRange.None : new IndexRange(min, max);
-        }
-    }
-
-    /// <summary>Extension members for <c>IEnumerable&lt;T&gt;</c>.</summary>
-    /// <typeparam name="T">The element type.</typeparam>
-    /// <param name="values">The collection to evaluate.</param>
-    extension<T>(IEnumerable<T> values)
-    {
-        /// <summary>Check if a collection is in ascending order.</summary>
-        /// <param name="comparer">The comparer to use. If not specified, uses Comparer{T}.Default (which is preferred)</param>
-        /// <returns>True if the collection is ascending (and can therefore be used with BinarySearch and GetClosest). Otherwise false.</returns>
-        /// <exception cref="ArgumentNullException">Thrown when <c>values?.GetEnumerator()</c> is <see langword="null"/>.</exception>
-        public bool IsAscending(IComparer<T>? comparer)
-        {
-            using var enu = values?.GetEnumerator() ?? throw new ArgumentNullException(nameof(values));
-            if (!enu.MoveNext())
-            {
-                return false;
-            }
-
-            comparer ??= GenericComparer<T>.Default;
-            var prev = enu.Current;
-            while (enu.MoveNext())
-            {
-                if (comparer.Compare(enu.Current, prev) < 0) // current >= prev = OK, current < prev Not OK
-                {
-                    return false;
-                }
-
-                prev = enu.Current;
-            }
-
-            return true;
-        }
-    }
-
-    /// <summary>Extension members for <c>IReadOnlyList&lt;T&gt;</c>.</summary>
-    /// <typeparam name="T">The element type.</typeparam>
-    /// <param name="sortedList">The sorted list to search.</param>
-    extension<T>(IReadOnlyList<T> sortedList)
-    {
-
-        /// <summary>Searches a range of elements in a sorted <see cref="IReadOnlyList{T}"/> for a value using a binary search algorithm.</summary>
-        /// <param name="index">The starting index of the range to search.</param>
-        /// <param name="length">The number of elements in the range to search.</param>
-        /// <param name="value">The value to locate.</param>
-        /// <param name="comparer">
-        /// The comparer implementation to use when comparing elements, or <see langword="null"/> to use the default comparer.
-        /// </param>
-        /// <returns>
-        /// The zero-based index of the value in the list, if found;
-        /// otherwise, a negative number that is the bitwise complement of the index
-        /// of the next element that is larger than <paramref name="value"/>, or, if
-        /// there is no larger element, the bitwise complement of <paramref name="index"/> + <paramref name="length"/>.
-        /// </returns>
-        /// <exception cref="ArgumentNullException">Thrown if <paramref name="sortedList"/> is null.</exception>
-        /// <exception cref="ArgumentOutOfRangeException">Thrown if <paramref name="index"/> or <paramref name="length"/> are invalid for the list.</exception>
-        [SuppressMessage("Style", "SST2309", Justification = "The optional comparer parameter is retained for source compatibility.")]
-        public int BinarySearch(
-            int index,
-            int length,
-            T value,
-            IComparer<T>? comparer = null)
-        {
-            ArgumentExceptionHelper.ThrowIfNull(sortedList);
-
-            if (index < 0 || length < 0 || index + length > sortedList.Count)
-            {
-                throw new ArgumentOutOfRangeException();
-            }
-
-            comparer ??= Comparer<T>.Default;
-            var low = index;
-            var high = index + length - 1;
-
-            while (low <= high)
-            {
-                var mid = low + ((high - low) >> 1);
-                var cmp = comparer.Compare(sortedList[mid], value);
-                if (cmp == 0)
-                {
-                    return mid;
-                }
-
-                if (cmp < 0)
-                {
-                    low = mid + 1;
-                }
-                else
-                {
-                    high = mid - 1;
-                }
-            }
-
-            // Same semantics as Array.BinarySearch
-            return ~low;
-        }
-    }
-
-    /// <inheritdoc cref="Array.BinarySearch{T}(T[], int, int, T, IComparer{T})"/>
+    /// <summary>Gets the index of a value in a sorted array, or of the next larger item when the value is missing.</summary>
+    /// <param name="sortedList">The array, in ascending order.</param>
+    /// <param name="value">The value to search for.</param>
+    /// <param name="indexRange">The range of indexes to search.</param>
+    /// <returns>The index, which is the last one in the range when every item is smaller.</returns>
     [MethodImpl(NumericConversion.ImplOptions)]
-    [SuppressMessage("Style", "SST1703", Justification = "The classic extension method shape is retained for existing source and binary API compatibility.")]
-    [SuppressMessage("Style", "SST1705", Justification = "Keeping this generic overload alongside the specialized overloads preserves the established public API.")]
-    public static int BinarySearch<T, TList>(this TList sortedList, int index, int length, T value, IComparer<T>? comparer)
-        where TList : IEnumerable<T>
-    {
-        ArgumentExceptionHelper.ThrowIfNull(sortedList);
-        comparer ??= BinarySearchComparer.GetComparer<T>();
+    public static int GetClosestIndex(double[] sortedList, double value, IndexRange indexRange) =>
+        ClampInsertion(Array.BinarySearch(sortedList, indexRange.Min, indexRange.Length, value), indexRange.Max);
 
-        return sortedList switch
-        {
-            List<T> listT => listT.BinarySearch(index, length, value, comparer),
-            T[] arrayT => Array.BinarySearch(arrayT, index, length, value, comparer),
-            CircularBuffer<T> circularBufferT => circularBufferT.BinarySearch(index, length, value, comparer),
-            IReadOnlyList<T> readOnlyListT => readOnlyListT.BinarySearch(index, length, value, comparer),
-            _ => throw new NotSupportedException($"unsupported {nameof(IList<>)}: {sortedList.GetType().Name}")
-        };
-    }
-
-    /// <inheritdoc cref="GetClosestIndex{TValue, TList}(TList, TValue, IndexRange, IComparer{TValue}?)"/>
-    [MethodImpl(NumericConversion.ImplOptions)]
-    public static int GetClosestIndex(double[] sortedList, double value, IndexRange indexRange)
-    {
-        var index = Array.BinarySearch(sortedList, indexRange.Min, indexRange.Length, value);
-        if (index < 0)
-        {
-            index = ~index;
-        }
-
-        return index > indexRange.Max ? indexRange.Max : index;
-    }
-
-    /// <inheritdoc cref="GetClosestIndex{TValue, TList}(TList, TValue, IndexRange, IComparer{TValue}?)"/>
+    /// <summary>Gets the index of a value in a sorted list, or of the next larger item when the value is missing.</summary>
+    /// <param name="sortedList">The list, in ascending order.</param>
+    /// <param name="value">The value to search for.</param>
+    /// <param name="indexRange">The range of indexes to search.</param>
+    /// <returns>The index, which is the last one in the range when every item is smaller.</returns>
     [MethodImpl(NumericConversion.ImplOptions)]
     public static int GetClosestIndex(List<double> sortedList, double value, IndexRange indexRange)
     {
         ArgumentExceptionHelper.ThrowIfNull(sortedList);
 
-        var index = sortedList.BinarySearch(indexRange.Min, indexRange.Length, value, BinarySearchComparer.Instance);
-        if (index < 0)
-        {
-            index = ~index;
-        }
-
-        return index > indexRange.Max ? indexRange.Max : index;
+        return ClampInsertion(sortedList.BinarySearch(indexRange.Min, indexRange.Length, value, BinarySearchComparer.Instance), indexRange.Max);
     }
 
-    /// <inheritdoc cref="GetClosestIndex{TValue, TList}(TList, TValue, IndexRange, IComparer{TValue}?)"/>
+    /// <summary>Gets the index of a position in a sorted array, or of the next larger item when it is missing.</summary>
+    /// <param name="sortedList">The array, in ascending order.</param>
+    /// <param name="value">The position to search for.</param>
+    /// <param name="indexRange">The range of indexes to search.</param>
+    /// <returns>The index, which is the last one in the range when every item is smaller.</returns>
     [MethodImpl(NumericConversion.ImplOptions)]
-    public static int GetClosestIndex(Coordinates[] sortedList, Coordinates value, IndexRange indexRange)
-    {
-        var index = Array.BinarySearch(sortedList, indexRange.Min, indexRange.Length, value, BinarySearchComparer.Instance);
-        if (index < 0)
-        {
-            index = ~index;
-        }
+    public static int GetClosestIndex(Coordinates[] sortedList, Coordinates value, IndexRange indexRange) =>
+        ClampInsertion(Array.BinarySearch(sortedList, indexRange.Min, indexRange.Length, value, BinarySearchComparer.Instance), indexRange.Max);
 
-        return index > indexRange.Max ? indexRange.Max : index;
-    }
-
-    /// <inheritdoc cref="GetClosestIndex{TValue, TList}(TList, TValue, IndexRange, IComparer{TValue}?)"/>
+    /// <summary>Gets the index of a position in a sorted list, or of the next larger item when it is missing.</summary>
+    /// <param name="sortedList">The list, in ascending order.</param>
+    /// <param name="value">The position to search for.</param>
+    /// <param name="indexRange">The range of indexes to search.</param>
+    /// <returns>The index, which is the last one in the range when every item is smaller.</returns>
     [MethodImpl(NumericConversion.ImplOptions)]
     public static int GetClosestIndex(List<Coordinates> sortedList, Coordinates value, IndexRange indexRange)
     {
         ArgumentExceptionHelper.ThrowIfNull(sortedList);
 
-        var index = sortedList.BinarySearch(indexRange.Min, indexRange.Length, value, BinarySearchComparer.Instance);
-        if (index < 0)
-        {
-            index = ~index;
-        }
-
-        return index > indexRange.Max ? indexRange.Max : index;
+        return ClampInsertion(sortedList.BinarySearch(indexRange.Min, indexRange.Length, value, BinarySearchComparer.Instance), indexRange.Max);
     }
-
-    /// <summary>Gets the index of a value in a sorted list, or of the next larger item when the value is missing.</summary>
-    /// <typeparam name="TValue">The type of values in the collection</typeparam>
-    /// <typeparam name="TList">Must be an object that implements IList or IReadOnlyList. List{T} | T[] are preferred.</typeparam>
-    /// <param name="sortedList">The collection to search. Collection must be in ascending order.</param>
-    /// <param name="value">The value to search for in the collection</param>
-    /// <param name="indexRange">Provides details about the range of indexes to search</param>
-    /// <param name="comparer">A comparer used to determine equality - recommend default comparer or <see cref="GenericComparer{T}.Default"/></param>
-    /// <returns>The index, which is the last one in the range when every item is smaller.</returns>
-    [SuppressMessage("Style", "SST1703", Justification = "The generic classic extension method is retained for established public API compatibility.")]
-    [SuppressMessage("Style", "SST1705", Justification = "The generic overload is kept alongside specialized overloads for source compatibility.")]
-    public static int GetClosestIndex<TValue, TList>(this TList sortedList, TValue value, IndexRange indexRange, IComparer<TValue>? comparer)
-        where TList : IEnumerable<TValue> // expects IList & IReadOnlyList
-    {
-        var index = BinarySearch(sortedList, indexRange.Min, indexRange.Length, value, comparer);
-
-        // If x is not exactly matched to any value in Xs, BinarySearch returns a negative number.
-        // The bitwise complement gives the position where x would be inserted.
-        // If x is below the minimum, the result is the first index.
-        // If x is above the maximum, the result is clamped to the final index.
-        if (index < 0)
-        {
-            index = ~index; // read BinarySearch() docs
-        }
-
-        return index > indexRange.Max ? indexRange.Max : index;
-    }
-
-    /// <summary>Calculates the maximum count of indexes available to render in an <see cref="IDataSource"/>'s collection.</summary>
-    /// <param name="dataSource">The datasource</param>
-    /// <returns>The number of indexes that should be rendered. </returns>
-    /// <remarks>Example : <br/>MaxIndex = Xs.Length - 1 <br/>MinIndex = 0, <br/>returns Xs.Length. </remarks>
-    [MethodImpl(NumericConversion.ImplOptions)]
-    [SuppressMessage("Style", "SST1703", Justification = "The classic extension method shape is retained for existing source and binary API compatibility.")]
-    [SuppressMessage("Style", "SST1705", Justification = "This utility remains a static extension method for established public API compatibility.")]
-    public static int GetRenderIndexCount(this IDataSource dataSource) =>
-        Math.Max(0, Math.Min(dataSource.Length - 1, dataSource.MaxRenderIndex) - Math.Max(0, dataSource.MinRenderIndex) + 1);
 
     /// <summary>Scale the <paramref name="value"/> by applying the <paramref name="scalingFactor"/> and the <paramref name="offset"/></summary>
     /// <param name="value">the value to scale</param>
@@ -281,100 +93,189 @@ public static class DataSourceUtilities
         (value - offset) / scalingFactor;
 
     /// <summary>Scale a coordinate by applying the offsets and the scaling factors.</summary>
-    /// <inheritdoc cref="UnScaleCoordinate(Coordinates, RenderDetails, double, double, double, double, IXAxis?, IYAxis?)"/>
+    /// <inheritdoc cref="UnScaleCoordinate(Coordinates, RenderDetails, CoordinateScaling, IXAxis?, IYAxis?)"/>
     [MethodImpl(NumericConversion.ImplOptions)]
-    [SuppressMessage("StyleSharp.Naming", "SST1305", Justification = "The X/Y parameter names are established public named-argument identifiers.")]
     public static Coordinates ScaleCoordinate(
         Coordinates coordinate,
-        double xScalingFactor,
-        double xOffset,
-        double yScalingFactor,
-        double yOffset) => new(
-        x: ScaleXY(coordinate.X, xScalingFactor, xOffset),
-        y: ScaleXY(coordinate.Y, yScalingFactor, yOffset));
+        double scalingFactorX,
+        double offsetX,
+        double scalingFactorY,
+        double offsetY) => new(
+        x: ScaleXY(coordinate.X, scalingFactorX, offsetX),
+        y: ScaleXY(coordinate.Y, scalingFactorY, offsetY));
 
-    /// <inheritdoc cref="UnScaleCoordinate(Coordinates, RenderDetails, double, double, double, double, IXAxis?, IYAxis?)"/>
+    /// <inheritdoc cref="UnScaleCoordinate(Coordinates, RenderDetails, CoordinateScaling, IXAxis?, IYAxis?)"/>
     [MethodImpl(NumericConversion.ImplOptions)]
-    [SuppressMessage("StyleSharp.Naming", "SST1305", Justification = "The X/Y parameter names are established public named-argument identifiers.")]
     public static Coordinates UnScaleCoordinate(
         Coordinates coordinate,
-        double xScalingFactor,
-        double xOffset,
-        double yScalingFactor,
-        double yOffset) => new(
-        x: (coordinate.X - xOffset) / xScalingFactor,
-        y: (coordinate.Y - yOffset) / yScalingFactor);
+        double scalingFactorX,
+        double offsetX,
+        double scalingFactorY,
+        double offsetY) => new(
+        x: (coordinate.X - offsetX) / scalingFactorX,
+        y: (coordinate.Y - offsetY) / scalingFactorY);
 
     /// <summary>Unscale a coordinate.</summary>
     /// <param name="pixelCoordinate">the coordinate to unscale</param>
     /// <param name="renderInfo">RenderDetails used to unscale the coordinate by the pixels/axis</param>
-    /// <param name="xScalingFactor">The plottable's X Scaling factor</param>
-    /// <param name="xOffset">The plottable's X Offset</param>
-    /// <param name="yScalingFactor">The plottable's Y Scaling factor</param>
-    /// <param name="yOffset">The plottable's Y OFfset</param>
+    /// <returns>A new <see cref="Coordinates"/> value.</returns>
+    [MethodImpl(NumericConversion.ImplOptions)]
+    public static Coordinates UnScaleCoordinate(Coordinates pixelCoordinate, RenderDetails renderInfo) =>
+        UnScaleCoordinate(pixelCoordinate, renderInfo, new(1, 0, 1, 0), null, null);
+
+    /// <summary>Unscale a coordinate.</summary>
+    /// <param name="pixelCoordinate">the coordinate to unscale</param>
+    /// <param name="renderInfo">RenderDetails used to unscale the coordinate by the pixels/axis</param>
+    /// <param name="scalingFactorX">The plottable's X Scaling factor</param>
+    /// <returns>A new <see cref="Coordinates"/> value.</returns>
+    [MethodImpl(NumericConversion.ImplOptions)]
+    public static Coordinates UnScaleCoordinate(Coordinates pixelCoordinate, RenderDetails renderInfo, double scalingFactorX) =>
+        UnScaleCoordinate(pixelCoordinate, renderInfo, new(scalingFactorX, 0, 1, 0), null, null);
+
+    /// <summary>Unscale a coordinate.</summary>
+    /// <param name="pixelCoordinate">the coordinate to unscale</param>
+    /// <param name="renderInfo">RenderDetails used to unscale the coordinate by the pixels/axis</param>
+    /// <param name="scalingFactorX">The plottable's X Scaling factor</param>
+    /// <param name="offsetX">The plottable's X Offset</param>
+    /// <returns>A new <see cref="Coordinates"/> value.</returns>
+    [MethodImpl(NumericConversion.ImplOptions)]
+    public static Coordinates UnScaleCoordinate(Coordinates pixelCoordinate, RenderDetails renderInfo, double scalingFactorX, double offsetX) =>
+        UnScaleCoordinate(pixelCoordinate, renderInfo, new(scalingFactorX, offsetX, 1, 0), null, null);
+
+    /// <summary>Unscale a coordinate.</summary>
+    /// <param name="pixelCoordinate">the coordinate to unscale</param>
+    /// <param name="renderInfo">RenderDetails used to unscale the coordinate by the pixels/axis</param>
+    /// <param name="scalingFactorX">The plottable's X Scaling factor</param>
+    /// <param name="offsetX">The plottable's X Offset</param>
+    /// <param name="scalingFactorY">The plottable's Y Scaling factor</param>
+    /// <returns>A new <see cref="Coordinates"/> value.</returns>
+    [MethodImpl(NumericConversion.ImplOptions)]
+    public static Coordinates UnScaleCoordinate(Coordinates pixelCoordinate, RenderDetails renderInfo, double scalingFactorX, double offsetX, double scalingFactorY) =>
+        UnScaleCoordinate(pixelCoordinate, renderInfo, new(scalingFactorX, offsetX, scalingFactorY, 0), null, null);
+
+    /// <summary>Unscale a coordinate.</summary>
+    /// <param name="pixelCoordinate">the coordinate to unscale</param>
+    /// <param name="renderInfo">RenderDetails used to unscale the coordinate by the pixels/axis</param>
+    /// <param name="scalingFactorX">The plottable's X Scaling factor</param>
+    /// <param name="offsetX">The plottable's X Offset</param>
+    /// <param name="scalingFactorY">The plottable's Y Scaling factor</param>
+    /// <param name="offsetY">The plottable's Y OFfset</param>
+    /// <returns>A new <see cref="Coordinates"/> value.</returns>
+    [MethodImpl(NumericConversion.ImplOptions)]
+    public static Coordinates UnScaleCoordinate(Coordinates pixelCoordinate, RenderDetails renderInfo, double scalingFactorX, double offsetX, double scalingFactorY, double offsetY) =>
+        UnScaleCoordinate(pixelCoordinate, renderInfo, new(scalingFactorX, offsetX, scalingFactorY, offsetY), null, null);
+
+    /// <summary>Unscale a coordinate.</summary>
+    /// <param name="pixelCoordinate">the coordinate to unscale</param>
+    /// <param name="renderInfo">RenderDetails used to unscale the coordinate by the pixels/axis</param>
+    /// <param name="scalingFactorX">The plottable's X Scaling factor</param>
+    /// <param name="offsetX">The plottable's X Offset</param>
+    /// <param name="scalingFactorY">The plottable's Y Scaling factor</param>
+    /// <param name="offsetY">The plottable's Y OFfset</param>
+    /// <param name="xaxis">The X-Axis to used to get the pixel scaling from the <paramref name="renderInfo"/>. If not found uses the default value from the renderInfo.</param>
+    /// <returns>A new <see cref="Coordinates"/> value.</returns>
+    [MethodImpl(NumericConversion.ImplOptions)]
+    public static Coordinates UnScaleCoordinate(Coordinates pixelCoordinate, RenderDetails renderInfo, double scalingFactorX, double offsetX, double scalingFactorY, double offsetY, IXAxis? xaxis) =>
+        UnScaleCoordinate(pixelCoordinate, renderInfo, new(scalingFactorX, offsetX, scalingFactorY, offsetY), xaxis, null);
+
+    /// <summary>Unscale a coordinate.</summary>
+    /// <param name="pixelCoordinate">the coordinate to unscale</param>
+    /// <param name="renderInfo">RenderDetails used to unscale the coordinate by the pixels/axis</param>
+    /// <param name="scaling">The factors and offsets to take off.</param>
     /// <param name="xaxis">The X-Axis to used to get the pixel scaling from the <paramref name="renderInfo"/>. If not found uses the default value from the renderInfo.</param>
     /// <param name="yaxis">The Y-Axis to used to get the pixel scaling from the <paramref name="renderInfo"/>. If not found uses the default value from the renderInfo.</param>
     /// <returns>A new <see cref="Coordinates"/> value.</returns>
     [MethodImpl(NumericConversion.ImplOptions)]
-    [SuppressMessage("Style", "SST1472", Justification = "The eight-parameter overload is part of the established public API and is retained for compatibility.")]
-    [SuppressMessage("Style", "SST2309", Justification = "All optional parameters are retained for existing public API source compatibility.")]
-    [SuppressMessage("StyleSharp.Naming", "SST1305", Justification = "The X/Y parameter names are established public named-argument identifiers.")]
     public static Coordinates UnScaleCoordinate(
         Coordinates pixelCoordinate,
         RenderDetails renderInfo,
-        double xScalingFactor = 1,
-        double xOffset = 0,
-        double yScalingFactor = 1,
-        double yOffset = 0,
-        IXAxis? xaxis = null,
-        IYAxis? yaxis = null)
+        CoordinateScaling scaling,
+        IXAxis? xaxis,
+        IYAxis? yaxis)
     {
         _ = renderInfo.TryGetPixelPerUnitX(xaxis, out var pixelScaleX);
         _ = renderInfo.TryGetPixelPerUnitY(yaxis, out var pixelScaleY);
 
         return new(
-            x: UnScale(pixelCoordinate.X, pixelScaleX, xScalingFactor, xOffset),
-            y: UnScale(pixelCoordinate.Y, pixelScaleY, yScalingFactor, yOffset));
+            x: UnScale(pixelCoordinate.X, pixelScaleX, scaling.FactorX, scaling.OffsetX),
+            y: UnScale(pixelCoordinate.Y, pixelScaleY, scaling.FactorY, scaling.OffsetY));
         static double UnScale(double value, double pixelScaling, double axisScaling, double offset) => ((value / pixelScaling) - offset) / axisScaling;
     }
 
     /// <remarks> Checks <see cref="IDataSource.IsSorted"/> and decides to call the Fast or Original method accordingly</remarks>
-    /// <inheritdoc cref="GetNearestFast"/>
+    /// <inheritdoc cref="GetNearestFast(IDataSource, Coordinates, RenderDetails, float, IXAxis, IYAxis)"/>
     [MethodImpl(NumericConversion.ImplOptions)]
-    [SuppressMessage("Style", "SST2309", Justification = "The optional axis parameters preserve the established public API.")]
-    [SuppressMessage("Naming", "SST1305", Justification = "Axis parameter names are established public named-argument identifiers.")]
+    public static DataPoint GetNearestSmart(IDataSource dataSource, Coordinates mouseLocation, RenderDetails renderInfo, float maxDistance) =>
+        GetNearestSmart(dataSource, mouseLocation, renderInfo, maxDistance, null, null);
+
+    /// <remarks> Checks <see cref="IDataSource.IsSorted"/> and decides to call the Fast or Original method accordingly</remarks>
+    /// <inheritdoc cref="GetNearestFast(IDataSource, Coordinates, RenderDetails, float, IXAxis, IYAxis)"/>
+    [MethodImpl(NumericConversion.ImplOptions)]
+    public static DataPoint GetNearestSmart(IDataSource dataSource, Coordinates mouseLocation, RenderDetails renderInfo, float maxDistance, IXAxis? horizontalAxis) =>
+        GetNearestSmart(dataSource, mouseLocation, renderInfo, maxDistance, horizontalAxis, null);
+
+    /// <remarks> Checks <see cref="IDataSource.IsSorted"/> and decides to call the Fast or Original method accordingly</remarks>
+    /// <inheritdoc cref="GetNearestFast(IDataSource, Coordinates, RenderDetails, float, IXAxis, IYAxis)"/>
+    [MethodImpl(NumericConversion.ImplOptions)]
     public static DataPoint GetNearestSmart(
         IDataSource dataSource,
         Coordinates mouseLocation,
         RenderDetails renderInfo,
         float maxDistance,
-        IXAxis? xAxis = null,
-        IYAxis? yAxis = null) =>
+        IXAxis? horizontalAxis,
+        IYAxis? verticalAxis) =>
         dataSource.IsSorted()
-            ? GetNearestFast(dataSource, mouseLocation, renderInfo, maxDistance, xAxis, yAxis)
-            : GetNearest(dataSource, mouseLocation, renderInfo, maxDistance, xAxis, yAxis);
+            ? GetNearestFast(dataSource, mouseLocation, renderInfo, maxDistance, horizontalAxis, verticalAxis)
+            : GetNearest(dataSource, mouseLocation, renderInfo, maxDistance, horizontalAxis, verticalAxis);
 
     /// <remarks> Checks <see cref="IDataSource.IsSorted"/> and decides to call the Fast or Original method accordingly</remarks>
-    /// <inheritdoc cref="GetNearestXFast"/>
+    /// <inheritdoc cref="GetNearestXFast(IDataSource, Coordinates, RenderDetails, float, IXAxis)"/>
     [MethodImpl(NumericConversion.ImplOptions)]
-    [SuppressMessage("Style", "SST2309", Justification = "The optional axis parameter preserves the established public API.")]
-    [SuppressMessage("Naming", "SST1305", Justification = "Axis parameter names are established public named-argument identifiers.")]
-    public static DataPoint GetNearestXSmart(IDataSource dataSource, Coordinates mouseLocation, RenderDetails renderInfo, float maxDistance, IXAxis? xAxis = null) =>
-        dataSource.IsSorted() ? GetNearestXFast(dataSource, mouseLocation, renderInfo, maxDistance, xAxis) : GetNearestX(dataSource, mouseLocation, renderInfo, maxDistance, xAxis);
+    public static DataPoint GetNearestXSmart(IDataSource dataSource, Coordinates mouseLocation, RenderDetails renderInfo, float maxDistance) =>
+        GetNearestXSmart(dataSource, mouseLocation, renderInfo, maxDistance, null);
+
+    /// <remarks> Checks <see cref="IDataSource.IsSorted"/> and decides to call the Fast or Original method accordingly</remarks>
+    /// <inheritdoc cref="GetNearestXFast(IDataSource, Coordinates, RenderDetails, float, IXAxis)"/>
+    [MethodImpl(NumericConversion.ImplOptions)]
+    public static DataPoint GetNearestXSmart(IDataSource dataSource, Coordinates mouseLocation, RenderDetails renderInfo, float maxDistance, IXAxis? horizontalAxis) =>
+        dataSource.IsSorted() ? GetNearestXFast(dataSource, mouseLocation, renderInfo, maxDistance, horizontalAxis) : GetNearestX(dataSource, mouseLocation, renderInfo, maxDistance, horizontalAxis);
 
     /// <summary>Get the nearest datapoint on the plot from the <paramref name="dataSource"/>, based on the <paramref name="mouseLocation"/> and the <paramref name="renderInfo"/></summary>
     /// <param name="dataSource">The data source</param>
     /// <param name="mouseLocation">the mouse coordinates from the plot. <see cref="Plot.GetCoordinates(Pixel, IXAxis?, IYAxis?)"/></param>
     /// <param name="renderInfo">The render details used to convert plot units to pixels.</param>
     /// <param name="maxDistance">The maximum distance to search</param>
-    /// <param name="xAxis">The X-Axis of assigned to the datasource. If not specified, uses the bottom axis.</param>
-    /// <param name="yAxis">The Y axis assigned to the data source. If not specified, the left axis is used.</param>
     /// <returns>The nearest data point, or <see cref="DataPoint.None"/> when no point is within range.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="dataSource"/> is <see langword="null"/>.</exception>
     /// <remarks>This is the original way to locate the nearest DataPoint from the collection, and is safe for unsorted collections (such as Scatter).</remarks>
-    [SuppressMessage("Style", "SST2309", Justification = "The optional axis parameters preserve the established public API.")]
-    [SuppressMessage("Naming", "SST1305", Justification = "Axis parameter names are established public named-argument identifiers.")]
-    public static DataPoint GetNearest(IDataSource dataSource, Coordinates mouseLocation, RenderDetails renderInfo, float maxDistance, IXAxis? xAxis = null, IYAxis? yAxis = null)
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static DataPoint GetNearest(IDataSource dataSource, Coordinates mouseLocation, RenderDetails renderInfo, float maxDistance) =>
+        GetNearest(dataSource, mouseLocation, renderInfo, maxDistance, null, null);
+
+    /// <summary>Get the nearest datapoint on the plot from the <paramref name="dataSource"/>, based on the <paramref name="mouseLocation"/> and the <paramref name="renderInfo"/></summary>
+    /// <param name="dataSource">The data source</param>
+    /// <param name="mouseLocation">the mouse coordinates from the plot. <see cref="Plot.GetCoordinates(Pixel, IXAxis?, IYAxis?)"/></param>
+    /// <param name="renderInfo">The render details used to convert plot units to pixels.</param>
+    /// <param name="maxDistance">The maximum distance to search</param>
+    /// <param name="horizontalAxis">The X-Axis of assigned to the datasource. If not specified, uses the bottom axis.</param>
+    /// <returns>The nearest data point, or <see cref="DataPoint.None"/> when no point is within range.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="dataSource"/> is <see langword="null"/>.</exception>
+    /// <remarks>This is the original way to locate the nearest DataPoint from the collection, and is safe for unsorted collections (such as Scatter).</remarks>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static DataPoint GetNearest(IDataSource dataSource, Coordinates mouseLocation, RenderDetails renderInfo, float maxDistance, IXAxis? horizontalAxis) =>
+        GetNearest(dataSource, mouseLocation, renderInfo, maxDistance, horizontalAxis, null);
+
+    /// <summary>Get the nearest datapoint on the plot from the <paramref name="dataSource"/>, based on the <paramref name="mouseLocation"/> and the <paramref name="renderInfo"/></summary>
+    /// <param name="dataSource">The data source</param>
+    /// <param name="mouseLocation">the mouse coordinates from the plot. <see cref="Plot.GetCoordinates(Pixel, IXAxis?, IYAxis?)"/></param>
+    /// <param name="renderInfo">The render details used to convert plot units to pixels.</param>
+    /// <param name="maxDistance">The maximum distance to search</param>
+    /// <param name="horizontalAxis">The X-Axis of assigned to the datasource. If not specified, uses the bottom axis.</param>
+    /// <param name="verticalAxis">The Y axis assigned to the data source. If not specified, the left axis is used.</param>
+    /// <returns>The nearest data point, or <see cref="DataPoint.None"/> when no point is within range.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="dataSource"/> is <see langword="null"/>.</exception>
+    /// <remarks>This is the original way to locate the nearest DataPoint from the collection, and is safe for unsorted collections (such as Scatter).</remarks>
+    public static DataPoint GetNearest(IDataSource dataSource, Coordinates mouseLocation, RenderDetails renderInfo, float maxDistance, IXAxis? horizontalAxis, IYAxis? verticalAxis)
     {
         ArgumentExceptionHelper.ThrowIfNull(dataSource);
 
@@ -382,8 +283,8 @@ public static class DataSourceUtilities
         var closestDistanceSquared = double.PositiveInfinity;
         var closestIndex = 0;
 
-        _ = renderInfo.TryGetPixelPerUnitX(xAxis, out double pxPerUnitX);
-        _ = renderInfo.TryGetPixelPerUnitY(yAxis, out double pxPerUnitY);
+        _ = renderInfo.TryGetPixelPerUnitX(horizontalAxis, out double pxPerUnitX);
+        _ = renderInfo.TryGetPixelPerUnitY(verticalAxis, out double pxPerUnitY);
 
         var indexLength = Math.Max(0, dataSource.MinRenderIndex) + dataSource.GetRenderIndexCount();
         var preferCoordinates = dataSource.PreferCoordinates;
@@ -394,7 +295,7 @@ public static class DataSourceUtilities
         {
             if (preferCoordinates)
             {
-                (x, y) = dataSource.GetCoordinateScaled(i).Deconstruct();
+                (x, y) = dataSource.GetCoordinateScaled(i);
             }
             else
             {
@@ -426,14 +327,18 @@ public static class DataSourceUtilities
     }
 
     /// <summary>Get the nearest datapoint from the <paramref name="dataSource"/>, based on the <paramref name="mouseLocation"/> X location and the <paramref name="renderInfo"/></summary>
-    /// <inheritdoc cref="GetNearest"/>
-    [SuppressMessage("Style", "SST2309", Justification = "The optional axis parameter preserves the established public API.")]
-    [SuppressMessage("Naming", "SST1305", Justification = "Axis parameter names are established public named-argument identifiers.")]
-    public static DataPoint GetNearestX(IDataSource dataSource, Coordinates mouseLocation, RenderDetails renderInfo, float maxDistance, IXAxis? xAxis = null)
+    /// <inheritdoc cref="GetNearest(IDataSource, Coordinates, RenderDetails, float, IXAxis, IYAxis)"/>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static DataPoint GetNearestX(IDataSource dataSource, Coordinates mouseLocation, RenderDetails renderInfo, float maxDistance) =>
+        GetNearestX(dataSource, mouseLocation, renderInfo, maxDistance, null);
+
+    /// <summary>Get the nearest datapoint from the <paramref name="dataSource"/>, based on the <paramref name="mouseLocation"/> X location and the <paramref name="renderInfo"/></summary>
+    /// <inheritdoc cref="GetNearest(IDataSource, Coordinates, RenderDetails, float, IXAxis, IYAxis)"/>
+    public static DataPoint GetNearestX(IDataSource dataSource, Coordinates mouseLocation, RenderDetails renderInfo, float maxDistance, IXAxis? horizontalAxis)
     {
         ArgumentExceptionHelper.ThrowIfNull(dataSource);
 
-        _ = renderInfo.TryGetPixelPerUnitX(xAxis, out double pxPerUnitX);
+        _ = renderInfo.TryGetPixelPerUnitX(horizontalAxis, out double pxPerUnitX);
 
         var indexLength = Math.Max(0, dataSource.MinRenderIndex) + dataSource.GetRenderIndexCount();
         var closestDistance = double.PositiveInfinity;
@@ -463,16 +368,26 @@ public static class DataSourceUtilities
     }
 
     /// <remarks>This is a faster way to locate the nearest DataPoint from the collection, but it requires the collection to be sorted in ascending order. ( Signal | SignalXY )</remarks>
-    /// <inheritdoc cref="GetNearest"/>
-    [SuppressMessage("Style", "SST2309", Justification = "The optional axis parameters preserve the established public API.")]
-    [SuppressMessage("Naming", "SST1305", Justification = "Axis parameter names are established public named-argument identifiers.")]
-    public static DataPoint GetNearestFast(IDataSource dataSource, Coordinates mouseLocation, RenderDetails renderInfo, float maxDistance, IXAxis? xAxis = null, IYAxis? yAxis = null)
+    /// <inheritdoc cref="GetNearest(IDataSource, Coordinates, RenderDetails, float, IXAxis, IYAxis)"/>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static DataPoint GetNearestFast(IDataSource dataSource, Coordinates mouseLocation, RenderDetails renderInfo, float maxDistance) =>
+        GetNearestFast(dataSource, mouseLocation, renderInfo, maxDistance, null, null);
+
+    /// <remarks>This is a faster way to locate the nearest DataPoint from the collection, but it requires the collection to be sorted in ascending order. ( Signal | SignalXY )</remarks>
+    /// <inheritdoc cref="GetNearest(IDataSource, Coordinates, RenderDetails, float, IXAxis, IYAxis)"/>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static DataPoint GetNearestFast(IDataSource dataSource, Coordinates mouseLocation, RenderDetails renderInfo, float maxDistance, IXAxis? horizontalAxis) =>
+        GetNearestFast(dataSource, mouseLocation, renderInfo, maxDistance, horizontalAxis, null);
+
+    /// <remarks>This is a faster way to locate the nearest DataPoint from the collection, but it requires the collection to be sorted in ascending order. ( Signal | SignalXY )</remarks>
+    /// <inheritdoc cref="GetNearest(IDataSource, Coordinates, RenderDetails, float, IXAxis, IYAxis)"/>
+    public static DataPoint GetNearestFast(IDataSource dataSource, Coordinates mouseLocation, RenderDetails renderInfo, float maxDistance, IXAxis? horizontalAxis, IYAxis? verticalAxis)
     {
         // To-DO : GetXCLosestIndex accepts the mouse coordinate, which means its fully scalled and offset. This must be accounted for in the IDataSource.GetXClosestIndex
         var closestIndex = dataSource.GetXClosestIndex(mouseLocation);
 
-        _ = renderInfo.TryGetPixelPerUnitX(xAxis, out double pxPerUnitX);
-        _ = renderInfo.TryGetPixelPerUnitY(yAxis, out double pxPerUnitY);
+        _ = renderInfo.TryGetPixelPerUnitX(horizontalAxis, out double pxPerUnitX);
+        _ = renderInfo.TryGetPixelPerUnitY(verticalAxis, out double pxPerUnitY);
 
         var searchedLeft = closestIndex;
         var searchedRight = closestIndex;
@@ -489,7 +404,7 @@ public static class DataSourceUtilities
         {
             if (preferCoordinates)
             {
-                (x, y) = dataSource.GetCoordinateScaled(nextPoint).Deconstruct();
+                (x, y) = dataSource.GetCoordinateScaled(nextPoint);
             }
             else
             {
@@ -531,10 +446,14 @@ public static class DataSourceUtilities
     }
 
     /// <summary>Get the nearest datapoint from the <paramref name="dataSource"/>, based on the <paramref name="mouseLocation"/> X location and the <paramref name="renderInfo"/></summary>
-    /// <inheritdoc cref="GetNearestFast"/>
-    [SuppressMessage("Style", "SST2309", Justification = "The optional axis parameter preserves the established public API.")]
-    [SuppressMessage("Naming", "SST1305", Justification = "Axis parameter names are established public named-argument identifiers.")]
-    public static DataPoint GetNearestXFast(IDataSource dataSource, Coordinates mouseLocation, RenderDetails renderInfo, float maxDistance, IXAxis? xAxis = null)
+    /// <inheritdoc cref="GetNearestFast(IDataSource, Coordinates, RenderDetails, float, IXAxis, IYAxis)"/>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static DataPoint GetNearestXFast(IDataSource dataSource, Coordinates mouseLocation, RenderDetails renderInfo, float maxDistance) =>
+        GetNearestXFast(dataSource, mouseLocation, renderInfo, maxDistance, null);
+
+    /// <summary>Get the nearest datapoint from the <paramref name="dataSource"/>, based on the <paramref name="mouseLocation"/> X location and the <paramref name="renderInfo"/></summary>
+    /// <inheritdoc cref="GetNearestFast(IDataSource, Coordinates, RenderDetails, float, IXAxis, IYAxis)"/>
+    public static DataPoint GetNearestXFast(IDataSource dataSource, Coordinates mouseLocation, RenderDetails renderInfo, float maxDistance, IXAxis? horizontalAxis)
     {
         var closestIndex = dataSource.GetXClosestIndex(mouseLocation);
         if (closestIndex < 0)
@@ -542,7 +461,7 @@ public static class DataSourceUtilities
             return DataPoint.None;
         }
 
-        _ = renderInfo.TryGetPixelPerUnitX(xAxis, out double pxPerUnitX);
+        _ = renderInfo.TryGetPixelPerUnitX(horizontalAxis, out double pxPerUnitX);
         var foundIndex = closestIndex;
         var closestDistance = Math.Abs(dataSource.GetXScaled(foundIndex) - mouseLocation.X);
 
@@ -570,6 +489,13 @@ public static class DataSourceUtilities
             ? new DataPoint(dataSource.GetCoordinateScaled(closestIndex), closestIndex)
             : new DataPoint(dataSource.GetXScaled(closestIndex), dataSource.GetYScaled(closestIndex), closestIndex);
     }
+
+    /// <summary>Turns what a binary search returned into the index of an item of the range.</summary>
+    /// <param name="found">The result of the search: an index, or the complement of the index to insert at.</param>
+    /// <param name="last">The last index of the range searched.</param>
+    /// <returns>The index found, or the index of the next larger item, never past the last one.</returns>
+    [MethodImpl(NumericConversion.ImplOptions)]
+    internal static int ClampInsertion(int found, int last) => Math.Min(found < 0 ? ~found : found, last);
 
     /// <summary>Gets the next candidate point while expanding a nearest-point search.</summary>
     /// <param name="dataSource">The data source being searched.</param>

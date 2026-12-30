@@ -25,11 +25,7 @@ public readonly struct CoordinateOffset(double x, double y) : IEquatable<Coordin
     public static bool operator !=(CoordinateOffset left, CoordinateOffset right) => !left.Equals(right);
 
     /// <inheritdoc />
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "StyleSharp",
-        "SST1473",
-        Justification = "Value equality must compare exact components so it remains transitive and consistent with GetHashCode; a tolerance would violate the equality contract.")]
-    public bool Equals(CoordinateOffset other) => X.Equals(other.X) && Y.Equals(other.Y);
+    public bool Equals(CoordinateOffset other) => ExactComparison.AreSameValue(X, other.X) && ExactComparison.AreSameValue(Y, other.Y);
 
     /// <inheritdoc />
     public override bool Equals(object? obj) => obj is CoordinateOffset other && Equals(other);

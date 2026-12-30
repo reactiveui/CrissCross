@@ -61,7 +61,6 @@ internal static partial class DocxDocumentConverter
         /// <summary>Enables the Word setting required for the selected header/footer variant.</summary>
         /// <param name="properties">The section properties.</param>
         /// <param name="variant">The region variant.</param>
-        /// <exception cref="InvalidDataException">Thrown when <c>ReadXml(bytes).Root</c> is <see langword="null"/>.</exception>
         private void EnablePageVariant(XElement properties, string variant)
         {
             if (variant == "first")
@@ -75,14 +74,14 @@ internal static partial class DocxDocumentConverter
             }
 
             var relationship = FindReaderRelationship(_rels, "/settings");
-            var path = relationship is not null ? ResolvePart(_path, relationship.Target) : ResolvePart(_path, "settings.xml");
+            var path = relationship is not null ? ResolvePart(_path, relationship.Value.Target) : ResolvePart(_path, "settings.xml");
             if (relationship is null)
             {
                 _ = AddRelationship("settings", "settings.xml", false);
             }
 
             var settings = _parts.TryGetValue(path, out var bytes)
-                ? ReadXml(bytes).Root ?? throw new InvalidDataException("Empty Word settings.")
+                ? ReadXml(bytes, _parts).Root!
                 : new XElement(Word + "settings");
             EnableEvenPageSetting(settings);
             _parts[path] = XmlBytes(settings);

@@ -22,11 +22,15 @@ public sealed class NamedColorTableGenerator : IIncrementalGenerator
     /// <summary>The color type's display name.</summary>
     private const string ColorName = "CrissCross.Plot.Color";
 
-    /// <summary>The base type whose lookup the generated table replaces.</summary>
-    private const string BaseName = "CrissCross.Plot.NamedColors.NamedColorsBase";
+    /// <summary>The display name of a color with its name.</summary>
+    private const string NamedColorName = "CrissCross.Plot.NamedColor";
 
-    /// <summary>The blocks that enclose the members of a class that is not nested: its namespace and itself.</summary>
-    private const int OuterBlocks = 2;
+    /// <summary>The interface whose lookup the generated table implements.</summary>
+    private const string LookupName = "CrissCross.Plot.NamedColors.INamedColors";
+
+    /// <summary>The attribute lines of each generated method. The class itself is partly written by hand, so it gets none.</summary>
+    private static readonly string _memberAttributes =
+        $"    {GeneratedMemberAttributes.GeneratedCode(typeof(NamedColorTableGenerator))}\n    {GeneratedMemberAttributes.ExcludeFromCodeCoverage}\n";
 
     /// <summary>Gets the name of the tracked model step, for cache tests.</summary>
     public static string ModelStep => "NamedColorTables";
@@ -38,82 +42,92 @@ public sealed class NamedColorTableGenerator : IIncrementalGenerator
             .SyntaxProvider.ForAttributeWithMetadataName(
                 AttributeName,
                 static (node, _) => node is ClassDeclarationSyntax,
-                static (attribute, token) => ReadTable((INamedTypeSymbol)attribute.TargetSymbol, token))
+                static (attribute, token) => ReadTable((INamedTypeSymbol)attribute.TargetSymbol, attribute.SemanticModel.Compilation, token))
+            .Where(static table => table is not null)
             .WithTrackingName(ModelStep);
 
-        context.RegisterSourceOutput(tables, static (output, table) => output.AddSource(table.HintName, SourceText.From(Write(table), Encoding.UTF8)));
+        context.RegisterSourceOutput(
+            tables,
+            static (output, found) =>
+            {
+                var table = found.GetValueOrDefault();
+                output.AddSource(table.HintName, SourceText.From(Write(table), Encoding.UTF8));
+            });
     }
 
-    /// <summary>Reads the colors a class declares or inherits.</summary>
+    /// <summary>Reads the colors of a marked class, or of the class its marker names.</summary>
     /// <param name="type">The marked class.</param>
+    /// <param name="compilation">The compilation that holds the class.</param>
     /// <param name="token">Cancels the read.</param>
-    /// <returns>The table.</returns>
-    private static NamedColorTable ReadTable(INamedTypeSymbol type, CancellationToken token)
+    /// <returns>The table, or null for a file-local class, which no other file can reopen.</returns>
+    internal static NamedColorTable? ReadTable(INamedTypeSymbol type, Compilation compilation, CancellationToken token)
     {
-        var colors = new List<string>();
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        var overridesLookup = false;
-        var declaresColors = false;
-        for (var current = type; current is not null; current = current.BaseType)
+        if (IsFileLocal(type))
         {
-            token.ThrowIfCancellationRequested();
-            overridesLookup |= current.ToDisplayString() == BaseName;
-            foreach (var member in current.GetMembers())
-            {
-                if (member is not IPropertySymbol { IsStatic: true, DeclaredAccessibility: Accessibility.Public } property
-                    || property.Type.ToDisplayString() != ColorName
-                    || !names.Add(property.Name))
-                {
-                    continue;
-                }
-
-                colors.Add(property.Name);
-                declaresColors |= SymbolEqualityComparer.Default.Equals(current, type);
-            }
+            return null;
         }
 
+        token.ThrowIfCancellationRequested();
+        var source = ReadSourceType(type);
         var containing = new List<string>();
+        var hintName = $"{type.MetadataName}.g.cs";
         for (var outer = type.ContainingType; outer is not null; outer = outer.ContainingType)
         {
-            containing.Insert(0, (outer.IsStatic ? "static partial class " : "partial class ") + outer.Name);
+            containing.Insert(0, Declare(outer));
+            hintName = $"{outer.MetadataName}.{hintName}";
         }
 
+        var space = type.ContainingNamespace.IsGlobalNamespace ? string.Empty : type.ContainingNamespace.ToDisplayString();
         return new(
-            type.ContainingNamespace.ToDisplayString(),
+            space,
             string.Join("\n", containing),
-            type.Name,
-            type.IsStatic,
-            overridesLookup,
-            declaresColors,
-            string.Join("\n", colors));
+            Declare(type),
+            type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+            space.Length == 0 ? hintName : $"{space.Replace("@", string.Empty)}.{hintName}",
+            ImplementsLookup(type),
+            !type.IsSealed && !type.IsStatic,
+            source?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) ?? string.Empty,
+            string.Join("\n", ReadColors(source ?? type, type, compilation)));
     }
 
     /// <summary>Writes the generated half of a class.</summary>
     /// <param name="table">The table.</param>
     /// <returns>The source text.</returns>
-    private static string Write(NamedColorTable table)
+    internal static string Write(in NamedColorTable table)
     {
         var colors = Split(table.Colors);
-        var containing = Split(table.ContainingTypes);
+        var blocks = new List<string>();
+        if (table.Namespace.Length != 0)
+        {
+            blocks.Add($"namespace {table.Namespace}");
+        }
+
+        blocks.AddRange(Split(table.ContainingTypes));
+        blocks.Add(table.Declaration);
+
         var source = new StringBuilder();
-        _ = source.Append("// <auto-generated/>\n#nullable enable\n\nnamespace ").Append(table.Namespace).Append("\n{\n");
-        foreach (var outer in containing)
+        _ = source.Append("// <auto-generated/>\n#nullable enable\n\n");
+        foreach (var block in blocks)
         {
-            _ = source.Append(outer).Append("\n{\n");
+            _ = source.Append(block).Append("\n{\n");
         }
 
-        _ = source.Append(table.IsStatic ? "static partial class " : "partial class ").Append(table.Name).Append("\n{\n");
-        if (table.OverridesLookup)
+        if (table.SourceTypeName.Length != 0)
         {
-            WriteLookup(source, table.Name, colors);
+            WriteForwarders(source, table.SourceTypeName, colors);
         }
 
-        if (table.DeclaresColors)
+        if (table.ListsColors)
         {
-            WriteNames(source, colors);
+            WriteLookup(source, table, colors);
         }
 
-        for (var depth = 0; depth < containing.Length + OuterBlocks; depth++)
+        if (colors.Length != 0)
+        {
+            WriteNames(source, table.TypeName, colors);
+        }
+
+        for (var depth = 0; depth < blocks.Count; depth++)
         {
             _ = source.Append("}\n");
         }
@@ -121,23 +135,138 @@ public sealed class NamedColorTableGenerator : IIncrementalGenerator
         return source.ToString();
     }
 
-    /// <summary>Writes the override that lists every color.</summary>
-    /// <param name="source">The source text.</param>
-    /// <param name="name">The class name.</param>
-    /// <param name="colors">The color names.</param>
-    private static void WriteLookup(StringBuilder source, string name, string[] colors)
+    /// <summary>Checks whether a class, or a type around it, is file-local.</summary>
+    /// <param name="type">The class.</param>
+    /// <returns>Whether it is.</returns>
+    private static bool IsFileLocal(INamedTypeSymbol type)
     {
-        _ = source
-            .Append("    /// <inheritdoc/>\n    private protected override global::")
-            .Append(ColorName)
-            .Append("[]? CreateGeneratedColors() => GetType() != typeof(")
-            .Append(name)
-            .Append(")\n        ? base.CreateGeneratedColors()\n        : new global::")
-            .Append(ColorName)
-            .Append("[]\n        {\n");
+        for (var current = type; current is not null; current = current.ContainingType)
+        {
+            if (current.IsFileLocal)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Checks whether a class implements the lookup of every color.</summary>
+    /// <param name="type">The class.</param>
+    /// <returns>Whether it does.</returns>
+    private static bool ImplementsLookup(INamedTypeSymbol type)
+    {
+        foreach (var contract in type.AllInterfaces)
+        {
+            if (contract.ToDisplayString() == LookupName)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Gets the class whose colors the marker attribute asks to forward.</summary>
+    /// <param name="type">The marked class.</param>
+    /// <returns>The class, or null when the marked class lists its own colors.</returns>
+    private static INamedTypeSymbol? ReadSourceType(INamedTypeSymbol type)
+    {
+        foreach (var attribute in type.GetAttributes())
+        {
+            if (attribute.AttributeClass!.ToDisplayString() == AttributeName && attribute.ConstructorArguments.Length == 1)
+            {
+                return attribute.ConstructorArguments[0].Value as INamedTypeSymbol;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Lists the public static colors a class declares.</summary>
+    /// <param name="declaring">The class that declares the colors.</param>
+    /// <param name="type">The marked class.</param>
+    /// <param name="compilation">The compilation that holds the class.</param>
+    /// <returns>The property names in declaration order.</returns>
+    private static List<string> ReadColors(INamedTypeSymbol declaring, INamedTypeSymbol type, Compilation compilation)
+    {
+        var colors = new List<string>();
+        foreach (var member in declaring.GetMembers())
+        {
+            if (IsColor(member, type, compilation))
+            {
+                colors.Add(member.Name);
+            }
+        }
+
+        return colors;
+    }
+
+    /// <summary>Checks whether a member is a public static color that the marked class can read.</summary>
+    /// <param name="member">The member.</param>
+    /// <param name="type">The marked class.</param>
+    /// <param name="compilation">The compilation that holds the class.</param>
+    /// <returns>Whether it is.</returns>
+    private static bool IsColor(ISymbol member, INamedTypeSymbol type, Compilation compilation) =>
+        member is IPropertySymbol { IsStatic: true, DeclaredAccessibility: Accessibility.Public, GetMethod: { } getter } property
+        && property.Type.ToDisplayString() == ColorName
+        && compilation.IsSymbolAccessibleWithin(getter, type);
+
+    /// <summary>Writes the declaration that reopens a type.</summary>
+    /// <param name="type">The type.</param>
+    /// <returns>The declaration, such as <c>partial class @Name</c>.</returns>
+    private static string Declare(INamedTypeSymbol type)
+    {
+        var keyword = type.TypeKind switch
+        {
+            TypeKind.Struct => type.IsRecord ? "partial record struct" : "partial struct",
+            TypeKind.Interface => "partial interface",
+            _ when type.IsRecord => "partial record",
+            _ => type.IsStatic ? "static partial class" : "partial class",
+        };
+        var declaration = new StringBuilder(keyword).Append(" @").Append(type.Name);
+        var separator = "<@";
+        foreach (var parameter in type.TypeParameters)
+        {
+            _ = declaration.Append(separator).Append(parameter.Name);
+            separator = ", @";
+        }
+
+        return type.TypeParameters.IsEmpty ? declaration.ToString() : declaration.Append('>').ToString();
+    }
+
+    /// <summary>Writes a property that returns each color of another class.</summary>
+    /// <param name="source">The source text.</param>
+    /// <param name="sourceTypeName">The fully qualified class that declares the colors.</param>
+    /// <param name="colors">The color names.</param>
+    private static void WriteForwarders(StringBuilder source, string sourceTypeName, string[] colors)
+    {
         foreach (var color in colors)
         {
-            _ = source.Append("            ").Append(color).Append(",\n");
+            _ = source
+                .Append("    /// <inheritdoc cref=\"").Append(sourceTypeName).Append(".@").Append(color).Append("\"/>\n")
+                .Append(_memberAttributes)
+                .Append("    public static global::").Append(ColorName).Append(" @").Append(color)
+                .Append(" => ").Append(sourceTypeName).Append(".@").Append(color).Append(";\n\n");
+        }
+    }
+
+    /// <summary>Writes the method that lists every color. A derived class is read by reflection, so that it finds its own colors.</summary>
+    /// <param name="source">The source text.</param>
+    /// <param name="table">The table.</param>
+    /// <param name="colors">The color names.</param>
+    private static void WriteLookup(StringBuilder source, in NamedColorTable table, string[] colors)
+    {
+        _ = source
+            .Append("    /// <summary>Gets every color of this table.</summary>\n")
+            .Append("    /// <returns>A new array of the colors.</returns>\n")
+            .Append(_memberAttributes)
+            .Append("    public ")
+            .Append(table.Overridable ? "virtual " : string.Empty)
+            .Append("global::").Append(ColorName).Append("[] GetAllColors() => new global::").Append(ColorName).Append("[]\n        {\n");
+        foreach (var color in colors)
+        {
+            _ = source.Append("            ").Append(table.TypeName).Append(".@").Append(color).Append(",\n");
         }
 
         _ = source.Append("        };\n\n");
@@ -145,19 +274,24 @@ public sealed class NamedColorTableGenerator : IIncrementalGenerator
 
     /// <summary>Writes the method that lists every color with its name.</summary>
     /// <param name="source">The source text.</param>
+    /// <param name="typeName">The fully qualified class name.</param>
     /// <param name="colors">The color names.</param>
-    private static void WriteNames(StringBuilder source, string[] colors)
+    private static void WriteNames(StringBuilder source, string typeName, string[] colors)
     {
         _ = source
             .Append("    /// <summary>Adds each color in this table with its name.</summary>\n")
             .Append("    /// <param name=\"colors\">The list to add to.</param>\n")
             .Append("    /// <param name=\"prefix\">The text to put before each name.</param>\n")
-            .Append("    internal static void AddNamedColors(global::System.Collections.Generic.List<(string Name, global::")
-            .Append(ColorName)
-            .Append(" Value)> colors, string prefix)\n    {\n");
+            .Append(_memberAttributes)
+            .Append("    internal static void AddNamedColors(global::System.Collections.Generic.List<global::")
+            .Append(NamedColorName)
+            .Append("> colors, string prefix)\n    {\n")
+            .Append("        colors.Capacity = global::System.Math.Max(colors.Capacity, colors.Count + ")
+            .Append(colors.Length)
+            .Append(");\n");
         foreach (var color in colors)
         {
-            _ = source.Append("        colors.Add((prefix + \"").Append(color).Append("\", ").Append(color).Append("));\n");
+            _ = source.Append("        colors.Add(new(prefix + \"").Append(color).Append("\", ").Append(typeName).Append(".@").Append(color).Append("));\n");
         }
 
         _ = source.Append("    }\n");
@@ -166,5 +300,5 @@ public sealed class NamedColorTableGenerator : IIncrementalGenerator
     /// <summary>Splits joined names.</summary>
     /// <param name="names">The names, one to a line.</param>
     /// <returns>The names, or an empty array.</returns>
-    private static string[] Split(string names) => names.Length == 0 ? [] : names.Split('\n');
+    private static string[] Split(string names) => names is "" ? [] : names.Split('\n');
 }

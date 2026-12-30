@@ -1,14 +1,13 @@
 // Copyright (c) ReactiveUI and Contributors. All rights reserved.
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace CrissCross.Plot;
 
 /// <summary>Represents an angle whose value can be expressed in degrees or radians.</summary>
 [System.Diagnostics.DebuggerDisplay("Angle: {Degrees}")]
-public struct Angle : IEquatable<Angle>
+public readonly struct Angle : IEquatable<Angle>
 {
     /// <summary>Gets the number of degrees in a full circle.</summary>
     private const double DegreesPerCircle = 360;
@@ -17,20 +16,20 @@ public struct Angle : IEquatable<Angle>
     private const double DegreesPerHalfCircle = 180;
 
     /// <summary>Gets or sets the angle in degrees.</summary>
-    public double Degrees { get; set; }
+    public double Degrees { get; init; }
 
     /// <summary>Gets or sets the angle in radians.</summary>
     public double Radians
     {
-        readonly get => Degrees * Math.PI / DegreesPerHalfCircle;
-        set => Degrees = value * DegreesPerHalfCircle / Math.PI;
+        get => Degrees * Math.PI / DegreesPerHalfCircle;
+        init => Degrees = value * DegreesPerHalfCircle / Math.PI;
     }
 
     /// <summary>Gets the angle with the opposite direction.</summary>
-    public readonly Angle Inverted => FromDegrees(-Degrees);
+    public Angle Inverted => FromDegrees(-Degrees);
 
     /// <summary>Gets the equivalent angle in the range from zero to one full circle.</summary>
-    public readonly Angle Normalized
+    public Angle Normalized
     {
         get
         {
@@ -197,50 +196,31 @@ public struct Angle : IEquatable<Angle>
     /// <param name="a">The first angle.</param>
     /// <param name="b">The second angle.</param>
     /// <returns><see langword="true"/> when the angles are equal.</returns>
-    [SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST1473",
-        Justification = "Exact floating-point equality preserves the established value semantics and equality/hash-code contract; tolerance-based equality would not be transitive.")]
-    public static bool operator ==(Angle a, Angle b) => a.Degrees == b.Degrees;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator ==(Angle a, Angle b) => ExactComparison.AreEqual(a.Degrees, b.Degrees);
 
     /// <summary>Determines whether two angles have different degree values.</summary>
     /// <param name="a">The first angle.</param>
     /// <param name="b">The second angle.</param>
     /// <returns><see langword="true"/> when the angles are not equal.</returns>
-    [SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST1473",
-        Justification = "Exact floating-point equality preserves the established value semantics; tolerance-based inequality would not be complementary to equality.")]
-    public static bool operator !=(Angle a, Angle b) => a.Degrees != b.Degrees;
+    public static bool operator !=(Angle a, Angle b) => !ExactComparison.AreEqual(a.Degrees, b.Degrees);
 
     /// <summary>Converts the angle to a descriptive string.</summary>
     /// <returns>The angle expressed in degrees.</returns>
-    public override readonly string ToString() => $"Angle = {Degrees} degrees";
+    public override string ToString() => $"Angle = {Degrees} degrees";
 
     /// <summary>Determines whether this angle equals another object.</summary>
     /// <param name="obj">The object to compare.</param>
     /// <returns><see langword="true"/> when the object is an equal angle.</returns>
-    [SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST1473",
-        Justification = "Exact floating-point equality preserves the established value semantics and matching hash-code behavior; tolerance-based equality is not transitive.")]
-    public override readonly bool Equals(object? obj) => obj is Angle other && Degrees == other.Degrees;
+    public override bool Equals(object? obj) => obj is Angle other && ExactComparison.AreEqual(Degrees, other.Degrees);
 
     /// <summary>Determines whether this angle equals another angle.</summary>
     /// <param name="other">The angle to compare.</param>
     /// <returns><see langword="true"/> when the angles have equal degree values.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST1473",
-        Justification = "Exact floating-point equality preserves the established value semantics and equality/hash-code contract; tolerance-based equality is not transitive.")]
-    public readonly bool Equals(Angle other) => Degrees.Equals(other.Degrees);
+    public bool Equals(Angle other) => ExactComparison.AreSameValue(Degrees, other.Degrees);
 
     /// <summary>Gets the hash code for this angle's degree value.</summary>
     /// <returns>The hash code of the degree value.</returns>
-    [SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST1482",
-        Justification = "The public mutable Degrees setter is retained for API compatibility; callers must not mutate an Angle while it is a hash-based collection key.")]
-    public override readonly int GetHashCode() => Degrees.GetHashCode();
+    public override int GetHashCode() => Degrees.GetHashCode();
 }

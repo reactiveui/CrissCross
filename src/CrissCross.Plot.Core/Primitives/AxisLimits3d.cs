@@ -9,6 +9,23 @@ namespace CrissCross.Plot;
 [System.Diagnostics.DebuggerDisplay("AxisLimits3d: {AxisLimits2d}")]
 public readonly struct AxisLimits3d : IEquatable<AxisLimits3d>
 {
+    /// <summary>Initializes a new instance of the <see cref="AxisLimits3d"/> class.</summary>
+    /// <param name="minimumX">The minimum X coordinate.</param>
+    /// <param name="maximumX">The maximum X coordinate.</param>
+    /// <param name="minimumY">The minimum Y coordinate.</param>
+    /// <param name="maximumY">The maximum Y coordinate.</param>
+    /// <param name="minimumZ">The minimum Z coordinate.</param>
+    /// <param name="maximumZ">The maximum Z coordinate.</param>
+    private AxisLimits3d(double minimumX, double maximumX, double minimumY, double maximumY, double minimumZ, double maximumZ)
+    {
+        XMin = minimumX;
+        XMax = maximumX;
+        YMin = minimumY;
+        YMax = maximumY;
+        ZMin = minimumZ;
+        ZMax = maximumZ;
+    }
+
     /// <summary>Gets the minimum X coordinate.</summary>
     public double XMin { get; }
 
@@ -35,17 +52,17 @@ public readonly struct AxisLimits3d : IEquatable<AxisLimits3d>
     /// <returns>The minimum and maximum values for each axis.</returns>
     public static AxisLimits3d FromPoints(IEnumerable<Coordinates3d> coordinates)
     {
-        CoordinateRangeMutable horizontalRange = new(double.MaxValue, double.MinValue);
-        CoordinateRangeMutable verticalRange = new(double.MaxValue, double.MinValue);
-        CoordinateRangeMutable depthRange = new(double.MaxValue, double.MinValue);
+        CoordinateRange horizontalRange = new(double.MaxValue, double.MinValue);
+        CoordinateRange verticalRange = new(double.MaxValue, double.MinValue);
+        CoordinateRange depthRange = new(double.MaxValue, double.MinValue);
         foreach (var coordinate in coordinates)
         {
-            horizontalRange.Expand(coordinate.X);
-            verticalRange.Expand(coordinate.Y);
-            depthRange.Expand(coordinate.Z);
+            horizontalRange = horizontalRange.Including(coordinate.X);
+            verticalRange = verticalRange.Including(coordinate.Y);
+            depthRange = depthRange.Including(coordinate.Z);
         }
 
-        return new(horizontalRange.Min, horizontalRange.Max, verticalRange.Min, verticalRange.Max, depthRange.Min, depthRange.Max);
+        return new(horizontalRange.Value1, horizontalRange.Value2, verticalRange.Value1, verticalRange.Value2, depthRange.Value1, depthRange.Value2);
     }
 
     /// <summary>Determines whether two sets of three-dimensional limits are equal.</summary>
@@ -64,17 +81,13 @@ public readonly struct AxisLimits3d : IEquatable<AxisLimits3d>
     /// <summary>Determines whether this value equals another set of three-dimensional limits.</summary>
     /// <param name="other">The limits to compare.</param>
     /// <returns><see langword="true"/> when all six bounds are exactly equal.</returns>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST1473",
-        Justification = "Exact component equality is required for value equality and a hash code consistent with the compared bounds.")]
     public bool Equals(AxisLimits3d other) =>
-        XMin.Equals(other.XMin)
-        && XMax.Equals(other.XMax)
-        && YMin.Equals(other.YMin)
-        && YMax.Equals(other.YMax)
-        && ZMin.Equals(other.ZMin)
-        && ZMax.Equals(other.ZMax);
+        ExactComparison.AreSameValue(XMin, other.XMin)
+        && ExactComparison.AreSameValue(XMax, other.XMax)
+        && ExactComparison.AreSameValue(YMin, other.YMin)
+        && ExactComparison.AreSameValue(YMax, other.YMax)
+        && ExactComparison.AreSameValue(ZMin, other.ZMin)
+        && ExactComparison.AreSameValue(ZMax, other.ZMax);
 
     /// <summary>Determines whether this value equals the specified object.</summary>
     /// <param name="obj">The object to compare.</param>
@@ -94,26 +107,5 @@ public readonly struct AxisLimits3d : IEquatable<AxisLimits3d>
             hashCode = (hashCode * 397) ^ ZMin.GetHashCode();
             return (hashCode * 397) ^ ZMax.GetHashCode();
         }
-    }
-
-    /// <summary>Initializes a new instance of the <see cref="AxisLimits3d"/> class.</summary>
-    /// <param name="minimumX">The minimum X coordinate.</param>
-    /// <param name="maximumX">The maximum X coordinate.</param>
-    /// <param name="minimumY">The minimum Y coordinate.</param>
-    /// <param name="maximumY">The maximum Y coordinate.</param>
-    /// <param name="minimumZ">The minimum Z coordinate.</param>
-    /// <param name="maximumZ">The maximum Z coordinate.</param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "RoslynCommonAnalyzers",
-        "SST1201",
-        Justification = "Keep construction private; moving this constructor before public members violates the analyzer's accessibility ordering.")]
-    private AxisLimits3d(double minimumX, double maximumX, double minimumY, double maximumY, double minimumZ, double maximumZ)
-    {
-        XMin = minimumX;
-        XMax = maximumX;
-        YMin = minimumY;
-        YMax = maximumY;
-        ZMin = minimumZ;
-        ZMax = maximumZ;
     }
 }

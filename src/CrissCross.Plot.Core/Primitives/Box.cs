@@ -64,16 +64,6 @@ public class Box : IHasFill, IHasLine
     /// <summary>Gets or sets the line color.</summary>
     public Color LineColor { get => LineStyle.Color; set => LineStyle.Color = value; }
 
-    /// <summary>Gets or sets the obsolete fill-style alias.</summary>
-    [Obsolete("use FillColor or FillStyle")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("RoslynCommonAnalyzers", "SST2310", Justification = "Retained as an obsolete public alias to preserve API compatibility.")]
-    public FillStyle Fill { get => FillStyle; set => FillStyle = value; }
-
-    /// <summary>Gets or sets the obsolete line-style alias.</summary>
-    [Obsolete("use LineWidth, LineColor, or LineStyle")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("RoslynCommonAnalyzers", "SST2310", Justification = "Retained as an obsolete public alias to preserve API compatibility.")]
-    public LineStyle Stroke { get => LineStyle; set => LineStyle = value; }
-
     /// <summary>Gets the axis limits occupied by this box and its whiskers.</summary>
     /// <returns>The axis limits of the box.</returns>
     public AxisLimits GetAxisLimits()
@@ -81,7 +71,7 @@ public class Box : IHasFill, IHasLine
         var minimumHorizontal = Position - (Width * Constants.Half);
         var maximumHorizontal = Position + (Width * Constants.Half);
         var minimumVertical = WhiskerMin.HasValue ? Math.Min(BoxMin, WhiskerMin.Value) : BoxMin;
-        var maximumVertical = WhiskerMax.HasValue ? Math.Max(BoxMin, WhiskerMax.Value) : BoxMax;
+        var maximumVertical = WhiskerMax.HasValue ? Math.Max(BoxMax, WhiskerMax.Value) : BoxMax;
         return new(minimumHorizontal, maximumHorizontal, minimumVertical, maximumVertical);
     }
 

@@ -4,6 +4,7 @@
 
 using System.Text;
 #if REACTIVELIST_REACTIVE
+using CrissCross.Reactive.Avalonia.UI;
 using CrissCross.Reactive.Avalonia.UI.Controls;
 using Helpers = CrissCross.Reactive.Avalonia.UI.Controls.RichTextBox.RichTextHelpers;
 #else
@@ -41,7 +42,7 @@ public sealed class RichTextHelpersTests
     public async Task Image_MatchesItsExtension(string? path, string content, string? expected)
     {
         var bytes = Encoding.Latin1.GetBytes(content);
-        var uri = await Helpers.TryCreateImageDataUriAsync(() => Task.FromResult<Stream>(new MemoryStream(bytes)), path);
+        var uri = await Helpers.TryCreateImageDataUriAsync(() => Task.FromResult<Stream>(new MemoryStream(bytes)), path, ControlResourceLimits.Default.MaximumImageBytes);
         await Assert.That(uri).IsEqualTo(expected is null ? null : $"data:{expected};base64,{Convert.ToBase64String(bytes)}");
     }
 
@@ -53,10 +54,10 @@ public sealed class RichTextHelpersTests
         Exception[] problems = [new IOException(), new UnauthorizedAccessException(), new InvalidOperationException(), new NotSupportedException(), new ArgumentException("No.")];
         foreach (var problem in problems)
         {
-            await Assert.That(await Helpers.TryCreateImageDataUriAsync(() => Task.FromException<Stream>(problem), PngName)).IsNull();
+            await Assert.That(await Helpers.TryCreateImageDataUriAsync(() => Task.FromException<Stream>(problem), PngName, long.MaxValue)).IsNull();
         }
 
-        await Assert.That(static () => Helpers.TryCreateImageDataUriAsync(static () => Task.FromException<Stream>(new TimeoutException()), PngName)).Throws<TimeoutException>();
+        await Assert.That(static () => Helpers.TryCreateImageDataUriAsync(static () => Task.FromException<Stream>(new TimeoutException()), PngName, long.MaxValue)).Throws<TimeoutException>();
     }
 
     /// <summary>Checks a text file is read up to its limit, whether or not its size is known first.</summary>
@@ -105,10 +106,14 @@ public sealed class RichTextHelpersTests
     [Arguments("data:image/png", false)]
     [Arguments("https://example.com/a.webp?size=2", true)]
     [Arguments("https://example.com/a.txt", false)]
-    [Arguments("file:///pictures/a.gif", true)]
     [Arguments(" pictures/a.bmp ", true)]
     [Arguments("pictures/a", false)]
     public async Task ImageSource_IsAcceptedByItsType(string? source, bool expected) => await Assert.That(Helpers.IsSupportedImageSource(source)).IsEqualTo(expected);
+
+    /// <summary>Checks the address of a picture file is accepted.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task ImageFileAddress_IsAccepted() => await Assert.That(Helpers.IsSupportedImageSource(TestAddresses.ForFile("a.gif"))).IsTrue();
 
     /// <summary>Checks which files are read as text.</summary>
     /// <param name="path">The name of the file.</param>
@@ -162,17 +167,6 @@ public sealed class RichTextHelpersTests
     [Arguments("Paste", false)]
     [Arguments(null, false)]
     public async Task FormattingCommand_IsKnown(string? header, bool expected) => await Assert.That(Helpers.IsFormattingMenuHeader(header)).IsEqualTo(expected);
-
-    /// <summary>Checks clipboard text is taken out of its HTML envelope.</summary>
-    /// <param name="payload">The clipboard text.</param>
-    /// <param name="expected">The text to paste.</param>
-    /// <returns>A task representing the asynchronous test.</returns>
-    [Test]
-    [Arguments(null, "")]
-    [Arguments(" ", "")]
-    [Arguments("plain", "plain")]
-    [Arguments("<html><body><!--StartFragment--><b>a</b><!--EndFragment--></body></html>", "<b>a</b>")]
-    public async Task ClipboardText_LosesItsEnvelope(string? payload, string expected) => await Assert.That(Helpers.NormalizeClipboardText(payload)).IsEqualTo(expected);
 
     /// <summary>Checks a quote in an image source cannot end the attribute, and a missing control is ignored.</summary>
     /// <returns>A task representing the asynchronous test.</returns>

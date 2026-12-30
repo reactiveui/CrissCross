@@ -48,7 +48,7 @@ public sealed class TransitionAnimationProviderTests
     [Arguments(Transition.SlideRight, Horizontal, 0D, false)]
     [Arguments(Transition.SlideLeft, -Horizontal, 0D, false)]
     public async Task GetEntrance_StartsOnTheNamedSide(Transition type, double offsetX, double offsetY, bool fades) =>
-        await Assert.That(TransitionAnimationProvider.GetEntrance(type)).IsEqualTo((offsetX, offsetY, fades));
+        await Assert.That(TransitionAnimationProvider.GetEntrance(type)).IsEqualTo(new(offsetX, offsetY, fades));
 
     /// <summary>A type without an animation has no start.</summary>
     /// <param name="type">The transition.</param>

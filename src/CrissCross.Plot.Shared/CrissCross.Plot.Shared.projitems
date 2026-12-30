@@ -9,5 +9,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="$(MSBuildThisFileDirectory)**\*.cs" Exclude="$(MSBuildThisFileDirectory)bin\**;$(MSBuildThisFileDirectory)obj\**" LinkBase="CrissCross.Plot.Shared" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\Shared\Collections\DictionaryEntries*.cs" LinkBase="CrissCross.Plot.Shared\Collections" />
   </ItemGroup>
 </Project>

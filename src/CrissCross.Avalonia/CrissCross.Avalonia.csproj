@@ -20,4 +20,25 @@
     <AvaloniaResource Include="Themes\**\*.axaml" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="CrissCross.Avalonia.Tests" />
+    <InternalsVisibleTo Include="CrissCross.Avalonia.Serial.Tests" />
+    <AssemblyAttribute Include="Avalonia.Metadata.XmlnsDefinitionAttribute">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross.Avalonia</_Parameter1>
+      <_Parameter2>CrissCross.Avalonia</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="Avalonia.Metadata.XmlnsDefinitionAttribute">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross</_Parameter1>
+      <_Parameter2>CrissCross</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="Avalonia.Metadata.XmlnsDefinitionAttribute">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross</_Parameter1>
+      <_Parameter2>CrissCross.Avalonia</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="Avalonia.Metadata.XmlnsPrefixAttribute">
+      <_Parameter1>https://github.com/reactivemarbles/CrissCross</_Parameter1>
+      <_Parameter2>rxNav</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
 </Project>

@@ -9,13 +9,13 @@ namespace CrissCross.WPF.UI.Controls;
 #endif
 
 /// <summary>Shows an optional CrissCross icon beside a WPF tree item.</summary>
-[DebuggerDisplay("{DebuggerDisplay,nq}")]
+[DebuggerDisplay("{ToString(),nq}")]
 public class TreeViewItem : System.Windows.Controls.TreeViewItem
 {
     /// <summary>Property for <see cref="Icon"/>.</summary>
     public static readonly DependencyProperty IconProperty = DependencyProperty.Register(
         nameof(Icon),
-        typeof(IconElement),
+        typeof(IIconElement),
         typeof(TreeViewItem),
         new(null, IconPropertyChanged));
 
@@ -30,9 +30,9 @@ public class TreeViewItem : System.Windows.Controls.TreeViewItem
     /// <summary>Gets or sets the icon shown beside this item. Null collapses the icon.</summary>
     [Bindable(true)]
     [Category("Appearance")]
-    public IconElement? Icon
+    public IIconElement? Icon
     {
-        get => (IconElement?)GetValue(IconProperty);
+        get => (IIconElement?)GetValue(IconProperty);
         set
         {
             SetValue(IconVisibilityProperty, value is null ? Visibility.Collapsed : Visibility.Visible);
@@ -49,10 +49,6 @@ public class TreeViewItem : System.Windows.Controls.TreeViewItem
         set => SetValue(IconVisibilityProperty, value);
     }
 
-    /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
-
     /// <inheritdoc/>
     protected override DependencyObject GetContainerForItemOverride() => new TreeViewItem();
 
@@ -62,13 +58,6 @@ public class TreeViewItem : System.Windows.Controls.TreeViewItem
     /// <summary>Shows the icon when one is assigned and collapses it when none is assigned.</summary>
     /// <param name="d">The object whose icon changed. The callback acts only on CrissCross tree items.</param>
     /// <param name="e">The change data that supplies the new icon.</param>
-    private static void IconPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        if (d is not TreeViewItem item)
-        {
-            return;
-        }
-
-        item.IconVisibility = e.NewValue is null ? Visibility.Collapsed : Visibility.Visible;
-    }
+    private static void IconPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
+        ((TreeViewItem)d).IconVisibility = e.NewValue is null ? Visibility.Collapsed : Visibility.Visible;
 }

@@ -39,4 +39,14 @@ public sealed class RightSplitThicknessConverterTests
     [Test]
     public async Task Convert_KeepsAnotherValue() =>
         await Assert.That(new RightSplitThicknessConverter().Convert("4", typeof(Thickness), string.Empty, string.Empty)).IsEqualTo("4");
+
+    /// <summary>The converter only reads, so the way back leaves the source alone.</summary>
+    /// <returns>The completion of the test.</returns>
+    [Test]
+    public async Task ConvertBack_OfOneWayConverters_SetsNothing()
+    {
+        var seen = (new RightSplitThicknessConverter().ConvertBack("Sample", typeof(object), null!, string.Empty) == DependencyProperty.UnsetValue);
+
+        await Assert.That(seen).IsTrue();
+    }
 }

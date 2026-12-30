@@ -5,10 +5,10 @@ namespace CrissCross.Plot.Plottables;
 
 /// <summary>A line at a defined X position that spans the entire vertical space of the data area.</summary>
 [System.Diagnostics.DebuggerDisplay("VerticalLine: {LabelStyle}")]
-public class VerticalLine : AxisLine
+public partial class VerticalLine : IAxisLine
 {
     /// <summary>Gets or sets the label style used for this vertical line.</summary>
-    public override LabelStyle LabelStyle { get; set; } = new() { ForeColor = Colors.White, FontSize = Constants.DefaultLabelFontSize, Bold = true, Padding = Constants.DefaultLabelPadding };
+    public virtual LabelStyle LabelStyle { get; set; } = new() { ForeColor = Colors.White, FontSize = Constants.DefaultLabelFontSize, Bold = true, Padding = Constants.DefaultLabelPadding };
 
     /// <summary>Gets or sets the horizontal coordinate of this line.</summary>
     public double X
@@ -23,18 +23,13 @@ public class VerticalLine : AxisLine
     /// <summary>Gets or sets the maximum vertical extent of the line.</summary>
     public double Maximum { get; set; } = double.PositiveInfinity;
 
-    /// <summary>Determines whether the line is under the specified coordinate rectangle.</summary>
-    /// <param name="rect">The coordinate rectangle to test.</param>
-    /// <returns><see langword="true"/> when the line is draggable and intersects the rectangle.</returns>
-    public override bool IsUnderMouse(CoordinateRect rect) => IsDraggable && rect.ContainsX(X);
-
     /// <summary>Gets the axis limits contributed by this line.</summary>
     /// <returns>The horizontal limits when autoscaling is enabled; otherwise no limits.</returns>
-    public override AxisLimits GetAxisLimits() => EnableAutoscale ? AxisLimits.HorizontalOnly(X, X) : AxisLimits.NoLimits;
+    public virtual AxisLimits GetAxisLimits() => EnableAutoscale ? AxisLimits.HorizontalOnly(X, X) : AxisLimits.NoLimits;
 
     /// <summary>Renders this vertical line.</summary>
     /// <param name="rp">The render context.</param>
-    public override void Render(RenderPack rp)
+    public virtual void Render(RenderPack rp)
     {
         if (!IsVisible)
         {
@@ -58,7 +53,7 @@ public class VerticalLine : AxisLine
 
     /// <summary>Renders the vertical line's label after other plot content.</summary>
     /// <param name="rp">The render context.</param>
-    public override void RenderLast(RenderPack rp)
+    public virtual void RenderLast(RenderPack rp)
     {
         if (!LabelStyle.IsVisible || string.IsNullOrEmpty(LabelStyle.Text))
         {

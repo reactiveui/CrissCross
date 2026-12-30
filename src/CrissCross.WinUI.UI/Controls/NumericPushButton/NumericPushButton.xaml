@@ -15,7 +15,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="controls:NumericPushButton">
-          <Grid Background="Transparent">
+          <Grid x:DataType="controls:NumericPushButton" Background="Transparent">
             <VisualStateManager.VisualStateGroups>
               <VisualStateGroup x:Name="CommonStates">
                 <VisualState x:Name="Normal" />
