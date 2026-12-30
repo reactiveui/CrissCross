@@ -1,0 +1,40 @@
+name: Rerun jobs that got no runner
+
+# GitHub cancels a job that waited too long for a runner, most often a macOS one, and the run fails though nothing in
+# it did. The Build workflow starts this when one of its runs fails. It starts that run again as "Re-run failed
+# jobs" does: on the same commit, keeping what passed. A run in which a job ran and failed is left for a person.
+#
+# GitHub starts it from this file on main. It checks nothing out and gets no secret.
+on:
+  workflow_dispatch:
+    inputs:
+      runId:
+        description: 'The failed workflow run.'
+        required: true
+        type: string
+      runAttempt:
+        description: 'The attempt of the run that failed.'
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  rerun:
+    name: Start jobs that got no runner again
+    permissions:
+      actions: write # start the run again
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: reactiveui/actions-common/.github/actions/dotnet-environment@90791bf35035ea8adbd44ad50b5398d01c698112 # main
+        with:
+          stamp-version: 'false'
+      - uses: reactiveui/actions-common/.github/actions/rerun-unstarted-jobs@90791bf35035ea8adbd44ad50b5398d01c698112 # main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          run-id: ${{ inputs.runId }}
+          run-attempt: ${{ inputs.runAttempt }}
+          # Neither job fails by itself: one gathers the results of the others and one starts this workflow.
+          gate-jobs: 'ci-result,rerun-unstarted'
