@@ -106,7 +106,7 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" Condition="'$(IsBenchmarkProject)' != 'true'" />
     <!-- BenchmarkDotNet uses Roslyn as an ordinary library and needs a newer one. -->
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" Condition="'$(IsBenchmarkProject)' == 'true'" />
-    <PackageVersion Include="ReactiveUI.SourceGenerators" Version="7.2.0" />
+    <PackageVersion Include="ReactiveUI.SourceGenerators" Version="8.0.0" />
   </ItemGroup>
 
   <ItemGroup Label="Microsoft Extensions / Runtime">
