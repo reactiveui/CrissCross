@@ -29,7 +29,7 @@ internal static class BbCodeImageAttributes
             var separator = part.IndexOf('=');
             if (separator >= 0)
             {
-                attributes[part[..separator].Trim()] = part[(separator + 1)..].Trim();
+                attributes[part.AsSpan(0, separator).Trim().ToString()] = part.AsSpan(separator + 1).Trim().ToString();
             }
         }
     }

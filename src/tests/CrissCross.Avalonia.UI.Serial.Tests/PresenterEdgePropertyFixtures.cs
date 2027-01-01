@@ -2,7 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using CsCheck;
+using Avalonia.Controls.Documents;
+using Avalonia.Media;
 #if REACTIVELIST_REACTIVE
 using CrissCross.Reactive.Avalonia.UI.Controls;
 #else
@@ -65,6 +66,29 @@ internal static class PresenterEdgePropertyFixtures
         ];
         return blocks[kind];
     }
+
+    /// <summary>Compares each run of "a", bold "b", italic "c" and large red "d" with the formatting it was written with.</summary>
+    /// <param name="presenter">The presenter that shows them.</param>
+    /// <returns><see langword="true"/> when all four are there and none has the formatting of the presenter instead.</returns>
+    internal static bool HasFormatting(FormattedTextPresenter presenter)
+    {
+        var plain = Describe(presenter.DefaultForeground ?? presenter.Foreground);
+        var shown = new System.Text.StringBuilder();
+        foreach (var inline in presenter.Inlines!)
+        {
+            if (inline is Run { Text: "a" or "b" or "c" or "d" } run)
+            {
+                _ = shown.Append(System.Globalization.CultureInfo.InvariantCulture, $"{run.Text} {run.FontWeight} {run.FontStyle} {run.FontSize} {Describe(run.Foreground)};");
+            }
+        }
+
+        return shown.ToString() == $"a Normal Normal 14 {plain};b Bold Normal 14 {plain};c Normal Italic 14 {plain};d Normal Normal 20 {Describe(Brushes.Red)};";
+    }
+
+    /// <summary>Gets the color of a brush.</summary>
+    /// <param name="brush">The brush.</param>
+    /// <returns>The color, or an empty string.</returns>
+    internal static string Describe(IBrush? brush) => (brush as ISolidColorBrush)?.Color.ToString() ?? string.Empty;
 
     /// <summary>Compares the measured line ranges with the document.</summary>
     /// <param name="blocks">The kind of each block.</param>

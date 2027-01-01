@@ -27,11 +27,8 @@ public class MauiPlot : SKCanvasView, IPlotControl, IDisposable
     /// <summary>The kind of device that the control takes input from.</summary>
     private readonly DeviceIdiom _idiom;
 
-    /// <summary>The lazily initialized input processor.</summary>
-    private Interactivity.UserInputProcessor? _userInputProcessor;
-
-    /// <summary>Whether the menu was set to <see langword="null"/>, so that no default menu is made.</summary>
-    private bool _isMenuOff;
+    /// <summary>The values that change while the object is in use.</summary>
+    private MauiPlotState _state;
 
     /// <summary>Indicates whether mobile gesture recognizers have been added.</summary>
     private int _gestureRecognizersAdded;
@@ -77,16 +74,16 @@ public class MauiPlot : SKCanvasView, IPlotControl, IDisposable
     /// <inheritdoc/>
     public IPlotMenu? Menu
     {
-        get => _isMenuOff ? null : field ??= new MauiPlotMenu(this);
+        get => _state.IsMenuOff ? null : field ??= new MauiPlotMenu(this);
         set
         {
             field = value;
-            _isMenuOff = value is null;
+            _state = _state with { IsMenuOff = value is null };
         }
     }
 
     /// <inheritdoc/>
-    public Interactivity.UserInputProcessor UserInputProcessor => _userInputProcessor ??= new(this);
+    public Interactivity.UserInputProcessor UserInputProcessor => _state.UserInputProcessor ?? CreateInputProcessor();
 
     /// <inheritdoc/>
     public float DisplayScale { get; set; } = 1;
@@ -121,7 +118,7 @@ public class MauiPlot : SKCanvasView, IPlotControl, IDisposable
     /// <inheritdoc/>
     public void ShowContextMenu(Pixel position)
     {
-        if (_isMenuOff)
+        if (_state.IsMenuOff)
         {
             return;
         }
@@ -234,4 +231,23 @@ public class MauiPlot : SKCanvasView, IPlotControl, IDisposable
     /// <returns>False if the dispatcher will not run it.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool PostRedraw(Action redraw) => Dispatcher.Dispatch(redraw);
+
+    /// <summary>Makes the input processor when it is first asked for.</summary>
+    /// <returns>The processor.</returns>
+    private Interactivity.UserInputProcessor CreateInputProcessor()
+    {
+        Interactivity.UserInputProcessor processor = new(this);
+        _state = _state with { UserInputProcessor = processor };
+        return processor;
+    }
+
+    /// <summary>The values that change while the object is in use.</summary>
+    private readonly record struct MauiPlotState
+    {
+        /// <summary>Gets the lazily initialized input processor.</summary>
+        public Interactivity.UserInputProcessor? UserInputProcessor { get; init; }
+
+        /// <summary>Gets a value indicating whether the menu was set to <see langword="null"/>, so that no default menu is made.</summary>
+        public bool IsMenuOff { get; init; }
+    }
 }

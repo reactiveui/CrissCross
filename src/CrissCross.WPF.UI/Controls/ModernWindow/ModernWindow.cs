@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Windows.Input;
 using System.Windows.Media.Animation;
+using CrissCross.ControlRules;
 #if REACTIVELIST_REACTIVE
 using CrissCross.Reactive.WPF;
 using CrissCross.Reactive.WPF.UI.Controls;
@@ -264,7 +265,7 @@ public class ModernWindow : System.Windows.Window, IModernWindowHost
         get => (bool)GetValue(AppBarEnabledProperty);
         set
         {
-            SetValue(AppBarEnabledProperty, value);
+            SetValue(AppBarEnabledProperty, BooleanBoxes.Of(value));
             if (value)
             {
                 return;
@@ -281,7 +282,7 @@ public class ModernWindow : System.Windows.Window, IModernWindowHost
     public bool AppBarIsSticky
     {
         get => (bool)GetValue(AppBarIsStickyProperty);
-        private set => SetValue(AppBarIsStickyProperty, value);
+        private set => SetValue(AppBarIsStickyProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the AppBarLeft content.</summary>
@@ -327,7 +328,7 @@ public class ModernWindow : System.Windows.Window, IModernWindowHost
     public bool IsTitleVisible
     {
         get => (bool)GetValue(IsTitleVisibleProperty);
-        set => SetValue(IsTitleVisibleProperty, value);
+        set => SetValue(IsTitleVisibleProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the Image for the logo displayed in the title area of the window.</summary>

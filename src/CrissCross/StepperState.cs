@@ -18,8 +18,8 @@ namespace CrissCross;
 [System.Diagnostics.DebuggerDisplay("StepperState: {Steps}")]
 public sealed class StepperState
 {
-    /// <summary>The list behind <see cref="Steps"/>, searched directly because the wrapper cannot be read as a span.</summary>
-    private readonly List<StepDescriptor> _stepList;
+    /// <summary>The array behind <see cref="Steps"/>, searched directly because the wrapper cannot be read as a span.</summary>
+    private readonly StepDescriptor[] _steps;
 
     /// <inheritdoc />
     public StepperState(IEnumerable<StepDescriptor> steps)
@@ -37,9 +37,9 @@ public sealed class StepperState
     {
         ArgumentExceptionHelper.ThrowIfNull(steps);
 
-        _stepList = new(steps);
+        _steps = [.. steps];
 
-        Steps = new ReadOnlyCollection<StepDescriptor>(_stepList);
+        Steps = new ReadOnlyCollection<StepDescriptor>(_steps);
         Orientation = orientation;
         var position = ResolveCurrentStep(currentKey);
         CurrentKey = position.Key;
@@ -114,7 +114,7 @@ public sealed class StepperState
     /// <param name="key">The stable step key.</param>
     /// <returns>The matching step, or <c>null</c> when no step has the key.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public StepDescriptor? GetStep(string key) => KeyedItems.Find(_stepList, key);
+    public StepDescriptor? GetStep(string key) => KeyedItems.Find(_steps, key);
 
     /// <summary>Resolves the current step key and index from a requested key or active step.</summary>
     /// <param name="requestedKey">The requested current key.</param>
@@ -124,7 +124,7 @@ public sealed class StepperState
         var normalizedKey = (requestedKey ?? string.Empty).Trim();
         if (normalizedKey.Length > 0)
         {
-            var requested = KeyedItems.IndexOf(_stepList, normalizedKey);
+            var requested = KeyedItems.IndexOf(_steps, normalizedKey);
             if (requested >= 0)
             {
                 return new(normalizedKey, requested);

@@ -43,10 +43,14 @@ internal sealed class PendingRedraw
         _redraw = redraw;
         _post = post;
         _run = Run;
+        Aborted = (_, _) => Abandon();
     }
 
     /// <summary>Gets a value indicating whether a redraw is queued and has not started.</summary>
     internal bool IsQueued => Volatile.Read(ref _queued) != 0;
+
+    /// <summary>Gets the handler for a dispatcher that drops a queued redraw, held so that queuing one does not allocate it.</summary>
+    internal EventHandler Aborted { get; }
 
     /// <summary>Queues a redraw unless one is already waiting to start. Safe to call from any thread.</summary>
     internal void Request()

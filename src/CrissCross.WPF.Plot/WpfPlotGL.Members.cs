@@ -51,7 +51,7 @@ public partial class WpfPlotGL
     }
 
     /// <inheritdoc/>
-    public Interactivity.UserInputProcessor UserInputProcessor => _inputProcessor ??= new(this);
+    public Interactivity.UserInputProcessor UserInputProcessor => _state.InputProcessor ?? CreateInputProcessor();
 
     /// <inheritdoc/>
     FrameworkElement IWpfPlot.Host => this;
@@ -66,7 +66,7 @@ public partial class WpfPlotGL
     internal PendingRedraw Redraw { get; }
 
     /// <summary>Gets the element that owns the drawing surface.</summary>
-    protected virtual FrameworkElement PlotFrameworkElement => RequireElement(_renderElement);
+    protected virtual FrameworkElement PlotFrameworkElement => RequireElement(_state.RenderElement);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

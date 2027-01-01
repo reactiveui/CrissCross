@@ -214,4 +214,18 @@ public sealed class NavigationUserControlTests
         await Assert.That(frame).IsNotNull();
         await Assert.That(control.NavigationFrame).IsNull();
     }
+
+    /// <summary>Verifies the debugger shows a control's text, or its type name when it has no text.</summary>
+    /// <returns>The asynchronous test operation.</returns>
+    [TUnit.Core.Executors.TestExecutor<AvaloniaUiTestExecutor>]
+    [Test]
+    public async Task DebuggerDisplay_ShowsTheTextOrTheTypeName()
+    {
+        using var control = new TestNavigationUserControl();
+        using var generic = new Controls.NavigationUserControl<FirstViewModel>();
+
+        await Assert.That(control.DebuggerDisplay).IsEqualTo(control.ToString());
+        await Assert.That(generic.DebuggerDisplay).IsEqualTo(generic.ToString());
+        await Assert.That(UiNavigationUserControl.Describe(null, typeof(TestNavigationUserControl))).IsEqualTo(nameof(TestNavigationUserControl));
+    }
 }

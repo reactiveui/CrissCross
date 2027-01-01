@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
+
 #if CRISSCROSS_WINUI && REACTIVELIST_REACTIVE
 using Microsoft.UI.Xaml.Controls;
 using NativeComboBox = Microsoft.UI.Xaml.Controls.ComboBox;
@@ -80,7 +82,7 @@ public partial class StandardColorPicker
     public bool ShowAlpha
     {
         get => (bool)GetValue(ShowAlphaProperty);
-        set => SetValue(ShowAlphaProperty, value);
+        set => SetValue(ShowAlphaProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the show hexadecimal.</summary>

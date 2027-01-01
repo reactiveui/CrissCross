@@ -159,6 +159,43 @@ public sealed class SeriesSamplesTests
         await Assert.That(max).IsEqualTo(Values[LargestValueIndex]);
     }
 
+    /// <summary>Verifies missing values are passed over wherever they are, in every kind of list.</summary>
+    /// <param name="source">The values, from 1 to 3 with a gap.</param>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [Arguments(new[] { 3, double.NaN, 1, 3, 2 })]
+    [Arguments(new[] { 2, 1, double.NaN, 3 })]
+    [Arguments(new[] { double.NaN, 2, 1, 3 })]
+    [Arguments(new[] { double.NaN, double.NaN, 3, 1 })]
+    public async Task MinMax_PassesOverMissingValues(double[] source)
+    {
+        SortedList<int, double> sorted = [];
+        foreach (var value in source)
+        {
+            sorted.Add(sorted.Count, value);
+        }
+
+        // An array, a view of an array and the values of a sorted list are each read in a different way.
+        foreach (var values in new[] { source, new ArraySegment<double>(source), sorted.Values })
+        {
+            var (min, max) = SeriesSamples.MinMax(values);
+
+            await Assert.That(min).IsEqualTo(Ordered[0]);
+            await Assert.That(max).IsEqualTo(Ordered[^1]);
+        }
+    }
+
+    /// <summary>Verifies there is no smallest or largest value when every value is missing.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task MinMax_OfOnlyMissingValues_IsMissing()
+    {
+        var (min, max) = SeriesSamples.MinMax([double.NaN, double.NaN]);
+
+        await Assert.That(min).IsNaN();
+        await Assert.That(max).IsNaN();
+    }
+
     /// <summary>Verifies that the newest values are copied, into a new buffer only when the old one is too small.</summary>
     /// <param name="capacity">The most values to copy.</param>
     /// <param name="size">The length of the buffer.</param>

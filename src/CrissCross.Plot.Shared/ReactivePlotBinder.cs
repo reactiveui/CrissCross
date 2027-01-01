@@ -344,9 +344,8 @@ public sealed class ReactivePlotBinder : IReactivePlotBinder
             return;
         }
 
-        var boundedUpdate = ApplyRetention(update, options, retained);
-        adapter ??= AddAdapter(boundedUpdate, options, adapterFactory, adapters);
-        adapter.Apply(boundedUpdate);
+        adapter ??= AddAdapter(update, options, adapterFactory, adapters);
+        adapter.Apply(ApplyRetention(update, options, retained, adapter is IKeepsOldestPoints));
         if (connection.CurrentState is not ReactivePlotConnectionState.Connecting)
         {
             return;
@@ -548,11 +547,13 @@ public sealed class ReactivePlotBinder : IReactivePlotBinder
     /// <param name="update">The incoming update.</param>
     /// <param name="options">The binding options.</param>
     /// <param name="retained">The stored points for each series.</param>
+    /// <param name="lendsPoints">Whether the adapter only reads the points while it applies the update, so that it needs no copy of them.</param>
     /// <returns>The update to send to the adapter. It is unchanged when there is no positive limit.</returns>
     private static ReactivePlotUpdate ApplyRetention(
         ReactivePlotUpdate update,
         ReactivePlotBindingOptions options,
-        Dictionary<PlotSeriesKey, RetainedSeries?> retained)
+        Dictionary<PlotSeriesKey, RetainedSeries?> retained,
+        bool lendsPoints)
     {
         // A replace or a clear ends what the series held, even when the update itself has no limit.
         if (update.Kind != ReactivePlotUpdateKind.Append)
@@ -591,7 +592,11 @@ public sealed class ReactivePlotBinder : IReactivePlotBinder
         }
 
         series.Append(update.X, update.Y, visiblePoints, options.OverflowStrategy == ReactivePlotOverflowStrategy.DropNewest);
-        return update with { X = series.X.ToArray(), Y = series.Y.ToArray(), MaxPoints = visiblePoints };
+
+        // The adapters of the charts read the points before they return. Any other adapter may keep them, so it gets its own copy.
+        return lendsPoints
+            ? update with { X = series.X, Y = series.Y, MaxPoints = visiblePoints }
+            : update with { X = series.X.ToArray(), Y = series.Y.ToArray(), MaxPoints = visiblePoints };
     }
 
     /// <summary>Checks whether a kind of chart holds points between updates, so it needs none from the binder without a limit.</summary>

@@ -11,6 +11,9 @@ namespace CrissCross.WinUI.UI.Controls;
 /// <summary>The values of a <see cref="StatusBarPanel"/> that change.</summary>
 internal readonly record struct StatusBarPanelState
 {
+    /// <summary>Gets the children that the last measure pass read.</summary>
+    internal UIElement[] Children { get; init; }
+
     /// <summary>Gets the width of each child, kept between layout passes.</summary>
     internal double[] Widths { get; init; }
 

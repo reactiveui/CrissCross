@@ -46,7 +46,7 @@ public partial class Snackbar : ContentControl, IAppearanceControl, IIconControl
     public bool IsShown
     {
         get => (bool)GetValue(IsShownProperty);
-        set => SetValue(IsShownProperty, value);
+        set => SetValue(IsShownProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets how long the notification is shown. The default is two seconds.</summary>

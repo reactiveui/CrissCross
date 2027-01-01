@@ -32,7 +32,7 @@ public sealed class DataViewDrawingTests
         using (SKCanvas canvas = new(bitmap))
         {
             using var pack = new RenderPack(plot, new(0, Side, Side, 0), canvas);
-            DataViewDrawing.Draw(pack, [[new(0, Row), new(Side, Row)]], streamer);
+            DataViewDrawing.Draw(pack, [new(0, Row), new(Side, Row)], streamer);
         }
 
         await Assert.That(bitmap.GetPixel(Row, Row)).IsNotEqualTo(SKColors.White);

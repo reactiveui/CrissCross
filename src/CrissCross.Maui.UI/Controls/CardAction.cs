@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
+
 #if REACTIVE_SHIM
 namespace CrissCross.Reactive.Maui.UI.Controls;
 #else
@@ -19,6 +21,6 @@ public class CardAction : Button
     public bool IsChevronVisible
     {
         get => (bool)GetValue(IsChevronVisibleProperty);
-        set => SetValue(IsChevronVisibleProperty, value);
+        set => SetValue(IsChevronVisibleProperty, BooleanBoxes.Of(value));
     }
 }

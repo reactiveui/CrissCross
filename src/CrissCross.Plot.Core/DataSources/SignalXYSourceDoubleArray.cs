@@ -6,7 +6,7 @@ namespace CrissCross.Plot.DataSources;
 
 /// <summary>Provides a signal from two arrays of doubles. The X values must be in ascending order.</summary>
 [System.Diagnostics.DebuggerDisplay("SignalXYSourceDoubleArray: {Count}")]
-public partial class SignalXYSourceDoubleArray : ISignalXYSource, IDataSource, IGetNearest
+public partial class SignalXYSourceDoubleArray : ISignalXYSource, IDataSource, IGetNearest, IRentsPixels
 {
     /// <summary>The X values.</summary>
     private readonly double[] _xs;

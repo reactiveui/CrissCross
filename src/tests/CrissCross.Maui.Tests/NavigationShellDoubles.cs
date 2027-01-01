@@ -8,8 +8,10 @@ using ReactiveUI;
 
 #if REACTIVELIST_REACTIVE
 using CrissCross.Reactive.Maui;
+using ReactiveUI.Binding.Reactive;
 #else
 using CrissCross.Maui;
+using ReactiveUI.Binding;
 #endif
 
 namespace CrissCross.Maui.Tests;
@@ -117,6 +119,7 @@ internal static class NavigationShellDoubles
     }
 
     /// <summary>Provides a page that asks for no animation.</summary>
+    [ExcludeFromViewRegistration]
     internal class StillPage : TestPage, INavigationAnimationPreference
     {
         /// <inheritdoc/>
@@ -124,6 +127,7 @@ internal static class NavigationShellDoubles
     }
 
     /// <summary>Provides a page that inherits the request for no animation.</summary>
+    [ExcludeFromViewRegistration]
     internal sealed class DerivedStillPage : StillPage;
 
     /// <summary>Provides a view that is not a page and accepts any view model.</summary>

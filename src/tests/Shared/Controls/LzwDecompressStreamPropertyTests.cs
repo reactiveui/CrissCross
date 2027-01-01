@@ -100,6 +100,40 @@ public sealed partial class LzwDecompressStreamPropertyTests
         await Task.CompletedTask;
     }
 
+    /// <summary>Verifies reading into memory gives what reading into an array gives.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Read_IntoMemory_ReversesCompression()
+    {
+        Gen.Select(Frames, Gen.Int[1, LargestRead], Drawn.Of).Sample(static (frame, chunk) =>
+        {
+            using var stream = new LzwDecompressStream(GifCompressor.Compress(frame.Data, frame.Size), frame.Size);
+            var result = new byte[frame.Data.Length + SpareBytes];
+            var total = 0;
+            int read;
+            while ((read = stream.Read(result.AsSpan(total, Math.Min(chunk, result.Length - total)))) > 0)
+            {
+                total += read;
+            }
+
+            return result.AsSpan(0, total).SequenceEqual(frame.Data);
+        });
+
+        await Task.CompletedTask;
+    }
+
+    /// <summary>Verifies a disposed stream is not read, and can be disposed again.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Dispose_EndsReading()
+    {
+        var stream = new LzwDecompressStream([], ByteCodeSize);
+        await stream.DisposeAsync();
+        await stream.DisposeAsync();
+
+        await Assert.That(() => stream.Read(new byte[1], 0, 1)).Throws<ObjectDisposedException>();
+    }
+
     /// <summary>Verifies one bit data, whose code width grows right after the control codes, decodes to the original.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

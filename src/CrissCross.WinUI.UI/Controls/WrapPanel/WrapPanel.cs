@@ -37,7 +37,7 @@ public partial class WrapPanel : Panel
         new(double.NaN, OnLayoutPropertyChanged));
 
     /// <summary>The values that change.</summary>
-    private WrapPanelState _state = new() { Sizes = [], Slots = [] };
+    private WrapPanelState _state = new() { Children = [], Sizes = [], Slots = [] };
 
     /// <summary>Gets or sets the direction in which children follow each other. The default is horizontal.</summary>
     public Orientation Orientation
@@ -68,19 +68,22 @@ public partial class WrapPanel : Panel
         Size childSpace = new(
             double.IsNaN(width) ? availableSize.Width : width,
             double.IsNaN(height) ? availableSize.Height : height);
-        foreach (var child in Children)
+        var children = PanelChildren.Read(Children, _state.Children);
+        _state = _state with { Children = children };
+        foreach (var child in children)
         {
             child.Measure(childSpace);
         }
 
         var vertical = Orientation == Orientation.Vertical;
-        return WrapLayout.Measure(GetSizes(width, height), vertical ? availableSize.Height : availableSize.Width, vertical);
+        return WrapLayout.Measure(GetSizes(children, width, height), vertical ? availableSize.Height : availableSize.Width, vertical);
     }
 
     /// <inheritdoc />
     protected override Size ArrangeOverride(Size finalSize)
     {
-        var sizes = GetSizes(ItemWidth, ItemHeight);
+        var children = PanelChildren.Current(Children, _state.Children);
+        var sizes = GetSizes(children, ItemWidth, ItemHeight);
         if (_state.Slots.Length != sizes.Length)
         {
             _state = _state with { Slots = new Rect[sizes.Length] };
@@ -88,9 +91,9 @@ public partial class WrapPanel : Panel
 
         var vertical = Orientation == Orientation.Vertical;
         WrapLayout.Arrange(sizes, vertical ? finalSize.Height : finalSize.Width, vertical, _state.Slots);
-        for (var index = 0; index < sizes.Length; index++)
+        for (var index = 0; index < children.Length; index++)
         {
-            Children[index].Arrange(_state.Slots[index]);
+            children[index].Arrange(_state.Slots[index]);
         }
 
         return finalSize;
@@ -103,20 +106,20 @@ public partial class WrapPanel : Panel
     private static void OnLayoutPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) => ((WrapPanel)d).InvalidateMeasure();
 
     /// <summary>Reads the size of each child.</summary>
+    /// <param name="children">The children.</param>
     /// <param name="width">The fixed width of a child, or not a number.</param>
     /// <param name="height">The fixed height of a child, or not a number.</param>
     /// <returns>The sizes.</returns>
-    private Size[] GetSizes(double width, double height)
+    private Size[] GetSizes(UIElement[] children, double width, double height)
     {
-        var count = Children.Count;
-        if (_state.Sizes.Length != count)
+        if (_state.Sizes.Length != children.Length)
         {
-            _state = _state with { Sizes = new Size[count] };
+            _state = _state with { Sizes = new Size[children.Length] };
         }
 
-        for (var index = 0; index < count; index++)
+        for (var index = 0; index < children.Length; index++)
         {
-            var desired = Children[index].DesiredSize;
+            var desired = children[index].DesiredSize;
             _state.Sizes[index] = new(double.IsNaN(width) ? desired.Width : width, double.IsNaN(height) ? desired.Height : height);
         }
 

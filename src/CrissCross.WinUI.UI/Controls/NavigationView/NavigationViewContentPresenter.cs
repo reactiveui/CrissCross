@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 #if REACTIVELIST_REACTIVE
 using CrissCross.Reactive.WinUI.UI.Animations;
@@ -95,7 +96,7 @@ public partial class NavigationViewContentPresenter : Frame
     public bool IsDynamicScrollViewerEnabled
     {
         get => (bool)GetValue(IsDynamicScrollViewerEnabledProperty);
-        protected set => SetValue(IsDynamicScrollViewerEnabledProperty, value);
+        protected set => SetValue(IsDynamicScrollViewerEnabledProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Shows a page or another element.</summary>

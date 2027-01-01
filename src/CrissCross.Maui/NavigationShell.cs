@@ -256,6 +256,49 @@ public partial class NavigationShell
         view.ViewModel = active;
     }
 
+    /// <summary>Shows the current view as a page by popping to the root, popping, or pushing, then assigns the active view model.</summary>
+    /// <param name="view">The view to show.</param>
+    /// <param name="navigationType">Whether to push or pop.</param>
+    /// <returns>A task that completes when navigation finishes. A shell with no items moves no page.</returns>
+    internal async Task GotoPageAsync(IViewFor view, NavigationType navigationType)
+    {
+        if (ToPage(view) is not { } page)
+        {
+            RemoveReleasedPages();
+            return;
+        }
+
+        _state = _state with { IsHostNavigating = true };
+
+        // A shell with no items has no stack, and MAUI throws when asked to move it. The flag stays set for the event
+        // the shell raises when it gets its first item, because the history already holds this request.
+        if (Navigation.NavigationStack is not { } stack)
+        {
+            RemoveReleasedPages();
+            return;
+        }
+
+        var animated = page is not INavigationAnimationPreference { AnimatesNavigation: false };
+        var operation = ChoosePageOperation(NavigationStack.Count, navigationType, IsPushed(stack, page));
+        await (operation switch
+        {
+            PageStackOperation.PopToRoot => Navigation.PopToRootAsync(animated),
+            PageStackOperation.Pop => Navigation.PopAsync(animated),
+
+            // MAUI refuses a page that already has a parent, so a view shown again while stacked stays where it is.
+            _ when page.Parent is not null => Task.CompletedTask,
+            _ => Navigation.PushAsync(page, animated),
+        });
+
+        RemoveReleasedPages();
+
+        // A shell in a window raises its events before the task completes, and none when the stack does not move.
+        // A shell that is not in a window yet raises them later, so those events still need the flag.
+        _state = _state with { IsHostNavigating = _state.IsHostNavigating && Window is null };
+
+        ReplaceViewModel(CurrentPage, Engine.ActiveViewModel);
+    }
+
     /// <summary>Treats an object as a MAUI page.</summary>
     /// <param name="item">The object to convert.</param>
     /// <returns>The object as a <see cref="Page"/>, or null if it is not a page.</returns>
@@ -319,52 +362,12 @@ public partial class NavigationShell
         return false;
     }
 
-    /// <summary>Shows the current view as a page by popping to the root, popping, or pushing, then assigns the active view model.</summary>
-    /// <param name="view">The view to show.</param>
-    /// <param name="navigationType">Whether to push or pop.</param>
-    /// <returns>A task that completes when navigation finishes.</returns>
-    private async Task GotoPageAsync(IViewFor view, NavigationType navigationType)
-    {
-        if (ToPage(view) is not { } page)
-        {
-            RemoveReleasedPages();
-            return;
-        }
-
-        var animated = page is not INavigationAnimationPreference { AnimatesNavigation: false };
-
-        _state = _state with { IsHostNavigating = true };
-        var operation = ChoosePageOperation(NavigationStack.Count, navigationType, IsPushed(page));
-        await (operation switch
-        {
-            PageStackOperation.PopToRoot => Navigation.PopToRootAsync(animated),
-            PageStackOperation.Pop => Navigation.PopAsync(animated),
-
-            // MAUI refuses a page that already has a parent, so a view shown again while stacked stays where it is.
-            _ when page.Parent is not null => Task.CompletedTask,
-            _ => Navigation.PushAsync(page, animated),
-        });
-
-        RemoveReleasedPages();
-
-        // A shell in a window raises its events before the task completes, and none when the stack does not move.
-        // A shell that is not in a window yet raises them later, so those events still need the flag.
-        _state = _state with { IsHostNavigating = _state.IsHostNavigating && Window is null };
-
-        ReplaceViewModel(CurrentPage, Engine.ActiveViewModel);
-    }
-
     /// <summary>Checks whether a page is on the platform stack above the root.</summary>
+    /// <param name="stack">The platform stack, with the root first.</param>
     /// <param name="page">The page.</param>
     /// <returns>Whether it is.</returns>
-    private bool IsPushed(Page page)
+    private static bool IsPushed(IReadOnlyList<Page> stack, Page page)
     {
-        // A shell with no items yet has no stack.
-        if (Navigation.NavigationStack is not { } stack)
-        {
-            return false;
-        }
-
         for (var i = 1; i < stack.Count; i++)
         {
             if (ReferenceEquals(stack[i], page))

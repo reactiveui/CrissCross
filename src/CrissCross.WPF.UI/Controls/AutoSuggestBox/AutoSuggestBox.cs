@@ -330,14 +330,14 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
     {
         if (e.Key is Key.Escape)
         {
-            SetCurrentValue(IsSuggestionListOpenProperty, false);
+            SetCurrentValue(IsSuggestionListOpenProperty, BooleanBoxes.Of(false));
 
             return;
         }
 
         if (e.Key is Key.Enter)
         {
-            SetCurrentValue(IsSuggestionListOpenProperty, false);
+            SetCurrentValue(IsSuggestionListOpenProperty, BooleanBoxes.Of(false));
 
             OnQuerySubmitted(((System.Windows.Controls.TextBox)sender).Text);
 
@@ -362,7 +362,7 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
             return;
         }
 
-        SetCurrentValue(IsSuggestionListOpenProperty, false);
+        SetCurrentValue(IsSuggestionListOpenProperty, BooleanBoxes.Of(false));
     }
 
     /// <summary>Reports the change, clears the selected suggestion and opens the list for user input.</summary>
@@ -391,7 +391,7 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
             return;
         }
 
-        SetCurrentValue(IsSuggestionListOpenProperty, true);
+        SetCurrentValue(IsSuggestionListOpenProperty, BooleanBoxes.Of(true));
     }
 
     /// <summary>Closes the suggestions popup unless keyboard focus moves to a list item.</summary>
@@ -405,7 +405,7 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
             return;
         }
 
-        SetCurrentValue(IsSuggestionListOpenProperty, false);
+        SetCurrentValue(IsSuggestionListOpenProperty, BooleanBoxes.Of(false));
     }
 
     /// <summary>Closes the popup and chooses the selected or last chosen suggestion when the user presses Enter.</summary>
@@ -418,7 +418,7 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
             return;
         }
 
-        SetCurrentValue(IsSuggestionListOpenProperty, false);
+        SetCurrentValue(IsSuggestionListOpenProperty, BooleanBoxes.Of(false));
 
         // Writing a choice into the text box clears the list selection, so the last choice stands in for it.
         if ((SuggestionsList!.SelectedItem ?? GetStandingChoice()) is not { } selected)
@@ -439,7 +439,7 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
             return;
         }
 
-        SetCurrentValue(IsSuggestionListOpenProperty, false);
+        SetCurrentValue(IsSuggestionListOpenProperty, BooleanBoxes.Of(false));
 
         if (GetStandingChoice() is not { } chosen)
         {
@@ -481,7 +481,7 @@ public partial class AutoSuggestBox : ItemsControl, IIconControl
 
         if (((User32.WindowMessage)msg) is User32.WindowMessage.NCACTIVATE or User32.WindowMessage.WINDOWPOSCHANGED)
         {
-            SetCurrentValue(IsSuggestionListOpenProperty, false);
+            SetCurrentValue(IsSuggestionListOpenProperty, BooleanBoxes.Of(false));
         }
 
         return IntPtr.Zero;

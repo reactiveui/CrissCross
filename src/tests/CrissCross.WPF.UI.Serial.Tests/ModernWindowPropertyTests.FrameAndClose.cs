@@ -22,7 +22,7 @@ public sealed partial class ModernWindowPropertyTests
     /// <summary>The frame is the one held by its property, and every close is reported.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
-    public async Task NavigationFrame_IsHeldByItsProperty_AndClosingReports()
+    public async Task NavigationFrameAndOnClosed_HoldTheFrameAndReportEveryClose()
     {
         await Assert.That(Holds()).IsTrue();
 

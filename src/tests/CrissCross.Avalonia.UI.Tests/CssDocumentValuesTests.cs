@@ -86,5 +86,7 @@ public sealed class CssDocumentValuesTests
     [Arguments("rgb(1, 2, 3, 4, 5)")]
     [Arguments("rgb(1, two, 3)")]
     [Arguments("rgb(1, NaN, 3)")]
+    [Arguments("rgb(1, , 3)")]
+    [Arguments("rgb(1, %, 3)")]
     public async Task OtherText_IsNotAColor(string text) => await Assert.That(CssDocumentValues.TryParseColor(text, out _)).IsFalse();
 }

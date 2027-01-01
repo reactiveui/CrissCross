@@ -11,7 +11,7 @@ namespace CrissCross.Maui.UI.Tests;
 public sealed class FormFieldViewsPropertyTests
 {
     /// <summary>The number of views a change can replace.</summary>
-    private const int Members = 6;
+    private const int Members = 7;
 
     /// <summary>The number that picks the status label.</summary>
     private const int StatusMember = 2;
@@ -21,6 +21,9 @@ public sealed class FormFieldViewsPropertyTests
 
     /// <summary>The number that picks the state bar.</summary>
     private const int RailMember = 4;
+
+    /// <summary>The number that picks the header text.</summary>
+    private const int HeaderTextMember = 5;
 
     /// <summary>The longest sequence of changes.</summary>
     private const int MaximumSteps = 12;
@@ -32,7 +35,7 @@ public sealed class FormFieldViewsPropertyTests
     {
         var checkedInputs = PropertyCheck.Holds(Gen.Int[0, Members - 1].Array[0, MaximumSteps], static changes =>
         {
-            FormFieldViews state = new(new(), new(), new(), new(), new(), new());
+            FormFieldViews state = new(new(), new(), new(), new(), new(), new(), new());
             foreach (var member in changes)
             {
                 var earlier = state;
@@ -60,6 +63,7 @@ public sealed class FormFieldViewsPropertyTests
         StatusMember => state with { Status = new() },
         HeaderMember => state with { Header = new() },
         RailMember => state with { Rail = new() },
+        HeaderTextMember => state with { HeaderText = new() },
         _ => state with { Messages = new() },
     };
 
@@ -74,5 +78,6 @@ public sealed class FormFieldViewsPropertyTests
         && ReferenceEquals(before.Status, after.Status) == (member != StatusMember)
         && ReferenceEquals(before.Header, after.Header) == (member != HeaderMember)
         && ReferenceEquals(before.Rail, after.Rail) == (member != RailMember)
+        && ReferenceEquals(before.HeaderText, after.HeaderText) == (member != HeaderTextMember)
         && ReferenceEquals(before.Messages, after.Messages) == (member != Members - 1);
 }

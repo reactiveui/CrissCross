@@ -241,8 +241,10 @@ internal sealed class RichTextStoryAutomationPeer : ControlAutomationPeer, IValu
         var measured = default(Rect);
         var start = segment.StartIndex + (_cell?.StartIndex ?? 0);
         var length = _cell?.Length ?? segment.Length;
-        foreach (var rectangle in _presenter.GetDocumentRangeRectangles(start, length))
+        var heldlength = _presenter.GetDocumentRangeRectangles(start, length);
+        for (var index = 0; index < heldlength.Count; index++)
         {
+            var rectangle = heldlength[index];
             var next = rectangle.TransformToAABB(transform).Intersect(bounds);
             if (next.Width > 0 && next.Height > 0)
             {
@@ -266,8 +268,10 @@ internal sealed class RichTextStoryAutomationPeer : ControlAutomationPeer, IValu
     private List<AutomationPeer> CreateTableCells(RichTextTable table)
     {
         var children = new List<AutomationPeer>(table.Cells.Count);
-        foreach (var cell in table.Cells)
+        var cells = table.Cells;
+        for (var index = 0; index < cells.Count; index++)
         {
+            var cell = cells[index];
             children.Add(CreateTableCellPeer(cell));
         }
 
@@ -280,8 +284,10 @@ internal sealed class RichTextStoryAutomationPeer : ControlAutomationPeer, IValu
     private RichTextStoryAutomationPeer CreateTableCellPeer(RichTextTableCell cell)
     {
         var text = new StringBuilder();
-        foreach (var part in cell.Segments)
+        var segments = cell.Segments;
+        for (var index = 0; index < segments.Count; index++)
         {
+            var part = segments[index];
             _ = text.Append(part.Text);
         }
 
@@ -301,8 +307,9 @@ internal sealed class RichTextStoryAutomationPeer : ControlAutomationPeer, IValu
     private List<AutomationPeer> CreateSegments(IReadOnlyList<TextSegment> segments, int offset)
     {
         var children = new List<AutomationPeer>();
-        foreach (var source in segments)
+        for (var index = 0; index < segments.Count; index++)
         {
+            var source = segments[index];
             var segment = source.Clone();
             segment.StartIndex += offset;
             var role = GetSegmentRole(segment);

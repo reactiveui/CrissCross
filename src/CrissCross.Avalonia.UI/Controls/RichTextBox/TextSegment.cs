@@ -25,6 +25,9 @@ public class TextSegment(string text, int startIndex)
     /// <summary>Tolerance used when comparing optional font sizes.</summary>
     private const double FontSizeComparisonTolerance = 1E-10D;
 
+    /// <summary>What only a link, picture, table or list item has.</summary>
+    private TextSegmentDetails _details = TextSegmentDetails.None;
+
     /// <summary>Gets or sets the text content.</summary>
     public string Text { get; set; } = text ?? string.Empty;
 
@@ -62,16 +65,32 @@ public class TextSegment(string text, int startIndex)
     public FontFamily? FontFamily { get; set; }
 
     /// <summary>Gets or sets the navigation address of an HTML hyperlink.</summary>
-    public string? HyperlinkNavigationUri { get; set; }
+    public string? HyperlinkNavigationUri
+    {
+        get => _details.HyperlinkNavigationUri;
+        set => _details = value == _details.HyperlinkNavigationUri ? _details : _details with { HyperlinkNavigationUri = value };
+    }
 
     /// <summary>Gets or sets the target frame of an HTML hyperlink.</summary>
-    public string? HyperlinkTarget { get; set; }
+    public string? HyperlinkTarget
+    {
+        get => _details.HyperlinkTarget;
+        set => _details = value == _details.HyperlinkTarget ? _details : _details with { HyperlinkTarget = value };
+    }
 
     /// <summary>Gets or sets a table occupying this segment's document range.</summary>
-    public RichTextTable? Table { get; set; }
+    public RichTextTable? Table
+    {
+        get => _details.Table;
+        set => _details = ReferenceEquals(value, _details.Table) ? _details : _details with { Table = value };
+    }
 
     /// <summary>Gets or sets a generated list marker that occupies no document positions.</summary>
-    public string? ListMarker { get; set; }
+    public string? ListMarker
+    {
+        get => _details.ListMarker;
+        set => _details = value == _details.ListMarker ? _details : _details with { ListMarker = value };
+    }
 
     /// <summary>Gets or sets a value indicating whether this segment represents a line break.</summary>
     public bool IsLineBreak { get; set; }
@@ -89,16 +108,32 @@ public class TextSegment(string text, int startIndex)
     public bool IsImage { get; set; }
 
     /// <summary>Gets or sets the source for the image when <see cref="IsImage"/> is true.</summary>
-    public string? ImageSource { get; set; }
+    public string? ImageSource
+    {
+        get => _details.ImageSource;
+        set => _details = value == _details.ImageSource ? _details : _details with { ImageSource = value };
+    }
 
     /// <summary>Gets or sets the accessible description of an embedded image.</summary>
-    public string? ImageAlternativeText { get; set; }
+    public string? ImageAlternativeText
+    {
+        get => _details.ImageAlternativeText;
+        set => _details = value == _details.ImageAlternativeText ? _details : _details with { ImageAlternativeText = value };
+    }
 
     /// <summary>Gets or sets the image width in device independent pixels.</summary>
-    public double? ImageWidth { get; set; }
+    public double? ImageWidth
+    {
+        get => _details.ImageWidth;
+        set => _details = Nullable.Equals(value, _details.ImageWidth) ? _details : _details with { ImageWidth = value };
+    }
 
     /// <summary>Gets or sets the image height in device independent pixels.</summary>
-    public double? ImageHeight { get; set; }
+    public double? ImageHeight
+    {
+        get => _details.ImageHeight;
+        set => _details = Nullable.Equals(value, _details.ImageHeight) ? _details : _details with { ImageHeight = value };
+    }
 
     /// <summary>Gets or sets the alignment used when rendering the image.</summary>
     public HorizontalAlignment ImageAlignment { get; set; } = HorizontalAlignment.Left;
@@ -143,13 +178,14 @@ public class TextSegment(string text, int startIndex)
     /// <param name="width">Optional explicit width in device independent pixels.</param>
     /// <param name="height">Optional explicit height in device independent pixels.</param>
     /// <returns>A <see cref="TextSegment"/> describing the image.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static TextSegment CreateImage(
         int offset,
         string source,
         HorizontalAlignment alignment,
         double? width,
         double? height) =>
-        new(string.Empty, offset) { IsImage = true, ImageSource = source, ImageAlignment = alignment, ImageWidth = width, ImageHeight = height, };
+        CreateImage(offset, alignment, new(ImageSource: source, ImageWidth: width, ImageHeight: height));
 
     /// <summary>Creates a clone of this segment.</summary>
     /// <returns>A new TextSegment with the same properties.</returns>
@@ -166,19 +202,12 @@ public class TextSegment(string text, int startIndex)
             Background = source.Background,
             FontSize = source.FontSize,
             FontFamily = source.FontFamily,
-            HyperlinkNavigationUri = source.HyperlinkNavigationUri,
-            HyperlinkTarget = source.HyperlinkTarget,
-            Table = source.Table,
-            ListMarker = source.ListMarker,
+            _details = source._details,
             IsLineBreak = source.IsLineBreak,
             IsParagraphBreak = source.IsParagraphBreak,
             IsPageBreak = source.IsPageBreak,
             BreakPageBefore = source.BreakPageBefore,
             IsImage = source.IsImage,
-            ImageSource = source.ImageSource,
-            ImageAlternativeText = source.ImageAlternativeText,
-            ImageWidth = source.ImageWidth,
-            ImageHeight = source.ImageHeight,
             ImageAlignment = source.ImageAlignment,
             ParagraphAlignment = source.ParagraphAlignment,
         };
@@ -191,6 +220,24 @@ public class TextSegment(string text, int startIndex)
             && HasSameTextFormatting(other)
             && HasSameBlockFormatting(other)
             && HasSameImageFormatting(other);
+
+    /// <summary>Creates an inline image segment from all of its details at once.</summary>
+    /// <param name="offset">The document offset where the image is injected.</param>
+    /// <param name="alignment">The horizontal alignment applied to the rendered image.</param>
+    /// <param name="details">The source, size and description.</param>
+    /// <returns>A <see cref="TextSegment"/> describing the image.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static TextSegment CreateImage(int offset, HorizontalAlignment alignment, TextSegmentDetails details) =>
+        new(string.Empty, offset) { IsImage = true, ImageAlignment = alignment, _details = details };
+
+    /// <summary>Creates a segment of text in a hyperlink.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="offset">The document offset of the text.</param>
+    /// <param name="address">The navigation address, or <see langword="null"/> for text outside a link.</param>
+    /// <param name="target">The target frame, or <see langword="null"/> when none is set.</param>
+    /// <returns>The segment.</returns>
+    internal static TextSegment CreateText(string text, int offset, string? address, string? target) =>
+        new(text, offset) { _details = address is null && target is null ? TextSegmentDetails.None : new(address, target) };
 
     /// <summary>Creates text decorations for underline and strikethrough state.</summary>
     /// <param name="isUnderline">Whether underline decoration is enabled.</param>

@@ -133,6 +133,16 @@ public class DataLoggerSource(List<Coordinates> coordinates)
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int GetIndex(double x) => CreateSignal().FindIndex(x, new(0, LastIndex));
 
+    /// <summary>Gets the pixels that draw the points in a shared buffer.</summary>
+    /// <param name="rp">The render, which supplies the area to draw in.</param>
+    /// <param name="axes">The axes.</param>
+    /// <param name="connectStyle">How the points are joined.</param>
+    /// <param name="rotated">Whether the points run from bottom to top.</param>
+    /// <returns>The pixels, which the caller gives back.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal RentedPixels RentPixels(RenderPack rp, IAxes axes, ConnectStyle connectStyle, bool rotated) =>
+        CreateSignal().RentPixels(rp.DataRect, axes, connectStyle, rotated);
+
     /// <summary>Creates the signal over the stored points.</summary>
     /// <returns>The signal.</returns>
     private SortedSignal<CoordinateListPoints> CreateSignal() => new(new(Coordinates), new(0, LastIndex), new(1, YScale), new(XOffset, YOffset));

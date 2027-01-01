@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
 using ReactiveUI;
 
 #if CRISSCROSS_WINUI && REACTIVELIST_REACTIVE
@@ -42,14 +43,14 @@ public partial class InfoBar
     public bool IsClosable
     {
         get => (bool)GetValue(IsClosableProperty);
-        set => SetValue(IsClosableProperty, value);
+        set => SetValue(IsClosableProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether the <see cref="InfoBar" /> is open.</summary>
     public bool IsOpen
     {
         get => (bool)GetValue(IsOpenProperty);
-        set => SetValue(IsOpenProperty, value);
+        set => SetValue(IsOpenProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the title of the <see cref="InfoBar" />.</summary>

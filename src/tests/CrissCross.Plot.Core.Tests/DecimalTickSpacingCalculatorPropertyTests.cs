@@ -35,6 +35,25 @@ public sealed partial class DecimalTickSpacingCalculatorPropertyTests
         await Assert.That(ticks[^1]).IsEqualTo(max).Within(OnEnd);
     }
 
+    /// <summary>Checks a position moves onto an end of the range only when it is a hair past it.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task PullToEnd_MovesOnlyWhatIsAHairPastAnEnd()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(Gen.Double[-1_000, 1_000], Gen.Double[1, 1_000], Gen.Double[0.01, 1], Drawn.Of), static input =>
+        {
+            var (min, length, away) = input;
+            CoordinateRange range = new(min, min + length);
+            var inside = range.Min + (range.Length * away);
+            return DecimalTickSpacingCalculator.PullToEnd(Math.BitIncrement(range.Max), range).CompareTo(range.Max) == 0
+                && DecimalTickSpacingCalculator.PullToEnd(Math.BitDecrement(range.Min), range).CompareTo(range.Min) == 0
+                && DecimalTickSpacingCalculator.PullToEnd(range.Max + away, range).CompareTo(range.Max + away) == 0
+                && DecimalTickSpacingCalculator.PullToEnd(range.Min - away, range).CompareTo(range.Min - away) == 0
+                && DecimalTickSpacingCalculator.PullToEnd(inside, range).CompareTo(inside) == 0;
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
     /// <summary>Checks ticks are the multiples of the finest round spacing whose labels still fit.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

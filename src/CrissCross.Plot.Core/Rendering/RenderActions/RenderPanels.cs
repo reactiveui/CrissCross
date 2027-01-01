@@ -9,7 +9,7 @@ public class RenderPanels : IRenderAction
     /// <inheritdoc/>
     public void Render(RenderPack rp)
     {
-        foreach (var panel in rp.Plot.Axes.GetPanels())
+        foreach (var panel in rp.Plot.Axes.CurrentPanels())
         {
             var size = rp.Layout.PanelSizes[panel];
             var offset = rp.Layout.PanelOffsets[panel];

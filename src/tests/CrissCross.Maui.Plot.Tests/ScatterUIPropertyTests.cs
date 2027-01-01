@@ -22,7 +22,20 @@ public sealed partial class ScatterUIPropertyTests
         value.Array[0, Several].Sample(static values =>
         {
             var finite = Array.FindAll(values, double.IsFinite);
-            var (min, max) = ScatterUI.GetFiniteRange(values);
+            SortedList<int, double> sorted = [];
+            foreach (var item in values)
+            {
+                sorted.Add(sorted.Count, item);
+            }
+
+            // An array, a view of an array and the values of a sorted list are each read in a different way.
+            var range = ScatterUI.GetFiniteRange(values);
+            if (ScatterUI.GetFiniteRange(new ArraySegment<double>(values)) != range || ScatterUI.GetFiniteRange(sorted.Values) != range)
+            {
+                return false;
+            }
+
+            var (min, max) = range;
             return finite.Length == 0
                 ? min > max
                 : PlotGenerators.IsNear(min, PlotGenerators.Smallest(finite)) && PlotGenerators.IsNear(max, PlotGenerators.Largest(finite));

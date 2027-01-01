@@ -19,4 +19,10 @@ internal interface ISortedPoints
     /// <param name="index">The index.</param>
     /// <returns>The value.</returns>
     double GetY(int index);
+
+    /// <summary>Gets the lowest and highest Y value of some points, before scaling. Missing and infinite values do not count.</summary>
+    /// <param name="first">The index of the first point.</param>
+    /// <param name="count">The number of points.</param>
+    /// <returns>The lowest and highest, which are infinite when no value counts.</returns>
+    SignalRangeY MeasureY(int first, int count);
 }

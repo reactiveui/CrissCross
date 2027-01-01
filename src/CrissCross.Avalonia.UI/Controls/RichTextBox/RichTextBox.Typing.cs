@@ -24,14 +24,11 @@ public partial class RichTextBox
     /// <summary>Explicit character styles for the current insertion position.</summary>
     private readonly Dictionary<string, string> _typingStyles = [];
 
-    /// <summary>The insertion position associated with the pending styles.</summary>
-    private int _typingStylePosition = -1;
-
     /// <summary>Resets insertion formatting to the editor's default typography.</summary>
     private void ClearTypingFormatting()
     {
         _typingStyles.Clear();
-        _typingStylePosition = CaretIndex;
+        _state = _state with { TypingStylePosition = CaretIndex };
         SetTypingStyle($"font-weight:normal;font-style:normal;text-decoration:none;font-family:{FontFamily.Name};"
             + $"font-size:{FontSize.ToString(CultureInfo.InvariantCulture)}px;color:{Foreground};background-color:transparent;");
         NotifyCommandStateChanged();
@@ -137,7 +134,7 @@ public partial class RichTextBox
             _ = style.Append(declaration.Key).Append(':').Append(declaration.Value).Append(';');
         }
 
-        _typingStylePosition = position + text.Length;
+        _state = _state with { TypingStylePosition = position + text.Length };
         return $"<span style=\"{WebUtility.HtmlEncode(style.ToString())}\">{encoded}</span>";
     }
 
@@ -145,13 +142,13 @@ public partial class RichTextBox
     /// <param name="position">The current insertion position.</param>
     private void EnsureTypingPosition(int position)
     {
-        if (_typingStylePosition == position)
+        if (_state.TypingStylePosition == position)
         {
             return;
         }
 
         _typingStyles.Clear();
-        _typingStylePosition = position;
+        _state = _state with { TypingStylePosition = position };
     }
 
     /// <summary>Finds the character style inherited at the insertion position.</summary>
@@ -159,8 +156,10 @@ public partial class RichTextBox
     private TextSegment? GetTypingSegment()
     {
         TextSegment? previous = null;
-        foreach (var segment in Document.Segments)
+        var segments = Document.Segments;
+        for (var index = 0; index < segments.Count; index++)
         {
+            var segment = segments[index];
             if (segment.StartIndex > CaretIndex)
             {
                 break;

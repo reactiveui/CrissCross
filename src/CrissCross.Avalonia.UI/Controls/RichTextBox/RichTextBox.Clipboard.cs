@@ -3,7 +3,6 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
-using System.Threading;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -93,15 +92,17 @@ public partial class RichTextBox
     /// <returns>The context menu used by the control.</returns>
     public ContextMenu EnsureContextMenu()
     {
-        _contextMenu ??= CreateContextMenu();
+        var nextContextMenu = _state.ContextMenu ?? CreateContextMenu();
+        _state = _state with { ContextMenu = nextContextMenu };
         UpdateContextMenuState();
-        return _contextMenu;
+        return _state.ContextMenu;
     }
 
     /// <summary>Enables or disables the context menu items to match the current state. The menu is created if it does not exist.</summary>
     public void RefreshContextMenuState()
     {
-        _contextMenu ??= CreateContextMenu();
+        var nextContextMenu = _state.ContextMenu ?? CreateContextMenu();
+        _state = _state with { ContextMenu = nextContextMenu };
         UpdateContextMenuState();
     }
 
@@ -181,8 +182,8 @@ public partial class RichTextBox
         ArgumentExceptionHelper.ThrowIfNull(stream);
         if (format == RichTextDataFormat.Docx)
         {
-            var package = DocxDocumentConverter.ToDocx(GetDocxExportHtml(), Limits);
-            stream.Write(package, 0, package.Length);
+            using var package = DocxDocumentConverter.WriteDocx(GetDocxExportHtml(), Limits);
+            package.WriteTo(stream);
             return;
         }
 
@@ -284,58 +285,51 @@ public partial class RichTextBox
         }
 
         // Unsubscribe from old controls
-        if (_editingTextBox is not null)
+        if (_state.EditingTextBox is not null)
         {
-            _editingTextBox.TextChanged -= OnTextBoxTextChanged;
-            _editingTextBox.PropertyChanged -= OnTextBoxPropertyChanged;
-            _editingTextBox.GotFocus -= OnTextBoxGotFocus;
-            _editingTextBox.LostFocus -= OnTextBoxLostFocus;
+            _state.EditingTextBox.TextChanged -= OnTextBoxTextChanged;
+            _state.EditingTextBox.PropertyChanged -= OnTextBoxPropertyChanged;
+            _state.EditingTextBox.GotFocus -= OnTextBoxGotFocus;
+            _state.EditingTextBox.LostFocus -= OnTextBoxLostFocus;
         }
 
         // Find template parts
         DetachDocumentPresenters();
 
-        _editingTextBox = e.NameScope.Find<global::Avalonia.Controls.TextBox>("PART_TextBox");
-        _formattedPresenter = e.NameScope.Find<FormattedTextPresenter>("PART_FormattedPresenter");
-        _displayScrollViewer = e.NameScope.Find<global::Avalonia.Controls.ScrollViewer>(
-            "PART_DisplayScrollViewer");
-        _imageOverlay = e.NameScope.Find<Canvas>("PART_ImageOverlay");
-        _pagedPresenter = e.NameScope.Find<PagedDocumentPresenter>("PART_PagedPresenter");
-        _pageScrollViewer = e.NameScope.Find<global::Avalonia.Controls.ScrollViewer>("PART_PageScrollViewer");
-        _contextMenu ??= CreateContextMenu();
+        FindTemplateParts(e.NameScope);
         AttachPagedPresenter();
 
         // Setup editing text box
-        if (_editingTextBox is not null)
+        if (_state.EditingTextBox is not null)
         {
-            _editingTextBox.AcceptsReturn = AcceptsReturn;
-            _editingTextBox.AcceptsTab = AcceptsTab;
-            _editingTextBox.IsReadOnly = IsReadOnly || IsTextSelectionEnabled;
-            _editingTextBox.TextWrapping = TextWrapping;
+            _state.EditingTextBox.AcceptsReturn = AcceptsReturn;
+            _state.EditingTextBox.AcceptsTab = AcceptsTab;
+            _state.EditingTextBox.IsReadOnly = IsReadOnly || IsTextSelectionEnabled;
+            _state.EditingTextBox.TextWrapping = TextWrapping;
             ScrollViewer.SetHorizontalScrollBarVisibility(
-                _editingTextBox,
+                _state.EditingTextBox,
                 HorizontalScrollBarVisibility);
             ScrollViewer.SetVerticalScrollBarVisibility(
-                _editingTextBox,
+                _state.EditingTextBox,
                 VerticalScrollBarVisibility);
-            _editingTextBox.CaretBrush = CaretBrush;
-            _editingTextBox.SelectionBrush = SelectionBrush;
-            _editingTextBox.Text = Document.PlainText;
+            _state.EditingTextBox.CaretBrush = CaretBrush;
+            _state.EditingTextBox.SelectionBrush = SelectionBrush;
+            _state.EditingTextBox.Text = Document.PlainText;
 
-            _editingTextBox.TextChanged += OnTextBoxTextChanged;
-            _editingTextBox.PropertyChanged += OnTextBoxPropertyChanged;
-            _editingTextBox.GotFocus += OnTextBoxGotFocus;
-            _editingTextBox.LostFocus += OnTextBoxLostFocus;
-            _editingTextBox.ContextMenu = _contextMenu;
-            DragDrop.SetAllowDrop(_editingTextBox, IsDragDropEnabled && !IsReadOnlyInternal);
+            _state.EditingTextBox.TextChanged += OnTextBoxTextChanged;
+            _state.EditingTextBox.PropertyChanged += OnTextBoxPropertyChanged;
+            _state.EditingTextBox.GotFocus += OnTextBoxGotFocus;
+            _state.EditingTextBox.LostFocus += OnTextBoxLostFocus;
+            _state.EditingTextBox.ContextMenu = _state.ContextMenu;
+            DragDrop.SetAllowDrop(_state.EditingTextBox, IsDragDropEnabled && !IsReadOnlyInternal);
         }
 
-        if (_formattedPresenter is not null)
+        if (_state.FormattedPresenter is not null)
         {
-            _formattedPresenter.HyperlinkActivated += OnDocumentHyperlinkActivated;
-            _formattedPresenter.TextWrapping = TextWrapping;
-            _formattedPresenter.ContextMenu = _contextMenu;
-            DragDrop.SetAllowDrop(_formattedPresenter, IsDragDropEnabled && !IsReadOnlyInternal);
+            _state.FormattedPresenter.HyperlinkActivated += OnDocumentHyperlinkActivated;
+            _state.FormattedPresenter.TextWrapping = TextWrapping;
+            _state.FormattedPresenter.ContextMenu = _state.ContextMenu;
+            DragDrop.SetAllowDrop(_state.FormattedPresenter, IsDragDropEnabled && !IsReadOnlyInternal);
         }
 
         ApplyResourceLimits();
@@ -357,7 +351,7 @@ public partial class RichTextBox
             ApplyResourceLimits();
         }
 
-        if (Volatile.Read(ref _isUpdating) != 0)
+        if (_state.IsUpdating)
         {
             return;
         }
@@ -402,12 +396,12 @@ public partial class RichTextBox
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
-        if (!_isSelectingPage)
+        if (!_state.IsSelectingPage)
         {
             return;
         }
 
-        _isSelectingPage = false;
+        _state = _state with { IsSelectingPage = false };
         e.Pointer.Capture(null);
     }
 
@@ -418,7 +412,7 @@ public partial class RichTextBox
 
         if (!IsPageLayoutEnabled)
         {
-            _ = _editingTextBox?.Focus();
+            _ = _state.EditingTextBox?.Focus();
         }
 
         UpdatePageSelection();
@@ -432,32 +426,51 @@ public partial class RichTextBox
     private static bool IsPageProperty(AvaloniaProperty property) => property == IsPageLayoutEnabledProperty
         || property == PageSizeProperty || property == PagePaddingProperty || property == PageSpacingProperty;
 
+    /// <summary>Finds the parts of the control template, and makes the context menu when there is none yet.</summary>
+    /// <param name="scope">The names of the template.</param>
+    private void FindTemplateParts(INameScope scope)
+    {
+        _state = _state with
+        {
+            EditingTextBox = scope.Find<global::Avalonia.Controls.TextBox>("PART_TextBox"),
+            FormattedPresenter = scope.Find<FormattedTextPresenter>("PART_FormattedPresenter"),
+            DisplayScrollViewer = scope.Find<global::Avalonia.Controls.ScrollViewer>("PART_DisplayScrollViewer"),
+            ImageOverlay = scope.Find<Canvas>("PART_ImageOverlay"),
+            PagedPresenter = scope.Find<PagedDocumentPresenter>("PART_PagedPresenter"),
+            PageScrollViewer = scope.Find<global::Avalonia.Controls.ScrollViewer>("PART_PageScrollViewer"),
+        };
+
+        // The menu is made first, because making it changes the state that the next line copies.
+        var contextMenu = _state.ContextMenu ?? CreateContextMenu();
+        _state = _state with { ContextMenu = contextMenu };
+    }
+
     /// <summary>Detaches callbacks from the previous template presenters.</summary>
     private void DetachDocumentPresenters()
     {
-        if (_formattedPresenter is not null)
+        if (_state.FormattedPresenter is not null)
         {
-            _formattedPresenter.HyperlinkActivated -= OnDocumentHyperlinkActivated;
+            _state.FormattedPresenter.HyperlinkActivated -= OnDocumentHyperlinkActivated;
         }
 
-        if (_pagedPresenter is null)
+        if (_state.PagedPresenter is null)
         {
             return;
         }
 
-        _pagedPresenter.HyperlinkActivated -= OnDocumentHyperlinkActivated;
-        _pagedPresenter.PaginationChanged -= OnPaginationChanged;
+        _state.PagedPresenter.HyperlinkActivated -= OnDocumentHyperlinkActivated;
+        _state.PagedPresenter.PaginationChanged -= OnPaginationChanged;
     }
 
     /// <summary>Attaches callbacks to the paged template presenter.</summary>
     private void AttachPagedPresenter()
     {
-        if (_pagedPresenter is null)
+        if (_state.PagedPresenter is null)
         {
             return;
         }
 
-        _pagedPresenter.HyperlinkActivated += OnDocumentHyperlinkActivated;
-        _pagedPresenter.PaginationChanged += OnPaginationChanged;
+        _state.PagedPresenter.HyperlinkActivated += OnDocumentHyperlinkActivated;
+        _state.PagedPresenter.PaginationChanged += OnPaginationChanged;
     }
 }

@@ -51,9 +51,9 @@ internal static partial class DocxDocumentConverter
     /// <summary>Reads a complete same-paragraph complex page field.</summary>
     /// <param name="element">The first field run.</param>
     /// <param name="output">The HTML destination.</param>
-    /// <param name="consumed">The following runs consumed by the field.</param>
+    /// <param name="consumed">The following runs consumed by the field. The set is made by the first field, because most paragraphs have none.</param>
     /// <returns>Whether a page field was projected.</returns>
-    private static bool ReadComplexPageField(XElement element, StringBuilder output, HashSet<XElement> consumed)
+    private static bool ReadComplexPageField(XElement element, StringBuilder output, ref HashSet<XElement>? consumed)
     {
         if (element.Name != Word + "r" || Value(element.Element(Word + FieldCharacterName), FieldCharacterTypeName) != "begin")
         {
@@ -70,6 +70,7 @@ internal static partial class DocxDocumentConverter
             return false;
         }
 
+        consumed ??= [];
         foreach (var node in fieldNodes)
         {
             _ = consumed.Add(node);
@@ -153,6 +154,8 @@ internal static partial class DocxDocumentConverter
     {
         _ = output.Append("<span");
         Attribute(output, "data-page-field", field);
-        _ = output.Append('>').Append(WebUtility.HtmlEncode(fallback)).Append("</span>");
+        _ = output.Append('>');
+        HtmlTextEncoder.Append(output, fallback);
+        _ = output.Append("</span>");
     }
 }

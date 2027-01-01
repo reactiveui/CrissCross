@@ -2,7 +2,6 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Threading;
 using Avalonia.Input;
 using Avalonia.Media;
 
@@ -19,11 +18,11 @@ public partial class RichTextBox
     /// <returns>The new context menu.</returns>
     private ContextMenu CreateContextMenu()
     {
-        _contextMenu = new();
-        _contextMenu.Opened += (_, _) => UpdateContextMenuState();
-        _contextMenu.ItemsSource = CreateContextMenuItems();
-        ContextMenu = _contextMenu;
-        return _contextMenu;
+        _state = _state with { ContextMenu = new() };
+        _state.ContextMenu.Opened += (_, _) => UpdateContextMenuState();
+        _state.ContextMenu.ItemsSource = CreateContextMenuItems();
+        ContextMenu = _state.ContextMenu;
+        return _state.ContextMenu;
     }
 
     /// <summary>Moves the caret to a link that is under the pointer before the menu opens, so that the menu works on that link.</summary>
@@ -85,7 +84,7 @@ public partial class RichTextBox
     /// <summary>Enables or disables the context menu items to match the selection and edit state.</summary>
     private void UpdateContextMenuState()
     {
-        if (_contextMenu!.ItemsSource is not object[] items)
+        if (_state.ContextMenu!.ItemsSource is not object[] items)
         {
             return;
         }
@@ -134,12 +133,12 @@ public partial class RichTextBox
     /// <summary>Copies the document content to the control and the editing text box, then refreshes the selection and display.</summary>
     private void SyncTextFromDocument()
     {
-        Volatile.Write(ref _isUpdating, 1);
+        _state = _state with { IsUpdating = true };
         Text = Document.Text;
 
-        _editingTextBox?.Text = Document.PlainText;
+        _state.EditingTextBox?.Text = Document.PlainText;
 
-        Volatile.Write(ref _isUpdating, 0);
+        _state = _state with { IsUpdating = false };
         ClampSelectionToDocument();
         UpdateFormattedPresenter();
     }
@@ -158,8 +157,8 @@ public partial class RichTextBox
     /// <param name="caret">The caret position.</param>
     private void SetSelectionIndexes(int start, int end, int caret)
     {
-        var isNested = _isCopyingSelection;
-        _isCopyingSelection = true;
+        var isNested = _state.IsCopyingSelection;
+        _state = _state with { IsCopyingSelection = true };
         try
         {
             SelectionStart = start;
@@ -168,30 +167,38 @@ public partial class RichTextBox
         }
         finally
         {
-            _isCopyingSelection = isNested;
+            _state = _state with { IsCopyingSelection = isNested };
         }
     }
 
     /// <summary>Copies the selection and caret to the editing text box. Nothing happens when page layout is enabled.</summary>
     private void ApplySelectionToTextBox()
     {
-        if (_editingTextBox is null || IsPageLayoutEnabled || _isCopyingSelection)
+        if (_state.EditingTextBox is not { } editor || IsPageLayoutEnabled || _state.IsCopyingSelection)
         {
             return;
         }
 
-        var length = _editingTextBox.Text?.Length ?? 0;
-        _isCopyingSelection = true;
+        var length = editor.Text?.Length ?? 0;
+        var caret = Math.Clamp(CaretIndex, 0, length);
+        var start = Math.Clamp(SelectionStart, 0, length);
+        var end = Math.Clamp(SelectionEnd, 0, length);
+        if (editor.CaretIndex == caret && editor.SelectionStart == start && editor.SelectionEnd == end)
+        {
+            return;
+        }
+
+        _state = _state with { IsCopyingSelection = true };
         try
         {
             // Moving the caret clears the text box's selection, so the caret goes first.
-            _editingTextBox.CaretIndex = Math.Clamp(CaretIndex, 0, length);
-            _editingTextBox.SelectionStart = Math.Clamp(SelectionStart, 0, length);
-            _editingTextBox.SelectionEnd = Math.Clamp(SelectionEnd, 0, length);
+            editor.CaretIndex = caret;
+            editor.SelectionStart = start;
+            editor.SelectionEnd = end;
         }
         finally
         {
-            _isCopyingSelection = false;
+            _state = _state with { IsCopyingSelection = false };
         }
     }
 

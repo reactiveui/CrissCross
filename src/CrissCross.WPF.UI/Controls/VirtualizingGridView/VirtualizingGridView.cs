@@ -4,6 +4,7 @@
 
 using System.Windows.Controls;
 using System.Windows.Data;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
@@ -81,7 +82,7 @@ public partial class VirtualizingGridView : System.Windows.Controls.ListView, IC
     public bool StretchItems
     {
         get => (bool)GetValue(StretchItemsProperty);
-        set => SetValue(StretchItemsProperty, value);
+        set => SetValue(StretchItemsProperty, BooleanBoxes.Of(value));
     }
 
     /// <inheritdoc />

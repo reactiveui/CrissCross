@@ -22,7 +22,7 @@ public partial class RichTextBox
 
     /// <summary>Gets separate measured page-story peers without changing body offsets.</summary>
     /// <returns>The page-story peers.</returns>
-    internal IReadOnlyList<AutomationPeer> GetAutomationStories() => IsPageLayoutEnabled ? _pagedPresenter?.CreateAutomationStories(this) ?? [] : [];
+    internal IReadOnlyList<AutomationPeer> GetAutomationStories() => IsPageLayoutEnabled ? _state.PagedPresenter?.CreateAutomationStories(this) ?? [] : [];
 
     /// <summary>Gets measured range rectangles in top-level coordinates.</summary>
     /// <param name="start">The first document position.</param>

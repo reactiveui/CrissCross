@@ -118,6 +118,23 @@ public sealed class AvaPlotMenuTests
         }
     }
 
+    /// <summary>Checks the save dialog starts with the given name and offers each picture format.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task CreateSaveOptions_OffersEachFormat()
+    {
+        var options = AvaPlotMenu.CreateSaveOptions("chart.png");
+
+        List<string> patterns = [];
+        foreach (var type in options.FileTypeChoices!)
+        {
+            patterns.AddRange(type.Patterns!);
+        }
+
+        await Assert.That(options.SuggestedFileName).IsEqualTo("chart.png");
+        await Assert.That(string.Join(' ', patterns)).IsEqualTo("*.png *.jpg *.jpeg *.bmp *.webp *.svg *");
+    }
+
     /// <summary>Checks a clipboard that another program holds is reported, and other faults are not hidden.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
@@ -174,6 +191,19 @@ public sealed class AvaPlotMenuTests
             {
                 item.OnInvoke(plot.Plot);
             }
+        }).ThrowsNothing();
+
+    /// <summary>Checks a plot that was drawn but has no window has no clipboard to copy to, and does nothing.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [TUnit.Core.Executors.TestExecutor<ChartUiTestExecutor>]
+    public async Task DrawnPlotWithoutAWindow_HasNoClipboard() =>
+        await Assert.That(static () =>
+        {
+            const int Side = 100;
+            var plot = new AvaPlot();
+            _ = plot.Plot.GetImage(Side, Side);
+            new AvaPlotMenu(plot).CopyToClipboard(plot.Plot);
         }).ThrowsNothing();
 
     /// <summary>Checks a right click opens the menu, and a plot can turn its menu off.</summary>

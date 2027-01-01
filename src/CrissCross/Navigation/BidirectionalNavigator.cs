@@ -44,7 +44,7 @@ internal sealed class BidirectionalNavigator : IBidirectionalNavigator
         ArgumentExceptionHelper.ThrowIfNull(request);
         ArgumentExceptionHelper.ThrowIfNull(request.Options);
 
-        return ResolveViewModel(typeof(TViewModel), request.ViewModel, request.Options)
+        return new NavigationResolutionSignal(this, NavigationSourceKind.ViewModel, typeof(TViewModel), request.ViewModel, request.Options)
             .Select(BidirectionalNavigationResolverHelpers.ToTyped<TViewModel, TView>);
     }
 
@@ -52,7 +52,7 @@ internal sealed class BidirectionalNavigator : IBidirectionalNavigator
     public IObservable<NavigationResolution> NavigateViewModel(Type viewModelKey, NavigationRequestOptions options)
     {
         ArgumentExceptionHelper.ThrowIfNull(options);
-        return ResolveViewModel(viewModelKey, null, options);
+        return new NavigationResolutionSignal(this, NavigationSourceKind.ViewModel, viewModelKey, null, options);
     }
 
     /// <inheritdoc/>
@@ -64,7 +64,7 @@ internal sealed class BidirectionalNavigator : IBidirectionalNavigator
         ArgumentExceptionHelper.ThrowIfNull(request);
         ArgumentExceptionHelper.ThrowIfNull(request.Options);
 
-        return ResolveView(typeof(TView), request.View, request.Options)
+        return new NavigationResolutionSignal(this, NavigationSourceKind.View, typeof(TView), request.View, request.Options)
             .Select(BidirectionalNavigationResolverHelpers.ToTyped<TViewModel, TView>);
     }
 
@@ -72,66 +72,88 @@ internal sealed class BidirectionalNavigator : IBidirectionalNavigator
     public IObservable<NavigationResolution> NavigateView(Type viewKey, NavigationRequestOptions options)
     {
         ArgumentExceptionHelper.ThrowIfNull(options);
-        return ResolveView(viewKey, null, options);
+        return new NavigationResolutionSignal(this, NavigationSourceKind.View, viewKey, null, options);
     }
 
-    /// <summary>Resolves a view model navigation request.</summary>
-    /// <param name="viewModelKey">The view model lookup type.</param>
+    /// <summary>Resolves a navigation request now.</summary>
+    /// <param name="sourceKind">Whether the key names a view model or a view.</param>
+    /// <param name="key">The registered type.</param>
+    /// <param name="supplied">The view model or view to use, or <see langword="null"/> to create it.</param>
+    /// <param name="options">The contract, parameter and cancellation token.</param>
+    /// <returns>The resolved navigation result.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is null.</exception>
+    /// <exception cref="NavigationResolutionException">Nothing is registered for the key and contract.</exception>
+    /// <exception cref="OperationCanceledException">The request was canceled.</exception>
+    internal NavigationResolution Resolve(NavigationSourceKind sourceKind, Type key, object? supplied, NavigationRequestOptions options)
+    {
+        ArgumentExceptionHelper.ThrowIfNull(key);
+
+        options.CancellationToken.ThrowIfCancellationRequested();
+        if (sourceKind != NavigationSourceKind.ViewModel)
+        {
+            return ResolveFromView(key, (IViewFor?)supplied, options);
+        }
+
+        var descriptor = BidirectionalNavigationResolverHelpers.GetDescriptor(
+            _viewModelRegistrations,
+            NavigationSourceKind.ViewModel,
+            key,
+            options.Contract);
+        return ResolveFromViewModel(descriptor, (IRxObject?)supplied, options);
+    }
+
+    /// <summary>Resolves a type that is registered as a view model or, failing that, as a view.</summary>
+    /// <param name="key">The registered type.</param>
+    /// <param name="options">The contract, parameter and cancellation token.</param>
+    /// <returns>The resolved navigation result.</returns>
+    /// <exception cref="NavigationResolutionException">Nothing is registered for the key and contract.</exception>
+    /// <exception cref="OperationCanceledException">The request was canceled.</exception>
+    internal NavigationResolution ResolveEither(Type key, NavigationRequestOptions options)
+    {
+        options.CancellationToken.ThrowIfCancellationRequested();
+        var viewModelKey = new NavigationLookupKey(NavigationSourceKind.ViewModel, key, NavigationContract.Normalize(options.Contract));
+        return _viewModelRegistrations.TryGetValue(viewModelKey, out var descriptor)
+            ? ResolveFromViewModel(descriptor, null, options)
+            : ResolveFromView(key, null, options);
+    }
+
+    /// <summary>Resolves the view of a view model.</summary>
+    /// <param name="descriptor">The registration of the view model.</param>
     /// <param name="suppliedViewModel">The optional supplied view model.</param>
     /// <param name="options">The contract, parameter and cancellation token.</param>
     /// <returns>The resolved navigation result.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private IObservable<NavigationResolution> ResolveViewModel(
-        Type viewModelKey,
+    private NavigationResolution ResolveFromViewModel(
+        NavigationRegistrationDescriptor descriptor,
         IRxObject? suppliedViewModel,
-        NavigationRequestOptions options) =>
-        Observable.Defer(() =>
-        {
-            ArgumentExceptionHelper.ThrowIfNull(viewModelKey);
+        NavigationRequestOptions options)
+    {
+        var viewModel = suppliedViewModel ?? descriptor.CreateViewModel(_serviceProvider);
+        options.CancellationToken.ThrowIfCancellationRequested();
+        var view = descriptor.CreateView(_serviceProvider);
+        view.ViewModel = viewModel;
+        options.CancellationToken.ThrowIfCancellationRequested();
+        return new(viewModel, view, descriptor.Contract, options.Parameter, NavigationType.New);
+    }
 
-            options.CancellationToken.ThrowIfCancellationRequested();
-            var descriptor = BidirectionalNavigationResolverHelpers.GetDescriptor(
-                _viewModelRegistrations,
-                NavigationSourceKind.ViewModel,
-                viewModelKey,
-                options.Contract);
-            var viewModel = suppliedViewModel ?? descriptor.CreateViewModel(_serviceProvider);
-            options.CancellationToken.ThrowIfCancellationRequested();
-            var view = descriptor.CreateView(_serviceProvider);
-            view.ViewModel = viewModel;
-            options.CancellationToken.ThrowIfCancellationRequested();
-            return Observable.Return(
-                new NavigationResolution(viewModel, view, descriptor.Contract, options.Parameter, NavigationType.New));
-        });
-
-    /// <summary>Resolves a view navigation request.</summary>
+    /// <summary>Resolves the view model of a view.</summary>
     /// <param name="viewKey">The view lookup type.</param>
     /// <param name="suppliedView">The optional supplied view.</param>
     /// <param name="options">The contract, parameter and cancellation token.</param>
     /// <returns>The resolved navigation result.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private IObservable<NavigationResolution> ResolveView(
-        Type viewKey,
-        IViewFor? suppliedView,
-        NavigationRequestOptions options) =>
-        Observable.Defer(() =>
-        {
-            ArgumentExceptionHelper.ThrowIfNull(viewKey);
-
-            options.CancellationToken.ThrowIfCancellationRequested();
-            var descriptor = BidirectionalNavigationResolverHelpers.GetDescriptor(
-                _viewRegistrations,
-                NavigationSourceKind.View,
-                viewKey,
-                options.Contract);
-            var view = suppliedView ?? descriptor.CreateView(_serviceProvider);
-            options.CancellationToken.ThrowIfCancellationRequested();
-            var viewModel = descriptor.ViewModelImplementation.IsInstanceOfType(view.ViewModel)
-                ? (IRxObject)view.ViewModel!
-                : descriptor.CreateViewModel(_serviceProvider);
-            view.ViewModel = viewModel;
-            options.CancellationToken.ThrowIfCancellationRequested();
-            return Observable.Return(
-                new NavigationResolution(viewModel, view, descriptor.Contract, options.Parameter, NavigationType.New));
-        });
+    private NavigationResolution ResolveFromView(Type viewKey, IViewFor? suppliedView, NavigationRequestOptions options)
+    {
+        var descriptor = BidirectionalNavigationResolverHelpers.GetDescriptor(
+            _viewRegistrations,
+            NavigationSourceKind.View,
+            viewKey,
+            options.Contract);
+        var view = suppliedView ?? descriptor.CreateView(_serviceProvider);
+        options.CancellationToken.ThrowIfCancellationRequested();
+        var viewModel = descriptor.ViewModelImplementation.IsInstanceOfType(view.ViewModel)
+            ? (IRxObject)view.ViewModel!
+            : descriptor.CreateViewModel(_serviceProvider);
+        view.ViewModel = viewModel;
+        options.CancellationToken.ThrowIfCancellationRequested();
+        return new(viewModel, view, descriptor.Contract, options.Parameter, NavigationType.New);
+    }
 }

@@ -10,9 +10,9 @@ using Microsoft.UI.Xaml.XamlTypeInfo;
 namespace CrissCross.WinUI.Benchmarks;
 
 /// <summary>An application with the WinUI control styles, which the navigation shell needs.</summary>
-/// <param name="launched">Runs once the styles are loaded.</param>
+/// <param name="launched">Runs once the styles are loaded, with the error when that failed.</param>
 [System.Diagnostics.DebuggerDisplay("BenchmarkApplication")]
-internal sealed partial class BenchmarkApplication(Action launched) : Application, IXamlMetadataProvider
+internal sealed partial class BenchmarkApplication(Action<Exception?> launched) : Application, IXamlMetadataProvider
 {
     /// <summary>Describes the WinUI control types to the XAML loader.</summary>
     private readonly XamlControlsXamlMetaDataProvider _metadata = new();
@@ -32,8 +32,17 @@ internal sealed partial class BenchmarkApplication(Action launched) : Applicatio
     /// <inheritdoc/>
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        Resources.MergedDictionaries.Add(new XamlControlsResources());
-        launched();
+        try
+        {
+            Resources.MergedDictionaries.Add(new XamlControlsResources());
+        }
+        catch (Exception error)
+        {
+            launched(error);
+            return;
+        }
+
+        launched(null);
     }
 
     /// <summary>Describes the navigation shell.</summary>

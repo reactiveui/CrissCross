@@ -13,7 +13,7 @@ using Cursor = CrissCross.Plot.Cursor;
 namespace CrissCross.WPF.Plot.Tests;
 
 /// <summary>Checks the rules shared by the plot controls over generated input.</summary>
-public sealed class WpfPlotBasePropertyTests
+public sealed partial class WpfPlotBasePropertyTests
 {
     /// <summary>The side of a shown test window.</summary>
     private const int Side = 300;

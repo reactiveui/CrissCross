@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
 #else
@@ -82,7 +84,7 @@ public class SymbolIconSource : DependencyObject, IIconSource
     public bool Filled
     {
         get => (bool)GetValue(FilledProperty);
-        set => SetValue(FilledProperty, value);
+        set => SetValue(FilledProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the brush that colors the icon.</summary>

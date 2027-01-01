@@ -252,10 +252,10 @@ public sealed class CircularBuffer<T> : IList<T>, IReadOnlyList<T>
             throw new ArgumentException("Array does not contain enough space for items");
         }
 
-        for (var index = 0; index < Count; ++index)
-        {
-            array[index + arrayIndex] = this[index];
-        }
+        // The oldest items run from the start to the end of the list, and the newest ones from its beginning.
+        var oldest = _buffer.Count - _state.Start;
+        _buffer.CopyTo(_state.Start, array, arrayIndex, oldest);
+        _buffer.CopyTo(0, array, arrayIndex + oldest, _state.Start);
     }
 
     /// <summary>Returns the buffer contents as a new array.</summary>
@@ -268,11 +268,7 @@ public sealed class CircularBuffer<T> : IList<T>, IReadOnlyList<T>
         }
 
         var array = new T[Count];
-        for (var index = 0; index < Count; ++index)
-        {
-            array[index] = this[index];
-        }
-
+        CopyTo(array, 0);
         return array;
     }
 
@@ -315,8 +311,7 @@ public sealed class CircularBuffer<T> : IList<T>, IReadOnlyList<T>
 
     /// <summary>Provides debugger access to a circular buffer's items.</summary>
     /// <param name="collection">The circular buffer to display.</param>
-    [ExcludeFromCodeCoverage]
-    private sealed class CircularBufferDebugView(CircularBuffer<T> collection)
+    internal sealed class CircularBufferDebugView(CircularBuffer<T> collection)
     {
         /// <summary>Gets a read-only view of the buffer items.</summary>
         [DebuggerBrowsable(DebuggerBrowsableState.RootHidden)]

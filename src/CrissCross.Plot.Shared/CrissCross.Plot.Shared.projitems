@@ -10,5 +10,8 @@
   <ItemGroup>
     <Compile Include="$(MSBuildThisFileDirectory)**\*.cs" Exclude="$(MSBuildThisFileDirectory)bin\**;$(MSBuildThisFileDirectory)obj\**" LinkBase="CrissCross.Plot.Shared" />
     <Compile Include="$(MSBuildThisFileDirectory)..\Shared\Collections\DictionaryEntries*.cs" LinkBase="CrissCross.Plot.Shared\Collections" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\CrissCross.Plot.Core\DataSources\NumberRanges.cs" LinkBase="CrissCross.Plot.Shared\DataSources" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\CrissCross.Plot.Core\Compat\NumberLanes.cs" LinkBase="CrissCross.Plot.Shared\Compat" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\Shared\Compat\*.cs" LinkBase="CrissCross.Plot.Shared\Compat" />
   </ItemGroup>
 </Project>

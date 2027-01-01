@@ -115,7 +115,7 @@ public class FinancialTickGenerator(DateTimeOffset[] dates) : ITickGenerator
         var first = (int)Math.Max(0, Math.Ceiling(range.Min));
         var last = (int)Math.Min(Dates.Length - 1, Math.Floor(range.Max));
         LabelRoom room = new(paint, labelStyle, size.Length, MaxTickCount, edge is Edge.Left or Edge.Right);
-        TickRequest asked = new(first, last, room.Length, room.Most, new(LabelFace.Of(labelStyle), CultureInfo.CurrentCulture, room.Vertical));
+        TickRequest asked = new(first, last, room.Length, room.Most, new(TickLabelFace.Of(labelStyle), CultureInfo.CurrentCulture, room.Vertical));
         if (asked == _state.Asked)
         {
             // The dates cannot change, so the same question has the answer it had the last time.
@@ -377,45 +377,13 @@ public class FinancialTickGenerator(DateTimeOffset[] dates) : ITickGenerator
     /// <param name="NewMonth">Whether the date is in another month than the date before it.</param>
     private readonly record struct TickStart(int Index, int Year, int Month, int Day, bool NewMonth);
 
-    /// <summary>What decides how wide and how tall a label is drawn.</summary>
-    /// <param name="Font">The typeface given, or null when it is found by name.</param>
-    /// <param name="FontName">The name of the font.</param>
-    /// <param name="Bold">Whether the text is bold.</param>
-    /// <param name="Italic">Whether the text is italic.</param>
-    /// <param name="FontSize">The size of the text.</param>
-    /// <param name="AntiAlias">Whether the edges of the text are smoothed.</param>
-    /// <param name="Subpixel">Whether the text is placed between pixels.</param>
-    /// <param name="Image">The image that stands in for every label, if any.</param>
-    private readonly record struct LabelFace(
-        SKTypeface? Font,
-        string? FontName,
-        bool Bold,
-        bool Italic,
-        float FontSize,
-        bool AntiAlias,
-        bool Subpixel,
-        Image? Image)
-    {
-        /// <summary>Reads the face of a label style.</summary>
-        /// <param name="style">The style.</param>
-        /// <returns>The face.</returns>
-        internal static LabelFace Of(LabelStyle style) =>
-            new(style.Font, style.FontName, style.Bold, style.Italic, style.FontSize, style.AntiAliasText, style.SubpixelText, style.Image);
-    }
-
-    /// <summary>What the labels made so far depend on.</summary>
-    /// <param name="Face">The face the labels are drawn in.</param>
-    /// <param name="Culture">The culture that names the months, or null before anything is asked.</param>
-    /// <param name="Vertical">Whether the labels are stacked rather than side by side.</param>
-    private readonly record struct LabelKind(LabelFace Face, CultureInfo? Culture, bool Vertical);
-
     /// <summary>Everything the ticks depend on, apart from the dates.</summary>
     /// <param name="First">The first index in view.</param>
     /// <param name="Last">The last index in view.</param>
     /// <param name="Length">The length of the axis in pixels.</param>
     /// <param name="Most">The most ticks allowed.</param>
     /// <param name="Kind">The kind of label.</param>
-    private readonly record struct TickRequest(int First, int Last, float Length, int Most, LabelKind Kind);
+    private readonly record struct TickRequest(int First, int Last, float Length, int Most, TickLabelKind Kind);
 
     /// <summary>A label and how wide it is drawn.</summary>
     /// <param name="Text">The label.</param>

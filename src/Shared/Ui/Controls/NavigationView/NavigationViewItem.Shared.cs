@@ -5,6 +5,7 @@
 using System.Collections;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
+using CrissCross.ControlRules;
 
 #if CRISSCROSS_WINUI
 using UiIcon = Microsoft.UI.Xaml.Controls.IconElement;
@@ -154,7 +155,7 @@ public partial class NavigationViewItem
     public bool IsActive
     {
         get => (bool)GetValue(IsActiveProperty);
-        set => SetValue(IsActiveProperty, value);
+        set => SetValue(IsActiveProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether this item is expanded.</summary>
@@ -163,7 +164,7 @@ public partial class NavigationViewItem
     public bool IsExpanded
     {
         get => (bool)GetValue(IsExpandedProperty);
-        set => SetValue(IsExpandedProperty, value);
+        set => SetValue(IsExpandedProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether the parent pane is open.</summary>
@@ -172,7 +173,7 @@ public partial class NavigationViewItem
     public bool IsPaneOpen
     {
         get => (bool)GetValue(IsPaneOpenProperty);
-        set => SetValue(IsPaneOpenProperty, value);
+        set => SetValue(IsPaneOpenProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the icon.</summary>

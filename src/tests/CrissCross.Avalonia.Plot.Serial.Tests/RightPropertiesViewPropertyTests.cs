@@ -128,6 +128,49 @@ public sealed class RightPropertiesViewPropertyTests
         await Assert.That(observed.ItemCount).IsEqualTo(observed.Count);
     }
 
+    /// <summary>Verifies the editors follow whichever model was given last, and no earlier one, however often the model is replaced.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [TUnit.Core.Executors.TestExecutor<ChartUiTestExecutor>]
+    public async Task OnPropertyChanged_FollowsOnlyTheNewestViewModel() =>
+        await Assert.That(static () => Gen.String[1, 8].Array[1, Steps].Sample(
+            static names =>
+            {
+                var view = new RightPropertiesView();
+                var earlier = view.ViewModel!;
+                List<RightPropertiesViewModel> models = [earlier];
+                try
+                {
+                    var isRight = true;
+                    foreach (var name in names)
+                    {
+                        RightPropertiesViewModel newest = new() { ItemName = name };
+                        models.Add(newest);
+                        view.ViewModel = newest;
+                        isRight &= ShowsName(view, name);
+
+                        // A change to a property that is not the model leaves the editors following it.
+                        view.Tag = name;
+                        earlier.ItemName = $"{name}?";
+                        isRight &= ShowsName(view, name);
+                        newest.ItemName = $"{name}!";
+                        isRight &= ShowsName(view, $"{name}!");
+                        earlier = newest;
+                    }
+
+                    return isRight;
+                }
+                finally
+                {
+                    foreach (var model in models)
+                    {
+                        model.Dispose();
+                    }
+                }
+            },
+            iter: Iterations,
+            threads: 1)).ThrowsNothing();
+
     /// <summary>Verifies the editors follow a replaced model, new choices and changes made off the UI thread.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
@@ -160,6 +203,16 @@ public sealed class RightPropertiesViewPropertyTests
         var observed = new ViewModelCanBeReplacedObservation(followed, ignoredOld, choices == second.LineColors.Count, posted, untouched);
 
         await Assert.That(observed).IsEqualTo(new(true, true, true, true, true));
+    }
+
+    /// <summary>Lets queued work run, then gets whether the name editor shows a name.</summary>
+    /// <param name="view">The editor.</param>
+    /// <param name="name">The name.</param>
+    /// <returns>Whether the editor shows it.</returns>
+    private static bool ShowsName(RightPropertiesView view, string name)
+    {
+        Dispatcher.UIThread.RunJobs();
+        return string.Equals(view.ItemNameTextBox.Text, name, StringComparison.Ordinal);
     }
 
     /// <summary>Waits until the color editor offers a number of choices, or five seconds pass.</summary>

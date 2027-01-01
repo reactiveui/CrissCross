@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Windows.Input;
+using CrissCross.ControlRules;
 
 #if CRISSCROSS_WINUI && REACTIVELIST_REACTIVE
 using System.Runtime.CompilerServices;
@@ -61,14 +62,14 @@ public partial class Chip
     public bool IsSelected
     {
         get => (bool)GetValue(IsSelectedProperty);
-        set => SetValue(IsSelectedProperty, value);
+        set => SetValue(IsSelectedProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether the chip is removable.</summary>
     public bool IsRemovable
     {
         get => (bool)GetValue(IsRemovableProperty);
-        set => SetValue(IsRemovableProperty, value);
+        set => SetValue(IsRemovableProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the command invoked to select or toggle the chip.</summary>

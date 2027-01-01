@@ -14,7 +14,7 @@ using CsCheck;
 namespace CrissCross.Avalonia.Plot.Tests;
 
 /// <summary>Properties of the chart control.</summary>
-public sealed class LiveChartPropertyTests
+public sealed partial class LiveChartPropertyTests
 {
     /// <summary>The number of random runs, each of which builds a chart.</summary>
     private const int Iterations = 30;

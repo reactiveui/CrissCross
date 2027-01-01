@@ -9,4 +9,5 @@ namespace CrissCross.WinUI.Tests;
 #endif
 
 /// <summary>A view that inherits the setting from its base class.</summary>
+[ViewContract("derived still")]
 internal sealed partial class DerivedStillTestView : StillTestView;

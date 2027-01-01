@@ -2,14 +2,14 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <TargetFrameworks>$(CrissCrossAvaloniaTargetFrameworks)</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <DefineConstants>$(DefineConstants);CRISSCROSS_AVALONIA</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="..\Shared\Common\RuleCommand.cs;..\Shared\Common\CommandExecution*Tests.cs;..\Shared\Common\StateCommand*Tests.cs;..\Shared\Common\EnumText*Tests.cs;..\Shared\Common\PagingRules*Tests.cs;..\Shared\Common\QuerySnapshots*Tests.cs" LinkBase="Shared" />
+    <Compile Include="..\Shared\Common\RuleCommand.cs;..\Shared\Common\BooleanBoxes*Tests.cs;..\Shared\Common\CommandExecution*Tests.cs;..\Shared\Common\StateCommand*Tests.cs;..\Shared\Common\EnumText*Tests.cs;..\Shared\Common\PagingRules*Tests.cs;..\Shared\Common\QuerySnapshots*Tests.cs" LinkBase="Shared" />
     <Compile Include="..\Shared\Common\DateRangePresets*Tests.cs;..\Shared\Common\StepTransitions*Tests.cs;..\Shared\Common\RatingScale*Tests.cs;..\Shared\Common\BreadcrumbTrail*Tests.cs;..\Shared\Common\ProgressArc*Tests.cs;..\Shared\Common\ListContents*Tests.cs;..\Shared\Common\BoundedQueue*Tests.cs;..\Shared\Common\ColorConversions*Tests.cs;..\Shared\Common\DepthGuard*Tests.cs;..\Shared\Common\IPAddressJsonConverter*Tests.cs;..\Shared\Common\SettingsFile*Tests.cs;..\Shared\Common\AlwaysAvailableCommand*Tests.cs;..\Shared\Common\SymbolText*Tests.cs;..\Shared\Common\StepRequestCommand*Tests.cs" LinkBase="Shared" />
     <Compile Include="..\Shared\Common\CommandButtonTransitions*Tests.cs;..\Shared\Common\NavigationPages*Tests.cs;..\Shared\Common\LinkStart*Tests.cs;..\Shared\Common\ChipCommands*Tests.cs;..\Shared\Common\ThumbChoice*Tests.cs;..\Shared\Common\SnackbarTimeout*Tests.cs;..\Shared\Common\PageTags*Tests.cs;..\Shared\Common\ArcPoints*Tests.cs;..\Shared\Common\BbCodeText*Tests.cs;..\Shared\Common\PersonText*Tests.cs" LinkBase="Shared" />
     <Compile Include="..\Shared\Common\ScrollRules*Tests.cs;..\Shared\Common\TreeGridGroups*Tests.cs;..\Shared\Common\NumberText*Tests.cs;..\Shared\Common\ApplicationFolder*Tests.cs;..\Shared\Common\ApplicationFile*Tests.cs;..\Shared\Common\BbCodeImageAttributes*Tests.cs;..\Shared\Common\BbCodeTags*Tests.cs;..\Shared\Common\GaugeText*Tests.cs;..\Shared\Common\AppBarPresses*Tests.cs;..\Shared\Common\ThemeChoices*Tests.cs;..\Shared\Common\PickerTimes*Tests.cs;..\Shared\Common\NumberLimits*Tests.cs;..\Shared\Common\ControlDefaults*Tests.cs;..\Shared\Common\NumberEntry*Tests.cs;..\Shared\Common\PercentChange*Tests.cs;..\Shared\Common\SnackbarQueue*Tests.cs;..\Shared\Common\TextBoxRules*Tests.cs;..\Shared\Common\NavigationSuggestions*Tests.cs;..\Shared\Common\InitialsGeneratorExtensions*.cs;..\Shared\Common\LocalDateTimes*Tests.cs;..\Shared\Common\PickerDayAndTime*Tests.cs;..\Shared\Common\AnimationFactors*Tests.cs;..\Shared\Common\ProcessValueSnapshots*Tests.cs;..\Shared\Common\SuggestionFilter*Tests.cs" LinkBase="Shared" />

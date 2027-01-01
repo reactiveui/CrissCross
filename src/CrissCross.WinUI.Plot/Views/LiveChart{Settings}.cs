@@ -287,9 +287,9 @@ public partial class LiveChart
     /// <summary>Opens the plot settings below the settings button, or closes them when they are open.</summary>
     private void OpenPlotSettings()
     {
-        if (_settingsPopup is { IsOpen: true })
+        if (_state.SettingsPopup is { IsOpen: true })
         {
-            _settingsPopup.IsOpen = false;
+            _state.SettingsPopup.IsOpen = false;
             return;
         }
 
@@ -316,7 +316,7 @@ public partial class LiveChart
         // A closed popup leaves the chart, so the editors in it stop watching their settings.
         popup.Closed += (_, _) => _ = _chartArea.Children.Remove(popup);
         _chartArea.Children.Add(popup);
-        _settingsPopup = popup;
+        _state = _state with { SettingsPopup = popup };
         popup.IsOpen = true;
     }
 }

@@ -7,6 +7,7 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -149,8 +150,9 @@ public partial class NavigationViewItem
         : this(name, icon, targetPageType)
     {
         ArgumentExceptionHelper.ThrowIfNull(menuItems);
-        foreach (var menuItem in menuItems)
+        for (var index = 0; index < menuItems.Count; index++)
         {
+            var menuItem = menuItems[index];
             _ = MenuItems.Add(menuItem);
         }
     }
@@ -387,8 +389,9 @@ public partial class NavigationViewItem
     /// <param name="children">The items that leave the child menu.</param>
     private void ReleaseChildren(IList children)
     {
-        foreach (var candidate in children)
+        for (var index = 0; index < children.Count; index++)
         {
+            var candidate = children[index];
             if (candidate is INavigationViewItem child && ReferenceEquals(child.NavigationViewItemParent, this))
             {
                 child.NavigationViewItemParent = null;
@@ -401,7 +404,7 @@ public partial class NavigationViewItem
     /// <param name="e">The change notification. The handler reads the current collection.</param>
     private void OnMenuItems_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        SetValue(HasMenuItemsProperty, MenuItems.Count > 0);
+        SetValue(HasMenuItemsProperty, BooleanBoxes.Of(MenuItems.Count > 0));
 
         if (e.OldItems is { } removed)
         {

@@ -170,8 +170,10 @@ public static class ApplicationThemeManager
     /// <summary>Applies the current theme and accent colors to the content of every registered window.</summary>
     internal static void RefreshWindows()
     {
-        foreach (var window in UiApplication.Current.Windows)
+        var windows = UiApplication.Current.Windows;
+        for (var index = 0; index < windows.Count; index++)
         {
+            var window = windows[index];
             Apply(window.Content as FrameworkElement);
         }
     }

@@ -41,6 +41,24 @@ public sealed class WinUiPlotMenuTests
     /// <summary>The position of the sample pointer.</summary>
     private static readonly Pixel Pointer = new(40F, 60F);
 
+    /// <summary>Checks the save dialog is offered every picture format.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task AddFileTypes_OffersEachFormat()
+    {
+        Dictionary<string, IList<string>> choices = [];
+
+        WinUiPlotMenu.AddFileTypes(choices);
+
+        List<string> extensions = [];
+        foreach (var choice in choices)
+        {
+            extensions.AddRange(choice.Value);
+        }
+
+        await Assert.That(string.Join(' ', extensions)).IsEqualTo(".png .jpg .jpeg .bmp .webp .svg");
+    }
+
     /// <summary>Checks a new menu has the four standard items, and can be cleared, added to and reset.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

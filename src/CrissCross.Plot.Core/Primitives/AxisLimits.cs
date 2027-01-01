@@ -277,10 +277,10 @@ public readonly struct AxisLimits : IEquatable<AxisLimits>
     public bool Contains(Coordinates pt) => Rect.Contains(pt);
 
     /// <inheritdoc />
-    public bool Equals(AxisLimits other) => Equals(Left, other.Left)
-            && Equals(Right, other.Right)
-            && Equals(Top, other.Top)
-            && Equals(Bottom, other.Bottom);
+    public bool Equals(AxisLimits other) => ExactComparison.AreSameValue(Left, other.Left)
+            && ExactComparison.AreSameValue(Right, other.Right)
+            && ExactComparison.AreSameValue(Top, other.Top)
+            && ExactComparison.AreSameValue(Bottom, other.Bottom);
 
     /// <inheritdoc />
     public override bool Equals(object? obj) => obj is AxisLimits other && Equals(other);

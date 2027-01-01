@@ -27,11 +27,8 @@ public partial class WpfPlot : System.Windows.Controls.Control, IWpfPlot
     /// <summary>The name of the rendering element in the control template.</summary>
     private const string PartSKElement = "PART_SKElement";
 
-    /// <summary>The lazily initialized input processor.</summary>
-    private Interactivity.UserInputProcessor? _inputProcessor;
-
-    /// <summary>The current template's rendering element.</summary>
-    private SKElement? _renderElement;
+    /// <summary>The values that change while the object is in use.</summary>
+    private WpfPlotState _state;
 
     /// <summary>Initializes static metadata for the control.</summary>
     static WpfPlot() => DefaultStyleKeyProperty.OverrideMetadata(typeof(WpfPlot), new FrameworkPropertyMetadata(typeof(WpfPlot)));
@@ -55,21 +52,22 @@ public partial class WpfPlot : System.Windows.Controls.Control, IWpfPlot
     /// <inheritdoc/>
     public override void OnApplyTemplate()
     {
-        var previous = _renderElement;
+        var previous = _state.RenderElement;
         base.OnApplyTemplate();
-        _renderElement = GetTemplateChild(PartSKElement) as SKElement;
-        Input.Move(previous, _renderElement);
+        var nextRenderElement = GetTemplateChild(PartSKElement) as SKElement;
+        _state = _state with { RenderElement = nextRenderElement };
+        Input.Move(previous, _state.RenderElement);
         if (previous is not null)
         {
             previous.PaintSurface -= OnPaintSurface;
         }
 
-        if (_renderElement is null)
+        if (_state.RenderElement is null)
         {
             return;
         }
 
-        _renderElement.PaintSurface += OnPaintSurface;
+        _state.RenderElement.PaintSurface += OnPaintSurface;
     }
 
     /// <inheritdoc/>
@@ -81,7 +79,7 @@ public partial class WpfPlot : System.Windows.Controls.Control, IWpfPlot
             return;
         }
 
-        _renderElement?.InvalidateVisual();
+        _state.RenderElement?.InvalidateVisual();
     }
 
     /// <summary>Renders the current multiplot onto the software surface.</summary>
@@ -89,4 +87,23 @@ public partial class WpfPlot : System.Windows.Controls.Control, IWpfPlot
     /// <param name="e">The paint event arguments.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void OnPaintSurface(object? sender, SKPaintSurfaceEventArgs e) => WpfPlotOperations.Paint(Multiplot, e.Surface.Canvas);
+
+    /// <summary>Makes the input processor when it is first asked for.</summary>
+    /// <returns>The processor.</returns>
+    private Interactivity.UserInputProcessor CreateInputProcessor()
+    {
+        Interactivity.UserInputProcessor processor = new(this);
+        _state = _state with { InputProcessor = processor };
+        return processor;
+    }
+
+    /// <summary>The values that change while the object is in use.</summary>
+    private readonly record struct WpfPlotState
+    {
+        /// <summary>Gets the lazily initialized input processor.</summary>
+        public Interactivity.UserInputProcessor? InputProcessor { get; init; }
+
+        /// <summary>Gets the current template's rendering element.</summary>
+        public SKElement? RenderElement { get; init; }
+    }
 }

@@ -58,7 +58,7 @@ internal static class TextInputs
             return;
         }
 
-        box.SetCurrentValue(TextBox.ShowClearButtonProperty, false);
+        box.SetCurrentValue(TextBox.ShowClearButtonProperty, BooleanBoxes.Of(false));
     }
 
     /// <summary>Empties a box that holds text.</summary>

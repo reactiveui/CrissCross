@@ -50,7 +50,7 @@ public partial class WpfPlot
     }
 
     /// <inheritdoc/>
-    public Interactivity.UserInputProcessor UserInputProcessor => _inputProcessor ??= new(this);
+    public Interactivity.UserInputProcessor UserInputProcessor => _state.InputProcessor ?? CreateInputProcessor();
 
     /// <inheritdoc/>
     FrameworkElement IWpfPlot.Host => this;
@@ -65,7 +65,7 @@ public partial class WpfPlot
     internal PendingRedraw Redraw { get; }
 
     /// <summary>Gets the element that owns the drawing surface.</summary>
-    protected virtual FrameworkElement PlotFrameworkElement => _renderElement ?? throw new InvalidOperationException("The plot template has not been applied.");
+    protected virtual FrameworkElement PlotFrameworkElement => _state.RenderElement ?? throw new InvalidOperationException("The plot template has not been applied.");
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

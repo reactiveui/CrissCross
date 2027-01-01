@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 
 #if CRISSCROSS_WINUI && REACTIVELIST_REACTIVE
 using System.Windows.Input;
@@ -53,6 +54,6 @@ public partial class PasswordBox
     public bool RevealButtonEnabled
     {
         get => (bool)GetValue(RevealButtonEnabledProperty);
-        set => SetValue(RevealButtonEnabledProperty, value);
+        set => SetValue(RevealButtonEnabledProperty, BooleanBoxes.Of(value));
     }
 }

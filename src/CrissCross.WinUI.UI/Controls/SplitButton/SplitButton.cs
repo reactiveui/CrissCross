@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
 using FlyoutBase = Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase;
 using NativeToggleButton = Microsoft.UI.Xaml.Controls.Primitives.ToggleButton;
 
@@ -60,7 +61,7 @@ public partial class SplitButton : Microsoft.UI.Xaml.Controls.Button, IDisposabl
     public bool IsDropDownOpen
     {
         get => (bool)GetValue(IsDropDownOpenProperty);
-        set => SetValue(IsDropDownOpenProperty, value);
+        set => SetValue(IsDropDownOpenProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the part that opens the flyout. It is null until the template is applied.</summary>

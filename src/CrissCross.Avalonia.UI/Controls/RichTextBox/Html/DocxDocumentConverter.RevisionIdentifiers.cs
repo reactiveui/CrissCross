@@ -101,7 +101,7 @@ internal static partial class DocxDocumentConverter
                     new XAttribute(RevisionLogicalAttribute, identifier.Value)));
             }
 
-            _parts[RevisionIdentifiersPart] = XmlBytes(root);
+            _parts[RevisionIdentifiersPart] = XmlBytes(root, _parts);
             AddContentType(RevisionIdentifiersPart, "application/xml");
             EnsureRevisionMetadataRelationship();
         }

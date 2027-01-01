@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 using System.Runtime.CompilerServices;
+using CrissCross.Plot.DataSources;
 
 namespace CrissCross.Plot;
 
@@ -286,34 +287,43 @@ public static class DataSourceUtilities
         _ = renderInfo.TryGetPixelPerUnitX(horizontalAxis, out double pxPerUnitX);
         _ = renderInfo.TryGetPixelPerUnitY(verticalAxis, out double pxPerUnitY);
 
-        var indexLength = Math.Max(0, dataSource.MinRenderIndex) + dataSource.GetRenderIndexCount();
+        var first = Math.Max(0, dataSource.MinRenderIndex);
+        var count = dataSource.GetRenderIndexCount();
         var preferCoordinates = dataSource.PreferCoordinates;
         double x;
         double y;
 
-        for (int i = Math.Max(0, dataSource.MinRenderIndex); i < indexLength; i++)
+        if (count > 0 && dataSource is IPointColumns held && held.TryGetColumns(out var xs, out var ys, out var scale))
         {
-            if (preferCoordinates)
+            var found = NearestPoints.IndexOf(xs.Slice(first, count), ys.Slice(first, count), new(mouseLocation, pxPerUnitX, pxPerUnitY, scale), out closestDistanceSquared);
+            closestIndex = first + Math.Max(0, found);
+        }
+        else
+        {
+            for (int i = first; i < first + count; i++)
             {
-                (x, y) = dataSource.GetCoordinateScaled(i);
-            }
-            else
-            {
-                x = dataSource.GetXScaled(i);
-                y = dataSource.GetYScaled(i);
-            }
+                if (preferCoordinates)
+                {
+                    (x, y) = dataSource.GetCoordinateScaled(i);
+                }
+                else
+                {
+                    x = dataSource.GetXScaled(i);
+                    y = dataSource.GetYScaled(i);
+                }
 
-            var deltaX = (x - mouseLocation.X) * pxPerUnitX;
-            var deltaY = (y - mouseLocation.Y) * pxPerUnitY;
-            var distanceSquared = (deltaX * deltaX) + (deltaY * deltaY);
+                var deltaX = (x - mouseLocation.X) * pxPerUnitX;
+                var deltaY = (y - mouseLocation.Y) * pxPerUnitY;
+                var distanceSquared = (deltaX * deltaX) + (deltaY * deltaY);
 
-            if (!(distanceSquared < closestDistanceSquared))
-            {
-                continue;
+                if (!(distanceSquared < closestDistanceSquared))
+                {
+                    continue;
+                }
+
+                closestDistanceSquared = distanceSquared;
+                closestIndex = i;
             }
-
-            closestDistanceSquared = distanceSquared;
-            closestIndex = i;
         }
 
         if (closestDistanceSquared < maxDistanceSquared)

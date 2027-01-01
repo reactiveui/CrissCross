@@ -103,7 +103,7 @@ public class FinancialTimeAxis(DateTimeOffset[] dateTimes) : IPlottable
     /// <returns>The generator configured for the current candle spacing.</returns>
     private TickGenerators.Financial.EveryNthUnit GetBestTickGenerator(Paint paint)
     {
-        var maxWidth = LabelStyle.Measure(LabelFormat, paint).Size.Width;
+        var maxWidth = LabelStyle.MeasureSize(LabelFormat, paint).Width;
         var newCandlesToSkip = (int)Math.Ceiling(maxWidth / _state.WidthOfCandle);
         if (_state.CandlesToSkip != newCandlesToSkip)
         {

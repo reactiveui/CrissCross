@@ -121,9 +121,9 @@ public sealed partial class PagedDocumentPresenter
     private List<MeasuredNote> MeasureFootnotes(double width, in RichDocumentStructure.Section section)
     {
         var notes = new List<MeasuredNote>();
-        foreach (var note in RichDocumentFootnotes.Read(Document?.Text ?? string.Empty, section, _limits))
+        foreach (var note in RichDocumentFootnotes.Read(Document?.Text ?? string.Empty, section, _state.Limits))
         {
-            var document = new FlowDocument { ResourceLimits = _limits };
+            var document = new FlowDocument { ResourceLimits = _state.Limits };
             document.SetText(note.Html);
             var presenter = CreatePresenter(document, width, null);
             notes.Add(new(note.Offset, note.Html, presenter.MeasureDocument(width).Height));

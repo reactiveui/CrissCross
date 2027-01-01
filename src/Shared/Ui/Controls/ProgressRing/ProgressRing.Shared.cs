@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
+
 #if CRISSCROSS_WINUI && REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WinUI.UI.Controls;
 #elif CRISSCROSS_WINUI
@@ -60,14 +62,14 @@ public partial class ProgressRing
     public bool IsIndeterminate
     {
         get => (bool)GetValue(IsIndeterminateProperty);
-        set => SetValue(IsIndeterminateProperty, value);
+        set => SetValue(IsIndeterminateProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets whether the ring is active (alias of IsIndeterminate).</summary>
     public bool IsActive
     {
         get => (bool)GetValue(IsActiveProperty);
-        set => SetValue(IsActiveProperty, value);
+        set => SetValue(IsActiveProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the arc end angle.</summary>

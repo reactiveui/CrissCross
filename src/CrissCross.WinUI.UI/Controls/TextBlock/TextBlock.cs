@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Markup;
@@ -206,7 +207,7 @@ public partial class TextBlock : Control, ITypographyTextHost
     public bool IsTextSelectionEnabled
     {
         get => (bool)GetValue(IsTextSelectionEnabledProperty);
-        set => SetValue(IsTextSelectionEnabledProperty, value);
+        set => SetValue(IsTextSelectionEnabledProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets the inlines of the text.</summary>

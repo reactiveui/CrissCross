@@ -187,7 +187,8 @@ public readonly struct CoordinateRange(double value1, double value2) : IEquatabl
     /// <summary>Determines whether this range equals another range.</summary>
     /// <param name="other">The range to compare.</param>
     /// <returns><see langword="true"/> when the endpoints are equal.</returns>
-    public bool Equals(CoordinateRange other) => Equals(Value1, other.Value1) && Equals(Value2, other.Value2);
+    public bool Equals(CoordinateRange other) =>
+        ExactComparison.AreSameValue(Value1, other.Value1) && ExactComparison.AreSameValue(Value2, other.Value2);
 
     /// <summary>Determines whether this range equals the specified object.</summary>
     /// <param name="obj">The object to compare.</param>

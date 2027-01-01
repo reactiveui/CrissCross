@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 
@@ -145,14 +146,14 @@ public partial class DynamicScrollViewer : ContentControl, IPassiveScrollHost
     public bool IsScrollingVertically
     {
         get => (bool)GetValue(IsScrollingVerticallyProperty);
-        set => SetValue(IsScrollingVerticallyProperty, value);
+        set => SetValue(IsScrollingVerticallyProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether recent horizontal scrolling keeps the axis active.</summary>
     public bool IsScrollingHorizontally
     {
         get => (bool)GetValue(IsScrollingHorizontallyProperty);
-        set => SetValue(IsScrollingHorizontallyProperty, value);
+        set => SetValue(IsScrollingHorizontallyProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the offset threshold that a single scroll event must exceed to mark an axis active.</summary>
@@ -287,13 +288,13 @@ public partial class DynamicScrollViewer : ContentControl, IPassiveScrollHost
     private async Task KeepAxisActiveAsync(DependencyProperty property, EventIdentifier identifier)
     {
         var currentEvent = identifier.GetNext();
-        SetValue(property, true);
+        SetValue(property, BooleanBoxes.Of(true));
         await Task.Delay(GetInactivityDelay(Timeout));
         if (!identifier.IsEqual(currentEvent))
         {
             return;
         }
 
-        SetValue(property, false);
+        SetValue(property, BooleanBoxes.Of(false));
     }
 }

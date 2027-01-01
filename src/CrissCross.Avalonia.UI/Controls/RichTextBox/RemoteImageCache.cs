@@ -78,16 +78,18 @@ internal sealed class RemoteImageCache
     /// <param name="shown">The addresses found.</param>
     private static void Collect(IReadOnlyList<TextSegment>? segments, HashSet<string> shown)
     {
-        foreach (var segment in segments ?? [])
+        for (var index = 0; index < (segments?.Count ?? 0); index++)
         {
+            var segment = segments![index];
             if (segment is { IsImage: true, ImageSource: { } source })
             {
                 _ = shown.Add(source);
             }
 
-            foreach (var cell in segment.Table?.Cells ?? [])
+            var cells = segment.Table?.Cells;
+            for (var i = 0; i < (cells?.Count ?? 0); i++)
             {
-                Collect(cell.Segments, shown);
+                Collect(cells![i].Segments, shown);
             }
         }
     }

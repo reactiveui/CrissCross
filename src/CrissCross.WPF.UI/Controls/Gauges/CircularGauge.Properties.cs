@@ -33,6 +33,9 @@ public sealed partial class CircularGauge
     /// <summary>The gradient position that holds the full range color toward the end.</summary>
     private const double RangeGradientEndOffset = 0.8;
 
+    /// <summary>The number of stops in the range light's gradient.</summary>
+    private const int RangeGradientStopCount = 3;
+
     /// <summary>The degrees in a half turn, used to convert angles to radians.</summary>
     private const double SemiCircleDegrees = 180.0;
 

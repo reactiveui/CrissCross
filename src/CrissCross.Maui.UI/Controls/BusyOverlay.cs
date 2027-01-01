@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
 using Microsoft.Maui.Controls.Shapes;
 
 #if REACTIVE_SHIM
@@ -98,7 +99,7 @@ public class BusyOverlay : ContentView
     public bool IsBusy
     {
         get => (bool)GetValue(IsBusyProperty);
-        set => SetValue(IsBusyProperty, value);
+        set => SetValue(IsBusyProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets the title to show for an operation title.</summary>
@@ -310,7 +311,7 @@ public class BusyOverlay : ContentView
     /// <param name="operation">The new operation, which may be null.</param>
     private void OnOperationChanged(BusyOperation? operation)
     {
-        SetValue(IsBusyProperty, operation?.IsActive == true);
+        SetValue(IsBusyProperty, BooleanBoxes.Of(operation?.IsActive == true));
         RefreshAccessibility();
     }
 
@@ -319,10 +320,10 @@ public class BusyOverlay : ContentView
     internal sealed class OneWayConverter(Func<object?, object> convert) : IValueConverter
     {
         /// <summary>Converts text to <see langword="true"/> when it is not blank.</summary>
-        internal static readonly OneWayConverter HasText = new(static value => !string.IsNullOrWhiteSpace(value as string));
+        internal static readonly OneWayConverter HasText = new(static value => BooleanBoxes.Of(!string.IsNullOrWhiteSpace(value as string)));
 
         /// <summary>Converts <see langword="true"/> to <see langword="false"/> and any other value to <see langword="true"/>.</summary>
-        internal static readonly OneWayConverter IsNotTrue = new(static value => value is not true);
+        internal static readonly OneWayConverter IsNotTrue = new(static value => BooleanBoxes.Of(value is not true));
 
         /// <summary>Converts an operation title to the title to show.</summary>
         internal static readonly OneWayConverter Title = new(static value => DisplayTitle(value as string));

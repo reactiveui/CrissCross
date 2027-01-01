@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Net;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using CrissCross.ControlRules;
 
@@ -20,6 +21,18 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
 {
     /// <summary>Stores the HexByteLength conversion state.</summary>
     private const int HexByteLength = 2;
+
+    /// <summary>The number of decimal digits.</summary>
+    private const int DecimalDigits = 10;
+
+    /// <summary>The number of hexadecimal digits.</summary>
+    private const int HexadecimalDigits = 16;
+
+    /// <summary>The value that stands for no hexadecimal digit.</summary>
+    private const int NoDigit = -1;
+
+    /// <summary>The message for a picture whose digits cannot be read.</summary>
+    private const string InvalidPicture = "The RTF picture hexadecimal payload is invalid.";
 
     /// <summary>Stores the WindowsCodePage conversion state.</summary>
     private const int WindowsCodePage = 1252;
@@ -38,6 +51,9 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
 
     /// <summary>Stores the HyperlinkInstruction conversion state.</summary>
     private const string HyperlinkInstruction = "HYPERLINK ";
+
+    /// <summary>The characters of a line break in the source, which is not part of the text.</summary>
+    private const string LineBreaks = "\r\n";
 
     /// <summary>Stores the MetadataDestinations conversion state.</summary>
     private static readonly HashSet<string> MetadataDestinations = ["fonttbl", "colortbl", "stylesheet", "info", "listtable", "listoverridetable", "generator", "nonshppict"];
@@ -73,35 +89,42 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
     /// <summary>Stores the paragraph conversion state.</summary>
     private readonly StringBuilder _paragraph = new();
 
+    /// <summary>The tokens of the groups that are still open.</summary>
+    private readonly List<Token> _pending = [];
+
+    /// <summary>The style of the start tag being made, which the next start tag uses again.</summary>
+    private readonly StringBuilder _style = new();
+
+    /// <summary>The start tag being made, which the next start tag uses again.</summary>
+    private readonly StringBuilder _opening = new();
+
+    /// <summary>The start tag of each character formatting that has been used. A document has few of them, and many runs of each.</summary>
+    private readonly Dictionary<RtfCharacterFormatting, string> _openings = [];
+
     /// <summary>Buffers native table structures and cell definitions.</summary>
-    private readonly RtfTableReader _tables = new(limits.MaximumRtfTableDepth);
+    private readonly RtfTableReader _tables = new();
 
-    /// <summary>Stores the offset conversion state.</summary>
-    private int _offset;
+    /// <summary>The values that change while the object is in use.</summary>
+    private RtfContentParserState _state = new() { ParagraphDepth = 1, Alignment = "left", SurrogateFormatting = new() };
 
-    /// <summary>Stores the fallback conversion state.</summary>
-    private int _fallback;
+    /// <summary>What a token holds.</summary>
+    private enum TokenKind
+    {
+        /// <summary>A control word or symbol.</summary>
+        Word = 0,
 
-    /// <summary>Stores the defaultFont conversion state.</summary>
-    private int _defaultFont;
+        /// <summary>A control word with a number.</summary>
+        NumberedWord = 1,
 
-    /// <summary>Tracks Word's trailing nested table definition destination.</summary>
-    private bool _nestedProperties;
+        /// <summary>A run of text.</summary>
+        Text = 2,
 
-    /// <summary>Tracks whether the current paragraph belongs to a table.</summary>
-    private bool _tableParagraph;
+        /// <summary>A payload, with a byte in each character.</summary>
+        Binary = 3,
 
-    /// <summary>The nesting level inherited by the current paragraph.</summary>
-    private int _paragraphDepth = 1;
-
-    /// <summary>Stores the alignment conversion state.</summary>
-    private string _alignment = "left";
-
-    /// <summary>The pending high surrogate from a Unicode control.</summary>
-    private char? _highSurrogate;
-
-    /// <summary>The formatting attached to a pending surrogate pair.</summary>
-    private RtfCharacterFormatting _surrogateFormatting = new();
+        /// <summary>A group.</summary>
+        Group = 4,
+    }
 
     /// <summary>Gets the current cell or document output buffer.</summary>
     private StringBuilder Output => _tables.Output(_output);
@@ -117,15 +140,15 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
         }
 
         var root = ReadGroup(0);
-        if (_offset != source.Length && !string.IsNullOrWhiteSpace(source[_offset..]))
+        if (!source.AsSpan(_state.Offset).IsWhiteSpace())
         {
             throw new FormatException("Unexpected content follows the RTF document.");
         }
 
         ReadTables(root);
         _tables.Colors.AddRange(_colors);
-        Render(root, new RtfCharacterFormatting { Font = _defaultFont });
-        if (_highSurrogate is not null)
+        Render(root, new RtfCharacterFormatting { Font = _state.DefaultFont });
+        if (_state.HighSurrogate is not null)
         {
             throw new FormatException("The RTF document ends with an incomplete Unicode surrogate pair.");
         }
@@ -189,12 +212,57 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
     /// <summary>Returns the first destination control, skipping the ignorable marker.</summary>
     /// <param name = "tokens">The tokens input.</param>
     /// <returns>The conversion result.</returns>
-    private static string Destination(List<Token> tokens) => tokens.Find(static token => token.Word is not (null or "*"))?.Word ?? string.Empty;
+    private static string Destination(ReadOnlySpan<Token> tokens)
+    {
+        foreach (var token in tokens)
+        {
+            if (token.Word is { } word and not "*")
+            {
+                return word;
+            }
+        }
+
+        return string.Empty;
+    }
+
+    /// <summary>Finds the first use of a control word in a group.</summary>
+    /// <param name="tokens">The tokens of the group.</param>
+    /// <param name="word">The control word.</param>
+    /// <returns>The token, which has no word when the group does not use it.</returns>
+    private static Token Find(ReadOnlySpan<Token> tokens, string word)
+    {
+        foreach (var token in tokens)
+        {
+            if (token.Word == word)
+            {
+                return token;
+            }
+        }
+
+        return default;
+    }
+
+    /// <summary>Finds the first group with a destination.</summary>
+    /// <param name="tokens">The tokens of the parent group.</param>
+    /// <param name="destination">The destination.</param>
+    /// <returns>The tokens of the group, or <see langword="null"/> when there is none.</returns>
+    private static Token[]? FindGroup(ReadOnlySpan<Token> tokens, string destination)
+    {
+        foreach (var token in tokens)
+        {
+            if (token.Children is { } children && Destination(children) == destination)
+            {
+                return children;
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>Decodes Unicode and fallback characters in destination text.</summary>
     /// <param name = "tokens">The tokens input.</param>
     /// <returns>The conversion result.</returns>
-    private static string ReadDestinationText(List<Token> tokens)
+    private static string ReadDestinationText(ReadOnlySpan<Token> tokens)
     {
         var text = new StringBuilder();
         var fallback = 0;
@@ -230,8 +298,8 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
     /// <summary>Reads visible nested destination text while excluding ignorable metadata.</summary>
     /// <param name="tokens">The nested destination tokens.</param>
     /// <returns>The decoded text or an empty ignored destination.</returns>
-    private static string ReadNestedDestinationText(List<Token> tokens) =>
-        tokens.Count > 0 && tokens[0].Word == "*" ? string.Empty : ReadDestinationText(tokens);
+    private static string ReadNestedDestinationText(ReadOnlySpan<Token> tokens) =>
+        !tokens.IsEmpty && tokens[0].Word == "*" ? string.Empty : ReadDestinationText(tokens);
 
     /// <summary>Adds inline character decoration to the generated CSS.</summary>
     /// <param name = "style">The style input.</param>
@@ -265,83 +333,122 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
     /// <param name = "tokens">The tokens input.</param>
     /// <returns>The conversion result.</returns>
     /// <exception cref="FormatException">The operation cannot complete.</exception>
-    private static List<byte> ReadPictureData(List<Token> tokens)
+    private static List<byte> ReadPictureData(ReadOnlySpan<Token> tokens)
     {
+        // Binary bytes come before the ones written as digits.
         var data = new List<byte>();
-        var hex = new StringBuilder();
+        var decoded = new List<byte>();
+        var high = NoDigit;
         foreach (var token in tokens)
         {
-            AppendPictureData(token, data, hex);
-        }
-
-        if (hex.Length == 0)
-        {
-            return data;
-        }
-
-        try
-        {
-            data.AddRange(Convert.FromHexString(hex.ToString()));
-        }
-        catch (FormatException exception)
-        {
-            throw new FormatException("The RTF picture hexadecimal payload is invalid.", exception);
-        }
-
-        return data;
-    }
-
-    /// <summary>Collects picture bytes and non-whitespace hexadecimal digits.</summary>
-    /// <param name = "token">The token input.</param>
-    /// <param name = "data">The data input.</param>
-    /// <param name = "hex">The hex input.</param>
-    private static void AppendPictureData(Token token, List<byte> data, StringBuilder hex)
-    {
-        if (token.Text is { } text)
-        {
-            foreach (var c in text)
+            high = token.Text is { } text ? AppendHexadecimal(text, decoded, high) : high;
+            foreach (var c in token.Binary ?? string.Empty)
             {
-                if (!char.IsWhiteSpace(c))
-                    {
-                    _ = hex.Append(c);
-                }
+                data.Add((byte)c);
             }
         }
 
-        if (token.Binary is not { } binary)
+        if (high != NoDigit)
         {
-            return;
+            throw new FormatException(InvalidPicture);
         }
 
-        foreach (var c in binary)
+        data.AddRange(decoded);
+        return data;
+    }
+
+    /// <summary>Decodes hexadecimal digits, which may have white space between them.</summary>
+    /// <param name = "text">The digits.</param>
+    /// <param name = "data">The bytes.</param>
+    /// <param name = "high">The first digit of a byte that the text before this ended in, or no digit.</param>
+    /// <returns>The first digit of a byte that this text ends in, or no digit.</returns>
+    /// <exception cref="FormatException">A character is not a digit.</exception>
+    private static int AppendHexadecimal(string text, List<byte> data, int high)
+    {
+        foreach (var c in text)
         {
-            data.Add((byte)c);
+            if (char.IsWhiteSpace(c))
+            {
+                continue;
+            }
+
+            if (!char.IsAsciiHexDigit(c))
+            {
+                throw new FormatException(InvalidPicture);
+            }
+
+            var digit = char.IsAsciiDigit(c) ? c - '0' : (c | ' ') - 'a' + DecimalDigits;
+            if (high == NoDigit)
+            {
+                high = digit;
+                continue;
+            }
+
+            data.Add((byte)((high * HexadecimalDigits) + digit));
+            high = NoDigit;
         }
+
+        return high;
+    }
+
+    /// <summary>Reads an optional signed control parameter.</summary>
+    /// <param name="source">The RTF text.</param>
+    /// <param name="position">Where the number starts. It is moved past the number.</param>
+    /// <returns>The number, or <see langword="null"/> when there is none.</returns>
+    /// <exception cref="FormatException">The digits are not a number that fits in an <see cref="int"/>.</exception>
+    private static int? ReadNumber(string source, ref int position)
+    {
+        var start = position;
+        if (position < source.Length && source[position] == '-')
+        {
+            position++;
+        }
+
+        while (position < source.Length && char.IsAsciiDigit(source[position]))
+        {
+            position++;
+        }
+
+        if (position == start)
+        {
+            return null;
+        }
+
+        if (!int.TryParse(source.AsSpan(start, position - start), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
+        {
+            throw new FormatException("An RTF numeric parameter is invalid.");
+        }
+
+        return number;
     }
 
     /// <summary>Reads one balanced group, rejecting truncated or deeply nested input.</summary>
     /// <param name = "depth">The depth input.</param>
     /// <returns>The conversion result.</returns>
     /// <exception cref="FormatException">The group is nested more deeply than the limit, or than the thread can walk.</exception>
-    private List<Token> ReadGroup(int depth)
+    private Token[] ReadGroup(int depth)
     {
         if (depth > limits.MaximumRtfNestingDepth || (DepthGuard.IsStep(depth) && !DepthGuard.CanReach(depth)))
         {
             throw new FormatException("RTF group nesting exceeds the supported depth.");
         }
 
-        _offset++;
-        var tokens = new List<Token>();
-        while (_offset < source.Length)
+        _state = _state with { Offset = _state.Offset + 1 };
+
+        // Every open group collects its tokens in one shared list, and a finished group keeps an array of the exact size.
+        var first = _pending.Count;
+        while (_state.Offset < source.Length)
         {
-            var c = source[_offset];
+            var c = source[_state.Offset];
             if (c == '}')
             {
-                _offset++;
+                _state = _state with { Offset = _state.Offset + 1 };
+                var tokens = CollectionsMarshal.AsSpan(_pending)[first..].ToArray();
+                _pending.RemoveRange(first, tokens.Length);
                 return tokens;
             }
 
-            tokens.Add(ReadToken(depth));
+            _pending.Add(ReadToken(depth));
         }
 
         throw new FormatException("An RTF group is not closed.");
@@ -350,13 +457,13 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
     /// <summary>Reads the next group, control, escape, or text run.</summary>
     /// <param name = "depth">The depth input.</param>
     /// <returns>The conversion result.</returns>
-    /// <exception cref="FormatException">Thrown when <c>_offset == source.Length</c>.</exception>
+    /// <exception cref="FormatException">The text ends straight after a backslash.</exception>
     private Token ReadToken(int depth)
     {
-        var c = source[_offset];
+        var c = source[_state.Offset];
         if (c == '{')
         {
-            return new Token { Children = ReadGroup(depth + 1) };
+            return Token.OfGroup(ReadGroup(depth + 1));
         }
 
         if (c != '\\')
@@ -364,14 +471,14 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
             return ReadText();
         }
 
-        _offset++;
-        if (_offset == source.Length)
+        var escaped = _state.Offset + 1;
+        if (escaped == source.Length)
         {
             throw new FormatException("An RTF escape is incomplete.");
         }
 
-        c = source[_offset];
-        _offset++;
+        c = source[escaped];
+        _state = _state with { Offset = escaped + 1 };
         return char.IsAsciiLetter(c) ? ReadControlWord() : ReadSymbol(c);
     }
 
@@ -379,15 +486,22 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
     /// <returns>The conversion result.</returns>
     private Token ReadText()
     {
-        var start = _offset;
-        _offset++;
-        while (_offset < source.Length && source[_offset] is not ('{' or '}' or '\\'))
+        var run = source.AsSpan(_state.Offset);
+        var length = run.IndexOfAny('{', '}', '\\');
+        run = length < 0 ? run : run[..length];
+        _state = _state with { Offset = _state.Offset + run.Length };
+
+        // Most line breaks are at an end of a run, or are all of it.
+        run = run.Trim(LineBreaks);
+        if (run.IsEmpty)
         {
-            _offset++;
+            return Token.OfText(string.Empty);
         }
 
-        var text = source[start.._offset].Replace("\r", string.Empty, StringComparison.Ordinal).Replace("\n", string.Empty, StringComparison.Ordinal);
-        return new Token { Text = text };
+        var text = run.ToString();
+        return Token.OfText(run.ContainsAny('\r', '\n')
+            ? text.Replace("\r", string.Empty, StringComparison.Ordinal).Replace("\n", string.Empty, StringComparison.Ordinal)
+            : text);
     }
 
     /// <summary>Decodes an escaped literal, hexadecimal byte, or control symbol.</summary>
@@ -399,85 +513,58 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
         if (c != '\'')
         {
             return c is '\\' or '{' or '}'
-                ? new Token { Text = c.ToString() }
-                : new Token { Word = c.ToString() };
+                ? Token.OfText(c.ToString())
+                : Token.OfWord([c], null);
         }
 
-        if (_offset + HexByteLength > source.Length || !byte.TryParse(source.AsSpan(_offset, HexByteLength), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var value))
+        if (_state.Offset + HexByteLength > source.Length || !byte.TryParse(source.AsSpan(_state.Offset, HexByteLength), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var value))
         {
             throw new FormatException("An RTF hexadecimal escape is invalid.");
         }
 
-        _offset += HexByteLength;
-        return new Token { Text = DecodeAnsi(value).ToString() };
+        _state = _state with { Offset = _state.Offset + HexByteLength };
+        return Token.OfText(DecodeAnsi(value).ToString());
     }
 
     /// <summary>Reads a control parameter or an exact-length binary payload.</summary>
     /// <returns>The conversion result.</returns>
-    /// <exception cref="FormatException">Thrown when <c>length &lt; 0 || length &gt; source.Length - _offset</c>.</exception>
+    /// <exception cref="FormatException">A binary payload has no length, or is longer than the text that is left.</exception>
     private Token ReadControlWord()
     {
-        var start = _offset - 1;
-        while (_offset < source.Length && char.IsAsciiLetter(source[_offset]))
+        // The word and its number are read with a local position, so the state is copied once for the control and not for each character.
+        var start = _state.Offset - 1;
+        var position = _state.Offset;
+        while (position < source.Length && char.IsAsciiLetter(source[position]))
         {
-            _offset++;
+            position++;
         }
 
-        var word = source[start.._offset];
-        var number = ReadNumber();
-        if (_offset < source.Length && source[_offset] == ' ')
+        var word = source.AsSpan(start, position - start);
+        var number = ReadNumber(source, ref position);
+        if (position < source.Length && source[position] == ' ')
         {
-            _offset++;
+            position++;
         }
 
-        if (word != "bin")
+        if (word is not "bin")
         {
-            return new Token { Word = word, Number = number };
+            _state = _state with { Offset = position };
+            return Token.OfWord(word, number);
         }
 
         var length = number ?? -1;
-        if (length < 0 || length > source.Length - _offset)
+        if (length < 0 || length > source.Length - position)
         {
             throw new FormatException("An RTF binary payload is truncated.");
         }
 
-        var binary = source.Substring(_offset, length);
-        _offset += length;
-        return new Token { Binary = binary };
-    }
-
-    /// <summary>Reads an optional signed control parameter.</summary>
-    /// <returns>The conversion result.</returns>
-    /// <exception cref="FormatException">Thrown when <c>!int.TryParse(source.AsSpan(start, _offset - start), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)</c>.</exception>
-    private int? ReadNumber()
-    {
-        var start = _offset;
-        if (_offset < source.Length && source[_offset] == '-')
-        {
-            _offset++;
-        }
-
-        while (_offset < source.Length && char.IsAsciiDigit(source[_offset]))
-        {
-            _offset++;
-        }
-
-        if (_offset == start)
-        {
-            return null;
-        }
-
-        if (!int.TryParse(source.AsSpan(start, _offset - start), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
-        {
-            throw new FormatException("An RTF numeric parameter is invalid.");
-        }
-
-        return number;
+        _state = _state with { Offset = position + length };
+        return Token.OfBinary(source[position..(position + length)]);
     }
 
     /// <summary>Loads document defaults, font names, and color definitions.</summary>
     /// <param name = "tokens">The tokens input.</param>
-    private void ReadTables(List<Token> tokens)
+    private void ReadTables(Token[] tokens)
     {
         foreach (var token in tokens)
         {
@@ -507,7 +594,7 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
     {
         if (token.Word == "deff")
         {
-            _defaultFont = token.Number ?? 0;
+            _state = _state with { DefaultFont = token.Number ?? 0 };
         }
 
         if (!(token.Word == "ansicpg" && token.Number is not (null or WindowsCodePage)))
@@ -520,7 +607,7 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
 
     /// <summary>Indexes font names from the RTF font table. Each font is a group of its own, or runs up to a semicolon.</summary>
     /// <param name = "tokens">The tokens input.</param>
-    private void ReadFonts(List<Token> tokens)
+    private void ReadFonts(Token[] tokens)
     {
         var font = new List<Token>();
         foreach (var token in tokens)
@@ -537,7 +624,7 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
                 continue;
             }
 
-            ReadFont(font);
+            ReadFont(CollectionsMarshal.AsSpan(font));
             font.Clear();
         }
     }
@@ -545,9 +632,10 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
     /// <summary>Indexes the name of one font. Tokens without a font number are ignored.</summary>
     /// <param name = "tokens">The tokens of the font.</param>
     /// <exception cref="FormatException">The font name is too long, or there are too many fonts.</exception>
-    private void ReadFont(List<Token> tokens)
+    private void ReadFont(ReadOnlySpan<Token> tokens)
     {
-        if (tokens.Find(static t => t.Word == "f") is not { } number)
+        var number = Find(tokens, "f");
+        if (number.Word is null)
         {
             return;
         }
@@ -564,12 +652,12 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
 
     /// <summary>Reads automatic and explicit colors in table order.</summary>
     /// <param name = "tokens">The tokens input.</param>
-    private void ReadColors(List<Token> tokens)
+    private void ReadColors(Token[] tokens)
     {
-        var color = new ColorComponents();
+        var color = default(ColorComponents);
         foreach (var token in tokens)
         {
-            color.Set(token);
+            color = color.With(token);
             if (token.Text is not { } text)
             {
                 continue;
@@ -578,12 +666,12 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
             foreach (var c in text)
             {
                 if (c != ';')
-                    {
+                {
                     continue;
                 }
 
                 _colors.Add(color.ToHtml());
-                color = new();
+                color = default;
             }
         }
     }
@@ -591,7 +679,7 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
     /// <summary>Renders a scoped group while keeping parent character formatting intact.</summary>
     /// <param name = "tokens">The tokens input.</param>
     /// <param name = "formatting">The formatting input.</param>
-    private void Render(List<Token> tokens, in RtfCharacterFormatting formatting)
+    private void Render(Token[] tokens, in RtfCharacterFormatting formatting)
     {
         if (RenderDestination(tokens, formatting))
         {
@@ -603,25 +691,24 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
         {
             if (token.Children is { } children)
             {
-                var paragraphDepth = _paragraphDepth;
-                var tableParagraph = _tableParagraph;
+                var paragraphDepth = _state.ParagraphDepth;
+                var tableParagraph = _state.TableParagraph;
                 Render(children, current);
-                _paragraphDepth = paragraphDepth;
-                _tableParagraph = tableParagraph;
+                _state = _state with { ParagraphDepth = paragraphDepth, TableParagraph = tableParagraph };
                 continue;
             }
 
             if (token.Text is { } text)
             {
-                var skip = Math.Min(_fallback, text.Length);
-                _fallback -= skip;
+                var skip = Math.Min(_state.Fallback, text.Length);
+                _state = _state with { Fallback = _state.Fallback - skip };
                 AppendText(text[skip..], current);
                 continue;
             }
 
-            if (_fallback > 0 && token.Word is "~" or "_" or "-")
+            if (_state.Fallback > 0 && token.Word is "~" or "_" or "-")
             {
-                _fallback--;
+                _state = _state with { Fallback = _state.Fallback - 1 };
                 continue;
             }
 
@@ -635,7 +722,7 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
     /// <param name = "formatting">The formatting input.</param>
     /// <returns>The conversion result.</returns>
     /// <exception cref="NotSupportedException">Thrown when <c>UnsupportedDestinations.Contains(destination)</c>.</exception>
-    private bool RenderDestination(List<Token> tokens, in RtfCharacterFormatting formatting)
+    private bool RenderDestination(Token[] tokens, in RtfCharacterFormatting formatting)
     {
         var destination = Destination(tokens);
         if (destination == "nonesttables")
@@ -645,7 +732,7 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
 
         if (destination == "nesttableprops")
         {
-            _nestedProperties = true;
+            _state = _state with { NestedProperties = true };
         }
 
         if (MetadataDestinations.Contains(destination))
@@ -670,17 +757,17 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
             return true;
         }
 
-        return tokens.Count > 0 && tokens[0].Word == "*" && destination is not ("shppict" or "nesttableprops");
+        return tokens.Length > 0 && tokens[0].Word == "*" && destination is not ("shppict" or "nesttableprops");
     }
 
     /// <summary>Preserves a hyperlink target and its formatted display text.</summary>
     /// <param name = "tokens">The tokens input.</param>
     /// <param name = "formatting">The formatting input.</param>
     /// <exception cref="NotSupportedException">Thrown when <c>!field.StartsWith(HyperlinkInstruction, StringComparison.OrdinalIgnoreCase)</c>.</exception>
-    private void AppendField(List<Token> tokens, in RtfCharacterFormatting formatting)
+    private void AppendField(Token[] tokens, in RtfCharacterFormatting formatting)
     {
-        var instruction = tokens.Find(static t => t.Children is { } c && Destination(c) == "fldinst")?.Children;
-        var result = tokens.Find(static t => t.Children is { } c && Destination(c) == "fldrslt")?.Children;
+        var instruction = FindGroup(tokens, "fldinst");
+        var result = FindGroup(tokens, "fldrslt");
         var field = instruction is null ? string.Empty : ReadDestinationText(instruction).Trim();
         if (!field.StartsWith(HyperlinkInstruction, StringComparison.OrdinalIgnoreCase))
         {
@@ -694,7 +781,9 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
             target = end > 0 ? target[1..end] : target.Trim('"');
         }
 
-        _ = _paragraph.Append("<a href=\"").Append(WebUtility.HtmlEncode(target)).Append("\">");
+        _ = _paragraph.Append("<a href=\"");
+        HtmlTextEncoder.Append(_paragraph, target);
+        _ = _paragraph.Append("\">");
         if (result is not null)
         {
             Render(result, formatting);
@@ -715,7 +804,7 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
         },
         "f" => formatting with
         {
-            Font = token.Number ?? _defaultFont
+            Font = token.Number ?? _state.DefaultFont
         },
         "fs" => formatting with
         {
@@ -729,7 +818,7 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
         {
             Background = token.Number ?? 0
         },
-        "plain" => new RtfCharacterFormatting { Font = _defaultFont, UnicodeSkip = formatting.UnicodeSkip },
+        "plain" => new RtfCharacterFormatting { Font = _state.DefaultFont, UnicodeSkip = formatting.UnicodeSkip },
         _ => ApplyDecorations(token, formatting),
     };
 
@@ -781,20 +870,19 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
         var character = (char)(token.Number ?? 0);
         if (char.IsHighSurrogate(character))
         {
-            if (_highSurrogate is not null)
+            if (_state.HighSurrogate is not null)
             {
                 throw new FormatException("The RTF document contains consecutive Unicode high surrogates.");
             }
 
-            _highSurrogate = character;
-            _surrogateFormatting = formatting;
+            _state = _state with { HighSurrogate = character, SurrogateFormatting = formatting };
         }
         else
         {
             AppendUnicodeCharacter(character, formatting);
         }
 
-        _fallback = formatting.UnicodeSkip;
+        _state = _state with { Fallback = formatting.UnicodeSkip };
     }
 
     /// <summary>Combines surrogate controls before encoding a complete Unicode scalar.</summary>
@@ -803,15 +891,15 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
     /// <exception cref="FormatException">Thrown when <c>!char.IsLowSurrogate(character)</c>.</exception>
     private void AppendUnicodeCharacter(char character, in RtfCharacterFormatting formatting)
     {
-        if (_highSurrogate is { } high)
+        if (_state.HighSurrogate is { } high)
         {
             if (!char.IsLowSurrogate(character))
             {
                 throw new FormatException("The RTF document contains an incomplete Unicode surrogate pair.");
             }
 
-            _highSurrogate = null;
-            AppendText(new([high, character]), _surrogateFormatting);
+            _state = _state with { HighSurrogate = null };
+            AppendText(new([high, character]), _state.SurrogateFormatting);
             return;
         }
 
@@ -855,8 +943,7 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
     {
         FlushParagraph();
         _tables.EndRow();
-        _nestedProperties = false;
-        _tableParagraph = false;
+        _state = _state with { NestedProperties = false, TableParagraph = false };
         return true;
     }
 
@@ -867,13 +954,13 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
         if (token.Word == "trowd")
         {
             FlushParagraph();
-            if (!_nestedProperties)
+            if (!_state.NestedProperties)
             {
-                _tables.SetDepth(_paragraphDepth, _output);
+                _tables.SetDepth(_state.ParagraphDepth, limits.MaximumRtfTableDepth, _output);
             }
 
             _tables.BeginDefinition();
-            _tableParagraph = true;
+            _state = _state with { TableParagraph = true };
             return;
         }
 
@@ -890,7 +977,7 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
     private void ApplyTableBoundary(Token token) => _ = token.Word switch
     {
         "itap" => ChangeTableDepth(token.Number ?? 1),
-        "intbl" => _tableParagraph = true,
+        "intbl" => StartTableParagraph(),
         "cell" or "nestcell" => EndCell(),
         "row" or "nestrow" => EndRow(),
         "pard" => ResetTableParagraph(),
@@ -903,8 +990,16 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
     private bool ChangeTableDepth(int depth)
     {
         FlushParagraph();
-        _paragraphDepth = depth;
-        _tables.SetDepth(_paragraphDepth, _output);
+        _state = _state with { ParagraphDepth = depth };
+        _tables.SetDepth(_state.ParagraphDepth, limits.MaximumRtfTableDepth, _output);
+        return true;
+    }
+
+    /// <summary>Marks the current paragraph as part of a table.</summary>
+    /// <returns>A recognized table paragraph result.</returns>
+    private bool StartTableParagraph()
+    {
+        _state = _state with { TableParagraph = true };
         return true;
     }
 
@@ -913,26 +1008,29 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
     private bool ResetTableParagraph()
     {
         // Text already read inside a nested table belongs to its cell, which would be closed if it waited for the next paragraph.
-        if (_paragraphDepth > 1)
+        if (_state.ParagraphDepth > 1)
         {
             FlushParagraph();
         }
 
-        _tableParagraph = false;
-        _paragraphDepth = 1;
+        _state = _state with { TableParagraph = false, ParagraphDepth = 1 };
         return true;
     }
 
     /// <summary>Updates paragraph alignment from an RTF control.</summary>
     /// <param name = "token">The token input.</param>
-    private void ApplyParagraphFormatting(Token token) => _alignment = token.Word switch
-    {
-        "ql" or "pard" => "left",
-        "qr" => "right",
-        "qc" => "center",
-        "qj" => "justify",
-        _ => _alignment,
-    };
+    private void ApplyParagraphFormatting(Token token) =>
+        _state = _state with
+        {
+            Alignment = token.Word switch
+            {
+                "ql" or "pard" => "left",
+                "qr" => "right",
+                "qc" => "center",
+                "qj" => "justify",
+                _ => _state.Alignment,
+            },
+        };
 
     /// <summary>Appends escaped text with its character formatting.</summary>
     /// <param name = "text">The text input.</param>
@@ -945,37 +1043,42 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
             return;
         }
 
-        if (_highSurrogate is not null)
+        if (_state.HighSurrogate is not null)
         {
             throw new FormatException("Text interrupts an RTF Unicode surrogate pair.");
         }
 
-        if (_tables.HasTable && !_tables.InRow && !_tableParagraph)
+        if (_tables.HasTable && !_tables.InRow && !_state.TableParagraph)
         {
             CloseTable();
         }
 
         EnsureCell();
-        var style = GetTextStyle(formatting);
-        _ = _paragraph.Append("<span style=\"").Append(WebUtility.HtmlEncode(style.ToString())).Append("\">").Append(WebUtility.HtmlEncode(text)).Append("</span>");
+        ref var opening = ref CollectionsMarshal.GetValueRefOrAddDefault(_openings, formatting, out _);
+        opening ??= CreateOpening(formatting);
+        _ = _paragraph.Append(opening);
+        HtmlTextEncoder.Append(_paragraph, text);
+        _ = _paragraph.Append("</span>");
     }
 
-    /// <summary>Builds the CSS for one character formatting scope.</summary>
+    /// <summary>Builds the start tag for one character formatting scope.</summary>
     /// <param name = "formatting">The formatting input.</param>
-    /// <returns>The conversion result.</returns>
-    private StringBuilder GetTextStyle(in RtfCharacterFormatting formatting)
+    /// <returns>The tag.</returns>
+    private string CreateOpening(in RtfCharacterFormatting formatting)
     {
-        var style = new StringBuilder();
+        var style = _style.Clear();
         if (_fonts.TryGetValue(formatting.Font, out var font))
         {
             _ = style.Append("font-family:'").Append(font.Replace("'", "\\'", StringComparison.Ordinal)).Append("';");
         }
 
-        _ = style.Append("font-size:").Append((formatting.Size / HalfPointsPerPoint).ToString(CultureInfo.InvariantCulture)).Append("pt;");
+        _ = style.Append(CultureInfo.InvariantCulture, $"font-size:{formatting.Size / HalfPointsPerPoint}pt;");
         AppendDecorations(style, formatting);
         AppendColor(style, "color", formatting.Color);
         AppendColor(style, "background-color", formatting.Background);
-        return style;
+        var opening = _opening.Clear().Append("<span style=\"");
+        HtmlTextEncoder.Append(opening, style);
+        return opening.Append("\">").ToString();
     }
 
     /// <summary>Adds a non-automatic table color to the generated CSS.</summary>
@@ -995,17 +1098,19 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
     /// <summary>Embeds PNG or JPEG bytes as a data URI.</summary>
     /// <param name = "tokens">The tokens input.</param>
     /// <exception cref="NotSupportedException">Thrown when <c>!png &amp;&amp; !tokens.Exists(static t =&gt; t.Word == "jpegblip")</c>.</exception>
-    private void AppendPicture(List<Token> tokens)
+    private void AppendPicture(Token[] tokens)
     {
-        var png = tokens.Exists(static t => t.Word == "pngblip");
-        if (!png && !tokens.Exists(static t => t.Word == "jpegblip"))
+        var png = Find(tokens, "pngblip").Word is not null;
+        if (!png && Find(tokens, "jpegblip").Word is null)
         {
             throw new NotSupportedException("Only PNG and JPEG RTF pictures are supported.");
         }
 
         var data = ReadPictureData(tokens);
         EnsureCell();
-        _ = _paragraph.Append("<img src=\"data:image/").Append(png ? "png" : "jpeg").Append(";base64,").Append(Convert.ToBase64String(data.ToArray())).Append('"');
+        _ = _paragraph.Append("<img src=\"data:image/").Append(png ? "png" : "jpeg").Append(";base64,");
+        HtmlTextEncoder.AppendBase64(_paragraph, CollectionsMarshal.AsSpan(data));
+        _ = _paragraph.Append('"');
         AppendPictureSize(tokens, "picwgoal", "width");
         AppendPictureSize(tokens, "pichgoal", "height");
         _ = _paragraph.Append('>');
@@ -1015,23 +1120,23 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
     /// <param name = "tokens">The tokens input.</param>
     /// <param name = "word">The word input.</param>
     /// <param name = "attribute">The attribute input.</param>
-    private void AppendPictureSize(List<Token> tokens, string word, string attribute)
+    private void AppendPictureSize(Token[] tokens, string word, string attribute)
     {
-        var size = tokens.Find(t => t.Word == word)?.Number;
+        var size = Find(tokens, word).Number;
         if (size is not > 0)
         {
             return;
         }
 
-        _ = _paragraph.Append(' ').Append(attribute).Append("=\"").Append((size.Value / TwipsPerPixel).ToString(CultureInfo.InvariantCulture)).Append('"');
+        _ = _paragraph.Append(CultureInfo.InvariantCulture, $" {attribute}=\"{size.Value / TwipsPerPixel}\"");
     }
 
     /// <summary>Ensures the active physical cell exists before appending content.</summary>
     private void EnsureCell()
     {
-        if (_tableParagraph)
+        if (_state.TableParagraph)
         {
-            _tables.SetDepth(_paragraphDepth, _output);
+            _tables.SetDepth(_state.ParagraphDepth, limits.MaximumRtfTableDepth, _output);
             _tables.EnsureRow();
         }
 
@@ -1052,13 +1157,13 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
             return;
         }
 
-        if (_tables.HasTable && !_tables.InRow && !_tableParagraph)
+        if (_tables.HasTable && !_tables.InRow && !_state.TableParagraph)
         {
             CloseTable();
         }
 
         EnsureCell();
-        _ = Output.Append("<p style=\"text-align:").Append(_alignment).Append(";white-space:pre-wrap\">").Append(_paragraph).Append("</p>");
+        _ = Output.Append("<p style=\"text-align:").Append(_state.Alignment).Append(";white-space:pre-wrap\">").Append(_paragraph).Append("</p>");
         _ = _paragraph.Clear();
     }
 
@@ -1077,7 +1182,7 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
         }
 
         CloseTable();
-        _ = Output.Append("<span style=\"text-align:").Append(_alignment)
+        _ = Output.Append("<span style=\"text-align:").Append(_state.Alignment)
             .Append(";white-space:pre-wrap\">").Append(_paragraph).Append("</span>");
         _ = _paragraph.Clear();
     }
@@ -1086,74 +1191,129 @@ internal sealed class RtfContentParser(string source, ControlResourceLimits limi
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void CloseTable() => _tables.Close(_output);
 
-    /// <summary>Tracks RGB components and automatic color entries.</summary>
-    private sealed class ColorComponents
+    /// <summary>The values that change while the object is in use.</summary>
+    private readonly record struct RtfContentParserState
+    {
+        /// <summary>Gets the position of the next character to read.</summary>
+        public int Offset { get; init; }
+
+        /// <summary>Gets the number of fallback characters still to skip after a Unicode control.</summary>
+        public int Fallback { get; init; }
+
+        /// <summary>Gets the number of the default font.</summary>
+        public int DefaultFont { get; init; }
+
+        /// <summary>Gets a value indicating whether Word's trailing nested table definition destination is being read.</summary>
+        public bool NestedProperties { get; init; }
+
+        /// <summary>Gets a value indicating whether the current paragraph belongs to a table.</summary>
+        public bool TableParagraph { get; init; }
+
+        /// <summary>Gets the nesting level inherited by the current paragraph.</summary>
+        public int ParagraphDepth { get; init; }
+
+        /// <summary>Gets the alignment of the current paragraph.</summary>
+        public string Alignment { get; init; }
+
+        /// <summary>Gets the pending high surrogate from a Unicode control.</summary>
+        public char? HighSurrogate { get; init; }
+
+        /// <summary>Gets the formatting attached to a pending surrogate pair.</summary>
+        public RtfCharacterFormatting SurrogateFormatting { get; init; }
+    }
+
+    /// <summary>One entry of the color table while it is read. The default value is the automatic color, which has no parts.</summary>
+    /// <param name="IsExplicit">Whether any part has been given.</param>
+    /// <param name="Red">The red part.</param>
+    /// <param name="Green">The green part.</param>
+    /// <param name="Blue">The blue part.</param>
+    private readonly record struct ColorComponents(bool IsExplicit, int Red, int Green, int Blue)
     {
         /// <summary>The maximum RGB component value.</summary>
         private const int MaximumColorComponent = 255;
 
-        /// <summary>Stores the red conversion state.</summary>
-        private int _red;
-
-        /// <summary>Stores the green conversion state.</summary>
-        private int _green;
-
-        /// <summary>Stores the blue conversion state.</summary>
-        private int _blue;
-
-        /// <summary>Stores the automatic conversion state.</summary>
-        private bool _automatic = true;
-
         /// <summary>Reads a color component and marks the entry as explicit.</summary>
         /// <param name = "token">The token input.</param>
-        internal void Set(Token token)
+        /// <returns>The entry with the component, or as it was when the token is something else.</returns>
+        internal ColorComponents With(Token token)
         {
-            if (token.Word is not ("red" or "green" or "blue"))
-            {
-                return;
-            }
-
-            _automatic = false;
             var number = Math.Clamp(token.Number ?? 0, 0, MaximumColorComponent);
-            if (token.Word == "red")
+            return token.Word switch
             {
-                _red = number;
-            }
-
-            if (token.Word == "green")
-            {
-                _green = number;
-            }
-
-            if (token.Word != "blue")
-            {
-                return;
-            }
-
-            _blue = number;
+                "red" => this with { IsExplicit = true, Red = number },
+                "green" => this with { IsExplicit = true, Green = number },
+                "blue" => this with { IsExplicit = true, Blue = number },
+                _ => this,
+            };
         }
 
         /// <summary>Returns a CSS color or an empty automatic color.</summary>
         /// <returns>The conversion result.</returns>
-        internal string ToHtml() => _automatic ? string.Empty : $"#{_red:X2}{_green:X2}{_blue:X2}";
+        internal string ToHtml() => IsExplicit ? $"#{Red:X2}{Green:X2}{Blue:X2}" : string.Empty;
     }
 
-    /// <summary>Stores one RTF control, scoped group, text run, or binary payload.</summary>
-    private sealed class Token
+    /// <summary>
+    /// One RTF control, scoped group, text run, or binary payload. A document has one for every few characters, so what it holds shares
+    /// one field, and the list of a group holds the tokens themselves. The default value is a control with no name.
+    /// </summary>
+    /// <param name="Kind">What the value is.</param>
+    /// <param name="Value">The control word, text, payload or list of tokens.</param>
+    /// <param name="Argument">The number of a control that has one.</param>
+    private readonly record struct Token(TokenKind Kind, object? Value, int Argument = 0)
     {
-        /// <summary>Gets the Word formatting value.</summary>
-        internal string? Word { get; init; }
+        /// <summary>The names of common controls, which are held once.</summary>
+        private const string SharedWords = "* ~ _ - ansi ansicpg b blue bullet cell cellx cf cb colortbl deff deflang emdash endash f fcharset fi field fldinst fldrslt "
+            + "fnil fonttbl fmodern froman fs fswiss green highlight i intbl itap jpegblip lang ldblquote li line lquote ltrpar nestcell nestrow nesttableprops nonesttables "
+            + "page par pard pich pichgoal pict picw picwgoal plain pngblip ql qr qc qj rdblquote red ri row rquote rtf sa sb sl slmult strike sub super tab "
+            + "trowd u uc ul ulnone nosupersub viewkind widctlpar trgaph trleft trql clbrdrt clbrdrl clbrdrb clbrdrr brdrs brdrdot brdrdash brdrdb brdrnil brdrnone "
+            + "brdrw brdrcf clcbpat clvertalt clvertalc clvertalb clftsWidth clwWidth clmgf clmrg clvmgf clvmrg rtlch ltrch fcs af afs alang langfe langnp langfenp "
+            + "loch hich dbch insrsid charrsid rsid cgrid kerning lin rin faauto adjustright aspalpha aspnum";
 
-        /// <summary>Gets the Number formatting value.</summary>
-        internal int? Number { get; init; }
+        /// <summary>The names, found by a piece of the source without making a string of it.</summary>
+        private static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> Shared =
+            new HashSet<string>(SharedWords.Split(' '), StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>();
 
-        /// <summary>Gets the Text formatting value.</summary>
-        internal string? Text { get; init; }
+        /// <summary>Gets the control word or symbol, or <see langword="null"/> for another token.</summary>
+        internal string? Word => Kind is TokenKind.Word or TokenKind.NumberedWord ? (string?)Value : null;
 
-        /// <summary>Gets the Binary formatting value.</summary>
-        internal string? Binary { get; init; }
+        /// <summary>Gets the number of a control, or <see langword="null"/> when it has none.</summary>
+        internal int? Number => Kind == TokenKind.NumberedWord ? Argument : null;
 
-        /// <summary>Gets the Children formatting value.</summary>
-        internal List<Token>? Children { get; init; }
+        /// <summary>Gets the text, or <see langword="null"/> for another token.</summary>
+        internal string? Text => Kind == TokenKind.Text ? (string?)Value : null;
+
+        /// <summary>Gets the payload, or <see langword="null"/> for another token.</summary>
+        internal string? Binary => Kind == TokenKind.Binary ? (string?)Value : null;
+
+        /// <summary>Gets the tokens of a group, or <see langword="null"/> for another token.</summary>
+        internal Token[]? Children => Kind == TokenKind.Group ? (Token[]?)Value : null;
+
+        /// <summary>Makes the token of a control.</summary>
+        /// <param name="word">The control word or symbol.</param>
+        /// <param name="number">The number, or <see langword="null"/>.</param>
+        /// <returns>The token.</returns>
+        internal static Token OfWord(ReadOnlySpan<char> word, int? number)
+        {
+            var name = Shared.TryGetValue(word, out var shared) ? shared : word.ToString();
+            return number is { } value ? new(TokenKind.NumberedWord, name, value) : new(TokenKind.Word, name);
+        }
+
+        /// <summary>Makes the token of a run of text.</summary>
+        /// <param name="text">The text.</param>
+        /// <returns>The token.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static Token OfText(string text) => new(TokenKind.Text, text);
+
+        /// <summary>Makes the token of a payload.</summary>
+        /// <param name="payload">The payload, with a byte in each character.</param>
+        /// <returns>The token.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static Token OfBinary(string payload) => new(TokenKind.Binary, payload);
+
+        /// <summary>Makes the token of a group.</summary>
+        /// <param name="tokens">The tokens of the group.</param>
+        /// <returns>The token.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static Token OfGroup(Token[] tokens) => new(TokenKind.Group, tokens);
     }
 }

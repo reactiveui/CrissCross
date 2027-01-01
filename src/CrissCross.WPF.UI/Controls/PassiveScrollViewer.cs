@@ -4,6 +4,7 @@
 
 using System.Windows.Controls;
 using System.Windows.Input;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
@@ -26,7 +27,7 @@ public class PassiveScrollViewer : ScrollViewer, IScrollSpillControl
     public bool IsScrollSpillEnabled
     {
         get => (bool)GetValue(IsScrollSpillEnabledProperty);
-        set => SetValue(IsScrollSpillEnabledProperty, value);
+        set => SetValue(IsScrollSpillEnabledProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Scrolls with the wheel unless the viewer cannot move or should pass the input to a parent.</summary>

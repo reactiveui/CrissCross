@@ -236,13 +236,20 @@ public sealed partial class CircularGauge
         }
 
         var optimalRange = GaugeGeometry.GetOptimalRange(MinValue, MaxValue, OptimalRangeStartValue, OptimalRangeEndValue);
-        _state.LightIndicator.Fill = CreateLightBrush(
-            GaugeGeometry.GetRange(Value, optimalRange) switch
-            {
-                GaugeRange.Above => AboveOptimalRangeColor,
-                GaugeRange.Below => BelowOptimalRangeColor,
-                _ => OptimalRangeColor,
-            });
+        var rangeBrush = GaugeGeometry.GetRange(Value, optimalRange) switch
+        {
+            GaugeRange.Above => AboveOptimalRangeColor,
+            GaugeRange.Below => BelowOptimalRangeColor,
+            _ => OptimalRangeColor,
+        };
+
+        // Every reading comes through here, and the range seldom changes between readings.
+        if (IsLitWith(_state.LightIndicator.Fill, rangeBrush))
+        {
+            return;
+        }
+
+        _state.LightIndicator.Fill = CreateLightBrush(rangeBrush);
     }
 
     /// <summary>Runs the detection timer only while detection is on and the gauge is in a window.</summary>

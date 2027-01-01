@@ -51,22 +51,9 @@ public sealed class DataFilterPanelState
         Expressions = expressions ?? [];
         IsDirty = isDirty;
         IsApplying = isApplying;
-        var activeExpressions = new List<FilterExpression>(Expressions.Count);
-        var activeTokens = new List<FilterToken>(Expressions.Count);
-        for (var index = 0; index < Expressions.Count; index++)
-        {
-            var expression = Expressions[index];
-            if (!expression.IsActive)
-            {
-                continue;
-            }
-
-            activeExpressions.Add(expression);
-            activeTokens.Add(expression.ToToken(GetDescriptor(expression.FieldKey)));
-        }
-
+        var activeExpressions = ItemSubsets.Where((FilterExpression[])[.. Expressions], static expression => expression.IsActive);
         ActiveExpressions = activeExpressions;
-        ActiveTokens = activeTokens;
+        ActiveTokens = CreateTokens(activeExpressions, Descriptors);
     }
 
     /// <summary>Gets the available filter descriptors.</summary>
@@ -131,4 +118,25 @@ public sealed class DataFilterPanelState
     /// <returns>The projected search query state.</returns>
     public SearchQueryState ToSearchQueryState(string? text, int? resultCount) =>
         new(text, submittedText: text, resultCount: resultCount, filters: ActiveTokens);
+
+    /// <summary>Creates the token of each filter.</summary>
+    /// <param name="expressions">The filters.</param>
+    /// <param name="descriptors">The descriptors that name the filters.</param>
+    /// <returns>The tokens, in the order of the filters.</returns>
+    private static FilterToken[] CreateTokens(FilterExpression[] expressions, IReadOnlyList<FilterDescriptor> descriptors)
+    {
+        if (expressions.Length == 0)
+        {
+            return [];
+        }
+
+        var tokens = new FilterToken[expressions.Length];
+        for (var index = 0; index < tokens.Length; index++)
+        {
+            var expression = expressions[index];
+            tokens[index] = expression.ToToken(KeyedItems.Find(descriptors, expression.FieldKey));
+        }
+
+        return tokens;
+    }
 }

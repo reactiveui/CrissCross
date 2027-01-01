@@ -9,10 +9,24 @@ public class Straight : IPathStrategy
     /// <summary>Creates a path by connecting consecutive non-NaN pixels with straight lines.</summary>
     /// <param name="pixels">The pixels to connect.</param>
     /// <returns>A path containing the connected line segments.</returns>
-    public SKPath GetPath(IEnumerable<Pixel> pixels)
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public SKPath GetPath(IEnumerable<Pixel> pixels) => CreatePath(pixels as Pixel[] ?? [.. pixels]);
+
+    /// <summary>Creates a path by connecting consecutive non-NaN pixels with straight lines.</summary>
+    /// <param name="pixels">The pixels to connect.</param>
+    /// <returns>A path containing the connected line segments.</returns>
+    internal static SKPath CreatePath(ReadOnlySpan<Pixel> pixels)
     {
         using SKPathBuilder path = new();
+        AddTo(path, pixels);
+        return path.Detach();
+    }
 
+    /// <summary>Adds straight lines between consecutive non-NaN pixels to a path.</summary>
+    /// <param name="path">Receives the lines.</param>
+    /// <param name="pixels">The pixels to connect.</param>
+    internal static void AddTo(SKPathBuilder path, ReadOnlySpan<Pixel> pixels)
+    {
         var move = true;
 
         foreach (var pixel in pixels)
@@ -31,7 +45,5 @@ public class Straight : IPathStrategy
                 path.LineTo(pixel.ToSKPoint());
             }
         }
-
-        return path.Detach();
     }
 }

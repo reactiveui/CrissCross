@@ -192,7 +192,7 @@ public partial class LiveChart
     /// <summary>Chooses the icon of the follow or explore button.</summary>
     /// <returns>The icon for the current state.</returns>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-    private AppBarIcons FollowIcon() => _locked ? AppBarIcons.Lock : AppBarIcons.View;
+    private AppBarIcons FollowIcon() => _state.Locked ? AppBarIcons.Lock : AppBarIcons.View;
 
     /// <summary>Chooses the icon of the pointer values button.</summary>
     /// <returns>The icon for the current state.</returns>
@@ -249,13 +249,13 @@ public partial class LiveChart
     /// <summary>Opens the popup for settings of the whole plot and of each data series. If the popup is open, this method closes it instead.</summary>
     private void OpenPlotSettings()
     {
-        if (_settingsPopup is { IsOpen: true })
+        if (_state.SettingsPopup is { IsOpen: true })
         {
-            _settingsPopup.IsOpen = false;
+            _state.SettingsPopup.IsOpen = false;
             return;
         }
 
-        if (_settingsPopup is { } previousPopup)
+        if (_state.SettingsPopup is { } previousPopup)
         {
             _ = LayoutRoot.Children.Remove(previousPopup);
         }
@@ -267,7 +267,7 @@ public partial class LiveChart
         AddPlotEditors(panel);
         AddSeriesEditors(panel);
 
-        _settingsPopup = new Popup
+        var nextSettingsPopup = new Popup
         {
             PlacementTarget = PlotSettings,
             Placement = PlacementMode.Bottom,
@@ -280,8 +280,9 @@ public partial class LiveChart
                 Child = new ScrollViewer { MaxHeight = Math.Max(MinimumPopupHeight, Bounds.Height - PopupHeightInset), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = panel },
             },
         };
-        LayoutRoot.Children.Add(_settingsPopup);
-        _settingsPopup.IsOpen = true;
+        _state = _state with { SettingsPopup = nextSettingsPopup };
+        LayoutRoot.Children.Add(_state.SettingsPopup);
+        _state.SettingsPopup.IsOpen = true;
     }
 
     /// <summary>Checks and converts text typed by the user before the binding writes it to a setting.</summary>

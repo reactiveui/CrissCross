@@ -261,14 +261,12 @@ public class Image : IDisposable
     /// <returns>The encoded image bytes.</returns>
     public byte[] GetImageBytes(ImageFormat format, int quality)
     {
-        var encodedFormat = format.ToSKFormat();
-
         if (format == ImageFormat.Bmp)
         {
             return GetBitmapBytes();
         }
 
-        using var encodedData = SKImage.Encode(encodedFormat, quality);
+        using var encodedData = SKImage.Encode(format.ToSKFormat(), quality);
         return encodedData.ToArray();
     }
 
@@ -537,6 +535,19 @@ public class Image : IDisposable
         _ => AlphaType.Unknown
     };
 
+    /// <summary>Reports that SkiaSharp could not copy pixels.</summary>
+    /// <param name="succeeded">Whether it could.</param>
+    /// <exception cref="InvalidOperationException">SkiaSharp could not copy the pixels.</exception>
+    internal static void RequireSuccess(bool succeeded)
+    {
+        if (succeeded)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException("SkiaSharp could not copy the pixels.");
+    }
+
     /// <summary>Releases managed image resources.</summary>
     /// <param name="disposing"><see langword="true"/> when called by <see cref="Dispose()"/>.</param>
     protected virtual void Dispose(bool disposing)
@@ -619,20 +630,6 @@ public class Image : IDisposable
         }
 
         return image;
-    }
-
-    /// <summary>Reports that SkiaSharp could not copy pixels.</summary>
-    /// <param name="succeeded">Whether it could.</param>
-    /// <exception cref="InvalidOperationException">SkiaSharp could not copy the pixels.</exception>
-    [ExcludeFromCodeCoverage]
-    private static void RequireSuccess(bool succeeded)
-    {
-        if (succeeded)
-        {
-            return;
-        }
-
-        throw new InvalidOperationException("SkiaSharp could not copy the pixels.");
     }
 
     /// <summary>Returns the image as BMP-encoded bytes.</summary>

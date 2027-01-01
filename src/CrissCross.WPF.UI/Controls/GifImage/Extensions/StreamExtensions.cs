@@ -31,7 +31,7 @@ internal static class StreamExtensions
             var n = 0;
             for (var totalRead = 0; totalRead < count; totalRead += n)
             {
-                n = await stream.ReadBufferAsync(buffer, offset + totalRead, count - totalRead, cancellationToken);
+                n = await StreamBuffers.ReadAsync(stream, buffer, offset + totalRead, count - totalRead, cancellationToken);
                 if (n == 0)
                 {
                     throw new EndOfStreamException();
@@ -42,15 +42,17 @@ internal static class StreamExtensions
         /// <summary>Reads one byte asynchronously.</summary>
         /// <param name="cancellationToken">Cancels a pending read.</param>
         /// <returns>A task that yields the byte from 0 to 255, or -1 at the end of the stream.</returns>
-        internal async Task<int> ReadByteAsync(CancellationToken cancellationToken = default)
+        internal async Task<int> ReadByteAsync(CancellationToken cancellationToken = default) =>
+            await stream.ReadByteAsync(new byte[1], cancellationToken);
+
+        /// <summary>Reads one byte asynchronously into an array the caller keeps, so a run of reads needs no other.</summary>
+        /// <param name="buffer">A non-empty array whose first element receives the byte.</param>
+        /// <param name="cancellationToken">Cancels a pending read.</param>
+        /// <returns>A task that yields the byte from 0 to 255, or -1 at the end of the stream.</returns>
+        internal async ValueTask<int> ReadByteAsync(byte[] buffer, CancellationToken cancellationToken)
         {
-            var buffer = new byte[1];
-            var n = await stream.ReadBufferAsync(buffer, 0, 1, cancellationToken);
-            return n switch
-            {
-                0 => -1,
-                _ => buffer[0],
-            };
+            var n = await StreamBuffers.ReadAsync(stream, buffer, 0, 1, cancellationToken);
+            return n == 0 ? -1 : buffer[0];
         }
 
         /// <summary>Wraps the source in a buffered stream if needed.</summary>

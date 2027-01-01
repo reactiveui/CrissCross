@@ -13,13 +13,15 @@ namespace CrissCross.WPF.UI.Controls.Decompression;
 #endif
 
 /// <summary>Where decoding has got to.</summary>
-/// <param name="RemainingBytes">Decoded bytes that did not fit in the caller's last read request.</param>
+/// <param name="Entries">The bytes each code stands for, or <see langword="null"/> once the stream is disposed.</param>
+/// <param name="Given">The bytes of the preceding data code given to the caller when the rest did not fit, or 0 when all were.</param>
 /// <param name="Reader">The position in the packed codes.</param>
 /// <param name="Table">How full the code table is.</param>
 /// <param name="PreviousCode">The preceding data code, or -1 before the first data code or after a table reset.</param>
 /// <param name="EndOfStream">Whether decoding reached the stop code or the end of the data.</param>
 internal readonly record struct LzwDecompressState(
-    byte[]? RemainingBytes,
+    LzwEntry[]? Entries,
+    int Given,
     BitReader Reader,
     CodeTableState Table,
     int PreviousCode,

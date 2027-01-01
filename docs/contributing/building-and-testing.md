@@ -90,6 +90,7 @@ Run the WPF, WinForms and WinUI suites on Windows, with `-f net11.0-windows10.0.
 
 Look at allocations first, then time.
 Put the results in the pull request, and do not commit the output files.
+The [benchmarks guide](../../src/benchmarks/README.md) explains the projects, the results and the list of explained allocations.
 
 ## Run a gallery
 

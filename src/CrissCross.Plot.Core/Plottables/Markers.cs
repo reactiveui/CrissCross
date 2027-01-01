@@ -2,13 +2,14 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 using System.Runtime.CompilerServices;
+using CrissCross.Plot.DataSources;
 
 namespace CrissCross.Plot.Plottables;
 
 /// <summary>Renders markers for a scatter data source.</summary>
 /// <param name="data">The scatter data source rendered by this plottable.</param>
 [System.Diagnostics.DebuggerDisplay("Markers: {LegendText}")]
-public class Markers(IScatterSource data) : IPlottable, IHasMarker, IHasLegendText
+public class Markers(IScatterSource data) : IPlottable, IHasMarker, IHasLegendText, ISingleLegendItem
 {
     /// <summary>Gets or sets the text shown for these markers in the legend.</summary>
     public string LegendText { get; set; } = string.Empty;
@@ -75,19 +76,14 @@ public class Markers(IScatterSource data) : IPlottable, IHasMarker, IHasLegendTe
             return;
         }
 
-        var markerPixels = new Pixel[points.Count];
-        for (int i = 0; i < points.Count; i++)
-        {
-            markerPixels[i] = Axes.GetPixel(points[i]);
-        }
-
+        using var markers = RentedPixels.Place(points, Axes);
         if (Colormap is not null)
         {
-            Drawing.DrawMarkers(rp.Canvas, rp.Paint, markerPixels, MarkerStyle, Colormap);
+            PixelDrawing.DrawMarkers(rp.Canvas, rp.Paint, markers.Pixels, MarkerStyle, Colormap);
         }
         else
         {
-            Drawing.DrawMarkers(rp.Canvas, rp.Paint, markerPixels, MarkerStyle);
+            PixelDrawing.DrawMarkers(rp.Canvas, rp.Paint, markers.Pixels, MarkerStyle);
         }
     }
 }

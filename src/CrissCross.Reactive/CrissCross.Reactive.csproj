@@ -10,6 +10,7 @@
     <Compile Include="..\CrissCross\**\*.cs"
              Exclude="..\CrissCross\bin\**;..\CrissCross\obj\**"
              LinkBase="CrissCross" />
+    <Compile Include="..\Shared\Compat\*.cs" Link="Compat\%(Filename).cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -12,11 +12,48 @@ public sealed class DateOnlyExtensionsPropertyTests
     /// <summary>The most dates of a sample.</summary>
     private const int MostDates = 20;
 
+    /// <summary>The first date an axis shows as itself: earlier dates are shown as the start of year 100.</summary>
+    private static readonly DateOnly FirstShown = new(100, 1, 1);
+
     /// <summary>Any date.</summary>
     private static readonly Gen<DateOnly> AnyDate = Gen.Int[DateOnly.MinValue.DayNumber, DateOnly.MaxValue.DayNumber].Select(DateOnly.FromDayNumber);
 
     /// <summary>Any time of day.</summary>
     private static readonly Gen<TimeOnly> AnyTime = Gen.Long[0, TimeSpan.TicksPerDay - 1].Select(static ticks => new TimeOnly(ticks));
+
+    /// <summary>Checks dates are placed on a date axis and given financial ticks exactly as their first moments are.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task ConvertToCoordinateSpaceAndGetTicks_TakeDatesAsTheirFirstMoments()
+    {
+        var checks = PropertyCheck.Holds(Gen.Int[FirstShown.DayNumber, DateOnly.MaxValue.DayNumber].Array[1, MostDates], static input =>
+        {
+            var numbers = (int[])input.Clone();
+            Array.Sort(numbers);
+            var days = Array.ConvertAll(numbers, DateOnly.FromDayNumber);
+            var moments = days.ToDateTimeOffsets();
+            var placed = new List<double>(new TickGenerators.DateTimeAutomatic().ConvertToCoordinateSpace(days));
+            var right = placed.Count == days.Length;
+            for (var i = 0; right && i < days.Length; i++)
+            {
+                right = ExactComparison.AreSameValue(placed[i], NumericConversion.ToNumber(days[i]))
+                    && ExactComparison.AreSameValue(placed[i], moments[i].DateTime.ToOADate());
+            }
+
+            var monthly = new TickGenerators.Financial.Months();
+            var ticks = monthly.GetTicks(days, 0, days.Length - 1);
+            var expected = monthly.GetTicks(moments, 0, days.Length - 1);
+            right &= ticks.Count == expected.Count;
+            for (var i = 0; right && i < ticks.Count; i++)
+            {
+                right = ticks[i].Equals(expected[i]);
+            }
+
+            return right;
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
 
     /// <summary>Checks any dates come back as they went in, each at midnight with no offset.</summary>
     /// <returns>A task representing the asynchronous test.</returns>

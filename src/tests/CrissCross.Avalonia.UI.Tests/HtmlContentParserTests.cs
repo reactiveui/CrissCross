@@ -41,6 +41,12 @@ public sealed class HtmlContentParserTests
         HtmlDocuments.Any.Sample(IsReadAsItsTablesAllow, iter: Iterations);
     }
 
+    /// <summary>Checks a property whose name is longer than any the editor reads is left out, and the ones after it are read.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task LongPropertyName_IsLeftOut() =>
+        await Assert.That(HtmlContentParser.Parse("<span style='a-name-longer-than-any-that-is-read:1px;font-style:italic'>a</span>")[0].FontStyle).IsEqualTo(FontStyle.Italic);
+
     /// <summary>Checks an alignment is used when it is a name.</summary>
     /// <param name="html">The document.</param>
     /// <param name="expected">The alignment of the paragraph.</param>
@@ -141,6 +147,35 @@ public sealed class HtmlContentParserTests
     [Arguments("<span style='font-family://9.,A'>a</span>")]
     [Arguments("<span style=\"font-family:''\">a</span>")]
     public async Task EmptyFontName_IsLeftOut(string html) => await Assert.That(HtmlContentParser.Parse(html)[0].FontFamily).IsNull();
+
+    /// <summary>Checks an element that names the font around it again shares that font, and one that names another font does not.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task RepeatedFontName_KeepsTheInheritedFont()
+    {
+        const string html = "<p style=\"font-family:Arial\">a<b style=\"font-family: Arial\">b</b><i style=\"font-family:Courier\">c</i></p>";
+        var segments = HtmlContentParser.Parse(html);
+        var outer = FontOf(segments, "a");
+        var same = FontOf(segments, "b");
+        var other = FontOf(segments, "c");
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ReferenceEquals(outer, same)).IsTrue();
+            await Assert.That(other?.Name).IsEqualTo("Courier");
+        }
+    }
+
+    /// <summary>Checks a list of fonts around an element does not replace the one font that the element names.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task FontNamedFromAnInheritedList_LosesTheOtherFontsOfTheList()
+    {
+        const string html = "<p style=\"font-family:Arial, Courier\">a<b style=\"font-family:Arial\">b</b></p>";
+        var named = FontOf(HtmlContentParser.Parse(html), "b");
+
+        await Assert.That(named?.FamilyNames.Count).IsEqualTo(1);
+    }
 
     /// <summary>Checks page breaks before and after a block, and comments and scripts that are not shown.</summary>
     /// <param name="html">The document.</param>
@@ -321,5 +356,22 @@ public sealed class HtmlContentParserTests
         }
 
         return true;
+    }
+
+    /// <summary>Gets the font of the first piece of text that reads as given.</summary>
+    /// <param name="segments">The pieces.</param>
+    /// <param name="text">The text to look for.</param>
+    /// <returns>The font, or null when the piece has none or does not exist.</returns>
+    private static FontFamily? FontOf(IReadOnlyList<TextSegment> segments, string text)
+    {
+        foreach (var segment in segments)
+        {
+            if (segment.Text == text)
+            {
+                return segment.FontFamily;
+            }
+        }
+
+        return null;
     }
 }

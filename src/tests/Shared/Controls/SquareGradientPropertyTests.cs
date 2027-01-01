@@ -34,8 +34,7 @@ public sealed class SquareGradientPropertyTests
         {
             var expected = Math.Min(value, range);
             var offset = SquareGradient.GetOffset(expected, range, length);
-            return Math.Abs(SquareGradient.GetCoordinate(offset, length, range) - expected) < Tolerance
-                && SquareGradient.CreatePixels(value % Sides, range % Sides, value, PickerType.HSV).Length == value % Sides * (range % Sides) * SquareGradient.BytesPerPixel;
+            return Math.Abs(SquareGradient.GetCoordinate(offset, length, range) - expected) < Tolerance;
         })).ThrowsNothing();
 
     /// <summary>Both byte orders give each pixel the same color.</summary>
@@ -46,8 +45,10 @@ public sealed class SquareGradientPropertyTests
             static (width, height, hue, lightness) =>
             {
                 var type = lightness ? PickerType.HSL : PickerType.HSV;
-                var blueFirst = SquareGradient.CreatePixels(width, height, hue, type);
-                var redFirst = SquareGradient.CreateRgbPixels(width, height, hue, type);
+                var blueFirst = new byte[width * height * SquareGradient.BytesPerPixel];
+                var redFirst = new byte[width * height * SquareGradient.RgbBytesPerPixel];
+                SquareGradient.DrawPixels(blueFirst, width, height, hue, type);
+                SquareGradient.DrawRgbPixels(redFirst, width, height, hue, type);
                 for (var pixel = 0; pixel < width * height; pixel++)
                 {
                     var blue = pixel * SquareGradient.BytesPerPixel;
@@ -58,6 +59,6 @@ public sealed class SquareGradientPropertyTests
                     }
                 }
 
-                return redFirst.Length == width * height * SquareGradient.RgbBytesPerPixel;
+                return true;
             })).ThrowsNothing();
 }

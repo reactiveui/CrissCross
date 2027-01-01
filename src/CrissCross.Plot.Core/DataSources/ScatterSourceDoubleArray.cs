@@ -9,7 +9,7 @@ namespace CrissCross.Plot.DataSources;
 /// <param name="xs">The horizontal coordinates.</param>
 /// <param name="ys">The vertical coordinates.</param>
 [System.Diagnostics.DebuggerDisplay("ScatterSourceDoubleArray: {MinRenderIndex}")]
-public class ScatterSourceDoubleArray(double[] xs, double[] ys) : IScatterSource, IDataSource, IGetNearest
+public class ScatterSourceDoubleArray(double[] xs, double[] ys) : IScatterSource, IDataSource, IGetNearest, IPointColumns
 {
     /// <summary>The horizontal coordinates.</summary>
     private readonly double[] _xs = xs;
@@ -41,12 +41,12 @@ public class ScatterSourceDoubleArray(double[] xs, double[] ys) : IScatterSource
     /// <summary>Gets the horizontal range of the visible coordinates.</summary>
     /// <returns>The horizontal coordinate range.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public CoordinateRange GetLimitsX() => CoordinateRange.Extrema(_xs.SkipView(MinRenderIndex).TakeView(this.GetRenderIndexCount()));
+    public CoordinateRange GetLimitsX() => VisibleRanges.GetExtrema(_xs, MinRenderIndex, this.GetRenderIndexCount());
 
     /// <summary>Gets the vertical range of the visible coordinates.</summary>
     /// <returns>The vertical coordinate range.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public CoordinateRange GetLimitsY() => CoordinateRange.Extrema(_ys.SkipView(MinRenderIndex).TakeView(this.GetRenderIndexCount()));
+    public CoordinateRange GetLimitsY() => VisibleRanges.GetExtrema(_ys, MinRenderIndex, this.GetRenderIndexCount());
 
     /// <summary>Gets the data point nearest to a location.</summary>
     /// <param name="location">The location to compare against.</param>
@@ -69,6 +69,14 @@ public class ScatterSourceDoubleArray(double[] xs, double[] ys) : IScatterSource
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     int IDataSource.GetXClosestIndex(Coordinates mouseLocation) => DataSourceUtilities.GetClosestIndex(_xs, mouseLocation.X, this.GetRenderIndexRange());
 
+    bool IPointColumns.TryGetColumns(out ReadOnlySpan<double> xs, out ReadOnlySpan<double> ys, out PointScale scale)
+    {
+        xs = _xs;
+        ys = _ys;
+        scale = PointScale.None;
+        return true;
+    }
+
     Coordinates IDataSource.GetCoordinate(int index) => new(_xs[index], _ys[index]);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -87,5 +95,5 @@ public class ScatterSourceDoubleArray(double[] xs, double[] ys) : IScatterSource
     double IDataSource.GetYScaled(int index) => ((IDataSource)this).GetY(index);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    bool IDataSource.IsSorted() => _xs.IsAscending(BinarySearchComparer.Instance);
+    bool IDataSource.IsSorted() => NumberRanges.AreAscending(_xs);
 }

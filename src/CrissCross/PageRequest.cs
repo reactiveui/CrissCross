@@ -41,7 +41,7 @@ public sealed class PageRequest
         SortDescending = sortDescending;
         QueryState = queryState;
         ActiveFilters = queryState?.ActiveFilters ?? [];
-        FilterSnapshotKey = CreateFilterSnapshotKey(ActiveFilters);
+        FilterSnapshotKey = FilterSnapshotKeys.Create(ActiveFilters);
     }
 
     /// <summary>Gets the zero-based requested page index.</summary>
@@ -78,29 +78,4 @@ public sealed class PageRequest
     /// <summary>Gets compact user-facing request text for diagnostics.</summary>
     public string DisplayText =>
         string.Create(CultureInfo.InvariantCulture, $"Page {(long)PageIndex + 1}, {PageSize} per page");
-
-    /// <summary>Creates the stable key for a filter snapshot.</summary>
-    /// <param name="filters">The filters to include.</param>
-    /// <returns>The stable snapshot key.</returns>
-    private static string CreateFilterSnapshotKey(IReadOnlyList<FilterToken> filters)
-    {
-        if (filters.Count == 0)
-        {
-            return string.Empty;
-        }
-
-        var builder = new System.Text.StringBuilder();
-        for (var index = 0; index < filters.Count; index++)
-        {
-            if (index > 0)
-            {
-                _ = builder.Append('|');
-            }
-
-            var filter = filters[index];
-            _ = builder.Append(CultureInfo.InvariantCulture, $"{filter.Field}:{filter.Operator}:{filter.Value}");
-        }
-
-        return builder.ToString();
-    }
 }

@@ -21,6 +21,36 @@ public sealed class RenderDetailsTests
     /// <summary>The units one pixel takes.</summary>
     private const double UnitsPerPixel = 0.04;
 
+    /// <summary>Checks drawing an unchanged view keeps the ranges, and a new range or a new axis is noticed.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task AxisLimitsByAxis_IsReadAgainWhenTheViewChanges()
+    {
+        const int Side = 100;
+        using var plot = new Plot();
+        plot.Axes.SetLimits(0, End, 0, End);
+        plot.RenderInMemory(Side, Side);
+        plot.RenderInMemory(Side, Side);
+        var before = plot.LastRender;
+        plot.RenderInMemory(Side, Side);
+        var same = plot.LastRender;
+        plot.Axes.SetLimits(0, End + 1, 0, End);
+        plot.RenderInMemory(Side, Side);
+        var moved = plot.LastRender;
+        var added = plot.Axes.AddLeftAxis();
+        added.Range = new(0, End);
+        plot.RenderInMemory(Side, Side);
+        var larger = plot.LastRender;
+
+        await Assert.That(same.AxisLimitsChanged).IsFalse();
+        await Assert.That(same.AxisLimitsByAxis).IsSameReferenceAs(before.AxisLimitsByAxis);
+        await Assert.That(moved.AxisLimitsChanged).IsTrue();
+        await Assert.That(moved.AxisLimitsByAxis[plot.Axes.Bottom]).IsEqualTo(new(0, End + 1));
+        await Assert.That(before.AxisLimitsByAxis[plot.Axes.Bottom]).IsEqualTo(new(0, End));
+        await Assert.That(larger.AxisLimitsChanged).IsTrue();
+        await Assert.That(larger.AxisLimitsByAxis.ContainsKey(added)).IsTrue();
+    }
+
     /// <summary>Checks both scales of a drawn axis.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

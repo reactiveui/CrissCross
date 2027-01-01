@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
 #else
@@ -28,7 +30,7 @@ public partial class NavigationVMLeft
     public bool IsExpanded
     {
         get => (bool)GetValue(IsExpandedProperty);
-        set => SetValue(IsExpandedProperty, value);
+        set => SetValue(IsExpandedProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets text used to filter navigation item names.</summary>

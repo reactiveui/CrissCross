@@ -14,11 +14,8 @@ internal sealed class HtmlTextProjection
     /// <summary>The limits the source was read within.</summary>
     private readonly ControlResourceLimits _limits;
 
-    /// <summary>The source range of each visible character, in text order, once something has asked for it.</summary>
-    private List<SourceRange>? _characters;
-
-    /// <summary>Whether a table draws some text before text that comes earlier in the source.</summary>
-    private bool _isReordered;
+    /// <summary>The values that change while the object is in use.</summary>
+    private HtmlTextProjectionState _state;
 
     /// <summary>Initializes a new instance of the <see cref="HtmlTextProjection"/> class.</summary>
     /// <param name="source">The HTML source.</param>
@@ -66,7 +63,7 @@ internal sealed class HtmlTextProjection
     /// <summary>Builds the visible text of HTML that replaces an earlier source.</summary>
     /// <param name="source">The HTML source. <see langword="null"/> is treated as an empty string.</param>
     /// <param name="limits">The limits.</param>
-    /// <param name="previous">The projection of the earlier source, whose positions are reused when the edit allows it.</param>
+    /// <param name="previous">The projection of the earlier source, whose positions are taken over when the edit allows it.</param>
     /// <returns>The new projection.</returns>
     /// <exception cref="InvalidDataException">The document is over a limit.</exception>
     /// <remarks>
@@ -83,11 +80,13 @@ internal sealed class HtmlTextProjection
 
         var segments = HtmlContentParser.Parse(html, limits);
         var projection = new HtmlTextProjection(html, HtmlDrawnTextMap.GetText(segments), segments, limits);
-        if (previous?._characters is { } ranges
+        if (previous?._state.Characters is { } ranges
             && previous._limits == limits
-            && HtmlDrawnTextMap.TryShift(previous.Source, previous.Text, ranges, html, projection.Text) is { } moved)
+            && HtmlDrawnTextMap.TryShift(previous.Source, previous.Text, ranges, html, projection.Text))
         {
-            _ = projection.Keep(moved);
+            // The list now describes the new source. The earlier projection finds its own positions again if it is still asked.
+            previous._state = default;
+            _ = projection.Keep(ranges);
         }
 
         return projection;
@@ -99,7 +98,7 @@ internal sealed class HtmlTextProjection
     internal int GetTextOffset(int sourceOffset)
     {
         var characters = GetCharacters();
-        if (_isReordered)
+        if (_state.IsReordered)
         {
             return FindTextOffset(characters, sourceOffset);
         }
@@ -161,7 +160,7 @@ internal sealed class HtmlTextProjection
 
         var (rawStart, rawEnd) = characters[boundedStart];
         rawEnd = characters[boundedEnd - 1].End;
-        for (var index = boundedStart; _isReordered && index < boundedEnd; index++)
+        for (var index = boundedStart; _state.IsReordered && index < boundedEnd; index++)
         {
             rawStart = Math.Min(rawStart, characters[index].Start);
             rawEnd = Math.Max(rawEnd, characters[index].End);
@@ -219,19 +218,30 @@ internal sealed class HtmlTextProjection
     /// <summary>Gets the source range of each visible character, and finds them on the first call.</summary>
     /// <returns>The ranges.</returns>
     private List<SourceRange> GetCharacters() =>
-        _characters ?? Keep(Source.Length == 0 ? [] : HtmlDrawnTextMap.Map(Source, Text, _limits));
+        _state.Characters ?? Keep(Source.Length == 0 ? [] : HtmlDrawnTextMap.Map(Source, Text, _limits));
 
     /// <summary>Keeps the source ranges, and notes whether they are out of order.</summary>
     /// <param name="characters">The ranges.</param>
     /// <returns>The ranges that are now kept.</returns>
     private List<SourceRange> Keep(List<SourceRange> characters)
     {
-        for (var index = 1; index < characters.Count && !_isReordered; index++)
+        var isReordered = _state.IsReordered;
+        for (var index = 1; index < characters.Count && !isReordered; index++)
         {
-            _isReordered = characters[index].Start < characters[index - 1].Start;
+            isReordered = characters[index].Start < characters[index - 1].Start;
         }
 
-        _characters = characters;
+        _state = new() { Characters = characters, IsReordered = isReordered };
         return characters;
+    }
+
+    /// <summary>The values that change while the object is in use.</summary>
+    private readonly record struct HtmlTextProjectionState
+    {
+        /// <summary>Gets the source range of each visible character, in text order, once something has asked for it.</summary>
+        public List<SourceRange>? Characters { get; init; }
+
+        /// <summary>Gets a value indicating whether a table draws some text before text that comes earlier in the source.</summary>
+        public bool IsReordered { get; init; }
     }
 }

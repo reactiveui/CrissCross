@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 
 #if CRISSCROSS_WINUI && REACTIVELIST_REACTIVE
 using Microsoft.UI.Xaml.Data;
@@ -53,7 +54,7 @@ public partial class ColorToHexConverter
     public bool ShowAlpha
     {
         get => (bool)GetValue(ShowAlphaProperty);
-        set => SetValue(ShowAlphaProperty, value);
+        set => SetValue(ShowAlphaProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Convert a hex string (without alpha) to a Color.</summary>
@@ -95,11 +96,23 @@ public partial class ColorToHexConverter
     /// <returns>The digits, in order.</returns>
     internal static string KeepHexDigits(string text)
     {
-        var digits = new StringBuilder(text.Length);
-        foreach (var character in text)
+        // Text that is already only upper case digits is returned as it is.
+        var kept = 0;
+        while (kept < text.Length && IsUpperHexDigit(text[kept]))
         {
-            var upper = char.ToUpperInvariant(character);
-            if (upper is (>= '0' and <= '9') or (>= 'A' and <= 'F'))
+            kept++;
+        }
+
+        if (kept == text.Length)
+        {
+            return text;
+        }
+
+        var digits = new StringBuilder(text.Length).Append(text, 0, kept);
+        for (var index = kept; index < text.Length; index++)
+        {
+            var upper = char.ToUpperInvariant(text[index]);
+            if (IsUpperHexDigit(upper))
             {
                 _ = digits.Append(upper);
             }
@@ -107,4 +120,9 @@ public partial class ColorToHexConverter
 
         return digits.ToString();
     }
+
+    /// <summary>Determines whether a character is a digit or one of the letters A to F.</summary>
+    /// <param name="character">The character.</param>
+    /// <returns>Whether it is an upper case hexadecimal digit.</returns>
+    private static bool IsUpperHexDigit(char character) => character is (>= '0' and <= '9') or (>= 'A' and <= 'F');
 }

@@ -36,7 +36,7 @@ public readonly struct CoordinateSize(double width, double height) : IEquatable<
     /// <summary>Determines whether this size equals another size.</summary>
     /// <param name="other">The size to compare.</param>
     /// <returns><see langword="true"/> when both dimensions are equal.</returns>
-    public bool Equals(CoordinateSize other) => Equals(Width, other.Width) && Equals(Height, other.Height);
+    public bool Equals(CoordinateSize other) => ExactComparison.AreSameValue(Width, other.Width) && ExactComparison.AreSameValue(Height, other.Height);
 
     /// <summary>Determines whether this size equals the specified object.</summary>
     /// <param name="obj">The object to compare.</param>

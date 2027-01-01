@@ -193,15 +193,34 @@ public class ColorPicker : TemplatedControl
         Green = color.G;
         Blue = color.B;
         Alpha = color.A;
-        HexValue = IsAlphaEnabled
-            ? $"#{color.A:X2}{color.R:X2}{color.G:X2}{color.B:X2}"
-            : $"#{color.R:X2}{color.G:X2}{color.B:X2}";
+        var hex = _state.Hex.For(color, IsAlphaEnabled);
+        _state = _state with { Hex = hex };
+        HexValue = hex.Value!;
         _state.RedSlider?.Value = color.R;
         _state.GreenSlider?.Value = color.G;
         _state.BlueSlider?.Value = color.B;
         _state.AlphaSlider?.Value = color.A;
-        _state.ColorPreview?.Background = new SolidColorBrush(color);
+        ShowPreview(color);
         _state.HexTextBox?.Text = HexValue;
         _state = _state with { IsUpdating = false };
+    }
+
+    /// <summary>Paints the preview, unless it already shows the color with the brush made for it.</summary>
+    /// <param name="color">The color.</param>
+    private void ShowPreview(Color color)
+    {
+        if (_state.ColorPreview is not { } preview)
+        {
+            return;
+        }
+
+        if (_state.PreviewBrush is { } shown && ReferenceEquals(preview.Background, shown) && shown.Color == color)
+        {
+            return;
+        }
+
+        var brush = new SolidColorBrush(color);
+        _state = _state with { PreviewBrush = brush };
+        preview.Background = brush;
     }
 }

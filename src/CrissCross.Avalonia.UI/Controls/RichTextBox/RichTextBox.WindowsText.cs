@@ -50,8 +50,10 @@ public partial class RichTextBox
         var clip = new Rect(Bounds.Size).TransformToAABB(editorTransform).Intersect(new(root.Bounds.Size));
         clip = ClipAutomationAncestors(view, root, clip);
 
-        foreach (var rectangle in GetAutomationRangeRectangles(start, length))
+        var heldlength = GetAutomationRangeRectangles(start, length);
+        for (var index = 0; index < heldlength.Count; index++)
         {
+            var rectangle = heldlength[index];
             var visible = rectangle.Intersect(clip);
             if (visible.Width > 0 && visible.Height > 0)
             {

@@ -76,17 +76,17 @@ public sealed partial class HslColorSlider : System.Windows.Controls.Slider, IPr
             var colorStart = GetColorForSelectedArgb(ColorPreviewSliders.MinimumColorChannelValue);
             var colorEnd = GetColorForSelectedArgb(ColorPreviewSliders.MaximumColorChannelValue);
             ColorPreviewSliders.SetCaps(this, colorStart, colorEnd);
-            ColorPreviewSliders.SetGradient(BackgroundGradient, [
-                new GradientStop(colorStart, 0),
-                new GradientStop(GetColorForSelectedArgb(ColorPreviewSliders.MidpointColorChannelValue), ColorPreviewSliders.CyanGradientOffset),
-                new GradientStop(colorEnd, 1),]);
+            ColorPreviewSliders.UpdateStops(BackgroundGradient, [
+                new(colorStart, 0),
+                new(GetColorForSelectedArgb(ColorPreviewSliders.MidpointColorChannelValue), ColorPreviewSliders.CyanGradientOffset),
+                new(colorEnd, 1),]);
             return;
         }
 
         var fallbackColorStart = GetColorForSelectedArgb(ColorPreviewSliders.MinimumColorChannelValue);
         var fallbackColorEnd = GetColorForSelectedArgb(ColorPreviewSliders.MaximumColorChannelValue);
         ColorPreviewSliders.SetCaps(this, fallbackColorStart, fallbackColorEnd);
-        ColorPreviewSliders.SetGradient(BackgroundGradient, [new GradientStop(fallbackColorStart, 0.0), new GradientStop(fallbackColorEnd, 1)]);
+        ColorPreviewSliders.UpdateStops(BackgroundGradient, [new(fallbackColorStart, 0.0), new(fallbackColorEnd, 1)]);
     }
 
     /// <summary>Builds a preview color by replacing one HSL component.</summary>

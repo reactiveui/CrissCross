@@ -44,8 +44,8 @@ internal static class HtmlFormattingRemover
 
         var marked = HtmlFormattingHelper.WrapMarkup(source, start, length, $"<!--{Opening}-->", $"<!--{Closing}-->", limits);
 
-        // The tag keeps a comment at the start of the document inside the body.
-        var body = HtmlDocumentParser.Parse($"<body>{marked}").Body!;
+        // A comment at the start of the document is kept inside the body.
+        var body = HtmlDocumentParser.ParseBodyContent(marked).Body!;
         var selected = TakeSelected(body);
         var parents = new HashSet<HtmlNode>();
         foreach (var node in selected)
@@ -125,8 +125,10 @@ internal static class HtmlFormattingRemover
             return false;
         }
 
-        foreach (var attribute in element.Attributes)
+        var attributes = element.Attributes;
+        for (var index = 0; index < attributes.Count; index++)
         {
+            var attribute = attributes[index];
             if (!FormattingAttributes.Contains(attribute.Name) || attribute.Value.Contains("text-align", StringComparison.OrdinalIgnoreCase))
             {
                 return false;

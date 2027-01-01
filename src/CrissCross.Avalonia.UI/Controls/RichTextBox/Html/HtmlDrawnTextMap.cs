@@ -17,6 +17,9 @@ namespace CrissCross.Avalonia.UI.Controls;
 /// </summary>
 internal static partial class HtmlDrawnTextMap
 {
+    /// <summary>The ranges a list has room for besides those of the text, so that the first characters typed do not copy all of them.</summary>
+    private const int TypingRoom = 64;
+
     /// <summary>The character drawn for a picture.</summary>
     private const char Picture = '\uFFFC';
 
@@ -116,8 +119,10 @@ internal static partial class HtmlDrawnTextMap
     private static string GetMarkedText(string html, ControlResourceLimits limits)
     {
         var text = new StringBuilder(html.Length);
-        foreach (var segment in HtmlContentParser.Parse(html, limits))
+        var heldlimits = HtmlContentParser.Parse(html, limits);
+        for (var index = 0; index < heldlimits.Count; index++)
         {
+            var segment = heldlimits[index];
             if (segment.IsImage)
             {
                 _ = text.Append(segment.ImageSource);
@@ -154,10 +159,13 @@ internal static partial class HtmlDrawnTextMap
     /// <param name="pictures">Receives the address of each picture.</param>
     private static void CollectPictures(RichTextTable table, Queue<string> pictures)
     {
-        foreach (var cell in table.Cells)
+        var cells = table.Cells;
+        for (var index = 0; index < cells.Count; index++)
         {
-            foreach (var segment in cell.Segments)
+            var segments = cells[index].Segments;
+            for (var i = 0; i < segments.Count; i++)
             {
+                var segment = segments[i];
                 if (segment.IsImage)
                 {
                     pictures.Enqueue(segment.ImageSource!);
@@ -178,7 +186,7 @@ internal static partial class HtmlDrawnTextMap
     private static List<SourceRange> Fill(string source, string drawn, List<SourceRange?> found)
     {
         var limits = GetLimits(source.Length, drawn.Length, found);
-        var ranges = new List<SourceRange>(drawn.Length);
+        var ranges = new List<SourceRange>(drawn.Length + TypingRoom);
         var previous = 0;
 
         // The last search that found nothing, which is not repeated, so that many characters without source are not slow.

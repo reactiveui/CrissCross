@@ -22,4 +22,8 @@ internal readonly record struct GenericArrayPoints<TX, TY>(TX[] Xs, TY[] Ys) : I
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public double GetY(int index) => NumericConversion.GenericToDouble(Ys, index);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public SignalRangeY MeasureY(int first, int count) => NumberRanges.OfReal(Ys, first, count);
 }

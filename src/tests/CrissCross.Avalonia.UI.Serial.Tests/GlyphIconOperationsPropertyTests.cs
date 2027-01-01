@@ -31,11 +31,20 @@ public sealed class GlyphIconOperationsPropertyTests
             static (glyph, size) =>
             {
                 Draw(Appearance(glyph, size));
-                var measured = GlyphIconOperations.Measure(Appearance(glyph, size));
+                var measured = Measure(Appearance(glyph, size));
                 return measured.Width >= size && measured.Height >= size;
             },
             iter: 20,
             threads: 1)).ThrowsNothing();
+
+    /// <summary>Measures a glyph with nothing held from before.</summary>
+    /// <param name="appearance">The appearance.</param>
+    /// <returns>The size.</returns>
+    private static global::Avalonia.Size Measure(in GlyphAppearance appearance)
+    {
+        GlyphText held = default;
+        return GlyphIconOperations.Measure(in appearance, ref held);
+    }
 
     /// <summary>Makes the appearance of a glyph.</summary>
     /// <param name="glyph">The glyph.</param>
@@ -50,6 +59,7 @@ public sealed class GlyphIconOperationsPropertyTests
     {
         using var surface = new RenderTargetBitmap(Surface);
         using var context = surface.CreateDrawingContext();
-        GlyphIconOperations.Draw(context, new(Surface.Width, Surface.Height), in appearance);
+        GlyphText held = default;
+        GlyphIconOperations.Draw(context, new(Surface.Width, Surface.Height), in appearance, ref held);
     }
 }

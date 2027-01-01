@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Windows.Input;
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 using ReactiveUI;
 
@@ -89,35 +90,35 @@ public partial class NumberBox
     public bool PlaceholderEnabled
     {
         get => (bool)GetValue(PlaceholderEnabledProperty);
-        set => SetValue(PlaceholderEnabledProperty, value);
+        set => SetValue(PlaceholderEnabledProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets a value indicating whether the placeholder is shown now.</summary>
     public bool CurrentPlaceholderEnabled
     {
         get => (bool)GetValue(CurrentPlaceholderEnabledProperty);
-        protected set => SetValue(CurrentPlaceholderEnabledProperty, value);
+        protected set => SetValue(CurrentPlaceholderEnabledProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether the clear button is used.</summary>
     public bool ClearButtonEnabled
     {
         get => (bool)GetValue(ClearButtonEnabledProperty);
-        set => SetValue(ClearButtonEnabledProperty, value);
+        set => SetValue(ClearButtonEnabledProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets a value indicating whether the clear button is shown now.</summary>
     public bool ShowClearButton
     {
         get => (bool)GetValue(ShowClearButtonProperty);
-        protected set => SetValue(ShowClearButtonProperty, value);
+        protected set => SetValue(ShowClearButtonProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether the text can only be selected.</summary>
     public bool IsTextSelectionEnabled
     {
         get => (bool)GetValue(IsTextSelectionEnabledProperty);
-        set => SetValue(IsTextSelectionEnabledProperty, value);
+        set => SetValue(IsTextSelectionEnabledProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets the command that the buttons of the template run.</summary>

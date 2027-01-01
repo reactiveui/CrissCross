@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
 using ReactiveUI;
 
 #if REACTIVE_SHIM
@@ -204,7 +205,7 @@ public class FluentNavigationWindow : System.Windows.Window, IFluentWindowHost, 
     public bool ShowMaximize
     {
         get => (bool)GetValue(ShowMaximizeProperty);
-        set => SetValue(ShowMaximizeProperty, value);
+        set => SetValue(ShowMaximizeProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether the title bar shows the minimize button.</summary>
@@ -212,7 +213,7 @@ public class FluentNavigationWindow : System.Windows.Window, IFluentWindowHost, 
     public bool ShowMinimize
     {
         get => (bool)GetValue(ShowMinimizeProperty);
-        set => SetValue(ShowMinimizeProperty, value);
+        set => SetValue(ShowMinimizeProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether the title bar shows the help button.</summary>
@@ -220,7 +221,7 @@ public class FluentNavigationWindow : System.Windows.Window, IFluentWindowHost, 
     public bool ShowHelp
     {
         get => (bool)GetValue(ShowHelpProperty);
-        set => SetValue(ShowHelpProperty, value);
+        set => SetValue(ShowHelpProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether the title bar shows the close button.</summary>
@@ -228,7 +229,7 @@ public class FluentNavigationWindow : System.Windows.Window, IFluentWindowHost, 
     public bool ShowClose
     {
         get => (bool)GetValue(ShowCloseProperty);
-        set => SetValue(ShowCloseProperty, value);
+        set => SetValue(ShowCloseProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets the view host supplied by the window template.</summary>
@@ -265,7 +266,7 @@ public class FluentNavigationWindow : System.Windows.Window, IFluentWindowHost, 
     public bool ExtendsContentIntoTitleBar
     {
         get => (bool)GetValue(ExtendsContentIntoTitleBarProperty);
-        set => SetValue(ExtendsContentIntoTitleBarProperty, value);
+        set => SetValue(ExtendsContentIntoTitleBarProperty, BooleanBoxes.Of(value));
     }
 
     /// <inheritdoc />

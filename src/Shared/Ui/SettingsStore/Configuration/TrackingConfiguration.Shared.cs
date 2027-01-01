@@ -153,19 +153,14 @@ public partial class TrackingConfiguration
     {
         Func<object, string> buildId = target =>
         {
-            var idBuilder = new StringBuilder();
             if (includeType)
             {
-                _ = idBuilder.Append($"[{target.GetType()}]");
+                return @namespace is null
+                    ? $"[{target.GetType()}]{idFunc(target)}"
+                    : $"[{target.GetType()}]{@namespace}.{idFunc(target)}";
             }
 
-            if (@namespace is not null)
-            {
-                _ = idBuilder.Append($"{@namespace}.");
-            }
-
-            _ = idBuilder.Append(idFunc(target));
-            return idBuilder.ToString();
+            return @namespace is null ? idFunc(target) ?? string.Empty : $"{@namespace}.{idFunc(target)}";
         };
         _state = _state with { IdFunc = buildId };
 
@@ -271,33 +266,31 @@ public partial class TrackingConfiguration
         AllowTrackedTypes(target);
         var data = Tracker!.Store.GetData(name);
 
-        foreach (var propertyName in TrackedProperties.Keys)
+        foreach (var tracked in TrackedProperties)
         {
-            var descriptor = TrackedProperties[propertyName];
-
-            if (data?.ContainsKey(propertyName) == true)
+            if (data is not null && data.TryGetValue(tracked.Key, out var stored))
             {
                 try
                 {
-                    var value = data[propertyName];
-                    var shouldApply = OnApplyingProperty(target, propertyName, ref value);
+                    var value = stored;
+                    var shouldApply = OnApplyingProperty(target, tracked.Key, ref value);
                     if (shouldApply)
                     {
-                        descriptor.Setter!(target, value);
+                        tracked.Value.Setter!(target, value);
                     }
                     else
                     {
-                        ApplyingCancelledLog(Tracker!.Logger, name, propertyName, null);
+                        ApplyingCancelledLog(Tracker!.Logger, name, tracked.Key, null);
                     }
                 }
                 catch (Exception ex)
                 {
-                    ApplyingFailedLog(Tracker!.Logger, propertyName, ex);
+                    ApplyingFailedLog(Tracker!.Logger, tracked.Key, ex);
                 }
             }
-            else if (descriptor.IsDefaultSpecified)
+            else if (tracked.Value.IsDefaultSpecified)
             {
-                descriptor.Setter!(target, descriptor.DefaultValue);
+                tracked.Value.Setter!(target, tracked.Value.DefaultValue);
             }
         }
 
@@ -377,38 +370,38 @@ public partial class TrackingConfiguration
     /// <summary>Persists a single tracked property while preserving the prior value when requested.</summary>
     /// <param name="target">The tracked object.</param>
     /// <param name="name">The tracking key.</param>
-    /// <param name="propertyName">The property name.</param>
+    /// <param name="tracked">The property name and how to read it.</param>
     /// <param name="values">The values to persist.</param>
     /// <param name="originalValues">The lazily loaded prior values.</param>
     private void PersistProperty(
         object target,
         string name,
-        string propertyName,
+        KeyValuePair<string, TrackedPropertyInfo> tracked,
         Dictionary<string, object?> values,
         ref IDictionary<string, object?>? originalValues)
     {
         try
         {
-            var value = TrackedProperties[propertyName].Getter!(target);
-            if (OnPersistingProperty(target, propertyName, ref value))
+            var value = tracked.Value.Getter!(target);
+            if (OnPersistingProperty(target, tracked.Key, ref value))
             {
-                values[propertyName] = value;
+                values[tracked.Key] = value;
                 return;
             }
 
             // A cancelled save keeps the stored value, when there is one.
             AllowTrackedTypes(target);
             originalValues ??= Tracker!.Store.GetData(name);
-            if (originalValues.TryGetValue(propertyName, out var original))
+            if (originalValues.TryGetValue(tracked.Key, out var original))
             {
-                values[propertyName] = original;
+                values[tracked.Key] = original;
             }
 
-            PersistingCancelledLog(Tracker!.Logger, name, propertyName, null);
+            PersistingCancelledLog(Tracker!.Logger, name, tracked.Key, null);
         }
         catch (Exception ex)
         {
-            PersistingFailedLog(Tracker!.Logger, name, propertyName, ex);
+            PersistingFailedLog(Tracker!.Logger, name, tracked.Key, ex);
         }
     }
 

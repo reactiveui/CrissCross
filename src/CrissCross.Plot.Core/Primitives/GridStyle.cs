@@ -54,53 +54,24 @@ public class GridStyle
             return;
         }
 
-        var maximumGridLines = Math.Max(0, MaximumNumberOfGridLines);
-        var tickValues = maximumGridLines > 0 ? ticks : [];
-        var maximumMajorTicks = Math.Min(MaximumMajorTicksForFill, maximumGridLines);
-        List<float> minorTickPixels = [];
-        List<float> majorTickPixels = [];
-        List<Tick> majorTicks = [];
-
-        foreach (var tick in tickValues)
-        {
-            if (tick.IsMajor)
-            {
-                if (majorTickPixels.Count < maximumGridLines)
-                {
-                    majorTickPixels.Add(axis.GetPixel(tick.Position, rp.DataRect));
-                }
-
-                if (majorTicks.Count < maximumMajorTicks)
-                {
-                    majorTicks.Add(tick);
-                }
-            }
-            else if (minorTickPixels.Count < maximumGridLines)
-            {
-                minorTickPixels.Add(axis.GetPixel(tick.Position, rp.DataRect));
-            }
-        }
-
-        var oddTick = GetFirstTickParity(majorTicks);
-        var minorPixels = minorTickPixels.ToArray();
-        var majorPixels = majorTickPixels.ToArray();
-        RenderGridLines(rp, minorPixels, axis.Edge, MinorLineStyle);
-        RenderAlternatingFill(rp, majorPixels, axis, oddTick);
-        RenderGridLines(rp, majorPixels, axis.Edge, MajorLineStyle);
+        var tickValues = ticks as Tick[] ?? [.. ticks];
+        RenderGridLines(rp, tickValues, false, axis, MinorLineStyle);
+        RenderAlternatingFill(rp, tickValues, axis);
+        RenderGridLines(rp, tickValues, true, axis, MajorLineStyle);
     }
 
     /// <summary>Gets whether the first tick is an odd number of steps from zero, so fills keep their color as the axis moves.</summary>
-    /// <param name="majorTicks">The first major ticks.</param>
+    /// <param name="positions">The positions of the major ticks.</param>
     /// <returns>0 for even, or when there are too few ticks to tell, and 1 for odd.</returns>
-    private static int GetFirstTickParity(List<Tick> majorTicks)
+    private static int GetFirstTickParity(List<double> positions)
     {
-        if (majorTicks.Count < MaximumMajorTicksForFill)
+        if (positions.Count < MaximumMajorTicksForFill)
         {
             return 0;
         }
 
-        var spacing = majorTicks[1].Position - majorTicks[0].Position;
-        return spacing is 0 || Math.Round(majorTicks[0].Position / spacing) % MaximumMajorTicksForFill is 0 ? 0 : 1;
+        var spacing = positions[1] - positions[0];
+        return spacing is 0 || Math.Round(positions[0] / spacing) % MaximumMajorTicksForFill is 0 ? 0 : 1;
     }
 
     /// <summary>Gets the pixel coordinate used for a boundary or tick position.</summary>
@@ -109,11 +80,11 @@ public class GridStyle
     /// <param name="axis">The axis that determines the grid orientation and direction.</param>
     /// <param name="dataRect">The plot rectangle.</param>
     /// <returns>The pixel coordinate at the specified index.</returns>
-    private static float GetFillPosition(int index, float[] positions, IAxis axis, PixelRect dataRect)
+    private static float GetFillPosition(int index, List<double> positions, IAxis axis, PixelRect dataRect)
     {
-        if (index > 0 && index <= positions.Length)
+        if (index > 0 && index <= positions.Count)
         {
-            return positions[index - 1];
+            return axis.GetPixel(positions[index - 1], dataRect);
         }
 
         var isFarSide = index > 0 != axis.IsInverted();
@@ -135,65 +106,72 @@ public class GridStyle
             ? new(position, dataRect.Bottom, position, dataRect.Top)
             : new(dataRect.Left, position, dataRect.Right, position);
 
-    /// <summary>Renders grid lines at the specified pixel positions.</summary>
+    /// <summary>Renders the grid lines of the major or of the minor ticks.</summary>
     /// <param name="rp">The render pack containing the canvas and plot rectangle.</param>
-    /// <param name="positions">The pixel positions of the grid lines.</param>
-    /// <param name="edge">The edge that determines the grid line orientation.</param>
+    /// <param name="ticks">The ticks.</param>
+    /// <param name="isMajor">Whether to draw the lines of the major ticks.</param>
+    /// <param name="axis">The axis that places the lines.</param>
     /// <param name="lineStyle">The style used to render the lines.</param>
-    private static void RenderGridLines(RenderPack rp, float[] positions, Edge edge, LineStyle lineStyle)
+    private void RenderGridLines(RenderPack rp, Tick[] ticks, bool isMajor, IAxis axis, LineStyle lineStyle)
     {
         if (!lineStyle.CanBeRendered)
         {
             return;
         }
 
-        var starts = new Pixel[positions.Length];
-        var ends = new Pixel[positions.Length];
-
-        for (int i = 0; i < positions.Length; i++)
+        using SKPathBuilder builder = new();
+        var drawn = 0;
+        foreach (var tick in ticks)
         {
-            var px = positions[i];
+            if (tick.IsMajor != isMajor || drawn >= MaximumNumberOfGridLines)
+            {
+                continue;
+            }
 
-            starts[i] = edge.IsHorizontal()
-                ? new Pixel(px, rp.DataRect.Bottom)
-                : new Pixel(rp.DataRect.Left, px);
-
-            ends[i] = edge.IsHorizontal()
-                ? new Pixel(px, rp.DataRect.Top)
-                : new Pixel(rp.DataRect.Right, px);
+            var line = GetGridLinePixels(axis.GetPixel(tick.Position, rp.DataRect), axis.Edge, rp.DataRect);
+            builder.MoveTo(line.X1, line.Y1);
+            builder.LineTo(line.X2, line.Y2);
+            drawn++;
         }
 
-        lineStyle.Render(rp.Canvas, starts, ends, rp.Paint);
+        if (drawn == 0)
+        {
+            return;
+        }
+
+        using var path = builder.Detach();
+        Drawing.DrawPath(rp.Canvas, rp.Paint, path, lineStyle);
     }
 
     /// <summary>Renders alternating fill regions between major grid lines.</summary>
     /// <param name="rp">The render pack containing the canvas and plot rectangle.</param>
-    /// <param name="positions">The pixel positions of the major grid lines.</param>
+    /// <param name="ticks">The ticks, of which the major ones bound the regions.</param>
     /// <param name="axis">The axis that determines the fill orientation and direction.</param>
-    /// <param name="oddTick">The initial alternating-fill parity.</param>
-    private void RenderAlternatingFill(RenderPack rp, float[] positions, IAxis axis, int oddTick)
+    private void RenderAlternatingFill(RenderPack rp, Tick[] ticks, IAxis axis)
     {
         if (!FillColorEnabled)
         {
             return;
         }
 
-        var starts = new Pixel[positions.Length + BoundaryPositionCount];
-        var ends = new Pixel[positions.Length + BoundaryPositionCount];
-        for (int i = 0; i < starts.Length; i++)
+        List<double> positions = [];
+        foreach (var tick in ticks)
         {
-            var position = GetFillPosition(i, positions, axis, rp.DataRect);
-            var line = GetGridLinePixels(position, axis.Edge, rp.DataRect);
-            starts[i] = line.Pixel1;
-            ends[i] = line.Pixel2;
+            if (tick.IsMajor && positions.Count < MaximumNumberOfGridLines)
+            {
+                positions.Add(tick.Position);
+            }
         }
 
-        for (int i = 1; i < starts.Length; i++)
+        var oddTick = GetFirstTickParity(positions);
+        FillStyle fillStyle = new();
+        var previous = GetGridLinePixels(GetFillPosition(0, positions, axis, rp.DataRect), axis.Edge, rp.DataRect);
+        for (int i = 1; i < positions.Count + BoundaryPositionCount; i++)
         {
-            var fillColor = (i + oddTick) % MaximumMajorTicksForFill == 0 ? FillColor1 : FillColor2;
-            FillStyle fillStyle = new() { Color = fillColor };
-            PixelRect rect = new(starts[i - 1], ends[i]);
-            Drawing.FillRectangle(rp.Canvas, rect, rp.Paint, fillStyle);
+            var next = GetGridLinePixels(GetFillPosition(i, positions, axis, rp.DataRect), axis.Edge, rp.DataRect);
+            fillStyle.Color = (i + oddTick) % MaximumMajorTicksForFill == 0 ? FillColor1 : FillColor2;
+            Drawing.FillRectangle(rp.Canvas, new(previous.Pixel1, next.Pixel2), rp.Paint, fillStyle);
+            previous = next;
         }
     }
 }

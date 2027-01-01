@@ -1,4 +1,9 @@
 {
+    "commandLineOptions": {
+        "report-gh": true,
+        "report-gh-slow-test-notices": "off",
+        "report-gh-step-summary": "off"
+    },
     "codeCoverage": {
         "Configuration": {
             "Format": "cobertura",

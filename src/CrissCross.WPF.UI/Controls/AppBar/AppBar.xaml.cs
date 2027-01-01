@@ -5,6 +5,7 @@
 using System.Collections.ObjectModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Media.Animation;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI;
@@ -67,7 +68,7 @@ public partial class AppBar : IHaveAppBar
         get => (bool)GetValue(AppBarEnabledProperty);
         set
         {
-            SetValue(AppBarEnabledProperty, value);
+            SetValue(AppBarEnabledProperty, BooleanBoxes.Of(value));
             if (value)
             {
                 return;
@@ -108,7 +109,8 @@ public partial class AppBar : IHaveAppBar
     /// <summary>Shows or hides the bar.</summary>
     /// <param name="show">True to show, false to hide and null to leave the bar as it is.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void ApplyAppBarChange(bool? show) => AppBarInput.Apply(show, ShowAskedForAppBar, HideAppBar);
+    private void ApplyAppBarChange(bool? show) =>
+        AppBarInput.Apply(show, this, static bar => bar.ShowAskedForAppBar(), static bar => bar.HideAppBar());
 
     /// <summary>Starts the hide animation if the bar is visible and has a hide storyboard.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

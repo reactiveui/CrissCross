@@ -25,6 +25,8 @@ public sealed class GaugeTextTests
     [Arguments(1.5, 2, "1.50")]
     [Arguments(1.25, -3, "1")]
     [Arguments(2D, 0, "2")]
+    [Arguments(1.5, 6, "1.500000")]
+    [Arguments(1.5, 7, "1.5000000")]
     public async Task ReadingWritesPlaces(double value, int decimals, string expected) =>
         await Assert.That(GaugeText.Reading(value, decimals, CultureInfo.InvariantCulture)).IsEqualTo(expected);
 

@@ -77,4 +77,21 @@ public sealed class FractionalAutoScalerTests
         await Assert.That(plot.Axes.GetLimits().Contains(where)).IsTrue();
         await Assert.That(loose.Axes.XAxis).IsNull();
     }
+
+    /// <summary>Checks items that are not in a list are scaled like those of a list.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task AutoScaleAll_TakesAnySequence()
+    {
+        using var plot = new Plot();
+        _ = plot.Add.Marker(Past, Past);
+        plot.Axes.ReplaceNullAxesWithDefaults();
+        new FractionalAutoScaler().AutoScaleAll(plot.PlottableList);
+        var expected = plot.Axes.GetLimits();
+        plot.Axes.SetLimits(0, 1, 0, 1);
+
+        new FractionalAutoScaler().AutoScaleAll(new Queue<IPlottable>(plot.PlottableList));
+
+        await Assert.That(plot.Axes.GetLimits()).IsEqualTo(expected);
+    }
 }

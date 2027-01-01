@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
+
 #if REACTIVE_SHIM
 namespace CrissCross.Reactive.Maui.UI.Controls;
 #else
@@ -24,7 +26,7 @@ public partial class AsyncCommandButton
     public bool IsExecuting
     {
         get => (bool)GetValue(IsExecutingProperty);
-        set => SetValue(IsExecutingProperty, value);
+        set => SetValue(IsExecutingProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets how much of the command is done, from 0.0 to 1.0, or <see langword="null"/> when unknown.</summary>

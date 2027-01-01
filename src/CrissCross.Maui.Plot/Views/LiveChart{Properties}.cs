@@ -222,13 +222,13 @@ public partial class LiveChart
     public void AssignLiveChartData(object source, UserPlotType type)
     {
         var assignment = ResolveLiveChartDataAssignment(source, type);
-        if (assignment is null || _detached || Volatile.Read(ref _disposed) != 0)
+        if (assignment is null || _state.Detached || Volatile.Read(ref _disposed) != 0)
         {
             return;
         }
 
         DisposeReactivePlotConnection();
-        _restoreSource = assignment;
+        _state = _state with { RestoreSource = assignment };
         assignment.Invoke();
     }
 }

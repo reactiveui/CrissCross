@@ -36,8 +36,9 @@ internal static class DocumentPageLayout
 
         // A line with no height still belongs to a page.
         var isPending = false;
-        foreach (var line in lines)
+        for (var index = 0; index < lines.Count; index++)
         {
+            var line = lines[index];
             ValidateLine(line);
             if (ShouldStartPage(line, height, contentHeight))
             {

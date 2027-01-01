@@ -111,8 +111,7 @@ public class NavigationUserControl : UserControl, ISetNavigation, IUseNavigation
 
     /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    internal string DebuggerDisplay => Describe(ToString(), GetType());
 
     /// <summary>Disposes the composed navigation frame and unregisters its navigation host aliases.</summary>
     public void Dispose()
@@ -120,6 +119,12 @@ public class NavigationUserControl : UserControl, ISetNavigation, IUseNavigation
         Dispose(disposing: true);
         GC.SuppressFinalize(this);
     }
+
+    /// <summary>Gets what the debugger shows for a control.</summary>
+    /// <param name="text">The control's own text.</param>
+    /// <param name="type">The type of the control.</param>
+    /// <returns>The text, or the type name when there is none.</returns>
+    internal static string Describe(string? text, Type type) => text ?? type.Name;
 
     /// <summary>Runs when the control finishes initialization, and makes sure the navigation frame exists.</summary>
     protected override void OnInitialized()

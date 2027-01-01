@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 using System.Runtime.CompilerServices;
+using CrissCross.Plot.DataSources;
 
 namespace CrissCross.Plot.Plottables;
 
@@ -130,26 +131,60 @@ public class ContourLines : IPlottable, IHasLine
             return;
         }
 
+        if (_state.RectangularGrid && LabelStyle.IsVisible)
+        {
+            RenderLabeled(rp);
+            return;
+        }
+
         using SKPathBuilder builder = new();
         for (int i = 0; i < Lines.Count; i++)
         {
-            var path = Axes.GetPixelPath(Lines[i].Path);
-
-            if (Colormap is not null)
+            using (var pixels = RentedPixels.Place(Lines[i].Path.Points, Axes))
             {
-                var fraction = (Lines[i].Z - MinZ) / (MaxZ - MinZ);
-                LineStyle.Color = Colormap.GetColor(fraction);
+                PathStrategies.Straight.AddTo(builder, pixels.Pixels);
             }
 
-            if (_state.RectangularGrid)
+            // Lines of one color are drawn together, so each needs no path and no paint of its own.
+            if (!IsLastOfColor(i))
             {
-                Drawing.DrawPath(rp.Canvas, rp.Paint, path, LineStyle, Lines[i].Z.ToString("0.###"), LabelStyle);
+                continue;
             }
-            else
-            {
-                Drawing.StrokePixels(rp.Canvas, rp.Paint, path.Buffer, LineStyle, builder, close: false);
-            }
+
+            UseColorOf(Lines[i]);
+            using var path = builder.Detach();
+            Drawing.DrawLines(rp.Canvas, rp.Paint, path, LineStyle);
         }
+    }
+
+    /// <summary>Draws each line with its height on it.</summary>
+    /// <param name="rp">The render context.</param>
+    private void RenderLabeled(RenderPack rp)
+    {
+        for (var i = 0; i < Lines.Count; i++)
+        {
+            var line = Lines[i];
+            UseColorOf(line);
+            Drawing.DrawPath(rp.Canvas, rp.Paint, Axes.GetPixelPath(line.Path), LineStyle, line.Z.ToString("0.###"), LabelStyle);
+        }
+    }
+
+    /// <summary>Checks whether the line after a line can have another color.</summary>
+    /// <param name="index">The place of the line.</param>
+    /// <returns>Whether it can, or there is no other line.</returns>
+    private bool IsLastOfColor(int index) =>
+        index == Lines.Count - 1 || (Colormap is not null && !ExactComparison.AreSameValue(Lines[index].Z, Lines[index + 1].Z));
+
+    /// <summary>Gives the line style the color of a height, when there is a color map.</summary>
+    /// <param name="line">The line at that height.</param>
+    private void UseColorOf(ContourLine line)
+    {
+        if (Colormap is null)
+        {
+            return;
+        }
+
+        LineStyle.Color = Colormap.GetColor((line.Z - MinZ) / (MaxZ - MinZ));
     }
 
     /// <summary>Creates contour levels evenly spaced between the data bounds.</summary>
@@ -171,8 +206,10 @@ public class ContourLines : IPlottable, IHasLine
         ExpandingAxisLimits limits = new();
         foreach (var line in Lines)
         {
-            foreach (var point in line.Path.Points)
+            var points = line.Path.Points;
+            for (var index = 0; index < points.Count; index++)
             {
+                var point = points[index];
                 limits = limits.Including(point);
             }
         }

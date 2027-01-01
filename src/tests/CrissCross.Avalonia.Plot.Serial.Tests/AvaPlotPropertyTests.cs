@@ -29,7 +29,7 @@ public sealed partial class AvaPlotPropertyTests
     /// <summary>Verifies a refreshed plot is rendered at its own size, and the wheel is consumed only when asked.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
-    public async Task Refresh_RendersAndTheWheelIsHandledWhenAsked() =>
+    public async Task Render_DrawsAtTheSizeOfTheControlAndTheWheelIsHandledWhenAsked() =>
         await Assert.That(() => Gen.Select(Gen.Int[Smallest, Biggest], Gen.Int[Smallest, Biggest], Gen.Bool, Gen.Float[1, 2], Drawn.Of).Sample(
             static (width, height, handles, scale) =>
             {

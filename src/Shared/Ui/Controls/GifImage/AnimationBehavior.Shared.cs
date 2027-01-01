@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 
 #if CRISSCROSS_WINUI && REACTIVELIST_REACTIVE
 using Microsoft.UI.Xaml.Media.Animation;
@@ -111,7 +112,7 @@ public static partial class AnimationBehavior
     {
         ArgumentExceptionHelper.ThrowIfNull(obj);
 
-        obj.SetValue(AnimateInDesignModeProperty, value);
+        obj.SetValue(AnimateInDesignModeProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Sets whether playback starts when the image loads.</summary>
@@ -122,7 +123,7 @@ public static partial class AnimationBehavior
     {
         ArgumentExceptionHelper.ThrowIfNull(obj);
 
-        obj.SetValue(AutoStartProperty, value);
+        obj.SetValue(AutoStartProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Sets how frame data is decoded and reloads the source if the setting changes.</summary>
@@ -133,7 +134,7 @@ public static partial class AnimationBehavior
     {
         ArgumentExceptionHelper.ThrowIfNull(element);
 
-        element.SetValue(CacheFramesInMemoryProperty, value);
+        element.SetValue(CacheFramesInMemoryProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Changes the shared download cache location.</summary>

@@ -31,7 +31,7 @@ public partial class LiveChart
     private void MainChartGrid_MouseUp(object? sender, PointerEventArgs e)
     {
         _plottableBeingDragged = null;
-        ChartPointerRules.Release(ViewModel!, _locked);
+        ChartPointerRules.Release(ViewModel!, _state.Locked);
     }
 
     /// <summary>Updates the coordinate tooltip. It moves a dragged axis line, or else updates the mouse cursor.</summary>

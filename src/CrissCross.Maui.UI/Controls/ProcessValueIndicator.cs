@@ -201,14 +201,14 @@ public class ProcessValueIndicator : ContentView
     public bool HasValidValue
     {
         get => (bool)GetValue(HasValidValueProperty);
-        private set => SetValue(HasValidValuePropertyKey, value);
+        private set => SetValue(HasValidValuePropertyKey, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets a value indicating whether the reading is in alarm.</summary>
     public bool IsAlarm
     {
         get => (bool)GetValue(IsAlarmProperty);
-        private set => SetValue(IsAlarmPropertyKey, value);
+        private set => SetValue(IsAlarmPropertyKey, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets the condition of the reading, such as an alarm or bad quality. It selects the status color.</summary>
@@ -316,7 +316,12 @@ public class ProcessValueIndicator : ContentView
         NormalizedValue = state.NormalizedValue;
         HasValidValue = state.HasValidValue;
         IsAlarm = state.IsAlarm;
-        Status = state.Status;
+
+        // Writing the status boxes it, and most readings do not change it.
+        if (Status != state.Status)
+        {
+            Status = state.Status;
+        }
 
         _label.Text = Label;
         _label.IsVisible = !string.IsNullOrWhiteSpace(Label);

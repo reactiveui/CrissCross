@@ -45,18 +45,6 @@ public partial class RichTextBox
         20,
         validate: static value => double.IsFinite(value) && value >= 0);
 
-    /// <summary>The paged template surface.</summary>
-    private PagedDocumentPresenter? _pagedPresenter;
-
-    /// <summary>The scroll container for paper sheets.</summary>
-    private global::Avalonia.Controls.ScrollViewer? _pageScrollViewer;
-
-    /// <summary>The pointer selection anchor.</summary>
-    private int _pageSelectionAnchor;
-
-    /// <summary>Whether pointer selection is active.</summary>
-    private bool _isSelectingPage;
-
     /// <summary>Occurs before a hyperlink opens. Set Handled to prevent default platform navigation.</summary>
     public event EventHandler<RichTextHyperlinkEventArgs>? HyperlinkActivated;
 
@@ -73,7 +61,39 @@ public partial class RichTextBox
     public double PageSpacing { get => GetValue(PageSpacingProperty); set => SetValue(PageSpacingProperty, value); }
 
     /// <summary>Gets the measured number of paper sheets.</summary>
-    public int PageCount => _pagedPresenter?.PageCount ?? 0;
+    public int PageCount => _state.PagedPresenter?.PageCount ?? 0;
+
+    /// <summary>Finds the Unicode text element boundary next to a position, without splitting a grapheme.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="caret">The position.</param>
+    /// <param name="back">Whether to seek backward.</param>
+    /// <param name="end">The position to give when no boundary lies ahead.</param>
+    /// <returns>The adjacent text element boundary.</returns>
+    internal static int AdjacentTextElement(string text, int caret, bool back, int end)
+    {
+        // A line feed always ends a text element, so the walk can start after one instead of at the beginning.
+        // The element before the caret starts no earlier than the line that holds the character two back.
+        const int lookBehind = 2;
+        var offset = caret >= lookBehind && text.Length > 0 ? text.LastIndexOf('\n', Math.Min(caret - lookBehind, text.Length - 1)) + 1 : 0;
+        var previous = 0;
+        while (offset < text.Length)
+        {
+            if (offset > caret && !back)
+            {
+                return offset;
+            }
+
+            if (offset >= caret && back)
+            {
+                break;
+            }
+
+            previous = offset;
+            offset += StringInfo.GetNextTextElementLength(text.AsSpan(offset));
+        }
+
+        return back ? previous : end;
+    }
 
     /// <inheritdoc/>
     protected override void OnTextInput(TextInputEventArgs e)
@@ -94,7 +114,7 @@ public partial class RichTextBox
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (!IsPageLayoutEnabled || _pagedPresenter is null || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        if (!IsPageLayoutEnabled || _state.PagedPresenter is null || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
             return;
         }
@@ -106,11 +126,12 @@ public partial class RichTextBox
 
         _ = Focus();
         InputClient.Cancel();
-        _pagedPresenter.UpdateLayout();
-        var offset = _pagedPresenter.GetDocumentPosition(e.GetPosition(_pagedPresenter));
-        _pageSelectionAnchor = (e.KeyModifiers & KeyModifiers.Shift) != 0 ? SelectionStart : offset;
-        SetPageSelection(_pageSelectionAnchor, offset);
-        _isSelectingPage = true;
+        _state.PagedPresenter.UpdateLayout();
+        var offset = _state.PagedPresenter.GetDocumentPosition(e.GetPosition(_state.PagedPresenter));
+        var nextPageSelectionAnchor = (e.KeyModifiers & KeyModifiers.Shift) != 0 ? SelectionStart : offset;
+        _state = _state with { PageSelectionAnchor = nextPageSelectionAnchor };
+        SetPageSelection(_state.PageSelectionAnchor, offset);
+        _state = _state with { IsSelectingPage = true };
         e.Pointer.Capture(this);
         e.Handled = true;
     }
@@ -119,13 +140,22 @@ public partial class RichTextBox
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (!_isSelectingPage || _pagedPresenter is null)
+        if (!_state.IsSelectingPage || _state.PagedPresenter is null)
         {
             return;
         }
 
-        SetPageSelection(_pageSelectionAnchor, _pagedPresenter.GetDocumentPosition(e.GetPosition(_pagedPresenter)));
         e.Handled = true;
+        var anchor = _state.PageSelectionAnchor;
+        var caret = _state.PagedPresenter.GetDocumentPosition(e.GetPosition(_state.PagedPresenter));
+
+        // Most moves stay within one letter, and there is then nothing to select again or to report.
+        if (SelectionStart == anchor && SelectionEnd == caret && CaretIndex == caret)
+        {
+            return;
+        }
+
+        SetPageSelection(anchor, caret);
     }
 
     /// <summary>Routes page editing keys through document positions.</summary>
@@ -176,7 +206,7 @@ public partial class RichTextBox
         }
 
         InputClient.Cancel();
-        _pagedPresenter?.UpdateLayout();
+        _state.PagedPresenter?.UpdateLayout();
     }
 
     /// <summary>Gets the document offset for a navigation gesture.</summary>
@@ -197,7 +227,7 @@ public partial class RichTextBox
     /// <param name="caret">The current caret.</param>
     /// <param name="up">Whether to move upward.</param>
     /// <returns>The destination position.</returns>
-    private int GetVerticalPageOffset(int caret, bool up) => _pagedPresenter?.GetVerticalDocumentPosition(caret, up) ?? caret;
+    private int GetVerticalPageOffset(int caret, bool up) => _state.PagedPresenter?.GetVerticalDocumentPosition(caret, up) ?? caret;
 
     /// <summary>Applies document mutations for a page editing gesture.</summary>
     /// <param name="e">The key event.</param>
@@ -254,26 +284,9 @@ public partial class RichTextBox
     /// <param name="caret">The current insertion position.</param>
     /// <param name="back">Whether to seek backward.</param>
     /// <returns>The adjacent text element boundary.</returns>
-    private int GetAdjacentTextElement(int caret, bool back)
-    {
-        var boundaries = StringInfo.ParseCombiningCharacters(Document.PlainText);
-        var index = Array.BinarySearch(boundaries, caret);
-        if (index < 0)
-        {
-            index = ~index;
-        }
-        else if (!back)
-        {
-            index++;
-        }
-
-        if (back)
-        {
-            return index > 0 ? boundaries[index - 1] : 0;
-        }
-
-        return index < boundaries.Length ? boundaries[index] : Document.Length;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int GetAdjacentTextElement(int caret, bool back) =>
+        AdjacentTextElement(Document.PlainText, caret, back, Document.Length);
 
     /// <summary>Inserts a line or page break.</summary>
     /// <param name="page">Whether to insert a page break.</param>
@@ -293,27 +306,27 @@ public partial class RichTextBox
     /// <summary>Updates the paged selection and caret decoration.</summary>
     private void UpdatePageSelection()
     {
-        if (_pagedPresenter is null)
+        if (_state.PagedPresenter is null)
         {
             return;
         }
 
-        _pagedPresenter.SelectionStart = SelectionStart;
-        _pagedPresenter.SelectionEnd = SelectionEnd;
-        _pagedPresenter.CaretIndex = CaretIndex;
-        _pagedPresenter.ShowCaret = IsFocused && !IsReadOnlyInternal;
+        _state.PagedPresenter.SelectionStart = SelectionStart;
+        _state.PagedPresenter.SelectionEnd = SelectionEnd;
+        _state.PagedPresenter.CaretIndex = CaretIndex;
+        _state.PagedPresenter.ShowCaret = IsFocused && !IsReadOnlyInternal;
     }
 
     /// <summary>Scrolls the paged caret into the visible document area.</summary>
     private void BringPageCaretIntoView()
     {
-        _pagedPresenter?.UpdateLayout();
-        if (_pagedPresenter is null)
+        _state.PagedPresenter?.UpdateLayout();
+        if (_state.PagedPresenter is null)
         {
             return;
         }
 
-        _pagedPresenter.BringIntoView(_pagedPresenter.GetDocumentCaretRect(CaretIndex));
+        _state.PagedPresenter.BringIntoView(_state.PagedPresenter.GetDocumentCaretRect(CaretIndex));
     }
 
     /// <summary>Notifies bindings after pagination changes.</summary>

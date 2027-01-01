@@ -4,6 +4,7 @@
 
 using System.Collections.Specialized;
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 
@@ -137,7 +138,7 @@ public partial class VirtualizingWrapPanel
     public bool IsVirtualizing
     {
         get => (bool)GetValue(IsVirtualizingProperty);
-        set => SetValue(IsVirtualizingProperty, value);
+        set => SetValue(IsVirtualizingProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the length of the cache on each side of the visible area. The default value is 1.</summary>

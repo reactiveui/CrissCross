@@ -7,6 +7,12 @@ namespace CrissCross.Plot.TickGenerators;
 [System.Diagnostics.DebuggerDisplay("DecimalTickSpacingCalculator: {MaximumTickCount}")]
 public class DecimalTickSpacingCalculator
 {
+    /// <summary>The most tick positions that are collected on the stack. An axis seldom has room for more.</summary>
+    private const int MostTicksOnStack = 64;
+
+    /// <summary>The fewest major ticks, which is what it takes to show the spacing.</summary>
+    private const int FewestTicks = 2;
+
     /// <summary>Gets or sets the maximum number of ticks to calculate.</summary>
     public int MaximumTickCount { get; set; } = 1000;
 
@@ -19,7 +25,6 @@ public class DecimalTickSpacingCalculator
     {
         // The candidates start a step early and end late, because the remainder that places them can round to a whole step.
         const int CandidateTickAdjustment = 3;
-        const double RoundingTolerance = 1e-15;
 
         var tickSpacing = GetIdealTickSpacing(range, axisLength, maxLabelLength);
 
@@ -28,35 +33,47 @@ public class DecimalTickSpacingCalculator
         tickCount = Math.Min(MaximumTickCount, tickCount);
         tickCount = Math.Max(1, tickCount);
 
-        List<double> majorTickPositions = [with(capacity: tickCount)];
-        for (int i = -1; i <= tickCount && majorTickPositions.Count < tickCount; i++)
+        var majorTickPositions = tickCount <= MostTicksOnStack ? stackalloc double[MostTicksOnStack] : new double[tickCount];
+        var found = 0;
+        for (int i = -1; i <= tickCount && found < tickCount; i++)
         {
-            var position = range.Min - firstTickOffset + (tickSpacing * i);
-
-            // Adding up steps can land a hair past an end of the range that is itself a tick, which would lose that tick.
-            var rounding = Math.Max(Math.Abs(range.Min), Math.Abs(range.Max)) * RoundingTolerance;
-            if (position > range.Max && position - range.Max <= rounding)
+            var position = PullToEnd(range.Min - firstTickOffset + (tickSpacing * i), range);
+            if (!range.Contains(position))
             {
-                position = range.Max;
-            }
-            else if (position < range.Min && range.Min - position <= rounding)
-            {
-                position = range.Min;
+                continue;
             }
 
-            if (range.Contains(position))
-            {
-                majorTickPositions.Add(position);
-            }
+            majorTickPositions[found] = position;
+            found++;
         }
 
-        if (majorTickPositions.Count < 2)
+        if (found < FewestTicks)
         {
-            var firstTick = majorTickPositions.Count > 0 ? majorTickPositions[0] : (range.Min - firstTickOffset);
+            var firstTick = found > 0 ? majorTickPositions[0] : (range.Min - firstTickOffset);
             return [firstTick, (firstTick + tickSpacing)];
         }
 
-        return [.. majorTickPositions];
+        return majorTickPositions[..found].ToArray();
+    }
+
+    /// <summary>
+    /// Moves a position that is a hair past an end of the range onto that end. Adding up steps can land there when the end is itself
+    /// a tick, which would lose that tick.
+    /// </summary>
+    /// <param name="position">The position.</param>
+    /// <param name="range">The coordinate range.</param>
+    /// <returns>The end of the range, or the position when it is not that close to one.</returns>
+    internal static double PullToEnd(double position, in CoordinateRange range)
+    {
+        const double RoundingTolerance = 1e-15;
+
+        var rounding = Math.Max(Math.Abs(range.Min), Math.Abs(range.Max)) * RoundingTolerance;
+        if (position > range.Max && position - range.Max <= rounding)
+        {
+            return range.Max;
+        }
+
+        return position < range.Min && range.Min - position <= rounding ? range.Min : position;
     }
 
     /// <summary>Calculates the spacing between major ticks.</summary>
@@ -67,9 +84,9 @@ public class DecimalTickSpacingCalculator
     private double GetIdealTickSpacing(in CoordinateRange range, PixelLength axisLength, PixelLength maxLabelLength)
     {
         const int Radix = 10;
-        const double FirstDecimalDivisor = 2;
-        const double SecondDecimalDivisor = 2;
+        const double HalvingDivisor = 2;
         const double FractionalDecimalDivisor = 2.5;
+        const uint DivisorCount = 3;
         const double SmallLabelThreshold = 10;
         const double SmallLabelSpacingScale = 2;
         const double MediumLabelThreshold = 25;
@@ -78,50 +95,36 @@ public class DecimalTickSpacingCalculator
 
         var targetTickCount = (int)(axisLength.Length / maxLabelLength.Length) + 1;
 
+        double neededSpacePerTick = maxLabelLength.Length;
+        if (neededSpacePerTick < SmallLabelThreshold)
+        {
+            neededSpacePerTick *= SmallLabelSpacingScale;
+        }
+        else if (neededSpacePerTick < MediumLabelThreshold)
+        {
+            neededSpacePerTick *= MediumLabelSpacingScale;
+        }
+        else
+        {
+            neededSpacePerTick *= LargeLabelSpacingScale;
+        }
+
+        // Each spacing is smaller than the last, so the last one that leaves room for the labels is the densest that is suitable.
         var exponent = (int)Math.Log(range.Length, Radix) + 1;
-        var initialSpace = Math.Pow(Radix, exponent);
-        List<double> tickSpacings = [initialSpace];
-        double[] divisors = [FirstDecimalDivisor, SecondDecimalDivisor, FractionalDecimalDivisor];
-
-        // Generate possible tick spacings.
-        while (tickSpacings.Count < MaximumTickCount)
+        var spacing = Math.Pow(Radix, exponent);
+        var densest = spacing;
+        var isTooDense = false;
+        for (uint tried = 1; tried < MaximumTickCount && !isTooDense; tried++)
         {
-            var divisor = divisors[tickSpacings.Count % divisors.Length];
-            var smallerSpacing = tickSpacings[tickSpacings.Count - 1] / divisor;
-            tickSpacings.Add(smallerSpacing);
-            var tickCount = (int)(range.Length / tickSpacings[tickSpacings.Count - 1]);
-            if (tickCount > targetTickCount)
+            spacing /= tried % DivisorCount == DivisorCount - 1 ? FractionalDecimalDivisor : HalvingDivisor;
+            var spaces = range.Length / spacing;
+            isTooDense = (int)spaces > targetTickCount;
+            if (axisLength.Length / spaces > neededSpacePerTick)
             {
-                break;
+                densest = spacing;
             }
         }
 
-        // Choose the densest tick spacing that is still suitable.
-        for (int i = 0; i < tickSpacings.Count; i++)
-        {
-            var thisTickSpacing = tickSpacings[tickSpacings.Count - 1 - i];
-            var spacePerTick = axisLength.Length / (range.Length / thisTickSpacing);
-            double neededSpacePerTick = maxLabelLength.Length;
-
-            if (neededSpacePerTick < SmallLabelThreshold)
-            {
-                neededSpacePerTick *= SmallLabelSpacingScale;
-            }
-            else if (neededSpacePerTick < MediumLabelThreshold)
-            {
-                neededSpacePerTick *= MediumLabelSpacingScale;
-            }
-            else
-            {
-                neededSpacePerTick *= LargeLabelSpacingScale;
-            }
-
-            if (spacePerTick > neededSpacePerTick)
-            {
-                return thisTickSpacing;
-            }
-        }
-
-        return tickSpacings[0];
+        return densest;
     }
 }

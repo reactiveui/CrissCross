@@ -13,17 +13,11 @@ namespace CrissCross.Avalonia.UI.Controls;
 /// <summary>The attributes of an element. A name matches in either case on an element of HTML.</summary>
 internal sealed partial class HtmlNode
 {
-    /// <summary>
-    /// The attributes, or <see langword="null"/> when there are none. The array is exactly as long as the attributes, since most
-    /// elements never gain or lose one after they are read.
-    /// </summary>
-    private HtmlAttribute[]? _attributes;
-
     /// <summary>Gets the attributes in the order they were written.</summary>
-    internal IReadOnlyList<HtmlAttribute> Attributes => _attributes ?? [];
+    internal IReadOnlyList<HtmlAttribute> Attributes => HeldAttributes ?? [];
 
     /// <summary>Gets the attributes in the order they were written, for reading without an interface call.</summary>
-    internal ReadOnlySpan<HtmlAttribute> AttributeSpan => _attributes;
+    internal ReadOnlySpan<HtmlAttribute> AttributeSpan => HeldAttributes;
 
     /// <summary>Gets the value of the id attribute.</summary>
     internal string? Id => GetAttribute("id");
@@ -34,7 +28,7 @@ internal sealed partial class HtmlNode
     internal string? GetAttribute(string name)
     {
         var index = IndexOfAttribute(name);
-        return index < 0 ? null : _attributes![index].Value;
+        return index < 0 ? null : AttributeSpan[index].Value;
     }
 
     /// <summary>Determines whether the element has an attribute.</summary>
@@ -56,12 +50,13 @@ internal sealed partial class HtmlNode
         var index = IndexOfAttribute(name);
         if (index >= 0)
         {
-            _attributes![index].Value = value ?? string.Empty;
+            AttributeSpan[index].Value = value ?? string.Empty;
             return;
         }
 
         var added = Namespace == HtmlNamespaceKind.Html ? HtmlName.GetLower(name) : HtmlName.Get(name);
-        _attributes = [.. AttributeSpan, new(added, value ?? string.Empty)];
+        HtmlAttribute[]? nextAttributes = [.. AttributeSpan, new(added, value ?? string.Empty)];
+        _state = _state with { Content = nextAttributes };
     }
 
     /// <summary>Removes an attribute.</summary>
@@ -75,7 +70,8 @@ internal sealed partial class HtmlNode
         }
 
         var attributes = AttributeSpan;
-        _attributes = attributes.Length == 1 ? null : [.. attributes[..index], .. attributes[(index + 1)..]];
+        HtmlAttribute[]? rest = attributes.Length == 1 ? null : [.. attributes[..index], .. attributes[(index + 1)..]];
+        _state = _state with { Content = rest };
     }
 
     /// <summary>Adds the attributes of a tag that the element does not have, as a repeated html or body tag does.</summary>
@@ -105,7 +101,7 @@ internal sealed partial class HtmlNode
 
         if (all.Count > AttributeSpan.Length)
         {
-            _attributes = [.. all];
+            _state = _state with { Content = all.ToArray() };
         }
     }
 
@@ -113,7 +109,7 @@ internal sealed partial class HtmlNode
     /// <returns>The copy, or <see langword="null"/> when there are none.</returns>
     internal HtmlAttribute[]? CopyAttributes()
     {
-        if (_attributes is not { } attributes)
+        if (HeldAttributes is not { } attributes)
         {
             return null;
         }

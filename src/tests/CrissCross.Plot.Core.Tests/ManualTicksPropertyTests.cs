@@ -15,7 +15,7 @@ public sealed class ManualTicksPropertyTests
     private static readonly Gen<Drawn<List<int>, int, int>> _manual =
         Gen.Select(Gen.Int[-10, 10].List[0, 8], Gen.Int[-10, 10], Gen.Int[-10, 10], Drawn.Of);
 
-    /// <summary>The picked ticks are those inside the range, in the order added.</summary>
+    /// <summary>The picked ticks are those inside the range, in the order added, whatever was picked before.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
     public async Task PickInside_FiltersInOrder() =>
@@ -25,8 +25,9 @@ public sealed class ManualTicksPropertyTests
             var ticks = numbers.ConvertAll(static n => Tick.Major(n, "t"));
             CoordinateRange range = new(low, high);
             var expected = ticks.FindAll(t => range.Contains(t.Position));
-            var actual = ManualTicks.PickInside(ticks, range).Ticks;
-            if (actual.Length != expected.Count)
+            var before = ManualTicks.PickInside(ticks, new(high, low + high), PickedTicks.None);
+            var actual = ManualTicks.PickInside(ticks, range, before).Ticks;
+            if (actual.Length != expected.Count || !ReferenceEquals(ManualTicks.PickInside([.. ticks], range, new(actual)).Ticks, actual))
             {
                 return false;
             }

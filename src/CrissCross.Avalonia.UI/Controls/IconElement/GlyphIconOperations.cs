@@ -18,41 +18,33 @@ internal static class GlyphIconOperations
     /// <param name="context">The drawing context.</param>
     /// <param name="bounds">The size of the icon.</param>
     /// <param name="appearance">How the glyph looks.</param>
-    internal static void Draw(DrawingContext context, Size bounds, in GlyphAppearance appearance)
+    /// <param name="held">The layout kept by the icon.</param>
+    internal static void Draw(DrawingContext context, Size bounds, in GlyphAppearance appearance, ref GlyphText held)
     {
         if (string.IsNullOrEmpty(appearance.Glyph))
         {
             return;
         }
 
-        var text = Format(in appearance);
+        held = held.For(in appearance);
+        var text = held.Text!;
         const double half = 2.0;
         context.DrawText(text, new((bounds.Width - text.Width) / half, (bounds.Height - text.Height) / half));
     }
 
     /// <summary>Gets the size the glyph asks for, which is at least a square of the font size.</summary>
     /// <param name="appearance">How the glyph looks.</param>
+    /// <param name="held">The layout kept by the icon.</param>
     /// <returns>The size, or zero when there is no glyph.</returns>
-    internal static Size Measure(in GlyphAppearance appearance)
+    internal static Size Measure(in GlyphAppearance appearance, ref GlyphText held)
     {
         if (string.IsNullOrEmpty(appearance.Glyph))
         {
             return default;
         }
 
-        var text = Format(in appearance);
+        held = held.For(in appearance);
+        var text = held.Text!;
         return new(Math.Max(text.Width, appearance.Size), Math.Max(text.Height, appearance.Size));
     }
-
-    /// <summary>Lays the glyph out.</summary>
-    /// <param name="appearance">How the glyph looks. It has a glyph.</param>
-    /// <returns>The laid out text.</returns>
-    private static FormattedText Format(in GlyphAppearance appearance) =>
-        new(
-            appearance.Glyph!,
-            CultureInfo.CurrentCulture,
-            FlowDirection.LeftToRight,
-            new Typeface(appearance.Family, appearance.Style, appearance.Weight),
-            appearance.Size,
-            appearance.Foreground);
 }

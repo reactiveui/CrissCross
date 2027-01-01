@@ -9,6 +9,12 @@ namespace CrissCross.Plot.Triangulation;
 [System.Diagnostics.DebuggerDisplay("TriangulatedIrregularNetwork: {AxisLimits}")]
 public class TriangulatedIrregularNetwork
 {
+    /// <summary>The number of corners, and of sides, of a triangle.</summary>
+    private const int TriangleCornerCount = 3;
+
+    /// <summary>How far the last corner of a triangle is from its first.</summary>
+    private const int LastCornerOffset = 2;
+
     /// <summary>The points and what follows from them.</summary>
     private TriangulatedIrregularNetworkState _state;
 
@@ -35,7 +41,7 @@ public class TriangulatedIrregularNetwork
     /// <exception cref="ArgumentException">Fewer than three points are supplied, or the points lie in a line. The network keeps its old points.</exception>
     public void Update(IEnumerable<Coordinates3d> coordinates)
     {
-        var points = new List<Coordinates3d>(coordinates).ToArray();
+        Coordinates3d[] points = [.. coordinates];
         if (points.Length == 0)
         {
             throw new InvalidOperationException("Sequence contains no elements.");
@@ -136,16 +142,23 @@ public class TriangulatedIrregularNetwork
     {
         List<ContourLine> paths = [];
 
-        foreach (var triangle in _state.Delaunator.GetTriangles())
+        var corners = _state.Delaunator.Triangles;
+        var points = _state.Delaunator.Points;
+        for (var corner = 0; corner < corners.Length; corner += TriangleCornerCount)
         {
-            List<Coordinates3d> trianglePoints = new(triangle.Points);
+            var first = points[corners[corner]];
+            var second = points[corners[corner + 1]];
+            var third = points[corners[corner + LastCornerOffset]];
+            var lowest = Math.Min(Math.Min(first.Z, second.Z), third.Z);
+            var highest = Math.Max(Math.Max(first.Z, second.Z), third.Z);
             foreach (var z in zs)
             {
-                var contourLine = GetContourLine(triangle, trianglePoints, z);
-                if (contourLine.HasValue)
+                if (z < lowest || z > highest)
                 {
-                    paths.Add(contourLine.Value);
+                    continue;
                 }
+
+                paths.Add(GetContourLine(first, second, third, z));
             }
         }
 
@@ -153,30 +166,36 @@ public class TriangulatedIrregularNetwork
     }
 
     /// <summary>Finds the contour line for a triangle at one Z coordinate.</summary>
-    /// <param name="triangle">The triangle to inspect.</param>
-    /// <param name="trianglePoints">The triangle vertices.</param>
-    /// <param name="z">The contour Z coordinate.</param>
-    /// <returns>The contour line, or <see langword="null"/> when the triangle does not cross it.</returns>
-    private static ContourLine? GetContourLine(Triangle3D triangle, List<Coordinates3d> trianglePoints, double z)
+    /// <param name="first">The first corner of the triangle.</param>
+    /// <param name="second">The second corner.</param>
+    /// <param name="third">The third corner.</param>
+    /// <param name="z">The contour Z coordinate, which is between the lowest and the highest corner.</param>
+    /// <returns>The contour line. That height lies on at least one side, so the line always has a point.</returns>
+    private static ContourLine GetContourLine(in Coordinates3d first, in Coordinates3d second, in Coordinates3d third, double z)
     {
-        if (z < triangle.MinZ || z > triangle.MaxZ)
+        Span<Coordinates> points = stackalloc Coordinates[TriangleCornerCount];
+        var count = 0;
+        AddPointAtZ(first, second, z, points, ref count);
+        AddPointAtZ(second, third, z, points, ref count);
+        AddPointAtZ(third, first, z, points, ref count);
+        return new(CoordinatePath.Open(points[..count].ToArray()), z);
+    }
+
+    /// <summary>Adds the point where a side of a triangle is at a height.</summary>
+    /// <param name="start">The start of the side.</param>
+    /// <param name="end">The end of the side.</param>
+    /// <param name="z">The height.</param>
+    /// <param name="points">The points found so far.</param>
+    /// <param name="count">The number of points found so far.</param>
+    private static void AddPointAtZ(in Coordinates3d start, in Coordinates3d end, double z, Span<Coordinates> points, ref int count)
+    {
+        if (FindPointAtZ(start, end, z) is not { } found)
         {
-            return null;
+            return;
         }
 
-        const int TriangleEdgeCount = 3;
-        List<Coordinates> points = [];
-        for (int i = 0; i < trianglePoints.Count; i++)
-        {
-            var intersection = FindPointAtZ(trianglePoints[i], trianglePoints[i < TriangleEdgeCount - 1 ? i + 1 : 0], z);
-            if (intersection is not null)
-            {
-                points.Add(new(intersection.Value.X, intersection.Value.Y));
-            }
-        }
-
-        // A height between the lowest and highest corner lies on at least one side, so there is always a point.
-        return new ContourLine(CoordinatePath.Open(points), z);
+        points[count] = new(found.X, found.Y);
+        count++;
     }
 
     /// <summary>Finds the intersection of a 3D line segment with a Z plane.</summary>

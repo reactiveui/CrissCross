@@ -1,6 +1,7 @@
 // Copyright (c) ReactiveUI and Contributors. All rights reserved.
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
+using CrissCross.Plot.DataSources;
 using CrissCross.Plot.Plottables;
 
 namespace CrissCross.Plot.DataViews;
@@ -32,120 +33,81 @@ public class Wipe : IDataStreamerView
 
     /// <summary>Renders the visible streamed data.</summary>
     /// <param name="rp">The render pack to draw into.</param>
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-    public void Render(RenderPack rp) =>
-        DataViewDrawing.Draw(rp, GetSegments(rp), Streamer);
+    public void Render(RenderPack rp)
+    {
+        using var rented = RentedPixels.Rent(Streamer.Data.Data.Length);
+        var (first, second) = PlaceParts(rented.Pixels);
+        DataViewDrawing.Draw(rp, rented.Pixels.Slice(first.Start, first.Length), Streamer);
+        DataViewDrawing.Draw(rp, rented.Pixels.Slice(second.Start, second.Length), Streamer);
+    }
 
     /// <summary>Gets the pixel segments representing the current buffer contents.</summary>
     /// <param name="rp">The render pack containing the plot state.</param>
     /// <returns>The pixel segments to draw.</returns>
     public IReadOnlyList<Pixel[]> GetSegments(RenderPack rp)
     {
-        var newestCount = Streamer.Data.NextIndex;
-        var oldestCount = Streamer.Data.Data.Length - newestCount;
-        var maximumHorizontalCoordinate = (Streamer.Data.Data.Length * Streamer.Data.SamplePeriod) + Streamer.Data.OffsetX;
-        var newest = CreateSegment(0, newestCount, maximumHorizontalCoordinate);
-        var oldest = CreateSegment(newestCount, oldestCount, maximumHorizontalCoordinate);
-
-        ApplyBlankFraction(ref newest, ref oldest);
-        if (!_wipeRight)
-        {
-            System.Array.Reverse(newest);
-            System.Array.Reverse(oldest);
-        }
-
-        return OrderSegments(newest, oldest);
+        using var rented = RentedPixels.Rent(Streamer.Data.Data.Length);
+        var (first, second) = PlaceParts(rented.Pixels);
+        List<Pixel[]> segments = [with(capacity: MaximumSegmentCount)];
+        AddVisibleSegment(segments, rented.Pixels.Slice(first.Start, first.Length));
+        AddVisibleSegment(segments, rented.Pixels.Slice(second.Start, second.Length));
+        return segments;
     }
 
     /// <summary>Adds a segment when it contains enough points to draw.</summary>
     /// <param name="segments">The ordered segment list.</param>
     /// <param name="pixels">The candidate segment.</param>
-    private static void AddVisibleSegment(List<Pixel[]> segments, Pixel[] pixels)
+    private static void AddVisibleSegment(List<Pixel[]> segments, ReadOnlySpan<Pixel> pixels)
     {
         if (pixels.Length <= 1)
         {
             return;
         }
 
-        segments.Add(pixels);
+        segments.Add(pixels.ToArray());
     }
 
-    /// <summary>Returns the values after the specified number of pixels.</summary>
-    /// <param name="pixels">The source pixels.</param>
-    /// <param name="count">The number of leading pixels to skip.</param>
-    /// <returns>A new array containing the remaining pixels.</returns>
-    private static Pixel[] SkipPixels(Pixel[] pixels, int count)
+    /// <summary>Places every value on the plot, and finds the two parts on either side of the newest value.</summary>
+    /// <param name="pixels">Receives a pixel for each value.</param>
+    /// <returns>The parts in drawing order. The part hidden by the blank region is left out.</returns>
+    private WipeParts PlaceParts(Span<Pixel> pixels)
     {
-        if (count >= pixels.Length)
+        var data = Streamer.Data;
+        var maximumHorizontalCoordinate = (pixels.Length * data.SamplePeriod) + data.OffsetX;
+        for (int i = 0; i < pixels.Length; i++)
         {
-            return [];
-        }
-
-        var result = new Pixel[pixels.Length - count];
-        Array.Copy(pixels, count, result, 0, result.Length);
-        return result;
-    }
-
-    /// <summary>Creates a pixel segment from a contiguous portion of the circular buffer.</summary>
-    /// <param name="firstDataIndex">The first data index in the segment.</param>
-    /// <param name="count">The number of points in the segment.</param>
-    /// <param name="maximumHorizontalCoordinate">The maximum horizontal coordinate in the buffer.</param>
-    /// <returns>The pixel segment.</returns>
-    private Pixel[] CreateSegment(int firstDataIndex, int count, double maximumHorizontalCoordinate)
-    {
-        var pixels = new Pixel[count];
-        for (int i = 0; i < count; i++)
-        {
-            var dataIndex = firstDataIndex + i;
-            var horizontalCoordinate = (dataIndex * Streamer.Data.SamplePeriod) + Streamer.Data.OffsetX;
-            var displayedCoordinate = _wipeRight ? horizontalCoordinate : maximumHorizontalCoordinate + Streamer.Data.OffsetX - horizontalCoordinate;
+            var horizontalCoordinate = (i * data.SamplePeriod) + data.OffsetX;
+            var displayedCoordinate = _wipeRight ? horizontalCoordinate : maximumHorizontalCoordinate + data.OffsetX - horizontalCoordinate;
             pixels[i] = new(
                 Streamer.Axes.GetPixelX(displayedCoordinate),
-                Streamer.Axes.GetPixelY(Streamer.Data.Data[dataIndex] + Streamer.Data.OffsetY));
+                Streamer.Axes.GetPixelY(data.Data[i] + data.OffsetY));
         }
 
-        return pixels;
-    }
-
-    /// <summary>Removes the leading portion hidden by the blank region.</summary>
-    /// <param name="newest">The newer pixel segment.</param>
-    /// <param name="oldest">The older pixel segment.</param>
-    private void ApplyBlankFraction(ref Pixel[] newest, ref Pixel[] oldest)
-    {
-        if (BlankFraction <= 0)
-        {
-            return;
-        }
-
-        var blankCount = (int)(BlankFraction * Streamer.Data.Length);
-        if (blankCount <= oldest.Length)
-        {
-            oldest = SkipPixels(oldest, blankCount);
-            return;
-        }
-
-        newest = SkipPixels(newest, blankCount - oldest.Length);
-        oldest = [];
-    }
-
-    /// <summary>Orders and filters pixel segments for the configured wipe direction.</summary>
-    /// <param name="newest">The newer pixel segment.</param>
-    /// <param name="oldest">The older pixel segment.</param>
-    /// <returns>The visible segments in drawing order.</returns>
-    private List<Pixel[]> OrderSegments(Pixel[] newest, Pixel[] oldest)
-    {
-        List<Pixel[]> segments = [with(capacity: MaximumSegmentCount)];
+        // The blank region hides the oldest values first, and then the newest ones.
+        var newestCount = data.NextIndex;
+        var oldestCount = pixels.Length - newestCount;
+        var blankCount = BlankFraction > 0 ? (int)(BlankFraction * data.Length) : 0;
+        var hiddenOldest = Math.Min(blankCount, oldestCount);
+        var hiddenNewest = Math.Min(blankCount - hiddenOldest, newestCount);
+        PixelPart newest = new(hiddenNewest, newestCount - hiddenNewest);
+        PixelPart oldest = new(newestCount + hiddenOldest, oldestCount - hiddenOldest);
         if (_wipeRight)
         {
-            AddVisibleSegment(segments, oldest);
-            AddVisibleSegment(segments, newest);
-        }
-        else
-        {
-            AddVisibleSegment(segments, newest);
-            AddVisibleSegment(segments, oldest);
+            return new(oldest, newest);
         }
 
-        return segments;
+        pixels.Slice(newest.Start, newest.Length).Reverse();
+        pixels.Slice(oldest.Start, oldest.Length).Reverse();
+        return new(newest, oldest);
     }
+
+    /// <summary>A run of pixels in a buffer.</summary>
+    /// <param name="Start">The place of the first pixel.</param>
+    /// <param name="Length">The number of pixels.</param>
+    private readonly record struct PixelPart(int Start, int Length);
+
+    /// <summary>The two parts of a wiped line, in drawing order.</summary>
+    /// <param name="First">The part drawn first.</param>
+    /// <param name="Second">The part drawn second.</param>
+    private readonly record struct WipeParts(PixelPart First, PixelPart Second);
 }

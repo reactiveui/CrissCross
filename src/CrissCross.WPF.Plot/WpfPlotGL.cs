@@ -28,11 +28,8 @@ public partial class WpfPlotGL : System.Windows.Controls.Control, IWpfPlot
     /// <summary>The name of the rendering element in the control template.</summary>
     private const string PartSKElement = "PART_SKElement";
 
-    /// <summary>The lazily initialized input processor.</summary>
-    private Interactivity.UserInputProcessor? _inputProcessor;
-
-    /// <summary>The current template's rendering element.</summary>
-    private SKGLElement? _renderElement;
+    /// <summary>The values that change while the object is in use.</summary>
+    private WpfPlotGLState _state;
 
     /// <summary>Initializes static metadata for the control.</summary>
     static WpfPlotGL() => DefaultStyleKeyProperty.OverrideMetadata(typeof(WpfPlotGL), new FrameworkPropertyMetadata(typeof(WpfPlotGL)));
@@ -56,11 +53,12 @@ public partial class WpfPlotGL : System.Windows.Controls.Control, IWpfPlot
     /// <inheritdoc/>
     public override void OnApplyTemplate()
     {
-        var previous = _renderElement;
+        var previous = _state.RenderElement;
         base.OnApplyTemplate();
-        _renderElement = GetTemplateChild(PartSKElement) as SKGLElement;
-        Input.Move(previous, _renderElement);
-        MovePainting(previous, _renderElement);
+        var nextRenderElement = GetTemplateChild(PartSKElement) as SKGLElement;
+        _state = _state with { RenderElement = nextRenderElement };
+        Input.Move(previous, _state.RenderElement);
+        MovePainting(previous, _state.RenderElement);
     }
 
     /// <inheritdoc/>
@@ -82,6 +80,12 @@ public partial class WpfPlotGL : System.Windows.Controls.Control, IWpfPlot
     internal static FrameworkElement RequireElement(FrameworkElement? element) =>
         element ?? throw new InvalidOperationException("The plot template has not been applied.");
 
+    /// <summary>Renders the current multiplot onto the OpenGL surface.</summary>
+    /// <param name="sender">The rendering element.</param>
+    /// <param name="e">The paint event arguments.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void OnPaintSurface(object? sender, SKPaintGLSurfaceEventArgs e) => WpfPlotOperations.Paint(Multiplot, e.Surface.Canvas);
+
     /// <inheritdoc/>
     protected override void OnKeyDown(KeyEventArgs e)
     {
@@ -100,12 +104,12 @@ public partial class WpfPlotGL : System.Windows.Controls.Control, IWpfPlot
     /// <returns>The context, or <see langword="null"/>.</returns>
     [ExcludeFromCodeCoverage]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private GRContext? ElementContext() => _renderElement?.GRContext;
+    private GRContext? ElementContext() => _state.RenderElement?.GRContext;
 
     /// <summary>Asks the OpenGL element to draw again, if there is one.</summary>
     [ExcludeFromCodeCoverage]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void InvalidateElement() => _renderElement?.InvalidateVisual();
+    private void InvalidateElement() => _state.RenderElement?.InvalidateVisual();
 
     /// <summary>Moves the painting from the old OpenGL element to the new one.</summary>
     /// <param name="previous">The element of the old template, if there was one.</param>
@@ -124,10 +128,22 @@ public partial class WpfPlotGL : System.Windows.Controls.Control, IWpfPlot
         }
     }
 
-    /// <summary>Renders the current multiplot onto the OpenGL surface.</summary>
-    /// <param name="sender">The rendering element.</param>
-    /// <param name="e">The paint event arguments.</param>
-    [ExcludeFromCodeCoverage]
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void OnPaintSurface(object? sender, SKPaintGLSurfaceEventArgs e) => WpfPlotOperations.Paint(Multiplot, e.Surface.Canvas);
+    /// <summary>Makes the input processor when it is first asked for.</summary>
+    /// <returns>The processor.</returns>
+    private Interactivity.UserInputProcessor CreateInputProcessor()
+    {
+        Interactivity.UserInputProcessor processor = new(this);
+        _state = _state with { InputProcessor = processor };
+        return processor;
+    }
+
+    /// <summary>The values that change while the object is in use.</summary>
+    private readonly record struct WpfPlotGLState
+    {
+        /// <summary>Gets the lazily initialized input processor.</summary>
+        public Interactivity.UserInputProcessor? InputProcessor { get; init; }
+
+        /// <summary>Gets the current template's rendering element.</summary>
+        public SKGLElement? RenderElement { get; init; }
+    }
 }

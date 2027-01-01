@@ -49,18 +49,20 @@ internal static class AppBarInput
             : AppBarPresses.Decide(overBar, shown, sticky, button == MouseButton.Right);
 
     /// <summary>Does what a key or button press asks of the bar.</summary>
+    /// <typeparam name="TBar">What holds the bar.</typeparam>
     /// <param name="asked">True to show the bar, false to hide it and null to leave it.</param>
+    /// <param name="bar">What holds the bar, passed on so that neither action has to capture it.</param>
     /// <param name="show">Shows the bar.</param>
     /// <param name="hide">Hides the bar.</param>
-    internal static void Apply(bool? asked, Action show, Action hide)
+    internal static void Apply<TBar>(bool? asked, TBar bar, Action<TBar> show, Action<TBar> hide)
     {
         if (asked == true)
         {
-            show();
+            show(bar);
         }
         else if (asked == false)
         {
-            hide();
+            hide(bar);
         }
     }
 

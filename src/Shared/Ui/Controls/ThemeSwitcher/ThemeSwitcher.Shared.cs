@@ -85,7 +85,7 @@ public partial class ThemeSwitcher
     public bool SupportsHighContrast
     {
         get => (bool)GetValue(SupportsHighContrastProperty);
-        set => SetValue(SupportsHighContrastProperty, value);
+        set => SetValue(SupportsHighContrastProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the current resolved theme preference state.</summary>

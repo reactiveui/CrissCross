@@ -32,12 +32,12 @@ public static partial class Platform
     /// <summary>Launches the specified file using the operating system's default application.</summary>
     /// <param name="filePath">The path to the file to launch.</param>
     [ExcludeFromCodeCoverage]
-    public static void LaunchFile(string filePath)
-    {
-        filePath = Path.GetFullPath(filePath);
-        ProcessStartInfo psi = new(filePath) { UseShellExecute = true };
-        _ = Process.Start(psi);
-    }
+    public static void LaunchFile(string filePath) => _ = Process.Start(CreateFileStartInfo(filePath));
+
+    /// <summary>Describes the process that opens a file in its default application.</summary>
+    /// <param name="filePath">The path to the file.</param>
+    /// <returns>The process to start, with the full path of the file.</returns>
+    internal static ProcessStartInfo CreateFileStartInfo(string filePath) => new(Path.GetFullPath(filePath)) { UseShellExecute = true };
 
     /// <summary>Describes the process that opens a web address in the web browser.</summary>
     /// <param name="os">The operating system.</param>

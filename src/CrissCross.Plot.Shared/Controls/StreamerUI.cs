@@ -273,6 +273,27 @@ public partial class StreamerUI : ReactiveObject, IRxObject, IPlottableUI
     {
     }
 
+    /// <summary>Draws the values of a bound series before it returns, so that they stay in order with the clears of that series.
+    /// Lists of unequal length are ignored, and so is every value while the series is paused.</summary>
+    /// <param name="values">The Y values.</param>
+    /// <param name="positions">The X values. Only their number is used.</param>
+    internal void ShowBound(IReadOnlyList<double> values, IReadOnlyList<double> positions)
+    {
+        if (values.Count == 0 || values.Count != positions.Count || ChartSettings.IsPaused)
+        {
+            return;
+        }
+
+        var data = PlotLine!.Data;
+        for (var i = SeriesSamples.ExcessCount(values.Count, data.Length); i < values.Count; i++)
+        {
+            data.Add(values[i]);
+        }
+
+        PlotLine.ManageAxisLimits = false;
+        Plot.Refresh();
+    }
+
     /// <summary>Releases unmanaged and - optionally - managed resources.</summary>
     /// <param name="disposing"><see langword="true"/> to also dispose the chart settings; otherwise, <see langword="false"/>.</param>
     protected virtual void Dispose(bool disposing)

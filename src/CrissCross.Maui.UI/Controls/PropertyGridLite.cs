@@ -167,8 +167,10 @@ public class PropertyGridLite : ContentView
         }
 
         var descriptors = new List<PropertyDescriptorModel>(state.Descriptors.Count);
-        foreach (var descriptor in state.Descriptors)
+        var heldDescriptors = state.Descriptors;
+        for (var index = 0; index < heldDescriptors.Count; index++)
         {
+            var descriptor = heldDescriptors[index];
             descriptors.Add(_editedDescriptors.TryGetValue(descriptor.Key, out var editedDescriptor) ? editedDescriptor : descriptor);
         }
 
@@ -196,8 +198,10 @@ public class PropertyGridLite : ContentView
     /// <param name="descriptor">The property descriptor.</param>
     private static void AddValidationMessages(VerticalStackLayout row, PropertyDescriptorModel descriptor)
     {
-        foreach (var message in descriptor.ValidationMessages)
+        var validationMessages = descriptor.ValidationMessages;
+        for (var index = 0; index < validationMessages.Count; index++)
         {
+            var message = validationMessages[index];
             var label = CreateLabel(message.DisplayText, FontAttributes.Italic);
             label.SetDynamicResource(Label.TextColorProperty, WarningTextColorResourceKey);
             SemanticProperties.SetDescription(label, message.DisplayText);
@@ -329,9 +333,9 @@ public class PropertyGridLite : ContentView
         }
 
         row.SetValue(_rowDescriptorProperty, descriptor);
-        row.SetValue(_rowIsShowingProperty, true);
+        row.SetValue(_rowIsShowingProperty, BooleanBoxes.Of(true));
         ShowValue(row.Children[1], descriptor);
-        row.SetValue(_rowIsShowingProperty, false);
+        row.SetValue(_rowIsShowingProperty, BooleanBoxes.Of(false));
         SemanticProperties.SetDescription(row, DescribeRow(descriptor));
         return true;
     }
@@ -514,8 +518,10 @@ public class PropertyGridLite : ContentView
     {
         var picker = new Picker { Title = descriptor.DisplayName };
         picker.SetDynamicResource(Picker.TextColorProperty, TextColorResourceKey);
-        foreach (var choice in descriptor.Choices)
+        var choices = descriptor.Choices;
+        for (var index = 0; index < choices.Count; index++)
         {
+            var choice = choices[index];
             picker.Items.Add(EditorValues.ChoiceText(choice));
         }
 

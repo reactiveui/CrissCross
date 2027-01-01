@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Collections.ObjectModel;
+using CrissCross.Compat;
 
 namespace CrissCross.Tests;
 

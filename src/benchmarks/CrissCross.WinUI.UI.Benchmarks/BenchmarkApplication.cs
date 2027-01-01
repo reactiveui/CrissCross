@@ -15,8 +15,8 @@ namespace CrissCross.WinUI.UI.Benchmarks;
 [System.Diagnostics.DebuggerDisplay("BenchmarkApplication")]
 internal sealed partial class BenchmarkApplication : Application, IXamlMetadataProvider
 {
-    /// <summary>Runs after the resources are loaded.</summary>
-    private readonly Action _launched;
+    /// <summary>Runs after the resources are loaded, with the error when that failed.</summary>
+    private readonly Action<Exception?> _launched;
 
     /// <summary>Describes the controls of WinUI to markup.</summary>
     private readonly XamlControlsXamlMetaDataProvider _controls = new();
@@ -25,8 +25,8 @@ internal sealed partial class BenchmarkApplication : Application, IXamlMetadataP
     private IXamlMetadataProvider? _library;
 
     /// <summary>Initializes a new instance of the <see cref="BenchmarkApplication"/> class.</summary>
-    /// <param name="launched">Runs after the resources are loaded.</param>
-    internal BenchmarkApplication(Action launched)
+    /// <param name="launched">Runs after the resources are loaded, with the error when that failed.</param>
+    internal BenchmarkApplication(Action<Exception?> launched)
     {
         _launched = launched;
         _ = RxAppBuilder.CreateReactiveUIBuilder().WithWinUI().BuildApp();
@@ -48,9 +48,18 @@ internal sealed partial class BenchmarkApplication : Application, IXamlMetadataP
     /// <inheritdoc/>
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        Resources.MergedDictionaries.Add(new XamlControlsResources());
-        Resources.MergedDictionaries.Add(new ThemesDictionary());
-        Resources.MergedDictionaries.Add(new ControlsDictionary());
-        _launched();
+        try
+        {
+            Resources.MergedDictionaries.Add(new XamlControlsResources());
+            Resources.MergedDictionaries.Add(new ThemesDictionary());
+            Resources.MergedDictionaries.Add(new ControlsDictionary());
+        }
+        catch (Exception error)
+        {
+            _launched(error);
+            return;
+        }
+
+        _launched(null);
     }
 }

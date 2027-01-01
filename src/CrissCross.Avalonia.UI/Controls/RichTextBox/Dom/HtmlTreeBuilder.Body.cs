@@ -167,8 +167,7 @@ internal sealed partial class HtmlTreeBuilder
     {
         CloseParagraph();
         _ = InsertElement(token);
-        _skipLineFeed = true;
-        _framesetAllowed = false;
+        _state = _state with { SkipLineFeed = true, FramesetAllowed = false };
     }
 
     /// <summary>Handles the start of an item of a list.</summary>
@@ -194,14 +193,13 @@ internal sealed partial class HtmlTreeBuilder
     /// <param name="token">The token.</param>
     private void StartTable(HtmlToken token)
     {
-        if (!_isQuirks)
+        if (!_state.IsQuirks)
         {
             CloseParagraph();
         }
 
         _ = InsertElement(token);
-        _framesetAllowed = false;
-        _mode = HtmlInsertionMode.InTable;
+        _state = _state with { FramesetAllowed = false, Mode = HtmlInsertionMode.InTable };
     }
 
     /// <summary>Handles the start of a horizontal rule.</summary>
@@ -215,7 +213,7 @@ internal sealed partial class HtmlTreeBuilder
         }
 
         InsertVoid(token);
-        _framesetAllowed = false;
+        _state = _state with { FramesetAllowed = false };
     }
 
     /// <summary>Handles the start of the old element for an example.</summary>
@@ -224,7 +222,7 @@ internal sealed partial class HtmlTreeBuilder
     {
         CloseParagraph();
         ReconstructFormatting();
-        _framesetAllowed = false;
+        _state = _state with { FramesetAllowed = false };
         InsertTextElement(token, HtmlContentModel.RawText);
     }
 
@@ -240,7 +238,7 @@ internal sealed partial class HtmlTreeBuilder
 
         ReconstructFormatting();
         _ = InsertElement(token);
-        _framesetAllowed = false;
+        _state = _state with { FramesetAllowed = false };
     }
 
     /// <summary>Handles the start of an embedded object, inside which formatting starts afresh.</summary>
@@ -250,7 +248,7 @@ internal sealed partial class HtmlTreeBuilder
         ReconstructFormatting();
         _ = InsertElement(token);
         _formatting.Add(null);
-        _framesetAllowed = false;
+        _state = _state with { FramesetAllowed = false };
     }
 
     /// <summary>Handles an element of a line of text that never holds anything.</summary>
@@ -259,7 +257,7 @@ internal sealed partial class HtmlTreeBuilder
     {
         ReconstructFormatting();
         InsertVoid(token);
-        _framesetAllowed = false;
+        _state = _state with { FramesetAllowed = false };
     }
 
     /// <summary>Handles the tag that the standard reads as the img element.</summary>
@@ -274,16 +272,16 @@ internal sealed partial class HtmlTreeBuilder
     /// <param name="token">The token.</param>
     private void StartTextArea(HtmlToken token)
     {
-        _framesetAllowed = false;
+        _state = _state with { FramesetAllowed = false };
         InsertTextElement(token, HtmlContentModel.RcData);
-        _skipLineFeed = true;
+        _state = _state with { SkipLineFeed = true };
     }
 
     /// <summary>Handles the start of an inline frame.</summary>
     /// <param name="token">The token.</param>
     private void StartInlineFrame(HtmlToken token)
     {
-        _framesetAllowed = false;
+        _state = _state with { FramesetAllowed = false };
         InsertTextElement(token, HtmlContentModel.RawText);
     }
 
@@ -306,7 +304,7 @@ internal sealed partial class HtmlTreeBuilder
             return;
         }
 
-        _framesetAllowed = false;
+        _state = _state with { FramesetAllowed = false };
         _open[1].AddMissingAttributes(token.Attributes);
     }
 
@@ -346,7 +344,7 @@ internal sealed partial class HtmlTreeBuilder
     private void StartForm(HtmlToken token)
     {
         var inTemplate = HasOpenTemplate();
-        if (_form is not null && !inTemplate)
+        if (_nodes.Form is not null && !inTemplate)
         {
             return;
         }
@@ -355,7 +353,7 @@ internal sealed partial class HtmlTreeBuilder
         var form = InsertElement(token);
         if (!inTemplate)
         {
-            _form = form;
+            _nodes = _nodes with { Form = form };
         }
     }
 
@@ -364,7 +362,7 @@ internal sealed partial class HtmlTreeBuilder
     /// <param name="second">The other name, or the same one.</param>
     private void CloseListItem(HtmlTag first, HtmlTag second)
     {
-        _framesetAllowed = false;
+        _state = _state with { FramesetAllowed = false };
         for (var index = _open.Count - 1; index >= 0; index--)
         {
             var node = _open[index];
@@ -388,7 +386,7 @@ internal sealed partial class HtmlTreeBuilder
     /// <param name="token">The token.</param>
     private void StartInput(HtmlToken token)
     {
-        if (_context is not null && HtmlElementGroups.Is(_context, HtmlTag.Select))
+        if (_nodes.Context is not null && HtmlElementGroups.Is(_nodes.Context, HtmlTag.Select))
         {
             return;
         }
@@ -402,7 +400,7 @@ internal sealed partial class HtmlTreeBuilder
         InsertVoid(token);
         if (!string.Equals(token.GetAttribute("type"), "hidden", StringComparison.OrdinalIgnoreCase))
         {
-            _framesetAllowed = false;
+            _state = _state with { FramesetAllowed = false };
         }
     }
 
@@ -410,7 +408,7 @@ internal sealed partial class HtmlTreeBuilder
     /// <param name="token">The token.</param>
     private void ReplaceBodyWithFrameset(HtmlToken token)
     {
-        if (!_framesetAllowed || _open.Count < 2 || !HtmlElementGroups.Is(_open[1], HtmlTag.Body))
+        if (!_state.FramesetAllowed || _open.Count < 2 || !HtmlElementGroups.Is(_open[1], HtmlTag.Body))
         {
             return;
         }
@@ -418,14 +416,14 @@ internal sealed partial class HtmlTreeBuilder
         _open[1].Remove();
         _open.RemoveRange(1, _open.Count - 1);
         _ = InsertElement(token);
-        _mode = HtmlInsertionMode.InFrameset;
+        _state = _state with { Mode = HtmlInsertionMode.InFrameset };
     }
 
     /// <summary>Handles the start of a select. Inside a select it ends the select.</summary>
     /// <param name="token">The token.</param>
     private void StartSelect(HtmlToken token)
     {
-        if (_context is not null && HtmlElementGroups.Is(_context, HtmlTag.Select))
+        if (_nodes.Context is not null && HtmlElementGroups.Is(_nodes.Context, HtmlTag.Select))
         {
             return;
         }
@@ -438,7 +436,7 @@ internal sealed partial class HtmlTreeBuilder
 
         ReconstructFormatting();
         _ = InsertElement(token);
-        _framesetAllowed = false;
+        _state = _state with { FramesetAllowed = false };
     }
 
     /// <summary>Handles the start of an option or a group of options.</summary>

@@ -82,25 +82,37 @@ internal static class BbCodeText
             return false;
         }
 
-        var normalized = value.Trim().ToLowerInvariant();
-        if (normalized.Length == 0)
+        var trimmed = value.Trim();
+        if (trimmed.Length == 0)
         {
             return false;
         }
 
-        size = normalized switch
-        {
-            "small" => SmallFontSize,
-            "large" => LargeFontSize,
-            "x-large" => ExtraLargeFontSize,
-            _ => double.NaN,
-        };
-        var parsed = !double.IsNaN(size) || TryParseNumericSize(normalized, out size);
+        size = NamedSize(trimmed);
+        var parsed = !double.IsNaN(size) || TryParseNumericSize(trimmed, out size);
         return parsed && size is > 0D and <= MaximumFontSize;
     }
 
+    /// <summary>Gets the size a name stands for. Case is ignored.</summary>
+    /// <param name="value">The trimmed value.</param>
+    /// <returns>The size, or not a number for any other text.</returns>
+    private static double NamedSize(string value)
+    {
+        if (string.Equals(value, "small", StringComparison.OrdinalIgnoreCase))
+        {
+            return SmallFontSize;
+        }
+
+        if (string.Equals(value, "large", StringComparison.OrdinalIgnoreCase))
+        {
+            return LargeFontSize;
+        }
+
+        return string.Equals(value, "x-large", StringComparison.OrdinalIgnoreCase) ? ExtraLargeFontSize : double.NaN;
+    }
+
     /// <summary>Reads a number or percentage.</summary>
-    /// <param name="value">The trimmed, lower-case value.</param>
+    /// <param name="value">The trimmed value.</param>
     /// <param name="size">The font size read.</param>
     /// <returns><see langword="true"/> when the value is a number.</returns>
     private static bool TryParseNumericSize(string value, out double size)

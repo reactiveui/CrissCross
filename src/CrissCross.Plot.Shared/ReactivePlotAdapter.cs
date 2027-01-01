@@ -92,6 +92,9 @@ internal sealed partial class WpfReactivePlotAdapter : IReactivePlotAdapter, IKe
     /// <summary>The kept Y values, used to redraw the series after appends and setting changes.</summary>
     private readonly List<double> _retainedY = [];
 
+    /// <summary>The points on the chart, which a line, step line, area, stem or points series reads each time it is drawn.</summary>
+    private readonly List<Coordinates> _shownPoints = [];
+
     /// <summary>What changes while the series lives. It is written under the plot lock only.</summary>
     private ReactivePlotAdapterState _state;
 
@@ -197,49 +200,25 @@ internal sealed partial class WpfReactivePlotAdapter : IReactivePlotAdapter, IKe
     /// <returns>A new array of X values to draw. A tick value that is not a time becomes <see cref="double.NaN"/>, which draws a gap.</returns>
     internal static double[] ConvertXValues(IReadOnlyList<double> x, PlotXAxisKind axisKind)
     {
-        var converted = CopyToArray(x);
-        if (axisKind != PlotXAxisKind.Ticks)
-        {
-            return converted;
-        }
-
-        for (var i = 0; i < converted.Length; i++)
-        {
-            converted[i] = ClockTicks.ToAxisPosition(converted[i]);
-        }
-
+        double[] converted = [.. x];
+        ConvertInPlace(converted, axisKind);
         return converted;
     }
 
-    /// <summary>Copies the newest values that fit the display limit.</summary>
-    /// <param name="values">The kept values, oldest first.</param>
-    /// <param name="maximum">The largest number of values to show.</param>
-    /// <returns>A new array with up to <paramref name="maximum"/> of the latest values.</returns>
-    private static double[] CopyTail(List<double> values, int maximum)
+    /// <summary>Changes X values to the form the chart draws.</summary>
+    /// <param name="x">The X values to change.</param>
+    /// <param name="axisKind">The way the X values are read. Only tick values are changed.</param>
+    private static void ConvertInPlace(double[] x, PlotXAxisKind axisKind)
     {
-        var count = Math.Min(values.Count, maximum);
-        var result = new double[count];
-        values.CopyTo(values.Count - count, result, 0, count);
-        return result;
-    }
-
-    /// <summary>Copies values into a new list that the plot UI element may change.</summary>
-    /// <param name="values">The source values.</param>
-    /// <returns>A new list that holds the same values.</returns>
-    private static List<double> CopyToList(IReadOnlyList<double> values) => new(values);
-
-    /// <summary>Copies values into a new array.</summary>
-    /// <param name="values">The source values.</param>
-    /// <returns>A new array that holds the same values.</returns>
-    private static double[] CopyToArray(IReadOnlyList<double> values)
-    {
-        var copied = new double[values.Count];
-        for (var i = 0; i < values.Count; i++)
+        if (axisKind != PlotXAxisKind.Ticks)
         {
-            copied[i] = values[i];
+            return;
         }
 
-        return copied;
+        for (var i = 0; i < x.Length; i++)
+        {
+            x[i] = ClockTicks.ToAxisPosition(x[i]);
+        }
     }
 
     /// <summary>Replaces the data of a signal XY UI element with an empty data set.</summary>
@@ -263,14 +242,24 @@ internal sealed partial class WpfReactivePlotAdapter : IReactivePlotAdapter, IKe
 
     /// <summary>Adds a step line, which joins points with horizontal and vertical segments.</summary>
     /// <param name="plot">The plot that receives the line.</param>
-    /// <param name="x">The X values to draw.</param>
-    /// <param name="y">The Y values to draw.</param>
+    /// <param name="points">The points to draw. The line reads this list each time it is drawn.</param>
     /// <returns>The new scatter line.</returns>
-    private static Scatter CreateStepLine(CrissCross.Plot.Plot plot, double[] x, double[] y)
+    private static Scatter CreateStepLine(CrissCross.Plot.Plot plot, List<Coordinates> points)
     {
-        var scatter = plot.Add.ScatterLine(x, y);
+        var scatter = plot.Add.ScatterLine(points);
         scatter.ConnectStyle = ConnectStyle.StepHorizontal;
         return scatter;
+    }
+
+    /// <summary>Adds a bar for each point.</summary>
+    /// <param name="plot">The plot that receives the bars.</param>
+    /// <param name="points">Where each bar stands and the value it shows.</param>
+    /// <returns>The new bar series.</returns>
+    private static BarPlot CreateBars(CrissCross.Plot.Plot plot, List<Coordinates> points)
+    {
+        List<Bar> bars = [with(capacity: points.Count)];
+        SeriesSamples.PlaceBars(bars, points);
+        return plot.Add.Bars(bars);
     }
 
     /// <summary>Sets the legend text of a series.</summary>
@@ -287,6 +276,45 @@ internal sealed partial class WpfReactivePlotAdapter : IReactivePlotAdapter, IKe
         }
 
         ((LollipopPlot)plottable).LegendText = legendText;
+    }
+
+    /// <summary>Gives a streamer a new view.</summary>
+    /// <param name="streamer">The streamer.</param>
+    /// <param name="mode">How the newest values enter the view.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="mode"/> is not a known value.</exception>
+    private static void ShowStreamerView(DataStreamer streamer, StreamerViewMode mode)
+    {
+        switch (mode)
+        {
+            case StreamerViewMode.ScrollLeft:
+            {
+                streamer.ViewScrollLeft();
+                break;
+            }
+
+            case StreamerViewMode.ScrollRight:
+            {
+                streamer.ViewScrollRight();
+                break;
+            }
+
+            case StreamerViewMode.WipeLeft:
+            {
+                streamer.ViewWipeLeft();
+                break;
+            }
+
+            case StreamerViewMode.WipeRight:
+            {
+                streamer.ViewWipeRight();
+                break;
+            }
+
+            default:
+            {
+                throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unsupported streamer view mode.");
+            }
+        }
     }
 
     /// <summary>Tells whether an update kind is one that the adapter knows. An update of another kind changes nothing.</summary>
@@ -321,7 +349,11 @@ internal sealed partial class WpfReactivePlotAdapter : IReactivePlotAdapter, IKe
 
         var incomingSnapshot = update.MaxPoints is not null && PlotType != PlotType.DataLogger;
         _state = _state with { IncomingSnapshot = incomingSnapshot };
-        update = update with { Style = _settings.CreateStyle(), MaxPoints = _settings.MaxPoints ?? update.MaxPoints };
+        if (_settings.MaxPoints is { } maxPoints && maxPoints != update.MaxPoints)
+        {
+            update = update with { MaxPoints = maxPoints };
+        }
+
         ConfigureXAxis(update.XAxisKind);
         _state = _state with { LastXAxisKind = update.XAxisKind };
         if (TryApplyClear(update))
@@ -333,7 +365,7 @@ internal sealed partial class WpfReactivePlotAdapter : IReactivePlotAdapter, IKe
 
         ApplyPlotUpdate(update);
         TrimUiPoints();
-        ApplyStyle(update.Style!);
+        ApplyStyle(_settings.CreateStyle());
         AssignAxis(update.Key.Axis);
         RefreshSurface();
     }
@@ -504,8 +536,8 @@ internal sealed partial class WpfReactivePlotAdapter : IReactivePlotAdapter, IKe
     /// <param name="update">The incoming update.</param>
     private void ApplyScatter(ReactivePlotUpdate update)
     {
-        var snapshot = PrepareSnapshotUpdate(update);
-        ((ScatterUI)_state.Ui!).ShowBound(ConvertXValues(snapshot.X, snapshot.XAxisKind), CopyToList(snapshot.Y));
+        var arrays = FillArrays(update);
+        ((ScatterUI)_state.Ui!).ShowOwned(arrays.X, arrays.Y);
     }
 
     /// <summary>Replaces the streamer buffer with zeros, when the series has one.</summary>
@@ -526,16 +558,25 @@ internal sealed partial class WpfReactivePlotAdapter : IReactivePlotAdapter, IKe
     private void EnsureNotDisposed() =>
         ObjectDisposedExceptionHelper.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
-    /// <summary>Clears the series when the update is a clear or a replace.</summary>
+    /// <summary>Clears the series when the update is a clear, or a replace of a series that adds to the points it holds.</summary>
     /// <param name="update">The incoming update.</param>
     /// <returns><see langword="true"/> for a clear, which needs no further work; otherwise, <see langword="false"/>.</returns>
-    private bool TryApplyClear(ReactivePlotUpdate update) =>
-        update.Kind switch
+    private bool TryApplyClear(ReactivePlotUpdate update)
+    {
+        if (update.Kind == ReactivePlotUpdateKind.Clear)
         {
-            ReactivePlotUpdateKind.Clear => ApplyClear(update, true),
-            ReactivePlotUpdateKind.Replace => ApplyClear(update, false),
-            _ => false,
-        };
+            ApplyClear(update);
+            return true;
+        }
+
+        // Every other plot type is drawn again from the points of the update, so it needs no clear.
+        if (update.Kind == ReactivePlotUpdateKind.Replace && PlotType is PlotType.Signal or PlotType.DataLogger or PlotType.Streamer)
+        {
+            ClearUi();
+        }
+
+        return false;
+    }
 
     /// <summary>Sends the update data to the series in the way its plot type needs.</summary>
     /// <param name="update">An update that is not a clear.</param>
@@ -569,7 +610,7 @@ internal sealed partial class WpfReactivePlotAdapter : IReactivePlotAdapter, IKe
 
             case PlotType.SignalXY:
             {
-                ApplySignalXySnapshot(update);
+                ApplySignalXy(update);
                 break;
             }
 
@@ -582,32 +623,46 @@ internal sealed partial class WpfReactivePlotAdapter : IReactivePlotAdapter, IKe
         }
     }
 
-    /// <summary>Combines the update with the kept points and draws them as a signal XY series.</summary>
-    /// <param name="update">The incoming update.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void ApplySignalXySnapshot(ReactivePlotUpdate update) =>
-        ApplySignalXy(PrepareSnapshotUpdate(update));
-
-    /// <summary>Redraws the kept points as a line, step line, area, bar, stem or points series, replacing the earlier drawing.</summary>
+    /// <summary>Shows the kept points as a line, step line, area, bar, stem or points series. An item that is on the plot stays and shows the new points.</summary>
     /// <param name="update">The incoming update.</param>
     private void ApplySnapshot(ReactivePlotUpdate update)
     {
-        var snapshot = PrepareSnapshotUpdate(update);
-        var x = ConvertXValues(snapshot.X, snapshot.XAxisKind);
-        var y = CopyToArray(snapshot.Y);
+        ShowNewestPoints(update);
         var plot = Surface.Plot;
-        RemoveSnapshotPlottable();
+        if (_state.SnapshotPlottable is { } drawn && plot.PlottableList.Contains(drawn))
+        {
+            // Every other item reads the list of points when it is drawn.
+            if (drawn is BarPlot bars)
+            {
+                SeriesSamples.PlaceBars(bars.Bars, _shownPoints);
+            }
+
+            return;
+        }
 
         // The style, legend text and area fill are applied after this method.
         IPlottable snapshotPlottable = PlotType switch
         {
-            PlotType.StepLine => CreateStepLine(plot, x, y),
-            PlotType.Bar => plot.Add.Bars(x, y),
-            PlotType.Stem => plot.Add.Lollipop(y, x),
-            PlotType.Points => plot.Add.ScatterPoints(x, y),
-            _ => plot.Add.ScatterLine(x, y),
+            PlotType.StepLine => CreateStepLine(plot, _shownPoints),
+            PlotType.Bar => CreateBars(plot, _shownPoints),
+            PlotType.Stem => plot.Add.Lollipop(_shownPoints),
+            PlotType.Points => plot.Add.ScatterPoints(_shownPoints),
+            _ => plot.Add.ScatterLine(_shownPoints),
         };
         _state = _state with { SnapshotPlottable = snapshotPlottable };
+    }
+
+    /// <summary>Adds an update to the kept points and puts the newest ones in the list that the series is drawn from.</summary>
+    /// <param name="update">The incoming update.</param>
+    private void ShowNewestPoints(ReactivePlotUpdate update)
+    {
+        // Points that are on the chart stay in the list when the update only adds to them.
+        var isTicks = update.XAxisKind == PlotXAxisKind.Ticks;
+        var isAdded = update.Kind == ReactivePlotUpdateKind.Append && !_state.IncomingSnapshot && _state.ShownAsTicks == isTicks;
+        var added = update.X.Count;
+        var count = PrepareSnapshotUpdate(update);
+        SeriesSamples.ShowNewest(_shownPoints, _retainedX, _retainedY, count, isAdded ? added : count, isTicks);
+        _state = _state with { ShownAsTicks = isTicks };
     }
 
     /// <summary>Applies a style to the active series.</summary>
@@ -870,15 +925,14 @@ internal sealed partial class WpfReactivePlotAdapter : IReactivePlotAdapter, IKe
 
         streamer.Period = _settings.SamplePeriod;
 
-        var apply = _settings.StreamerViewMode switch
+        var mode = _settings.StreamerViewMode;
+        if (_state.StreamerView is { } view && _state.StreamerViewMode == mode && ReferenceEquals(view, streamer.Renderer))
         {
-            StreamerViewMode.ScrollLeft => new Action(streamer.ViewScrollLeft),
-            StreamerViewMode.ScrollRight => streamer.ViewScrollRight,
-            StreamerViewMode.WipeLeft => streamer.ViewWipeLeft,
-            StreamerViewMode.WipeRight => () => streamer.ViewWipeRight(),
-            _ => throw new ArgumentOutOfRangeException(nameof(_settings.StreamerViewMode)),
-        };
-        apply();
+            return;
+        }
+
+        ShowStreamerView(streamer, mode);
+        _state = _state with { StreamerView = streamer.Renderer, StreamerViewMode = mode };
     }
 
     /// <summary>Sends an update to the signal series, creating its UI element when needed.</summary>
@@ -901,7 +955,7 @@ internal sealed partial class WpfReactivePlotAdapter : IReactivePlotAdapter, IKe
     /// <param name="update">The incoming update.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void ApplyStreamer(ReactivePlotUpdate update) =>
-        _streamerSubject!.OnNext(new(update.Key.Name, CopyToList(update.X), CopyToList(update.Y), update.Key.Axis));
+        ((StreamerUI)_state.Ui!).ShowBound(update.Y, update.X);
 
     /// <summary>Adds the current UI element to the chart, watches its settings and assigns its Y axis.</summary>
     private void AddUi()
@@ -923,6 +977,13 @@ internal sealed partial class WpfReactivePlotAdapter : IReactivePlotAdapter, IKe
             return;
         }
 
+        CreateSignalUi(axisKind);
+    }
+
+    /// <summary>Creates the signal UI element in place of the one that is there.</summary>
+    /// <param name="axisKind">The way the X values are read.</param>
+    private void CreateSignalUi(PlotXAxisKind axisKind)
+    {
         if (_state.Ui is not null)
         {
             var old = _state.Ui;
@@ -949,8 +1010,8 @@ internal sealed partial class WpfReactivePlotAdapter : IReactivePlotAdapter, IKe
 
     /// <summary>Adds the points of an append or replace update to the kept points and drops the oldest ones above the series limit.</summary>
     /// <param name="update">The incoming update.</param>
-    /// <returns>The update with the latest kept points up to the point limit.</returns>
-    private ReactivePlotUpdate PrepareSnapshotUpdate(ReactivePlotUpdate update)
+    /// <returns>The number of kept points to show: as many of the newest as the point limit allows.</returns>
+    private int PrepareSnapshotUpdate(ReactivePlotUpdate update)
     {
         if (update.Kind == ReactivePlotUpdateKind.Replace || _state.IncomingSnapshot)
         {
@@ -965,22 +1026,38 @@ internal sealed partial class WpfReactivePlotAdapter : IReactivePlotAdapter, IKe
         _retainedX.RemoveRange(0, excess);
         _retainedY.RemoveRange(0, excess);
 
-        return update with
-        {
-            X = CopyTail(_retainedX, GetPointLimit()),
-            Y = CopyTail(_retainedY, GetPointLimit()),
-        };
+        return Math.Min(_retainedX.Count, GetPointLimit());
     }
 
-    /// <summary>Creates the signal XY UI element on first use, or replaces its data on later updates.</summary>
-    /// <param name="update">The update that holds the points to show.</param>
+    /// <summary>Adds an update to the kept points and copies the ones to show, in the arrays of the last update when it showed as many.</summary>
+    /// <param name="update">The incoming update.</param>
+    /// <returns>The arrays, which hold the points at their places on the chart.</returns>
+    private ReactivePlotArrays FillArrays(ReactivePlotUpdate update)
+    {
+        var count = PrepareSnapshotUpdate(update);
+        if (_state.Arrays is not { } arrays || arrays.X.Length != count)
+        {
+            arrays = new(new double[count], new double[count], null);
+            _state = _state with { Arrays = arrays };
+        }
+
+        _retainedX.CopyTo(_retainedX.Count - count, arrays.X, 0, count);
+        _retainedY.CopyTo(_retainedY.Count - count, arrays.Y, 0, count);
+        ConvertInPlace(arrays.X, update.XAxisKind);
+        return arrays;
+    }
+
+    /// <summary>Creates the signal XY UI element on first use, or shows the new points on later updates.</summary>
+    /// <param name="update">The incoming update.</param>
     private void ApplySignalXy(ReactivePlotUpdate update)
     {
+        var points = FillArrays(update);
         if (_state.Ui is not SignalXY_UI signalXy)
         {
+            var key = update.Key;
             var ui = new SignalXY_UI(
                 Surface,
-                new PlotSeriesPoints(update.Key.Name, ConvertXValues(update.X, update.XAxisKind), CopyToList(update.Y), update.Key.Axis),
+                new PlotSeriesPoints(key.Name, points.X, points.Y, key.Axis),
                 _color,
                 coordinatesObs: _chart.MouseCoordinatesObservable);
             _state = _state with { Ui = ui };
@@ -988,7 +1065,15 @@ internal sealed partial class WpfReactivePlotAdapter : IReactivePlotAdapter, IKe
             return;
         }
 
-        signalXy.PlotLine!.Data = new SignalXYSourceDoubleArray(ConvertXValues(update.X, update.XAxisKind), CopyToArray(update.Y));
+        // A source that reads these arrays shows the new points the next time it is drawn.
+        var source = points.Source;
+        if (source is null)
+        {
+            source = new(points.X, points.Y);
+            _state = _state with { Arrays = points with { Source = source } };
+        }
+
+        signalXy.PlotLine!.Data = source;
     }
 
     /// <summary>Removes the kept and drawn data of the series and redraws the chart.</summary>
@@ -997,22 +1082,13 @@ internal sealed partial class WpfReactivePlotAdapter : IReactivePlotAdapter, IKe
     {
         _retainedX.Clear();
         _retainedY.Clear();
+        _shownPoints.Clear();
 
         ClearUi();
         RemoveSnapshotPlottable();
 
         AssignAxis(update.Key.Axis);
         RefreshSurface();
-    }
-
-    /// <summary>Clears the series and returns a value chosen by the caller.</summary>
-    /// <param name="update">The update that asked for the clear.</param>
-    /// <param name="result">The value to return.</param>
-    /// <returns>The value of <paramref name="result"/>.</returns>
-    private bool ApplyClear(ReactivePlotUpdate update, bool result)
-    {
-        ApplyClear(update);
-        return result;
     }
 
     /// <summary>Removes the data from the current UI element, if there is one.</summary>

@@ -20,7 +20,10 @@ namespace CrissCross.Reactive.WPF.Plot;
 namespace CrissCross.WPF.Plot;
 #endif
 
-/// <summary>A series adapter whose chart holds points of its own, so it must know which of them a point limit keeps.</summary>
+/// <summary>
+/// A series adapter whose chart holds points of its own, so it must know which of them a point limit keeps. It copies the points of an
+/// update before <see cref="IReactivePlotAdapter.Apply"/> returns, so the binder lends it the lists that it keeps.
+/// </summary>
 internal interface IKeepsOldestPoints
 {
     /// <summary>Gets or sets a value indicating whether a point limit keeps the oldest points rather than the newest.</summary>

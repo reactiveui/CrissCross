@@ -62,13 +62,20 @@ public class GridViewColumn : System.Windows.Controls.GridViewColumn
     /// <remarks>An automatic width remains unchanged. WPF refuses an infinite one.</remarks>
     internal void UpdateDesiredWidth()
     {
-        if (double.IsNaN(Width))
+        var width = Width;
+        if (double.IsNaN(width))
         {
             return;
         }
 
         // The minimum wins when the two limits cross, as it does for an element, so a layout pass never throws.
-        Width = Math.Max(MinWidth, Math.Min(Width, MaxWidth));
+        var limited = Math.Max(MinWidth, Math.Min(width, MaxWidth));
+        if (DoubleComparison.AreClose(limited, width))
+        {
+            return;
+        }
+
+        Width = limited;
     }
 
     /// <summary>Lets derived columns respond to a change in the minimum width.</summary>

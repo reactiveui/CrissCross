@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 using System.Runtime.CompilerServices;
+using CrissCross.Compat;
 
 namespace CrissCross.Plot;
 
@@ -59,24 +60,8 @@ public readonly struct Range : IEquatable<Range> // TODO: evaluate if this can b
     /// <exception cref="ArgumentException">There are no values other than NaN, or the lowest or highest value is infinite.</exception>
     public static Range GetRange(RectangularGrid<double> input)
     {
-        var min = double.PositiveInfinity;
-        var max = double.NegativeInfinity;
-        for (int row = 0; row < input.GetLength(0); row++)
-        {
-            for (int column = 0; column < input.GetLength(1); column++)
-            {
-                var current = input[row, column];
-                if (double.IsNaN(current))
-                {
-                    continue;
-                }
-
-                min = Math.Min(min, current);
-                max = Math.Max(max, current);
-            }
-        }
-
-        return new(min, max);
+        var range = DataSources.NumberRanges.WithoutNaN(input.Cells);
+        return new(range.Min, range.Max);
     }
 
     /// <summary>Creates a range from the lowest and highest values in a sequence. NaN values are skipped.</summary>
@@ -85,6 +70,12 @@ public readonly struct Range : IEquatable<Range> // TODO: evaluate if this can b
     /// <exception cref="ArgumentException">There are no values other than NaN, or the lowest or highest value is infinite.</exception>
     public static Range GetRange(IEnumerable<double> input)
     {
+        if (input is IReadOnlyList<double> list && ListSpans.TryGetSpan(list, out var values))
+        {
+            var range = DataSources.NumberRanges.WithoutNaN(values);
+            return new(range.Min, range.Max);
+        }
+
         var min = double.PositiveInfinity;
         var max = double.NegativeInfinity;
         foreach (var curr in input)

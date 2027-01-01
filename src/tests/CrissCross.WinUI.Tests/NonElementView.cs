@@ -9,6 +9,7 @@ namespace CrissCross.WinUI.Tests;
 #endif
 
 /// <summary>A view that WinUI cannot display.</summary>
+[ExcludeFromViewRegistration]
 internal sealed class NonElementView : IViewFor<TestViewModel>
 {
     /// <inheritdoc/>

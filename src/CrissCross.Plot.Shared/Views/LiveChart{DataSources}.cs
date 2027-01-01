@@ -71,36 +71,37 @@ public partial class LiveChart
         {
             UiScheduler = RxSchedulers.MainThreadScheduler,
             MaxAxisCount = Math.Max(1, ViewModel.YAxisList.Count),
-            BatchWindow = _batchWindowMilliseconds > 0 ? TimeSpan.FromMilliseconds(_batchWindowMilliseconds) : null,
-            MaxBatchSize = _maximumBatchSize,
-            OverflowStrategy = _overflowStrategy,
-            ErrorMode = _errorMode,
+            BatchWindow = _state.BatchWindowMilliseconds > 0 ? TimeSpan.FromMilliseconds(_state.BatchWindowMilliseconds) : null,
+            MaxBatchSize = _state.MaximumBatchSize,
+            OverflowStrategy = _state.OverflowStrategy,
+            ErrorMode = _state.ErrorMode,
         };
-        _reactivePlotConnection = new ReactivePlotBinder().Bind(
+        var nextReactivePlotConnection = new ReactivePlotBinder().Bind(
             ViewModel,
             sourceArray,
             options);
+        _state = _state with { ReactivePlotConnection = nextReactivePlotConnection };
         ViewModel.InitializeAxisLines();
     }
 
     /// <summary>Closes the settings popup, disposes the reactive plot connection and removes the crosshair subscription.</summary>
     private void DisposeReactivePlotConnection()
     {
-        if (_settingsPopup is not null)
+        if (_state.SettingsPopup is not null)
         {
-            _settingsPopup.IsOpen = false;
+            _state.SettingsPopup.IsOpen = false;
         }
 
-        _reactivePlotConnection?.Dispose();
-        _reactivePlotConnection = null;
+        _state.ReactivePlotConnection?.Dispose();
+        _state = _state with { ReactivePlotConnection = null };
         DisposeCrosshairSubscription();
     }
 
     /// <summary>Disposes the crosshair visibility subscription.</summary>
     private void DisposeCrosshairSubscription()
     {
-        _crosshairDisposable?.Dispose();
-        _crosshairDisposable = null;
+        _state.CrosshairDisposable?.Dispose();
+        _state = _state with { CrosshairDisposable = null };
     }
 
     /// <summary>Locks the plot, so it follows the data, and hides the pointer values ahead of new series.</summary>
@@ -131,8 +132,12 @@ public partial class LiveChart
         });
 
     /// <summary>Keeps the crosshairs of the current series in step with the view model.</summary>
-    private void FollowCrosshair() =>
-        _crosshairDisposable = this.WhenAnyValue(static x => x.ViewModel!.CrossHairEnabled).Subscribe(ShowCrosshairs);
+    private void FollowCrosshair()
+    {
+        // The subscription is made first, because it shows the crosshairs at once and the next line copies the state.
+        var following = this.WhenAnyValue(static x => x.ViewModel!.CrossHairEnabled).Subscribe(ShowCrosshairs);
+        _state = _state with { CrosshairDisposable = following };
+    }
 
     /// <summary>Shows the supplied live scatter streams on a date and time X axis.</summary>
     /// <param name="input">The wrapper that holds the scatter streams.</param>

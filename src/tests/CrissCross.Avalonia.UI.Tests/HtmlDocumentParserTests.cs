@@ -30,6 +30,34 @@ public sealed class HtmlDocumentParserTests
         await Assert.That(static () => HtmlDocumentParser.ParseFragment("a", null!)).Throws<ArgumentNullException>();
     }
 
+    /// <summary>Checks the end tag of a body or document that is not open is ignored.</summary>
+    /// <param name="html">The content of an element.</param>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [Arguments("a</body>b")]
+    [Arguments("a</html>b")]
+    public async Task ParseFragment_IgnoresTheEndOfABodyThatIsNotOpen(string html)
+    {
+        var element = HtmlDocumentParser.Parse(string.Empty).CreateElement("div");
+        element.InnerHtml = html;
+
+        await Assert.That(element.InnerHtml).IsEqualTo("ab");
+    }
+
+    /// <summary>Checks what a document drops before its body is kept when all of the source is in the body.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task ParseBodyContent_KeepsWhatComesFirst()
+    {
+        const string source = " <!--a--><p>b</p>";
+        var body = HtmlDocumentParser.ParseBodyContent(source).Body!;
+
+        await Assert.That(body.InnerHtml).IsEqualTo(source);
+        await Assert.That(body.SourceIndex).IsEqualTo(-1);
+        await Assert.That(body.FirstElementChild!.SourceIndex).IsEqualTo(source.IndexOf("<p", StringComparison.Ordinal));
+        await Assert.That(HtmlDocumentParser.ParseBodyContent("\uFEFFa").Body!.TextContent).IsEqualTo("\uFEFFa");
+    }
+
     /// <summary>Checks a very deep document is read and written without using up the stack.</summary>
     /// <param name="name">The element that is repeated.</param>
     /// <returns>A task representing the asynchronous test.</returns>

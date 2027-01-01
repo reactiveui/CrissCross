@@ -60,6 +60,42 @@ public sealed class GridStyleTests
         }
     }
 
+    /// <summary>Checks a single tick still parts the two colors.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Fills_OneTick_PartsTheColors()
+    {
+        const double Quarter = Middle / 2;
+        using var plot = CreatePlot(out var grid);
+        grid.XAxisStyle.FillColor1 = Colors.Red;
+        grid.XAxisStyle.FillColor2 = Colors.Blue;
+        plot.Axes.Bottom.TickGenerator = new NumericManual([Middle], [string.Empty]);
+        using var picture = Draw(plot);
+        var area = plot.LastRender.DataRect;
+
+        const int Row = (int)(Size * Middle);
+
+        await Assert.That(picture.GetPixel((int)plot.Axes.Bottom.GetPixel(Quarter, area), Row)).IsEqualTo(SKColors.Blue);
+        await Assert.That(picture.GetPixel((int)plot.Axes.Bottom.GetPixel(Middle + Quarter, area), Row)).IsEqualTo(SKColors.Red);
+    }
+
+    /// <summary>Checks a grid added by the caller is drawn, beneath the plotted items or above them.</summary>
+    /// <param name="isBeneath">Whether the grid is beneath the plotted items.</param>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task CustomGrid_IsDrawnOnEitherSide(bool isBeneath)
+    {
+        using var plot = CreatePlot(out _);
+        var before = HasRed(plot);
+        DefaultGrid added = new(plot.Axes.Bottom, plot.Axes.Left) { LineColor = Colors.Red, LineWidth = 1, IsBeneathPlottables = isBeneath };
+        plot.Axes.CustomGrids.Add(added);
+
+        await Assert.That(before).IsFalse();
+        await Assert.That(HasRed(plot)).IsTrue();
+    }
+
     /// <summary>Checks a hidden grid, and one that allows no lines, draws no lines.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
@@ -81,6 +117,12 @@ public sealed class GridStyleTests
         grid.IsVisible = false;
         await Assert.That(HasRed(plot)).IsFalse();
     }
+
+    /// <summary>Checks a hidden style needs nothing to draw with.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Render_Hidden_DrawsNothing() =>
+        await Assert.That(static () => new GridStyle { IsVisible = false }.Render(null!, null!, [])).ThrowsNothing();
 
     /// <summary>Checks the settings of the grid are shared by both axes.</summary>
     /// <returns>A task representing the asynchronous test.</returns>

@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Collections;
+using System.Runtime.CompilerServices;
 
 #if CRISSCROSS_WINUI && REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WinUI.UI;
@@ -41,15 +42,20 @@ internal static class MenuTree
     /// <typeparam name="T">The entry type.</typeparam>
     /// <param name="menu">The menu, or <see langword="null"/> for none.</param>
     /// <param name="childrenOf">Gets the entries below an entry.</param>
-    /// <returns>The entries.</returns>
+    /// <returns>The entries. Most entries have nothing below them, and an empty menu costs no iterator.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static IEnumerable<T> WalkOne<T>(IEnumerable? menu, Func<T, IEnumerable?> childrenOf)
+        where T : class =>
+        menu is null or ICollection { Count: 0 } ? [] : WalkEntries(menu, childrenOf);
+
+    /// <summary>Lists the entries of a menu that may have some, and their descendants.</summary>
+    /// <typeparam name="T">The entry type.</typeparam>
+    /// <param name="menu">The menu.</param>
+    /// <param name="childrenOf">Gets the entries below an entry.</param>
+    /// <returns>The entries.</returns>
+    private static IEnumerable<T> WalkEntries<T>(IEnumerable menu, Func<T, IEnumerable?> childrenOf)
         where T : class
     {
-        if (menu is null)
-        {
-            yield break;
-        }
-
         foreach (var candidate in menu)
         {
             if (candidate is not T item)

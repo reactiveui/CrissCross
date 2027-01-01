@@ -1,6 +1,7 @@
 // Copyright (c) ReactiveUI and Contributors. All rights reserved.
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
+using CrissCross.Plot.DataSources;
 using CrissCross.Plot.Plottables;
 
 namespace CrissCross.Plot.DataViews;
@@ -29,74 +30,48 @@ public class Scroll : IDataStreamerView
 
     /// <summary>Renders the visible streamed data.</summary>
     /// <param name="rp">The render pack to draw into.</param>
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-    public void Render(RenderPack rp) =>
-        DataViewDrawing.Draw(rp, GetSegments(rp), Streamer);
+    public void Render(RenderPack rp)
+    {
+        using var pixels = RentPixels();
+        DataViewDrawing.Draw(rp, pixels.Pixels, Streamer);
+    }
 
     /// <summary>Gets the pixel segments representing the current buffer contents.</summary>
     /// <param name="rp">The render pack containing the plot state.</param>
     /// <returns>The pixel segments to draw.</returns>
     public IReadOnlyList<Pixel[]> GetSegments(RenderPack rp)
     {
-        var capacity = Streamer.Data.Length;
-        var sampleCount = Math.Min(Streamer.Data.CountTotal, capacity);
+        using var pixels = RentPixels();
+        return pixels.Count == 0 ? [] : [pixels.Pixels.ToArray()];
+    }
+
+    /// <summary>Places the values on the plot from left to right.</summary>
+    /// <returns>The pixels, or none when there are too few values to draw a line.</returns>
+    private RentedPixels RentPixels()
+    {
+        var data = Streamer.Data;
+        var capacity = data.Length;
+        var sampleCount = Math.Min(data.CountTotal, capacity);
         if (sampleCount < MinimumSampleCount)
         {
-            return [];
+            return RentedPixels.Rent(0);
         }
 
-        var values = GetOrderedValues(capacity, sampleCount);
-        var pixels = CreateSegment(values, capacity, sampleCount);
-        return [pixels];
-    }
-
-    /// <summary>Copies the circular buffer values into display order.</summary>
-    /// <param name="capacity">The buffer capacity.</param>
-    /// <param name="sampleCount">The number of available values.</param>
-    /// <returns>The values in display order.</returns>
-    private double[] GetOrderedValues(int capacity, int sampleCount)
-    {
-        var nextIndex = Streamer.Data.NextIndex;
-        var wrapped = sampleCount == capacity;
-        var wrappedValueCount = wrapped ? capacity - nextIndex : 0;
-        var values = new double[sampleCount];
-        var destinationIndex = 0;
-
-        if (wrapped && wrappedValueCount > 0)
-        {
-            for (int i = 0; i < wrappedValueCount; i++, destinationIndex++)
-            {
-                values[destinationIndex] = Streamer.Data.Data[nextIndex + i];
-            }
-        }
-
-        for (int i = 0; i < nextIndex && destinationIndex < sampleCount; i++, destinationIndex++)
-        {
-            values[destinationIndex] = Streamer.Data.Data[i];
-        }
-
-        return values;
-    }
-
-    /// <summary>Converts ordered values to screen coordinates.</summary>
-    /// <param name="values">The values in display order.</param>
-    /// <param name="capacity">The buffer capacity.</param>
-    /// <param name="sampleCount">The number of available values.</param>
-    /// <returns>The pixel segment.</returns>
-    private Pixel[] CreateSegment(double[] values, int capacity, int sampleCount)
-    {
+        // A full buffer starts at the value that is replaced next.
+        var oldestIndex = sampleCount == capacity ? data.NextIndex : 0;
         var horizontalShift = _newOnRight ? capacity - sampleCount : 0;
-        var pixels = new Pixel[sampleCount];
+        var rented = RentedPixels.Rent(sampleCount);
+        var pixels = rented.Pixels;
         for (int screenIndex = 0; screenIndex < sampleCount; screenIndex++)
         {
             var valueIndex = _newOnRight ? screenIndex : sampleCount - 1 - screenIndex;
-            var horizontalCoordinate = ((screenIndex + horizontalShift) * Streamer.Data.SamplePeriod) + Streamer.Data.OffsetX;
-            var verticalCoordinate = values[valueIndex] + Streamer.Data.OffsetY;
+            var horizontalCoordinate = ((screenIndex + horizontalShift) * data.SamplePeriod) + data.OffsetX;
+            var verticalCoordinate = data.Data[(oldestIndex + valueIndex) % capacity] + data.OffsetY;
             pixels[screenIndex] = new(
                 Streamer.Axes.GetPixelX(horizontalCoordinate),
                 Streamer.Axes.GetPixelY(verticalCoordinate));
         }
 
-        return pixels;
+        return rented;
     }
 }

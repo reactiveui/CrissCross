@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Xaml.Controls;
@@ -194,7 +195,11 @@ public sealed partial class SquareSlider : Control, INotifyPropertyChanged
             return;
         }
 
-        SquareGradient.CreatePixels(bitmap.PixelWidth, bitmap.PixelHeight, Hue, PickerType).CopyTo(bitmap.PixelBuffer);
+        var length = bitmap.PixelWidth * bitmap.PixelHeight * SquareGradient.BytesPerPixel;
+        var pixels = ArrayPool<byte>.Shared.Rent(length);
+        SquareGradient.DrawPixels(pixels, bitmap.PixelWidth, bitmap.PixelHeight, Hue, PickerType);
+        pixels.CopyTo(0, bitmap.PixelBuffer, 0, length);
+        ArrayPool<byte>.Shared.Return(pixels);
         bitmap.Invalidate();
     }
 

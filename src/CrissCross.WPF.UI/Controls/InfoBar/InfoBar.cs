@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
 using ReactiveUI;
 
 #if REACTIVELIST_REACTIVE
@@ -24,7 +25,7 @@ public partial class InfoBar : System.Windows.Controls.ContentControl
     public InfoBar() =>
         SetValue(
             TemplateButtonCommandProperty,
-            ReactiveCommand.Create<object>(_ => SetCurrentValue(IsOpenProperty, false)));
+            ReactiveCommand.Create<object>(_ => SetCurrentValue(IsOpenProperty, BooleanBoxes.Of(false))));
 
     /// <summary>The default and the change callback of <see cref="IsClosable"/>.</summary>
     /// <returns>The metadata.</returns>

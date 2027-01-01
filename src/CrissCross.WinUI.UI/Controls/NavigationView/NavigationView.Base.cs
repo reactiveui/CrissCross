@@ -242,8 +242,9 @@ public partial class NavigationView : Microsoft.UI.Xaml.Controls.Control, INavig
             return;
         }
 
-        foreach (var candidate in list)
+        for (var index = 0; index < list.Count; index++)
         {
+            var candidate = list[index];
             if (candidate is NavigationViewItem item && item.Template != template)
             {
                 item.Template = template;

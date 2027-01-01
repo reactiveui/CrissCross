@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
 #else
@@ -39,7 +40,7 @@ public class BusyOverlay : System.Windows.Controls.ContentControl
     public bool IsBusy
     {
         get => (bool)GetValue(IsBusyProperty);
-        set => SetValue(IsBusyProperty, value);
+        set => SetValue(IsBusyProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Updates the overlay's visibility when the operation is replaced.</summary>
@@ -47,5 +48,5 @@ public class BusyOverlay : System.Windows.Controls.ContentControl
     /// <param name="args">The change data containing the new operation, if one was assigned.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void OnOperationChanged(DependencyObject dependencyObject, DependencyPropertyChangedEventArgs args) =>
-        ((BusyOverlay)dependencyObject).SetCurrentValue(IsBusyProperty, args.NewValue is BusyOperation operation && operation.IsActive);
+        ((BusyOverlay)dependencyObject).SetCurrentValue(IsBusyProperty, BooleanBoxes.Of(args.NewValue is BusyOperation operation && operation.IsActive));
 }

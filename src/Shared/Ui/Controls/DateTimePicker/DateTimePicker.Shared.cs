@@ -157,6 +157,9 @@ public partial class DateTimePicker
         }
 
         SelectedDate = PickerDayAndTime.WithTime(shown, time, DateOnly.FromDateTime(TimeProvider.GetLocalNow().DateTime), TimeProvider.LocalTimeZone);
+
+        // No time on a selected day means midnight. A day already at midnight does not change, so it reports no time back.
+        ShowSelectedDayAndTime();
     }
 #endif
 }

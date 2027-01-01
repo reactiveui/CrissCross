@@ -58,21 +58,21 @@ internal static partial class DocxDocumentConverter
     }
 
     /// <summary>Reads the ordinary notes from one note story.</summary>
-    /// <param name="document">The note XML.</param>
+    /// <param name="root">The root of the note XML.</param>
     /// <param name="kind">The note kind.</param>
     /// <param name="output">The HTML destination.</param>
     /// <param name="parts">The package.</param>
     /// <param name="path">The note story path.</param>
     /// <param name="styles">The named styles.</param>
     private static void ReadNoteStory(
-        XDocument document,
+        XElement root,
         string kind,
         StringBuilder output,
         Dictionary<string, byte[]> parts,
         string path,
         Dictionary<string, XElement> styles)
     {
-        foreach (var note in document.Root!.Elements(Word + kind))
+        foreach (var note in root.Elements(Word + kind))
         {
             var identifier = Value(note, AnnotationIdentifier);
             if (!int.TryParse(identifier, NumberStyles.Integer, CultureInfo.InvariantCulture, out var numeric) || numeric <= 0)
@@ -103,7 +103,9 @@ internal static partial class DocxDocumentConverter
             var identifier = Value(element, AnnotationIdentifier) ?? string.Empty;
             _ = output.Append("<sup><a");
             Attribute(output, "href", $"#note-{kind}-{identifier}");
-            _ = output.Append(">[").Append(WebUtility.HtmlEncode(identifier)).Append("]</a></sup>");
+            _ = output.Append(">[");
+            HtmlTextEncoder.Append(output, identifier);
+            _ = output.Append("]</a></sup>");
             return true;
         }
 
@@ -128,16 +130,16 @@ internal static partial class DocxDocumentConverter
         var story = GetAnnotationStory(paragraph, parts);
         var complete = story.Complete;
         var active = story.ActiveAt(paragraph);
-        HashSet<XElement> consumed = [];
+        HashSet<XElement>? consumed = null;
         foreach (var child in paragraph.Elements())
         {
-            if (child.Name == Word + "pPr" || consumed.Contains(child) || UpdateAnnotationRange(child, complete, active))
+            if (child.Name == Word + "pPr" || consumed?.Contains(child) == true || UpdateAnnotationRange(child, complete, active))
             {
                 continue;
             }
 
             var closing = OpenAnnotationRanges(active, output, parts, path, rels);
-            if (!ReadComplexPageField(child, output, consumed))
+            if (!ReadComplexPageField(child, output, ref consumed))
             {
                 ReadInline(child, output, parts, path, rels, styles);
             }
@@ -187,6 +189,6 @@ internal static partial class DocxDocumentConverter
             _ = text.Append(run.Value);
         }
 
-        Attribute(output, "title", text.ToString());
+        Attribute(output, "title", text);
     }
 }

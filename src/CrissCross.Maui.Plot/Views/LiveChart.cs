@@ -4,7 +4,6 @@
 
 using System.Collections.Specialized;
 using System.ComponentModel;
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using CrissCross.Plot;
@@ -77,47 +76,11 @@ public sealed partial class LiveChart : ContentView, IDisposable
     /// <summary>Stores the editor scroll view.</summary>
     private readonly ScrollView _settingsScroll;
 
-    /// <summary>Owns active sources.</summary>
-    private IReactivePlotConnection? _reactivePlotConnection;
-
-    /// <summary>Owns legacy crosshair observations.</summary>
-    private IDisposable? _crosshairDisposable;
-
-    /// <summary>Stores the draggable axis line.</summary>
-    private IAxisLine? _dragged;
-
-    /// <summary>Stores whether the chart is locked.</summary>
-    private bool _needLock = true;
-
-    /// <summary>Stores whether automatic scaling is active.</summary>
-    private bool _needAutoScale = true;
-
-    /// <summary>Stores the update batch duration.</summary>
-    private double _batchWindowMilliseconds = ReactivePlotBindingOptions.Default.BatchWindowMilliseconds;
-
-    /// <summary>Stores the maximum batch size.</summary>
-    private int _maximumBatchSize = ReactivePlotBindingOptions.Default.MaxBatchSize;
-
-    /// <summary>Stores the retention overflow policy.</summary>
-    private ReactivePlotOverflowStrategy _overflowStrategy = ReactivePlotBindingOptions.Default.OverflowStrategy;
-
-    /// <summary>Stores the source failure policy.</summary>
-    private ReactivePlotErrorMode _errorMode = ReactivePlotBindingOptions.Default.ErrorMode;
-
-    /// <summary>Tracks native detachment.</summary>
-    private bool _detached;
-
-    /// <summary>Shows the latest source again after the chart is attached again.</summary>
-    private Action? _restoreSource;
-
-    /// <summary>Enables tap-created coordinate markers.</summary>
-    private bool _coordinateMarkers;
+    /// <summary>The values that change while the object is in use.</summary>
+    private LiveChartState _state = new() { NeedLock = true, NeedAutoScale = true, Batching = ReactivePlotBindingOptions.Default };
 
     /// <summary>Stores disposal state.</summary>
     private int _disposed;
-
-    /// <summary>Coalesces queued settings rebuilds during source replacement.</summary>
-    private bool _settingsRebuildPending;
 
     /// <summary>Initializes a new instance of the <see cref="LiveChart"/> class.</summary>
     public LiveChart()
@@ -133,17 +96,17 @@ public sealed partial class LiveChart : ContentView, IDisposable
         toolbar.Add(settingsButton);
         AddButton(toolbar, "Lock", () =>
         {
-            _needLock = !_needLock;
+            _state = _state with { NeedLock = !_state.NeedLock };
             ExecuteLockUnlock();
         });
         AddButton(toolbar, "Auto scale", () =>
         {
-            _needAutoScale = !_needAutoScale;
+            _state = _state with { NeedAutoScale = !_state.NeedAutoScale };
             ExecuteManAutoScale();
         });
         AddButton(toolbar, "Pointer", () => SetPointerValues(!ViewModel.CrossHairEnabled));
         AddButton(toolbar, "Crosshair", ViewModel.AddCrosshair);
-        AddButton(toolbar, "Label", () => _coordinateMarkers = !_coordinateMarkers);
+        AddButton(toolbar, "Label", () => _state = _state with { CoordinateMarkers = !_state.CoordinateMarkers });
         AddButton(toolbar, "Clear labels", ViewModel.ClearLabels);
         AddButton(toolbar, "Clear crosshairs", ViewModel.ClearAxisCrosshairs);
         _settingsScroll = new() { Content = _settings, IsVisible = false, WidthRequest = EditorWidth };
@@ -189,7 +152,7 @@ public sealed partial class LiveChart : ContentView, IDisposable
     public Label ChartTitleTextBlock => _title;
 
     /// <summary>Gets the active reactive connection.</summary>
-    public IReactivePlotConnection? ReactivePlotConnection => _reactivePlotConnection;
+    public IReactivePlotConnection? ReactivePlotConnection => _state.ReactivePlotConnection;
 
     /// <summary>Applies a plot and control theme.</summary>
     /// <param name="theme">The theme.</param>
@@ -281,7 +244,7 @@ public sealed partial class LiveChart : ContentView, IDisposable
     private void PlaceTapLabel(Point? position)
     {
         var plot = ViewModel.MauiPlot1vm!;
-        if (!_coordinateMarkers || position is not { } point)
+        if (!_state.CoordinateMarkers || position is not { } point)
         {
             return;
         }
@@ -315,8 +278,8 @@ public sealed partial class LiveChart : ContentView, IDisposable
     /// <param name="args">The event.</param>
     private void ChartLoaded(object? sender, EventArgs args)
     {
-        var isReattached = _detached;
-        _detached = false;
+        var isReattached = _state.Detached;
+        _state = _state with { Detached = false };
         UpdateTitle();
         ViewModel.NumberPointsPlotted = NumberPointsPlotted;
         ViewModel.UseFixedNumberOfPoints = UseFixedNumberOfPoints;
@@ -329,7 +292,7 @@ public sealed partial class LiveChart : ContentView, IDisposable
 
         YAxisSetup();
         UpdateLegend();
-        _restoreSource?.Invoke();
+        _state.RestoreSource?.Invoke();
     }
 
     /// <summary>Disconnects on native detachment.</summary>
@@ -337,7 +300,7 @@ public sealed partial class LiveChart : ContentView, IDisposable
     /// <param name="args">The event.</param>
     private void ChartUnloaded(object? sender, EventArgs args)
     {
-        _detached = true;
+        _state = _state with { Detached = true };
         DisposeReactivePlotConnection();
         ViewModel.ClearContent();
     }
@@ -347,28 +310,28 @@ public sealed partial class LiveChart : ContentView, IDisposable
     /// <param name="args">The collection event.</param>
     private void SeriesChanged(object? sender, NotifyCollectionChangedEventArgs args)
     {
-        if (!_settingsScroll.IsVisible || _detached || Volatile.Read(ref _disposed) != 0 || _settingsRebuildPending)
+        if (!_settingsScroll.IsVisible || _state.Detached || Volatile.Read(ref _disposed) != 0 || _state.SettingsRebuildPending)
         {
             return;
         }
 
-        _settingsRebuildPending = true;
+        _state = _state with { SettingsRebuildPending = true };
         if (Dispatcher.Dispatch(() =>
         {
-            _settingsRebuildPending = false;
+            _state = _state with { SettingsRebuildPending = false };
             RebuildSettings();
         }))
         {
             return;
         }
 
-        _settingsRebuildPending = false;
+        _state = _state with { SettingsRebuildPending = false };
     }
 
     /// <summary>Rebuilds the current editor snapshot.</summary>
     private void RebuildSettings()
     {
-        if (Volatile.Read(ref _disposed) != 0 || _detached || !_settingsScroll.IsVisible)
+        if (Volatile.Read(ref _disposed) != 0 || _state.Detached || !_settingsScroll.IsVisible)
         {
             return;
         }
@@ -378,24 +341,27 @@ public sealed partial class LiveChart : ContentView, IDisposable
         AddEnumEditor("Legend", LegendPosition, value => LegendPosition = value);
         AddToggle("Fixed point window", UseFixedNumberOfPoints, value => UseFixedNumberOfPoints = value);
         AddNumberEditor("Displayed points", NumberPointsPlotted, value => NumberPointsPlotted = ToCount(value, MaximumTypedCount));
-        AddNumberEditor("Batch window (ms)", _batchWindowMilliseconds, value =>
+        AddNumberEditor("Batch window (ms)", _state.Batching.BatchWindowMilliseconds, value =>
         {
-            _batchWindowMilliseconds = Math.Clamp(value, 0, Math.Max(0, MaximumTypedBatchWindowMilliseconds));
+            var nextBatchWindowMilliseconds = Math.Clamp(value, 0, Math.Max(0, MaximumTypedBatchWindowMilliseconds));
+            TimeSpan? nextBatchWindow = nextBatchWindowMilliseconds > 0 ? TimeSpan.FromMilliseconds(nextBatchWindowMilliseconds) : null;
+            _state = _state with { Batching = _state.Batching with { BatchWindow = nextBatchWindow } };
             RefreshReactivePlotSources();
         });
-        AddNumberEditor("Maximum batch", _maximumBatchSize, value =>
+        AddNumberEditor("Maximum batch", _state.Batching.MaxBatchSize, value =>
         {
-            _maximumBatchSize = ToCount(value, MaximumTypedCount);
+            var nextMaximumBatchSize = ToCount(value, MaximumTypedCount);
+            _state = _state with { Batching = _state.Batching with { MaxBatchSize = nextMaximumBatchSize } };
             RefreshReactivePlotSources();
         });
-        AddEnumEditor("Overflow", _overflowStrategy, value =>
+        AddEnumEditor("Overflow", _state.Batching.OverflowStrategy, value =>
         {
-            _overflowStrategy = value;
+            _state = _state with { Batching = _state.Batching with { OverflowStrategy = value } };
             RefreshReactivePlotSources();
         });
-        AddEnumEditor("Errors", _errorMode, value =>
+        AddEnumEditor("Errors", _state.Batching.ErrorMode, value =>
         {
-            _errorMode = value;
+            _state = _state with { Batching = _state.Batching with { ErrorMode = value } };
             RefreshReactivePlotSources();
         });
         AddSeriesEditors();
@@ -537,10 +503,10 @@ public sealed partial class LiveChart : ContentView, IDisposable
         if (input.IsSource)
         {
             DisposeReactivePlotConnection();
-            _restoreSource = () => input.Apply(this);
+            _state = _state with { RestoreSource = () => input.Apply(this) };
         }
 
-        if (_detached || Volatile.Read(ref _disposed) != 0)
+        if (_state.Detached || Volatile.Read(ref _disposed) != 0)
         {
             return;
         }
@@ -594,7 +560,7 @@ public sealed partial class LiveChart : ContentView, IDisposable
     /// <summary>Reconnects current sources.</summary>
     private void RefreshReactivePlotSources()
     {
-        if (Volatile.Read(ref _disposed) != 0 || _detached || ReactivePlotSources is null)
+        if (Volatile.Read(ref _disposed) != 0 || _state.Detached || ReactivePlotSources is null)
         {
             return;
         }
@@ -633,18 +599,18 @@ public sealed partial class LiveChart : ContentView, IDisposable
     /// <summary>Applies navigation lock.</summary>
     private void ExecuteLockUnlock()
     {
-        ViewModel.MauiPlot1vm!.UserInputProcessor.IsEnabled = !_needLock;
-        ViewModel.MauiPlot1vm.Plot.Axes.ContinuouslyAutoscale = _needLock;
+        ViewModel.MauiPlot1vm!.UserInputProcessor.IsEnabled = !_state.NeedLock;
+        ViewModel.MauiPlot1vm.Plot.Axes.ContinuouslyAutoscale = _state.NeedLock;
     }
 
     /// <summary>Applies automatic/manual scale.</summary>
     private void ExecuteManAutoScale()
     {
         // The X axis is read on each draw, because a change of data can replace it.
-        ViewModel.MauiPlot1vm!.Plot.Axes.ContinuousAutoscaleAction = _needAutoScale
+        ViewModel.MauiPlot1vm!.Plot.Axes.ContinuousAutoscaleAction = _state.NeedAutoScale
             ? LiveChartViewModel.AutoScaleAll()
             : render => render.Plot.Axes.AutoScaleX(ViewModel.XAxis1);
-        if (!_needAutoScale)
+        if (!_state.NeedAutoScale)
         {
             ViewModel.ManualScaleY();
         }
@@ -675,8 +641,9 @@ public sealed partial class LiveChart : ContentView, IDisposable
         var coordinate = ViewModel.MauiPlot1vm!.Plot.GetCoordinates(pixel, ViewModel.XAxis1, ViewModel.FirstYAxis);
         if (args.ActionType == SKTouchAction.Pressed)
         {
-            _dragged = ViewModel.GetLineUnderMouse(pixel.X, pixel.Y);
-            if (_dragged is not null)
+            var nextDragged = ViewModel.GetLineUnderMouse(pixel.X, pixel.Y);
+            _state = _state with { Dragged = nextDragged };
+            if (_state.Dragged is not null)
             {
                 ViewModel.MauiPlot1vm.UserInputProcessor.Disable();
             }
@@ -684,24 +651,24 @@ public sealed partial class LiveChart : ContentView, IDisposable
 
         if (args.ActionType is SKTouchAction.Released or SKTouchAction.Cancelled)
         {
-            _dragged = null;
+            _state = _state with { Dragged = null };
             ExecuteLockUnlock();
         }
 
-        if (_dragged is null)
+        if (_state.Dragged is null)
         {
             return;
         }
 
         using (ViewModel.MauiPlot1vm.Plot.EnterSync())
         {
-            if (_dragged is VerticalLine vertical)
+            if (_state.Dragged is VerticalLine vertical)
             {
                 vertical.Position = coordinate.X;
                 vertical.Text = GetPositionText(coordinate.X);
             }
 
-            if (_dragged is HorizontalLine horizontal)
+            if (_state.Dragged is HorizontalLine horizontal)
             {
                 horizontal.Position = coordinate.Y;
                 horizontal.Text = $"{coordinate.Y:F2}";
@@ -720,7 +687,6 @@ public sealed partial class LiveChart : ContentView, IDisposable
     /// <summary>Places coordinate labels using a native tap gesture.</summary>
     /// <param name="sender">The gesture.</param>
     /// <param name="args">The tap.</param>
-    [ExcludeFromCodeCoverage]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void PlotTapped(object? sender, TappedEventArgs args) => PlaceTapLabel(args.GetPosition(ViewModel.MauiPlot1vm!));
 
@@ -741,5 +707,39 @@ public sealed partial class LiveChart : ContentView, IDisposable
         editor.LineWidth = item.LineWidth;
         editor.LineColor = item.Color;
         editor.ItemVisibility = item.Visibility;
+    }
+
+    /// <summary>The values that change while the object is in use.</summary>
+    private readonly record struct LiveChartState
+    {
+        /// <summary>Gets owns active sources.</summary>
+        public IReactivePlotConnection? ReactivePlotConnection { get; init; }
+
+        /// <summary>Gets owns legacy crosshair observations.</summary>
+        public IDisposable? CrosshairDisposable { get; init; }
+
+        /// <summary>Gets stores the draggable axis line.</summary>
+        public IAxisLine? Dragged { get; init; }
+
+        /// <summary>Gets stores whether the chart is locked.</summary>
+        public bool NeedLock { get; init; }
+
+        /// <summary>Gets stores whether automatic scaling is active.</summary>
+        public bool NeedAutoScale { get; init; }
+
+        /// <summary>Gets the options whose batch window, batch size, overflow policy and error policy the settings panel edits.</summary>
+        public ReactivePlotBindingOptions Batching { get; init; }
+
+        /// <summary>Gets tracks native detachment.</summary>
+        public bool Detached { get; init; }
+
+        /// <summary>Gets shows the latest source again after the chart is attached again.</summary>
+        public Action? RestoreSource { get; init; }
+
+        /// <summary>Gets enables tap-created coordinate markers.</summary>
+        public bool CoordinateMarkers { get; init; }
+
+        /// <summary>Gets coalesces queued settings rebuilds during source replacement.</summary>
+        public bool SettingsRebuildPending { get; init; }
     }
 }

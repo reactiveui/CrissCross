@@ -104,8 +104,7 @@ public partial class NavigationUserControl<TViewModel> : UserControl, ISetNaviga
 
     /// <summary>Gets a debugger-friendly textual representation of this instance.</summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-    private string DebuggerDisplay => ToString() ?? GetType().Name;
+    internal string DebuggerDisplay => NavigationUserControl.Describe(ToString(), GetType());
 
     /// <summary>Disposes the composed navigation frame and unregisters its navigation host aliases.</summary>
     public void Dispose()

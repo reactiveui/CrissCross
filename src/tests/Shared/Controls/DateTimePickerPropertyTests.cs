@@ -53,6 +53,10 @@ public sealed partial class DateTimePickerPropertyTests
     /// <summary>The minute of the sample moments.</summary>
     private const int SampleMinute = 30;
 
+    /// <summary>Any selection a picker starts with, and any moment whose day or time is then chosen, each of which may be missing.</summary>
+    private static readonly Gen<Pick> Picks =
+        Gen.Select(UiValues.Date.Nullable(), UiValues.Date.Nullable(), static (earlier, chosen) => new Pick(earlier, chosen));
+
     /// <summary>Verifies SelectedDate keeps each value and shares it with its dependency property.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
@@ -154,6 +158,65 @@ public sealed partial class DateTimePickerPropertyTests
         await Assert.That(picker.SelectedTimeOfDay).IsEqualTo(TimeOnly.MinValue);
     }
 
+    /// <summary>Verifies clearing the time of a day that is already at midnight reads back as midnight, like any other cleared time.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task SelectedTimeOfDay_ClearedOnADayAtMidnight_ReadsMidnight()
+    {
+        DateTimePicker picker = new() { TimeProvider = new FixedClock() };
+
+        picker.SelectedDay = new DateOnly(SampleYear, SampleMonth, SampleDay);
+        picker.SelectedTimeOfDay = null;
+
+        await Assert.That(picker.SelectedDate).IsEqualTo(FixedClock.Moment(SampleDay, 0, 0));
+        await Assert.That(picker.SelectedTimeOfDay).IsEqualTo(TimeOnly.MinValue);
+    }
+
+    /// <summary>Verifies any day set is read back and selects that day at the time already selected, and no day clears the selection.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task SelectedDay_RoundTripsThroughItsDependencyPropertyAndKeepsTheTime() =>
+        await Assert.That(await UiProperty.Sample(
+            static () => new DateTimePicker { TimeProvider = new FixedClock() },
+            Picks,
+            static (owner, pick) =>
+            {
+                owner.SelectedDate = pick.Earlier is { } earlier ? FixedClock.At(earlier) : null;
+                DateOnly? day = pick.Chosen is { } chosen ? DateOnly.FromDateTime(chosen) : null;
+                owner.SelectedDay = day;
+                TimeOnly? time = day is null ? null : TimeOnly.FromDateTime(pick.Earlier ?? default);
+                return owner.SelectedDay == day
+                    && Equals(owner.GetValue(DateTimePicker.SelectedDayProperty), (object?)day)
+                    && owner.SelectedTimeOfDay == time
+                    && owner.SelectedDate == (day is { } selected ? FixedClock.At(selected.ToDateTime(time!.Value)) : null);
+            })).IsTrue();
+
+    /// <summary>Verifies any time set is read back and keeps the day already selected, a time alone selects today, and no time means midnight.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task SelectedTimeOfDay_RoundTripsThroughItsDependencyPropertyAndKeepsTheDay() =>
+        await Assert.That(await UiProperty.Sample(
+            static () => new DateTimePicker { TimeProvider = new FixedClock() },
+            Picks,
+            static (owner, pick) =>
+            {
+                owner.SelectedDate = pick.Earlier is { } earlier ? FixedClock.At(earlier) : null;
+                TimeOnly? chosen = pick.Chosen is { } moment ? TimeOnly.FromDateTime(moment) : null;
+                owner.SelectedTimeOfDay = chosen;
+                var isNothing = pick.Earlier is null && chosen is null;
+                TimeOnly? time = isNothing ? null : chosen ?? TimeOnly.MinValue;
+                DateOnly? day = isNothing ? null : DateOnly.FromDateTime(pick.Earlier ?? FixedClock.Moment(FixedClock.Today, 0, 0).DateTime);
+                return owner.SelectedTimeOfDay == time
+                    && Equals(owner.GetValue(DateTimePicker.SelectedTimeOfDayProperty), (object?)time)
+                    && owner.SelectedDay == day
+                    && owner.SelectedDate == (day is { } selected ? FixedClock.At(selected.ToDateTime(time!.Value)) : null);
+            })).IsTrue();
+
+    /// <summary>The moment a picker has selected, and a moment whose day or time is then chosen on it.</summary>
+    /// <param name="Earlier">The clock time the picker has selected first, if any.</param>
+    /// <param name="Chosen">A clock time whose day, or time of day, is chosen, if any.</param>
+    private readonly record struct Pick(DateTime? Earlier, DateTime? Chosen);
+
     /// <summary>A clock that stands still on one day, in a time zone that is two hours ahead all year.</summary>
     private sealed class FixedClock : TimeProvider
     {
@@ -181,5 +244,10 @@ public sealed partial class DateTimePickerPropertyTests
         /// <param name="minute">The minute.</param>
         /// <returns>The moment.</returns>
         internal static DateTimeOffset Moment(int day, int hour, int minute) => new(SampleYear, SampleMonth, day, hour, minute, 0, Offset);
+
+        /// <summary>Puts a clock time on the clock of the time zone.</summary>
+        /// <param name="clock">The clock time.</param>
+        /// <returns>The moment.</returns>
+        internal static DateTimeOffset At(DateTime clock) => new(DateTime.SpecifyKind(clock, DateTimeKind.Unspecified), Offset);
     }
 }

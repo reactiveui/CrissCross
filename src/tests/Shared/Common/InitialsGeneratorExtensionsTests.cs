@@ -107,4 +107,15 @@ public sealed class InitialsGeneratorExtensionsTests
     [Arguments("a\uFEFF\u0627", (int)CharacterType.Standard)]
     public async Task GetCharacterType_ReadsTheStartOfText(string text, int expected) =>
         await Assert.That((int)text.GetCharacterType()).IsEqualTo(expected);
+
+    /// <summary>Initials longer than the usual buffer, from many combining marks, are kept whole.</summary>
+    /// <returns>The completion of the test.</returns>
+    [Test]
+    public async Task InitialsFromDisplayName_KeepsEveryCombiningMark()
+    {
+        const int markCount = 20;
+        var marks = new string('\u0301', markCount);
+
+        await Assert.That($"a{marks} b".InitialsFromDisplayName()).IsEqualTo($"A{marks}B");
+    }
 }

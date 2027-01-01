@@ -306,6 +306,9 @@ public sealed partial class ReactivePlotBinderTests
     /// <param name="release">Lets the first adapter be created.</param>
     private sealed class HeldAdapterFactory(ManualResetEventSlim release) : IReactivePlotAdapterFactory
     {
+        /// <summary>The longest the first adapter is held back, in seconds.</summary>
+        private const int HeldSeconds = 30;
+
         /// <summary>Gets the factory that creates the adapters.</summary>
         public RecordingReactivePlotAdapterFactory Inner { get; } = new();
 
@@ -317,7 +320,8 @@ public sealed partial class ReactivePlotBinderTests
         {
             if (Started.TrySetResult())
             {
-                release.Wait();
+                // The test releases it within moments; the limit only stops a failed test from holding its thread for ever.
+                _ = release.Wait(TimeSpan.FromSeconds(HeldSeconds));
             }
 
             return Inner.Create(key, plotType);

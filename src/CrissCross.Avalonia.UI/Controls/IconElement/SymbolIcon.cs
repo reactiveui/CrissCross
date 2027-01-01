@@ -58,6 +58,9 @@ public partial class SymbolIcon : Control, IIconElement
     /// <summary>The font size used by the constructors that do not take one.</summary>
     private const double DefaultFontSize = 14D;
 
+    /// <summary>The laid out glyph, kept for the passes that follow.</summary>
+    private GlyphText _glyphText;
+
     /// <summary>Initializes static members of the <see cref="SymbolIcon"/> class. It updates the glyph when the symbol or fill choice changes.</summary>
     static SymbolIcon()
     {
@@ -131,11 +134,11 @@ public partial class SymbolIcon : Control, IIconElement
     {
         ArgumentExceptionHelper.ThrowIfNull(context);
         base.Render(context);
-        GlyphIconOperations.Draw(context, Bounds.Size, Look);
+        GlyphIconOperations.Draw(context, Bounds.Size, Look, ref _glyphText);
     }
 
     /// <inheritdoc/>
-    protected override Size MeasureOverride(Size availableSize) => GlyphIconOperations.Measure(Look);
+    protected override Size MeasureOverride(Size availableSize) => GlyphIconOperations.Measure(Look, ref _glyphText);
 
     /// <inheritdoc/>
     protected override void OnInitialized()

@@ -166,41 +166,19 @@ internal sealed class WindowsAutomationContext : IDisposable
     /// <summary>Executes a provider operation on the UI thread.</summary>
     /// <param name="action">The operation.</param>
     /// <exception cref="WindowsAutomationException">The registration has been released, the element is disabled, or an argument is invalid.</exception>
-    internal void Invoke(Action action)
+    internal void Invoke(Action action) => _ = Dispatch(action, static action =>
     {
-        try
-        {
-            Dispatcher.UIThread.Invoke(() =>
-            {
-                if (Volatile.Read(ref _disposed) != 0)
-                {
-                    throw new WindowsAutomationException("The automation registration is no longer available.", ElementUnavailableError);
-                }
-
-                action();
-            });
-        }
-        catch (ElementNotEnabledException exception)
-        {
-            throw new WindowsAutomationException(exception.Message, ElementDisabledError, exception);
-        }
-        catch (ArgumentException exception)
-        {
-            throw new WindowsAutomationException(exception.Message, InvalidArgumentError, exception);
-        }
-    }
+        action();
+        return true;
+    });
 
     /// <summary>Executes a provider query on the UI thread.</summary>
     /// <typeparam name="T">The type of value that the query returns.</typeparam>
     /// <param name="query">The query to run.</param>
     /// <returns>The value that the query returns.</returns>
     /// <exception cref="WindowsAutomationException">The registration has been released, the element is disabled, or an argument is invalid.</exception>
-    internal T Invoke<T>(Func<T> query)
-    {
-        var result = default(T)!;
-        Invoke((Action)(() => result = query()));
-        return result;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal T Invoke<T>(Func<T> query) => Dispatch(query, static query => query());
 
     /// <summary>Converts top-level device-independent bounds to screen pixels.</summary>
     /// <param name="rectangle">The top-level bounds.</param>
@@ -291,6 +269,60 @@ internal sealed class WindowsAutomationContext : IDisposable
             }
 
             pending.Push(childVisual);
+        }
+    }
+
+    /// <summary>Gets the error that a native client is told of for an error of a provider operation.</summary>
+    /// <param name="exception">The error.</param>
+    /// <returns>The error to report, or <see langword="null"/> when it is not one that a client can act on.</returns>
+    private static WindowsAutomationException? Translate(Exception exception) => exception switch
+    {
+        ElementNotEnabledException => new(exception.Message, ElementDisabledError, exception),
+        ArgumentException => new(exception.Message, InvalidArgumentError, exception),
+        _ => null,
+    };
+
+    /// <summary>Runs an operation at once on the UI thread, and sends it there from any other.</summary>
+    /// <typeparam name="TOperation">The type of the operation.</typeparam>
+    /// <typeparam name="TResult">The type of its result.</typeparam>
+    /// <param name="operation">The operation.</param>
+    /// <param name="call">Runs the operation.</param>
+    /// <returns>The result.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private TResult Dispatch<TOperation, TResult>(TOperation operation, Func<TOperation, TResult> call) =>
+        Dispatcher.UIThread.CheckAccess() ? Run(operation, call) : Send(operation, call);
+
+    /// <summary>Runs an operation on the UI thread from another thread. Only this path makes a closure.</summary>
+    /// <typeparam name="TOperation">The type of the operation.</typeparam>
+    /// <typeparam name="TResult">The type of its result.</typeparam>
+    /// <param name="operation">The operation.</param>
+    /// <param name="call">Runs the operation.</param>
+    /// <returns>The result.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private TResult Send<TOperation, TResult>(TOperation operation, Func<TOperation, TResult> call) =>
+        Dispatcher.UIThread.Invoke(() => Run(operation, call));
+
+    /// <summary>Runs an operation on this thread.</summary>
+    /// <typeparam name="TOperation">The type of the operation.</typeparam>
+    /// <typeparam name="TResult">The type of its result.</typeparam>
+    /// <param name="operation">The operation.</param>
+    /// <param name="call">Runs the operation.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="WindowsAutomationException">The registration has been released, the element is disabled, or an argument is invalid.</exception>
+    private TResult Run<TOperation, TResult>(TOperation operation, Func<TOperation, TResult> call)
+    {
+        if (IsDisposed)
+        {
+            throw new WindowsAutomationException("The automation registration is no longer available.", ElementUnavailableError);
+        }
+
+        try
+        {
+            return call(operation);
+        }
+        catch (Exception exception) when (Translate(exception) is { } translated)
+        {
+            throw translated;
         }
     }
 

@@ -59,7 +59,7 @@ public class TitlePanel : IPanel
             return 0;
         }
 
-        return string.IsNullOrWhiteSpace(Label.Text) ? 0 : Label.Measure(Label.Text, paint).Height + VerticalPadding;
+        return string.IsNullOrWhiteSpace(Label.Text) ? 0 : Label.MeasureHeight(Label.Text, paint) + VerticalPadding;
     }
 
     /// <summary>Renders the title panel.</summary>

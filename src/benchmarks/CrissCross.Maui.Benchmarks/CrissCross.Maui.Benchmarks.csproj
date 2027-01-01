@@ -39,10 +39,11 @@
   <!-- The shell benchmark for Windows needs its partial classes there, which the plain targets reject. -->
   <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'windows'">
     <ProjectReference Include="..\..\CrissCross.Maui.UI\CrissCross.Maui.UI.csproj" />
+    <ProjectReference Include="..\..\CrissCross.Maui.Plot\CrissCross.Maui.Plot.csproj" />
     <Compile Remove="NavigationShellBenchmark.cs" />
   </ItemGroup>
 
   <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
-    <Compile Remove="ShellStateBenchmark.cs;ThemedControlStateBenchmark.cs;ImmediateDispatcher.cs;Controls\*.cs" />
+    <Compile Remove="ShellStateBenchmark.cs;ThemedControlStateBenchmark.cs;ChartObjectLifetimeBenchmark.cs;ImmediateDispatcher.cs;Controls\*.cs" />
   </ItemGroup>
 </Project>

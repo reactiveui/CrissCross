@@ -18,9 +18,7 @@ public class FixedDataArea(PixelRect dataRect) : ILayoutEngine
     /// <returns>The calculated layout.</returns>
     public Layout GetLayout(PixelRect figureRect, Plot plot, Paint paint)
     {
-        IEnumerable<IPanel> panels = plot.Axes.GetPanels();
-        var panelSizes = LayoutPanels.Measure(panels, paint);
-        var panelOffsets = LayoutPanels.GetOffsets(panels, panelSizes);
-        return new(figureRect, DataRect, panelSizes, panelOffsets);
+        var arranged = LayoutPanels.Arrange(plot.Axes.CurrentPanels(), paint, plot.LastRender.Layout);
+        return new(figureRect, DataRect, arranged.Sizes, arranged.Offsets);
     }
 }

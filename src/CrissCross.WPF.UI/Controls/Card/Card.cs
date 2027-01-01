@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Drawing;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
@@ -43,7 +44,7 @@ public partial class Card : System.Windows.Controls.ContentControl
         _ = e;
         var control = (Card)d;
 
-        control.SetValue(HasFooterProperty, control.Footer is not null);
+        control.SetValue(HasFooterProperty, BooleanBoxes.Of(control.Footer is not null));
     }
 
     /// <summary>Updates whether the card has a header after the header content changes.</summary>
@@ -54,6 +55,6 @@ public partial class Card : System.Windows.Controls.ContentControl
         _ = e;
         var c = (Card)d;
 
-        c.SetValue(HasHeaderProperty, c.Header is not null);
+        c.SetValue(HasHeaderProperty, BooleanBoxes.Of(c.Header is not null));
     }
 }

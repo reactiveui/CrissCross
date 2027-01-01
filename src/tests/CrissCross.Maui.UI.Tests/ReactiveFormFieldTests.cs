@@ -79,6 +79,25 @@ public sealed class ReactiveFormFieldTests
         await Assert.That(field.State).IsEqualTo(FormFieldState.Normal);
     }
 
+    /// <summary>Verifies new messages change the labels already shown, and only the labels no longer needed go away.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Test]
+    public async Task Messages_Replaced_KeepTheirLabels()
+    {
+        var field = new ReactiveFormField { Messages = [new(null, null, "First"), new(null, null, "Second")] };
+        field.Resources["CrissCrossCautionColor"] = Colors.Yellow;
+        var layout = (VerticalStackLayout)((IVisualTreeElement)field).GetVisualChildren()[0];
+        var messages = (VerticalStackLayout)layout.Children[MessagesIndex];
+        var label = (Label)messages.Children[0];
+
+        field.Messages = [new(null, null, "Changed", ValidationSeverity.Warning)];
+
+        await Assert.That(messages.Children.Count).IsEqualTo(1);
+        await Assert.That(messages.Children[0]).IsSameReferenceAs(label);
+        await Assert.That(label.Text).IsEqualTo("Changed");
+        await Assert.That(label.TextColor).IsEqualTo(Colors.Yellow);
+    }
+
     /// <summary>Verifies validation text and severity colors update with the message snapshot.</summary>
     /// <returns>The asynchronous test.</returns>
     [Test]

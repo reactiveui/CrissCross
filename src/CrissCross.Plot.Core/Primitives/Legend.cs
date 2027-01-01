@@ -336,6 +336,11 @@ public class Legend(Plot plot) : IPlottable, IHasOutline, IHasBackground, IHasSh
     /// <returns>The indexed items in their display order.</returns>
     private List<LegendItem> GetIndexedManualItems()
     {
+        if (ManualItems.Count == 0)
+        {
+            return [];
+        }
+
         List<IndexedLegendItem> indexedItems = [];
         var manualItemOrder = 0;
         foreach (var item in ManualItems)
@@ -370,6 +375,12 @@ public class Legend(Plot plot) : IPlottable, IHasOutline, IHasBackground, IHasSh
         foreach (var plottable in Plot.PlottableList)
         {
             if (!ShowItemsFromHiddenPlottables && !plottable.IsVisible)
+            {
+                continue;
+            }
+
+            // An item without text is not shown, so it is not made either.
+            if (plottable is ISingleLegendItem single && string.IsNullOrEmpty(single.LegendText))
             {
                 continue;
             }
@@ -439,11 +450,10 @@ public class Legend(Plot plot) : IPlottable, IHasOutline, IHasBackground, IHasSh
         Drawing.FillRectangle(canvas, layout.LegendRect, paint, BackgroundFillStyle);
         Drawing.DrawRectangle(canvas, layout.LegendRect, paint, OutlineStyle);
 
-        CanvasState canvasState = new(canvas);
-        canvasState.Save();
+        var saved = canvas.Save();
 
         var clipRect = layout.LegendRect.Contract(Padding).Expand(1F);
-        canvasState.Clip(clipRect);
+        canvas.ClipRect(clipRect.ToSKRect());
 
         // render items inside the legend
         for (int i = 0; i < layout.LegendItems.Length; i++)
@@ -495,6 +505,6 @@ public class Legend(Plot plot) : IPlottable, IHasOutline, IHasBackground, IHasSh
             Drawing.FillRectangle(canvas, itemRect, paint, fs);
         }
 
-        canvasState.Restore();
+        canvas.RestoreToCount(saved);
     }
 }

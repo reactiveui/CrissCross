@@ -4,6 +4,7 @@
 
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using CrissCross.ControlRules;
 using ReactiveUI;
 
 #if REACTIVE_SHIM
@@ -72,7 +73,7 @@ public class AlarmBanner : ContentView
     public bool IsActive
     {
         get => (bool)GetValue(IsActiveProperty);
-        set => SetValue(IsActiveProperty, value);
+        set => SetValue(IsActiveProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether the dismiss button may be shown. The default is <see langword="true"/>.</summary>
@@ -80,7 +81,7 @@ public class AlarmBanner : ContentView
     public bool IsClosable
     {
         get => (bool)GetValue(IsClosableProperty);
-        set => SetValue(IsClosableProperty, value);
+        set => SetValue(IsClosableProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the alarm message shown in the banner. The default is empty text.</summary>
@@ -110,7 +111,7 @@ public class AlarmBanner : ContentView
     public bool IsAcknowledgeVisible
     {
         get => (bool)GetValue(IsAcknowledgeVisibleProperty);
-        set => SetValue(IsAcknowledgeVisibleProperty, value);
+        set => SetValue(IsAcknowledgeVisibleProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the command run by the acknowledge button. The default command hides the banner.</summary>

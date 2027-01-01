@@ -28,4 +28,17 @@ public sealed class PlatformTests
     [Test]
     public async Task CurrentOS_IsTheSystemOfThisMachine() =>
         await Assert.That(Platform.CurrentOS).IsEqualTo(Platform.GetOS(RuntimeInformation.IsOSPlatform));
+
+    /// <summary>A file is opened by the system's own choice of application, from its full path.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task CreateFileStartInfo_OpensTheFullPathWithTheShell()
+    {
+        const string Name = "chart.png";
+
+        var start = Platform.CreateFileStartInfo(Name);
+
+        await Assert.That(start.FileName).IsEqualTo(Path.GetFullPath(Name));
+        await Assert.That(start.UseShellExecute).IsTrue();
+    }
 }

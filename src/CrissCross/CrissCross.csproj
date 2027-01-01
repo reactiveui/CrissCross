@@ -1,8 +1,12 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFrameworks>$(CrissCrossCoreTargetFrameworks)</TargetFrameworks>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\Compat\*.cs" Link="Compat\%(Filename).cs" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="ReactiveUI" />

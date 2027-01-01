@@ -36,6 +36,9 @@ public sealed class ReactivePlotSeriesSettings : ReactiveObject, IRxObject, ISer
     /// <summary>The disposables and display name behind the <see cref="IRxObject"/> members.</summary>
     private RxObjectState _state = RxObjectOperations.CreateState();
 
+    /// <summary>The last style made from the settings, or <see langword="null"/> before the first one.</summary>
+    private ReactivePlotSeriesStyle? _style;
+
     /// <summary>Initializes a new instance of the <see cref="ReactivePlotSeriesSettings"/> class.</summary>
     /// <param name="key">The stable series identity.</param>
     /// <param name="plotType">The rendered chart type.</param>
@@ -226,18 +229,28 @@ public sealed class ReactivePlotSeriesSettings : ReactiveObject, IRxObject, ISer
     {
     }
 
-    /// <summary>Creates the effective immutable presentation style.</summary>
-    /// <returns>The current series style.</returns>
-    internal ReactivePlotSeriesStyle CreateStyle() => new()
+    /// <summary>Gets the effective immutable presentation style.</summary>
+    /// <returns>The style of the current settings. The same one is returned until a setting that it holds changes.</returns>
+    internal ReactivePlotSeriesStyle CreateStyle()
     {
-        Color = Color,
-        LineWidth = (float)LineWidth,
-        MarkerSize = (float)MarkerSize,
-        LineMode = IsVisible ? LineMode : PlotLineMode.Hidden,
-        BaselineMode = BaselineMode,
-        Baseline = Baseline,
-        ShowInLegend = ShowInLegend,
-    };
+        if (_style is { } style && IsCurrent(style))
+        {
+            return style;
+        }
+
+        ReactivePlotSeriesStyle created = new()
+        {
+            Color = Color,
+            LineWidth = (float)LineWidth,
+            MarkerSize = (float)MarkerSize,
+            LineMode = GetShownLineMode(),
+            BaselineMode = BaselineMode,
+            Baseline = Baseline,
+            ShowInLegend = ShowInLegend,
+        };
+        _style = created;
+        return created;
+    }
 
     /// <summary>Initializes settings from a source's first update. A source cannot be asked to correct itself, so
     /// color text that is not a color becomes gray, and a size or baseline that cannot be drawn keeps the current value,
@@ -271,4 +284,20 @@ public sealed class ReactivePlotSeriesSettings : ReactiveObject, IRxObject, ISer
     /// <exception cref="ArgumentOutOfRangeException">The size is negative or not finite.</exception>
     private static double RequireSize(double value) =>
         ChartInputValidation.IsSize(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), "Enter a finite non-negative size.");
+
+    /// <summary>Gets the line mode to draw with.</summary>
+    /// <returns>The chosen mode, or the hidden mode when the series is not visible.</returns>
+    private PlotLineMode GetShownLineMode() => IsVisible ? LineMode : PlotLineMode.Hidden;
+
+    /// <summary>Tells whether a style still holds the current settings.</summary>
+    /// <param name="style">The style.</param>
+    /// <returns><see langword="true"/> when a new style would be equal to it.</returns>
+    private bool IsCurrent(ReactivePlotSeriesStyle style) =>
+        style.LineWidth.CompareTo((float)LineWidth) == 0
+        && style.MarkerSize.CompareTo((float)MarkerSize) == 0
+        && style.LineMode == GetShownLineMode()
+        && style.BaselineMode == BaselineMode
+        && style.Baseline.CompareTo(Baseline) == 0
+        && style.ShowInLegend == ShowInLegend
+        && string.Equals(style.Color, Color, StringComparison.Ordinal);
 }

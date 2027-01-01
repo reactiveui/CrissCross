@@ -37,11 +37,8 @@ public class SegmentedTree<T>
     private static readonly Func<T, T, bool> _greaterThanExp = static (left, right) =>
         Comparer<T>.Default.Compare(left, right) > 0;
 
-    /// <summary>Source values indexed by callers of this segment tree.</summary>
-    private T[] _sourceArray = [];
-
-    /// <summary>Minimum values stored at each segment-tree node.</summary>
-    private SegmentedTreeNodes<T> _nodes = SegmentedTreeNodes<T>.Empty;
+    /// <summary>The values that change while the object is in use.</summary>
+    private SegmentedTreeState _state = new() { SourceArray = [], Nodes = SegmentedTreeNodes<T>.Empty };
 
     /// <summary>Initializes a new instance of the <see cref="SegmentedTree{T}"/> class. The source array starts empty, so set it before you query the tree.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><typeparamref name="T"/> cannot be converted to a <see cref="double"/>.</exception>
@@ -70,7 +67,7 @@ public class SegmentedTree<T>
     public bool TreesReady { get; set; }
 
     /// <summary>Gets the values the trees summarize. Change the whole set with <see cref="SetSourceArray"/>.</summary>
-    public IReadOnlyList<T> SourceArray => _sourceArray;
+    public IReadOnlyList<T> SourceArray => _state.SourceArray;
 
     /// <summary>Summarizes another array. The array is used as it is.</summary>
     /// <param name="values">The values.</param>
@@ -78,7 +75,7 @@ public class SegmentedTree<T>
     public void SetSourceArray(T[] values)
     {
         ArgumentExceptionHelper.ThrowIfNull(values);
-        _sourceArray = values;
+        _state = _state with { SourceArray = values };
         UpdateTrees();
     }
 
@@ -91,7 +88,7 @@ public class SegmentedTree<T>
     {
         ArgumentExceptionHelper.ThrowIfNull(data);
         TreesReady = false;
-        _sourceArray = data;
+        _state = _state with { SourceArray = data };
         await Task.Run(UpdateTrees);
     }
 
@@ -101,29 +98,29 @@ public class SegmentedTree<T>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is outside the source array.</exception>
     public void UpdateElement(int index, T newValue)
     {
-        if ((uint)index >= (uint)_sourceArray.Length)
+        if ((uint)index >= (uint)_state.SourceArray.Length)
         {
             throw new ArgumentOutOfRangeException(nameof(index));
         }
 
-        _sourceArray[index] = newValue;
-        var nodes = _nodes;
+        _state.SourceArray[index] = newValue;
+        var nodes = _state.Nodes;
         var nodeIndex = (nodes.Size / TreeBranchingFactor) + (index / TreeBranchingFactor);
 
-        if (index == _sourceArray.Length - 1 && index % TreeBranchingFactor == 0)
+        if (index == _state.SourceArray.Length - 1 && index % TreeBranchingFactor == 0)
         {
-            nodes.Minimums[nodeIndex] = _sourceArray[index];
-            nodes.Maximums[nodeIndex] = _sourceArray[index];
+            nodes.Minimums[nodeIndex] = _state.SourceArray[index];
+            nodes.Maximums[nodeIndex] = _state.SourceArray[index];
         }
         else if (index % TreeBranchingFactor == 0)
         {
-            nodes.Minimums[nodeIndex] = _minExp(_sourceArray[index], _sourceArray[index + 1]);
-            nodes.Maximums[nodeIndex] = _maxExp(_sourceArray[index], _sourceArray[index + 1]);
+            nodes.Minimums[nodeIndex] = _minExp(_state.SourceArray[index], _state.SourceArray[index + 1]);
+            nodes.Maximums[nodeIndex] = _maxExp(_state.SourceArray[index], _state.SourceArray[index + 1]);
         }
         else
         {
-            nodes.Minimums[nodeIndex] = _minExp(_sourceArray[index], _sourceArray[index - 1]);
-            nodes.Maximums[nodeIndex] = _maxExp(_sourceArray[index], _sourceArray[index - 1]);
+            nodes.Minimums[nodeIndex] = _minExp(_state.SourceArray[index], _state.SourceArray[index - 1]);
+            nodes.Maximums[nodeIndex] = _maxExp(_state.SourceArray[index], _state.SourceArray[index - 1]);
         }
 
         UpdateAncestors(nodeIndex / TreeBranchingFactor, updateMinimum: true);
@@ -155,25 +152,22 @@ public class SegmentedTree<T>
             return;
         }
 
-        for (int i = from; i < to; i++)
-        {
-            _sourceArray[i] = newData[i - from + fromData];
-        }
+        Array.Copy(newData, fromData, _state.SourceArray, from, to - from);
 
-        var nodes = _nodes;
+        var nodes = _state.Nodes;
         var size = nodes.Size;
         for (int i = (size / TreeBranchingFactor) + (from / TreeBranchingFactor); i < (size / TreeBranchingFactor) + (to / TreeBranchingFactor); i++)
         {
-            nodes.Minimums[i] = _minExp(_sourceArray[(i * TreeBranchingFactor) - size], _sourceArray[(i * TreeBranchingFactor) + 1 - size]);
-            nodes.Maximums[i] = _maxExp(_sourceArray[(i * TreeBranchingFactor) - size], _sourceArray[(i * TreeBranchingFactor) + 1 - size]);
+            nodes.Minimums[i] = _minExp(_state.SourceArray[(i * TreeBranchingFactor) - size], _state.SourceArray[(i * TreeBranchingFactor) + 1 - size]);
+            nodes.Maximums[i] = _maxExp(_state.SourceArray[(i * TreeBranchingFactor) - size], _state.SourceArray[(i * TreeBranchingFactor) + 1 - size]);
         }
 
         if (to % TreeBranchingFactor != 0)
         {
             // The last value of an odd-length array has no partner, so it is paired with itself.
-            var partner = _sourceArray[to == _sourceArray.Length ? to - 1 : to];
-            nodes.Minimums[(size / TreeBranchingFactor) + (to / TreeBranchingFactor)] = _minExp(_sourceArray[to - 1], partner);
-            nodes.Maximums[(size / TreeBranchingFactor) + (to / TreeBranchingFactor)] = _maxExp(_sourceArray[to - 1], partner);
+            var partner = _state.SourceArray[to == _state.SourceArray.Length ? to - 1 : to];
+            nodes.Minimums[(size / TreeBranchingFactor) + (to / TreeBranchingFactor)] = _minExp(_state.SourceArray[to - 1], partner);
+            nodes.Maximums[(size / TreeBranchingFactor) + (to / TreeBranchingFactor)] = _maxExp(_state.SourceArray[to - 1], partner);
         }
 
         var firstAncestor = ((size / TreeBranchingFactor) + (from / TreeBranchingFactor)) / TreeBranchingFactor;
@@ -210,7 +204,7 @@ public class SegmentedTree<T>
     public void UpdateTrees()
     {
         TreesReady = false;
-        var sourceArray = _sourceArray;
+        var sourceArray = _state.SourceArray;
 
         SegmentedTreeCapacity.Validate(sourceArray.Length);
 
@@ -240,11 +234,9 @@ public class SegmentedTree<T>
         }
 
         var paddingValue = sourceArray[^1];
-        for (int i = leafStart + ((sourceArray.Length + 1) / TreeBranchingFactor); i < treeSize; i++)
-        {
-            treeMin[i] = paddingValue;
-            treeMax[i] = paddingValue;
-        }
+        var padded = leafStart + ((sourceArray.Length + 1) / TreeBranchingFactor);
+        treeMin.AsSpan(padded).Fill(paddingValue);
+        treeMax.AsSpan(padded).Fill(paddingValue);
 
         for (int i = leafStart - 1; i > 0; i--)
         {
@@ -252,7 +244,7 @@ public class SegmentedTree<T>
             treeMax[i] = _maxExp(treeMax[TreeBranchingFactor * i], treeMax[(TreeBranchingFactor * i) + 1]);
         }
 
-        _nodes = new(treeMin, treeMax, treeSize);
+        _state = _state with { Nodes = new(treeMin, treeMax, treeSize) };
         TreesReady = true;
     }
 
@@ -273,26 +265,54 @@ public class SegmentedTree<T>
         MinMaxTreeRangeQuery(l, r, out lowestValue, out highestValue);
     }
 
+    /// <summary>Finds the lowest and highest values of a range of floating-point numbers, many at a time.</summary>
+    /// <param name="source">The source array.</param>
+    /// <param name="l">The first index in the range.</param>
+    /// <param name="r">The last index in the range.</param>
+    /// <param name="lowestValue">Receives the lowest value.</param>
+    /// <param name="highestValue">Receives the highest value.</param>
+    /// <returns>Whether it answered. Other types, an empty or outside range, and a range with NaN are left to the caller.</returns>
+    private static bool TryScanNumbers(T[] source, int l, int r, out double lowestValue, out double highestValue)
+    {
+        lowestValue = 0;
+        highestValue = 0;
+        if ((typeof(T) != typeof(double) && typeof(T) != typeof(float)) || l < 0 || l > r || r >= source.Length)
+        {
+            return false;
+        }
+
+        // A NaN makes both ends NaN here. The comparer of the caller counts NaN as the lowest number only, so the caller answers then.
+        var range = NumberRanges.Of(new ReadOnlySpan<T>(source, l, r - l + 1));
+        lowestValue = range.Min;
+        highestValue = range.Max;
+        return !double.IsNaN(range.Min);
+    }
+
     /// <summary>Finds the lowest and highest values by reading the source array directly.</summary>
     /// <param name="l">The first source index in the range. Its value is always included.</param>
-    /// <param name="r">The index where reading stops. This index is not read.</param>
+    /// <param name="r">The last source index in the range. This index is included.</param>
     /// <param name="lowestValue">Receives the minimum value converted to a double.</param>
     /// <param name="highestValue">Receives the maximum value converted to a double.</param>
     private void MinMaxSourceRangeQuery(int l, int r, out double lowestValue, out double highestValue)
     {
-        var lowestValueT = _sourceArray[l];
+        if (TryScanNumbers(_state.SourceArray, l, r, out lowestValue, out highestValue))
+        {
+            return;
+        }
+
+        var lowestValueT = _state.SourceArray[l];
         var highestValueT = lowestValueT;
 
         for (int i = l; i <= r; i++)
         {
-            if (_lessThanExp(_sourceArray[i], lowestValueT))
+            if (_lessThanExp(_state.SourceArray[i], lowestValueT))
             {
-                lowestValueT = _sourceArray[i];
+                lowestValueT = _state.SourceArray[i];
             }
 
-            if (_greaterThanExp(_sourceArray[i], highestValueT))
+            if (_greaterThanExp(_state.SourceArray[i], highestValueT))
             {
-                highestValueT = _sourceArray[i];
+                highestValueT = _state.SourceArray[i];
             }
         }
 
@@ -309,27 +329,22 @@ public class SegmentedTree<T>
     {
         if (l == r)
         {
-            lowestValue = NumericConversion.GenericToDouble(ref _sourceArray[l]);
+            lowestValue = NumericConversion.GenericToDouble(ref _state.SourceArray[l]);
             highestValue = lowestValue;
             return;
         }
 
-        var lowestValueT = _sourceArray[l];
+        var lowestValueT = _state.SourceArray[l];
         var highestValueT = lowestValueT;
 
-        if ((l & 1) == 1)
-        {
-            lowestValueT = _minExp(lowestValueT, _sourceArray[l]);
-            highestValueT = _maxExp(highestValueT, _sourceArray[l]);
-        }
-
+        // The value at an odd first index starts both ends, so only an even last index is left to add.
         if ((r & 1) != 1)
         {
-            lowestValueT = _minExp(lowestValueT, _sourceArray[r]);
-            highestValueT = _maxExp(highestValueT, _sourceArray[r]);
+            lowestValueT = _minExp(lowestValueT, _state.SourceArray[r]);
+            highestValueT = _maxExp(highestValueT, _state.SourceArray[r]);
         }
 
-        var nodes = _nodes;
+        var nodes = _state.Nodes;
         l = (l + nodes.Size + 1) / TreeBranchingFactor;
         r = (r + nodes.Size - 1) / TreeBranchingFactor;
 
@@ -360,7 +375,7 @@ public class SegmentedTree<T>
     /// <param name="updateMinimum"><see langword="true"/> to update minimum nodes; otherwise update maximum nodes.</param>
     private void UpdateAncestors(int nodeIndex, bool updateMinimum)
     {
-        var tree = updateMinimum ? _nodes.Minimums : _nodes.Maximums;
+        var tree = updateMinimum ? _state.Nodes.Minimums : _state.Nodes.Maximums;
         var combine = updateMinimum ? _minExp : _maxExp;
 
         for (int i = nodeIndex; i > 0; i /= TreeBranchingFactor)
@@ -403,10 +418,20 @@ public class SegmentedTree<T>
     /// <param name="nodeIndex">The node to recalculate from its children.</param>
     private void RecalculateNode(int nodeIndex)
     {
-        var nodes = _nodes;
+        var nodes = _state.Nodes;
         var minimums = nodes.Minimums;
         var maximums = nodes.Maximums;
         minimums[nodeIndex] = _minExp(minimums[nodeIndex * TreeBranchingFactor], minimums[(nodeIndex * TreeBranchingFactor) + 1]);
         maximums[nodeIndex] = _maxExp(maximums[nodeIndex * TreeBranchingFactor], maximums[(nodeIndex * TreeBranchingFactor) + 1]);
+    }
+
+    /// <summary>The values that change while the object is in use.</summary>
+    private readonly record struct SegmentedTreeState
+    {
+        /// <summary>Gets the source values indexed by callers of this segment tree.</summary>
+        public T[] SourceArray { get; init; }
+
+        /// <summary>Gets the lowest and highest values stored at each node of the tree.</summary>
+        public SegmentedTreeNodes<T> Nodes { get; init; }
     }
 }

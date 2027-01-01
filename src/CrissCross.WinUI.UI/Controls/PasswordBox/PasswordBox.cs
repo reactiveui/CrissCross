@@ -4,6 +4,7 @@
 
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using ReactiveUI;
@@ -166,7 +167,7 @@ public partial class PasswordBox : Control, IIconControl
     public bool IsPasswordRevealed
     {
         get => (bool)GetValue(IsPasswordRevealedProperty);
-        protected set => SetValue(IsPasswordRevealedProperty, value);
+        protected set => SetValue(IsPasswordRevealedProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets the text on the screen: the password while it is revealed, and otherwise one mask character for each character of the password.</summary>
@@ -208,28 +209,28 @@ public partial class PasswordBox : Control, IIconControl
     public bool PlaceholderEnabled
     {
         get => (bool)GetValue(PlaceholderEnabledProperty);
-        set => SetValue(PlaceholderEnabledProperty, value);
+        set => SetValue(PlaceholderEnabledProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets a value indicating whether the placeholder text shows now.</summary>
     public bool CurrentPlaceholderEnabled
     {
         get => (bool)GetValue(CurrentPlaceholderEnabledProperty);
-        protected set => SetValue(CurrentPlaceholderEnabledProperty, value);
+        protected set => SetValue(CurrentPlaceholderEnabledProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether to enable the clear button.</summary>
     public bool ClearButtonEnabled
     {
         get => (bool)GetValue(ClearButtonEnabledProperty);
-        set => SetValue(ClearButtonEnabledProperty, value);
+        set => SetValue(ClearButtonEnabledProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets a value indicating whether the clear button shows. It shows while the box has focus and a password.</summary>
     public bool ShowClearButton
     {
         get => (bool)GetValue(ShowClearButtonProperty);
-        protected set => SetValue(ShowClearButtonProperty, value);
+        protected set => SetValue(ShowClearButtonProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets the command triggered when clicking the button.</summary>

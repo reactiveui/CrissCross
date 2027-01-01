@@ -45,10 +45,10 @@ public sealed partial class AppBarInputPropertyTests
     [Arguments(null, "")]
     public async Task AppBarInput_AppliesWhatWasAsked(bool? asked, string expected)
     {
-        var calls = string.Empty;
-        AppBarInput.Apply(asked, () => calls += "show", () => calls += "hide");
+        var calls = new System.Text.StringBuilder();
+        AppBarInput.Apply(asked, calls, static log => log.Append("show"), static log => log.Append("hide"));
 
-        await Assert.That(calls).IsEqualTo(expected);
+        await Assert.That(calls.ToString()).IsEqualTo(expected);
     }
 
     /// <summary>Either Windows key counts as held.</summary>

@@ -21,6 +21,9 @@ public sealed partial class LzwDecompressStreamPropertyTests
     /// <summary>The largest starting code size.</summary>
     private const int LargestCodeSize = 11;
 
+    /// <summary>The bits of a byte.</summary>
+    private const int Byte = 8;
+
     /// <summary>More additions than the table holds.</summary>
     private const int MostAdditions = 4200;
 
@@ -33,6 +36,9 @@ public sealed partial class LzwDecompressStreamPropertyTests
     /// <summary>The number of generated cases.</summary>
     private const int Cases = 50;
 
+    /// <summary>The most bytes a code is read with room for.</summary>
+    private const int MostRoom = 40;
+
     /// <summary>Verifies each addition takes the next code until the table is full, widening as codes stop fitting.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
@@ -41,17 +47,18 @@ public sealed partial class LzwDecompressStreamPropertyTests
         Gen.Select(Gen.Int[1, LargestCodeSize], Gen.Int[0, MostAdditions], Drawn.Of).Sample(
             static (size, additions) =>
             {
-                var table = LzwDecompressStream.CodeTable.CreateEntries(size);
+                var table = new LzwEntry[TableSize];
+                LzwDecompressStream.CodeTable.Fill(table, size);
                 var state = LzwDecompressStream.CodeTable.Reset(size);
                 var count = (1 << size) + 1 + 1;
                 var width = size + 1;
                 for (var i = 0; i < additions; i++)
                 {
-                    var sequence = new LzwDecompressStream.Sequence([(byte)i], false, false);
-                    state = LzwDecompressStream.CodeTable.Add(table, state, sequence);
+                    var previous = i % (1 << size);
+                    state = LzwDecompressStream.CodeTable.Add(table, state, previous, (byte)i);
                     if (count < TableSize)
                     {
-                        if (table[count] != sequence)
+                        if (table[count] != new LzwEntry((ushort)previous, 1 + 1, (byte)previous, (byte)i))
                         {
                             return false;
                         }
@@ -76,31 +83,79 @@ public sealed partial class LzwDecompressStreamPropertyTests
         await Task.CompletedTask;
     }
 
-    /// <summary>Verifies a new table holds each value and the two control codes.</summary>
+    /// <summary>Verifies a filled table holds each value, and leaves the control codes and the codes after them alone.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
-    public async Task CreateEntries_HoldsEachValueAndTheControlCodes()
+    public async Task Fill_HoldsEachValue()
     {
         Gen.Int[1, LargestCodeSize].Sample(
             static size =>
             {
-                var table = LzwDecompressStream.CodeTable.CreateEntries(size);
+                var table = new LzwEntry[TableSize];
+                LzwDecompressStream.CodeTable.Fill(table, size);
                 var values = 1 << size;
-                for (var i = 0; i < values; i++)
+                for (var i = 0; i < TableSize; i++)
                 {
-                    if (table[i].Bytes is not [var value] || value != (byte)i)
+                    if (table[i] != (i < values ? new LzwEntry(0, 1, (byte)i, (byte)i) : default))
                     {
                         return false;
                     }
                 }
 
-                return table.Length == TableSize
-                    && table[values] == LzwDecompressStream.Sequence.ClearCode
-                    && table[values + 1] == LzwDecompressStream.Sequence.StopCode
-                    && LzwDecompressStream.CodeTable.Reset(size) == new CodeTableState(values + 1 + 1, size + 1);
+                return LzwDecompressStream.CodeTable.Reset(size) == new CodeTableState(values + 1 + 1, size + 1);
             },
             iter: Cases);
 
         await Task.CompletedTask;
+    }
+
+    /// <summary>Verifies any part of a code's bytes is copied, whatever codes it was built from.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Copy_GivesThePartThatFits()
+    {
+        Gen.Select(Gen.Byte.Array[1, MostRoom], Gen.Int[0, MostRoom], Gen.Int[0, MostRoom], Drawn.Of).Sample(static input =>
+        {
+            var (bytes, start, room) = input;
+            var table = new LzwEntry[TableSize];
+            LzwDecompressStream.CodeTable.Fill(table, Byte);
+            var state = LzwDecompressStream.CodeTable.Reset(Byte);
+            var code = (int)bytes[0];
+            for (var i = 1; i < bytes.Length; i++)
+            {
+                var added = state.Count;
+                state = LzwDecompressStream.CodeTable.Add(table, state, code, bytes[i]);
+                code = added;
+            }
+
+            var skipped = start % bytes.Length;
+            var output = new byte[room];
+            var copied = LzwDecompressStream.CodeTable.Copy(table, code, skipped, output);
+            return copied == Math.Min(room, bytes.Length - skipped)
+                && output.AsSpan(0, copied).SequenceEqual(bytes.AsSpan(skipped, copied))
+                && output.AsSpan(copied).IndexOfAnyExcept((byte)0) < 0;
+        });
+
+        await Task.CompletedTask;
+    }
+
+    /// <summary>Verifies the copy ends with nothing copied when there is no room, or no byte is left to copy.</summary>
+    /// <param name="skipped">The number of bytes to leave out at the start.</param>
+    /// <param name="room">The number of bytes there is room for.</param>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [Arguments(0, 0)]
+    [Arguments(1, 0)]
+    [Arguments(2, 1)]
+    public async Task Copy_WithNothingToGive_CopiesNothing(int skipped, int room)
+    {
+        var table = new LzwEntry[TableSize];
+        LzwDecompressStream.CodeTable.Fill(table, Byte);
+        var state = LzwDecompressStream.CodeTable.Reset(Byte);
+        _ = LzwDecompressStream.CodeTable.Add(table, state, 1, 1);
+
+        var copied = LzwDecompressStream.CodeTable.Copy(table, state.Count, skipped, new byte[room]);
+
+        await Assert.That(copied).IsEqualTo(0);
     }
 }

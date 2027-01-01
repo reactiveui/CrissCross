@@ -5,6 +5,7 @@
 using System;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Threading;
 using BenchmarkDotNet.Attributes;
 
 namespace CrissCross.WPF.Benchmarks;
@@ -80,8 +81,11 @@ public class NavigationHostLifetimeBenchmark : IDisposable
         {
             for (var index = 0; index < Repeats; index++)
             {
-                using var host = new WindowHost<Window>("benchmark-window", new Window());
+                using var host = new WindowHost<Window>("BenchmarkWindow", new Window());
                 host.Close();
+
+                // WPF gives the native window class back in a queued callback. Without a turn of the queue, Windows runs out of them.
+                Dispatcher.CurrentDispatcher.Invoke(static () => { }, DispatcherPriority.Background);
             }
 
             return Repeats;

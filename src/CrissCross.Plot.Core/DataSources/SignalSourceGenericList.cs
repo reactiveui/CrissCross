@@ -39,18 +39,6 @@ public partial class SignalSourceGenericList<T>(IReadOnlyList<T> ys, double peri
     public CoordinateRange GetLimitsY() => GetLimits().Rect.YRange;
 
     /// <inheritdoc/>
-    public virtual SignalRangeY GetLimitsY(int firstIndex, int lastIndex)
-    {
-        var min = double.PositiveInfinity;
-        var max = double.NegativeInfinity;
-
-        for (var i = firstIndex; i <= lastIndex; i++)
-        {
-            var value = NumericConversion.GenericToDouble(_ys, i);
-            min = Math.Min(min, value);
-            max = Math.Max(max, value);
-        }
-
-        return new(min, max);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public virtual SignalRangeY GetLimitsY(int firstIndex, int lastIndex) => NumberRanges.Of(_ys, firstIndex, lastIndex);
 }

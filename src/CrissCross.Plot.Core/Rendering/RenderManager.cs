@@ -88,8 +88,12 @@ public class RenderManager(Plot plot)
         const int maxRenderCount = 5;
         for (int i = 0; i < maxRenderCount; i++)
         {
+            using var before = HeldAxisRanges.Of(Plot.Axes);
             RenderOnce(canvas, rect);
-            if (!LastRender.AxisLimitsChanged)
+
+            // Another pass is for axes that moved while this one was drawn, and for rules, which look at what was drawn last.
+            // Axes that were moved beforehand and kept still would only give the same picture again.
+            if (!LastRender.AxisLimitsChanged || (Plot.Axes.Rules.Count == 0 && HeldAxisRanges.AreCurrent(in before, Plot.Axes)))
             {
                 return;
             }
@@ -130,14 +134,13 @@ public class RenderManager(Plot plot)
 
         using RenderPack rp = new(Plot, rect, canvas);
 
-        Stopwatch sw = new();
         foreach (var action in RenderActions)
         {
-            sw.Restart();
+            var started = Stopwatch.GetTimestamp();
             rp.CanvasState.Save();
             action.Render(rp);
             rp.CanvasState.RestoreAll();
-            actionTimes[timed] = new(string.Concat((object)action), sw.Elapsed);
+            actionTimes[timed] = new(string.Concat((object)action), ElapsedTime.Since(started));
             timed++;
         }
 

@@ -106,7 +106,7 @@ public partial class DataPager
     public bool SortDescending
     {
         get => (bool)GetValue(SortDescendingProperty);
-        set => SetValue(SortDescendingProperty, value);
+        set => SetValue(SortDescendingProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the search/filter state snapshot included with emitted page requests.</summary>

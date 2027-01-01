@@ -31,9 +31,13 @@ internal static class PickerColorCopy
     /// <param name="target">The picker color to change.</param>
     internal static void Copy(Color color, NotifyableColor target)
     {
-        target.A = color.A;
-        target.RGB_R = color.R;
-        target.RGB_G = color.G;
-        target.RGB_B = color.B;
+        // The components are more exact than the color, so a color that they already describe must not replace them.
+        if (ToColor(target) == color)
+        {
+            return;
+        }
+
+        // Every write refreshes all the parts of a picker.
+        target.SetArgb(color.A, color.R, color.G, color.B);
     }
 }

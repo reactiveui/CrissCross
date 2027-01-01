@@ -442,11 +442,7 @@ public static class TechnicalIndicators
     private static double[] CreateMissingValues(int count)
     {
         var values = new double[count];
-        for (var i = 0; i < values.Length; i++)
-        {
-            values[i] = double.NaN;
-        }
-
+        values.AsSpan().Fill(double.NaN);
         return values;
     }
 

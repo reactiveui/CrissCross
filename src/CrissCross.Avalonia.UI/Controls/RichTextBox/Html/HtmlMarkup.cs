@@ -53,6 +53,16 @@ internal static class HtmlMarkup
         return char.IsAsciiLetter(next) || next is '!' or '?' || (next == '/' && index + "</".Length < source.Length);
     }
 
+    /// <summary>Finds the next bracket that can start markup.</summary>
+    /// <param name="source">The source.</param>
+    /// <param name="start">The first position to look at, which can be the end of the source.</param>
+    /// <returns>The position, or the end of the source when there is none.</returns>
+    internal static int FindBracket(string source, int start)
+    {
+        var found = source.AsSpan(start).IndexOf('<');
+        return found < 0 ? source.Length : start + found;
+    }
+
     /// <summary>Gets the name of a tag.</summary>
     /// <param name="markup">The source from the start of the tag.</param>
     /// <returns>The name, without the slash of an end tag.</returns>

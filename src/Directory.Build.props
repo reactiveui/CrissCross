@@ -154,7 +154,12 @@
     <PackageReference Include="CsCheck"/>
     <PackageReference Include="Microsoft.NET.Test.Sdk"/>
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage"/>
+    <!-- Marks failed tests on a pull request. testconfig.json turns off what TUnit and the stalled test report already do. -->
+    <PackageReference Include="Microsoft.Testing.Extensions.GitHubActionsReport"/>
     <PackageReference Include="PublicApiGenerator"/>
+
+    <!-- Reports each test that runs for more than a minute. The option stalled-test-after changes the time. -->
+    <PackageReference Include="StalledTests.Mtp.Extensions"/>
 
     <None Include="$(MSBuildThisFileDirectory)testconfig.json">
       <Link>$(AssemblyName).testconfig.json</Link>

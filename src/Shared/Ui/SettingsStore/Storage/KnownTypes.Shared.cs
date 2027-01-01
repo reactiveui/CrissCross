@@ -23,18 +23,34 @@ namespace CrissCross.WPF.UI.Storage;
 /// <content>The members that the WPF and WinUI libraries share.</content>
 internal sealed partial class KnownTypes
 {
+    /// <summary>The parts of a type name that change between builds.</summary>
+    private static readonly string[] RemovedParts = [", Version=", ", Culture=", ", PublicKeyToken="];
+
+    /// <summary>The characters that end one of those parts.</summary>
+    private static readonly char[] PartEnds = [',', ']'];
+
     /// <summary>The allowed types by their name without versions.</summary>
     private readonly ConcurrentDictionary<string, Type> _types = new(StringComparer.Ordinal);
+
+    /// <summary>The shortened name of each type, so that a save does not shorten the same name again.</summary>
+    private readonly ConcurrentDictionary<Type, string> _names = new();
 
     /// <summary>Allows a type, and the value type inside it when it is nullable.</summary>
     /// <param name="type">The type.</param>
     internal void Add(Type type)
     {
         var stored = Nullable.GetUnderlyingType(type) ?? type;
-        if (stored.AssemblyQualifiedName is { } name)
+        if (!_names.TryGetValue(stored, out var name))
         {
-            _types[Normalize(name)] = stored;
+            if (stored.AssemblyQualifiedName is not { } qualified)
+            {
+                return;
+            }
+
+            name = _names.GetOrAdd(stored, Normalize(qualified));
         }
+
+        _types[name] = stored;
     }
 
     /// <summary>Finds the allowed type a saved name stands for.</summary>
@@ -51,14 +67,13 @@ internal sealed partial class KnownTypes
     /// <returns>The shortened name.</returns>
     private static string Normalize(string name)
     {
-        string[] removed = [", Version=", ", Culture=", ", PublicKeyToken="];
         var result = name.Replace(", System.Private.CoreLib", string.Empty).Replace(", mscorlib", string.Empty);
-        foreach (var part in removed)
+        foreach (var part in RemovedParts)
         {
             int start;
             while ((start = result.IndexOf(part, StringComparison.Ordinal)) >= 0)
             {
-                var end = result.IndexOfAny([',', ']'], start + part.Length);
+                var end = result.IndexOfAny(PartEnds, start + part.Length);
                 result = end < 0 ? result[..start] : result.Remove(start, end - start);
             }
         }

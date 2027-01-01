@@ -48,6 +48,19 @@ public sealed class HtmlDocumentParserPropertyTests
             return HtmlDocumentParser.Parse(written).DocumentElement is not null;
         })).ThrowsNothing();
 
+    /// <summary>Checks the content of a body is read as it is after a body tag, and that no element is said to come from a tag that is not there.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task ParseBodyContent_ReadsAsAfterABodyTag() =>
+        await Assert.That(static () => Gen.Select(Gen.OneOf(string.Empty, " ", "\uFEFF", "<!--a-->"), HtmlMarkupGenerators.Markup, string.Concat).Sample(static html =>
+        {
+            var expected = HtmlDocumentParser.Parse($"<body>{html}");
+            var actual = HtmlDocumentParser.ParseBodyContent(html);
+            var first = actual.Body?.FirstElementChild;
+            return HtmlTreeText.Write(actual) == HtmlTreeText.Write(expected)
+                && (first is null || first.SourceIndex < 0 || html[first.SourceIndex] == '<');
+        })).ThrowsNothing();
+
     /// <summary>Checks any markup is read the same way from a string as from a part of a longer piece of text.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

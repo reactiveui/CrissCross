@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WinUI.UI.Controls;
 #else
@@ -28,7 +30,7 @@ public partial class NavigationVMTop
     public bool IsExpanded
     {
         get => (bool)GetValue(IsExpandedProperty);
-        set => SetValue(IsExpandedProperty, value);
+        set => SetValue(IsExpandedProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the text that an item name must contain to be shown.</summary>

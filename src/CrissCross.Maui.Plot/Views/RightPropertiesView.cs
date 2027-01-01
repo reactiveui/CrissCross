@@ -29,14 +29,8 @@ public sealed class RightPropertiesView : ContentView, IDisposable
     /// <summary>Stores the save action.</summary>
     private readonly Button _save = new() { Text = "Save appearance" };
 
-    /// <summary>Stores the observed model.</summary>
-    private RightPropertiesViewModel? _observedModel;
-
-    /// <summary>Prevents synchronization loops.</summary>
-    private bool _updatingEditors;
-
-    /// <summary>Set from a change in an editor until the dispatcher has finished with it.</summary>
-    private bool _editing;
+    /// <summary>The values that change while the object is in use.</summary>
+    private RightPropertiesViewState _state;
 
     /// <summary>Initializes a new instance of the <see cref="RightPropertiesView"/> class.</summary>
     public RightPropertiesView()
@@ -113,8 +107,8 @@ public sealed class RightPropertiesView : ContentView, IDisposable
     private void ObserveModel()
     {
         StopObserving();
-        _observedModel = ViewModel;
-        if (_observedModel is not { } model)
+        _state = _state with { ObservedModel = ViewModel };
+        if (_state.ObservedModel is not { } model)
         {
             return;
         }
@@ -130,7 +124,7 @@ public sealed class RightPropertiesView : ContentView, IDisposable
     /// <summary>Releases model and collection observations.</summary>
     private void StopObserving()
     {
-        if (_observedModel is not { } model)
+        if (_state.ObservedModel is not { } model)
         {
             return;
         }
@@ -138,18 +132,18 @@ public sealed class RightPropertiesView : ContentView, IDisposable
         model.PropertyChanged -= ModelChanged;
         ((INotifyCollectionChanged)model.LineColors).CollectionChanged -= ChoicesChanged;
         ((INotifyCollectionChanged)model.Visibilities).CollectionChanged -= ChoicesChanged;
-        _observedModel = null;
+        _state = _state with { ObservedModel = null };
     }
 
     /// <summary>Copies model values into native editors.</summary>
     private void UpdateEditors()
     {
-        if (_observedModel is not { } model)
+        if (_state.ObservedModel is not { } model)
         {
             return;
         }
 
-        _updatingEditors = true;
+        _state = _state with { UpdatingEditors = true };
         try
         {
             if (ColorsComboBox.ItemsSource is not string[] colors || !colors.SequenceEqual(model.LineColors))
@@ -169,7 +163,7 @@ public sealed class RightPropertiesView : ContentView, IDisposable
         }
         finally
         {
-            _updatingEditors = false;
+            _state = _state with { UpdatingEditors = false };
         }
     }
 
@@ -178,7 +172,7 @@ public sealed class RightPropertiesView : ContentView, IDisposable
     /// returns. The value then looks like a new choice, and the editor and the view model can swap two values forever.</summary>
     private void RefreshEditors()
     {
-        if (_editing || _updatingEditors || Dispatcher.IsDispatchRequired)
+        if (_state.Editing || _state.UpdatingEditors || Dispatcher.IsDispatchRequired)
         {
             _ = Dispatcher.Dispatch(UpdateEditors);
             return;
@@ -191,20 +185,20 @@ public sealed class RightPropertiesView : ContentView, IDisposable
     /// handlers that the app adds to an editor, which run after this view's handler.</summary>
     private void HoldRefreshes()
     {
-        _editing = true;
+        _state = _state with { Editing = true };
         _ = Dispatcher.Dispatch(EndEdit);
     }
 
     /// <summary>Allows refreshes to run at once again.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void EndEdit() => _editing = false;
+    private void EndEdit() => _state = _state with { Editing = false };
 
     /// <summary>Applies edited text.</summary>
     /// <param name="sender">The entry.</param>
     /// <param name="args">The new text.</param>
     private void EditorChanged(object? sender, TextChangedEventArgs args)
     {
-        if (_updatingEditors || ViewModel is not { } model)
+        if (_state.UpdatingEditors || ViewModel is not { } model)
         {
             return;
         }
@@ -226,7 +220,7 @@ public sealed class RightPropertiesView : ContentView, IDisposable
     /// <param name="args">The selection event.</param>
     private void SelectionChanged(object? sender, EventArgs args)
     {
-        if (_updatingEditors || ViewModel is not { } model)
+        if (_state.UpdatingEditors || ViewModel is not { } model)
         {
             return;
         }
@@ -253,4 +247,17 @@ public sealed class RightPropertiesView : ContentView, IDisposable
     /// <param name="args">The collection event.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void ChoicesChanged(object? sender, NotifyCollectionChangedEventArgs args) => RefreshEditors();
+
+    /// <summary>The values that change while the object is in use.</summary>
+    private readonly record struct RightPropertiesViewState
+    {
+        /// <summary>Gets stores the observed model.</summary>
+        public RightPropertiesViewModel? ObservedModel { get; init; }
+
+        /// <summary>Gets prevents synchronization loops.</summary>
+        public bool UpdatingEditors { get; init; }
+
+        /// <summary>Gets set from a change in an editor until the dispatcher has finished with it.</summary>
+        public bool Editing { get; init; }
+    }
 }

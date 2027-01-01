@@ -120,6 +120,17 @@ public sealed partial class JsonFileStorePropertyTests
         await Assert.That(static () => new JsonFileStore("folder").AllowType(null!)).Throws<ArgumentNullException>();
     }
 
+    /// <summary>Verifies a generic type without its arguments, which has no name a file could hold, is passed over.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task AllowType_WithoutAFullName_IsPassedOver()
+    {
+        var open = typeof(System.Collections.ObjectModel.ObservableCollection<>).BaseType!;
+
+        await Assert.That(open.AssemblyQualifiedName).IsNull();
+        await Assert.That(() => new JsonFileStore("folder").AllowType(open)).ThrowsNothing();
+    }
+
     /// <summary>Verifies the store lists and removes the saved objects, even before its folder exists.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

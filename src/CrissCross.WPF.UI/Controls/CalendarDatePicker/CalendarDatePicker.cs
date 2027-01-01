@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
+using CrissCross.ControlRules;
 #if REACTIVELIST_REACTIVE
 using CrissCross.Reactive.WPF.UI.Converters;
 #else
@@ -62,7 +63,7 @@ public partial class CalendarDatePicker : System.Windows.Controls.Button, IStyle
 
         InitializePopup();
 
-        SetCurrentValue(IsCalendarOpenProperty, !IsCalendarOpen);
+        SetCurrentValue(IsCalendarOpenProperty, BooleanBoxes.Of(!IsCalendarOpen));
     }
 
     /// <summary>Moves keyboard focus to the popup's child when the sender is a popup with a child.</summary>
@@ -94,7 +95,7 @@ public partial class CalendarDatePicker : System.Windows.Controls.Button, IStyle
             return;
         }
 
-        SetCurrentValue(IsCalendarOpenProperty, false);
+        SetCurrentValue(IsCalendarOpenProperty, BooleanBoxes.Of(false));
     }
 
     /// <summary>Makes the metadata of <see cref="DateProperty"/>. On modern .NET a new date is also shown as a day.</summary>

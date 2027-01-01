@@ -114,13 +114,13 @@ public static class StandardAxisRules
         float tickLabelHeight = 0;
         foreach (var tick in axis.TickGenerator.Ticks)
         {
-            tickLabelHeight = Math.Max(tickLabelHeight, axis.TickLabelStyle.Measure(tick.Label, paint).Height);
+            tickLabelHeight = Math.Max(tickLabelHeight, axis.TickLabelStyle.MeasureHeight(tick.Label, paint));
         }
 
         var label = axis.LabelStyle;
         var labelHeight = string.IsNullOrEmpty(label.Text) && label.Image is null
             ? axis.EmptyLabelPadding.Vertical
-            : label.Measure(axis.LabelText, paint).Height
+            : label.MeasureHeight(axis.LabelText, paint)
                 + axis.PaddingBetweenTickAndAxisLabels.Vertical
                 + axis.PaddingOutsideAxisLabels.Vertical;
 
@@ -149,7 +149,7 @@ public static class StandardAxisRules
         var label = axis.LabelStyle;
         var labelWidth = string.IsNullOrEmpty(label.Text) && label.Image is null
             ? axis.EmptyLabelPadding.Horizontal
-            : label.Measure(axis.LabelText, paint).Height
+            : label.MeasureHeight(axis.LabelText, paint)
                 + axis.PaddingBetweenTickAndAxisLabels.Horizontal
                 + axis.PaddingOutsideAxisLabels.Horizontal;
 
@@ -167,7 +167,7 @@ public static class StandardAxisRules
         float width = 0;
         foreach (var tick in axis.TickGenerator.Ticks)
         {
-            width = Math.Max(width, axis.TickLabelStyle.Measure(tick.Label, paint).Width);
+            width = Math.Max(width, axis.TickLabelStyle.MeasureSize(tick.Label, paint).Width);
         }
 
         return width;

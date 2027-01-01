@@ -28,6 +28,15 @@ public sealed class ImageTests
         }
     }
 
+    /// <summary>Checks only a failed copy of pixels throws.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task RequireSuccess_ThrowsOnlyForAFailedCopy()
+    {
+        await Assert.That(static () => Image.RequireSuccess(true)).ThrowsNothing();
+        await Assert.That(static () => Image.RequireSuccess(false)).ThrowsExactly<InvalidOperationException>();
+    }
+
     /// <summary>Checks pictures are saved and scaled with the default quality.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

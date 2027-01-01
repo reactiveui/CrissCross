@@ -71,10 +71,7 @@ public static class Series
         var leading = preserveLength ? window - 1 : 0;
         var windowCount = values.Length - window + 1;
         var results = new double[leading + windowCount];
-        for (int i = 0; i < leading; i++)
-        {
-            results[i] = double.NaN;
-        }
+        results.AsSpan(0, leading).Fill(double.NaN);
 
         var windowValues = new double[window];
         for (int start = 0; start < windowCount; start++)

@@ -5,6 +5,7 @@
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Windows.Controls;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
@@ -61,7 +62,7 @@ public partial class SplitButton : System.Windows.Controls.Button, IStyledButton
     public bool IsDropDownOpen
     {
         get => (bool)GetValue(IsDropDownOpenProperty);
-        set => SetValue(IsDropDownOpenProperty, value);
+        set => SetValue(IsDropDownOpenProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the control responsible for toggling the drop-down button.</summary>
@@ -95,13 +96,13 @@ public partial class SplitButton : System.Windows.Controls.Button, IStyledButton
     /// <param name="sender">The sender.</param>
     /// <param name="e">The <see cref="RoutedEventArgs"/> instance containing the event data.</param>
     protected virtual void OnContextMenuClosed(object sender, RoutedEventArgs e) =>
-        SetCurrentValue(IsDropDownOpenProperty, false);
+        SetCurrentValue(IsDropDownOpenProperty, BooleanBoxes.Of(false));
 
     /// <summary>Marks the drop-down as open when the menu opens.</summary>
     /// <param name="sender">The sender.</param>
     /// <param name="e">The <see cref="RoutedEventArgs"/> instance containing the event data.</param>
     protected virtual void OnContextMenuOpened(object sender, RoutedEventArgs e) =>
-        SetCurrentValue(IsDropDownOpenProperty, true);
+        SetCurrentValue(IsDropDownOpenProperty, BooleanBoxes.Of(true));
 
     /// <summary>Lets subclasses respond to an open-state change. The base method takes no action.</summary>
     /// <param name="currentValue">The new open state.</param>
@@ -182,7 +183,7 @@ public partial class SplitButton : System.Windows.Controls.Button, IStyledButton
         menu.SetCurrentValue(
             ContextMenu.PlacementProperty,
             System.Windows.Controls.Primitives.PlacementMode.Bottom);
-        menu.SetCurrentValue(ContextMenu.IsOpenProperty, true);
+        menu.SetCurrentValue(ContextMenu.IsOpenProperty, BooleanBoxes.Of(true));
     }
 
     /// <summary>Releases the template click handler when the control unloads.</summary>

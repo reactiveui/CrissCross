@@ -40,17 +40,12 @@ public partial class LiveChart
     /// <summary>The subscriptions that last as long as the chart.</summary>
     private readonly CompositeDisposable _dd = [];
 
-    /// <summary>The connection to the reactive plot sources, while there is one.</summary>
-    private IReactivePlotConnection? _reactivePlotConnection;
-
-    /// <summary>The subscription that shows and hides the crosshairs.</summary>
-    private IDisposable? _crosshairDisposable;
-
-    /// <summary>Whether the plot follows its data and ignores pan and zoom.</summary>
-    private bool _locked;
-
     /// <summary>Gets or sets a value indicating whether the chart has yet to be set up.</summary>
-    public bool First { get; set; } = true;
+    public bool First
+    {
+        get => _state.First;
+        set => _state = _state with { First = value };
+    }
 
     /// <summary>Gives the chart its view model, locks the plot to its data and starts to follow the view model.</summary>
     /// <param name="viewModel">The view model, which already holds the plot control.</param>
@@ -82,7 +77,7 @@ public partial class LiveChart
     /// <param name="locked">Whether the plot follows its data and ignores pan and zoom.</param>
     private void SetPlotLocked(bool locked)
     {
-        if (_locked == locked)
+        if (_state.Locked == locked)
         {
             return;
         }
@@ -98,7 +93,7 @@ public partial class LiveChart
             plot.UserInputProcessor.Enable();
         }
 
-        _locked = locked;
+        _state = _state with { Locked = locked };
     }
 
     /// <summary>Sets whether the plot follows its data.</summary>

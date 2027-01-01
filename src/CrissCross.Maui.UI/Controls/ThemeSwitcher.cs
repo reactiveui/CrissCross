@@ -108,8 +108,10 @@ public class ThemeSwitcher : ContentView
     {
         _descriptionLabel.Text = state.DisplayText;
         _choicesPanel.Children.Clear();
-        foreach (var choice in state.AvailableChoices)
+        var availableChoices = state.AvailableChoices;
+        for (var index = 0; index < availableChoices.Count; index++)
         {
+            var choice = availableChoices[index];
             var button = new Button
             {
                 Text = GetChoiceText(choice),

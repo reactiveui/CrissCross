@@ -179,15 +179,15 @@ Microsoft.CodeAnalysis.Analyzers 5.9.0 | MIT
 Microsoft.CodeAnalysis.Common 5.0.0 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.CodeAnalysis.Common/5.0.0
-Microsoft.CodeAnalysis.Common 5.12.0 | MIT
+Microsoft.CodeAnalysis.Common 5.13.0 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.CodeAnalysis.Common/5.12.0
+  https://www.nuget.org/packages/Microsoft.CodeAnalysis.Common/5.13.0
 Microsoft.CodeAnalysis.CSharp 5.0.0 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.CodeAnalysis.CSharp/5.0.0
-Microsoft.CodeAnalysis.CSharp 5.12.0 | MIT
+Microsoft.CodeAnalysis.CSharp 5.13.0 | MIT
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.CodeAnalysis.CSharp/5.12.0
+  https://www.nuget.org/packages/Microsoft.CodeAnalysis.CSharp/5.13.0
 Microsoft.Extensions.Configuration.Abstractions 10.0.0 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Extensions.Configuration.Abstractions/10.0.0
@@ -458,9 +458,9 @@ Microsoft.Windows.SDK.BuildTools 10.0.26100.8249 | https://aka.ms/WinSDKLicenseU
 Microsoft.Windows.SDK.BuildTools 10.0.28000.2705 | https://aka.ms/WinSDKLicenseURL
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Windows.SDK.BuildTools/10.0.28000.2705
-Microsoft.Windows.SDK.BuildTools 10.0.28000.2957 | https://aka.ms/WinSDKLicenseURL
+Microsoft.Windows.SDK.BuildTools 10.0.28000.3231 | https://aka.ms/WinSDKLicenseURL
   © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Windows.SDK.BuildTools/10.0.28000.2957
+  https://www.nuget.org/packages/Microsoft.Windows.SDK.BuildTools/10.0.28000.3231
 Microsoft.WindowsAppSDK.AI 1.8.76 | Package file: license.txt
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.WindowsAppSDK.AI/1.8.76
@@ -612,33 +612,33 @@ ReactiveUI.Avalonia.Reactive 12.1.9 | MIT
 ReactiveUI.Avalonia 12.1.9 | MIT
   Copyright (c) 2019-2026 ReactiveUI and Avalonia Teams, and Contributors
   https://www.nuget.org/packages/ReactiveUI.Avalonia/12.1.9
-ReactiveUI.Binding.Avalonia.Reactive 12.2.0 | MIT
+ReactiveUI.Binding.Avalonia.Reactive 13.0.1 | MIT
   Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Binding.Avalonia.Reactive/12.2.0
-ReactiveUI.Binding.Avalonia 12.2.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.Binding.Avalonia.Reactive/13.0.1
+ReactiveUI.Binding.Avalonia 13.0.1 | MIT
   Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Binding.Avalonia/12.2.0
-ReactiveUI.Binding.Reactive 12.2.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.Binding.Avalonia/13.0.1
+ReactiveUI.Binding.Reactive 13.0.1 | MIT
   Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Binding.Reactive/12.2.0
-ReactiveUI.Binding.WinForms.Reactive 12.2.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.Binding.Reactive/13.0.1
+ReactiveUI.Binding.WinForms.Reactive 13.0.1 | MIT
   Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Binding.WinForms.Reactive/12.2.0
-ReactiveUI.Binding.WinForms 12.2.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.Binding.WinForms.Reactive/13.0.1
+ReactiveUI.Binding.WinForms 13.0.1 | MIT
   Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Binding.WinForms/12.2.0
-ReactiveUI.Binding.Wpf.Reactive 12.2.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.Binding.WinForms/13.0.1
+ReactiveUI.Binding.Wpf.Reactive 13.0.1 | MIT
   Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Binding.Wpf.Reactive/12.2.0
-ReactiveUI.Binding.Wpf 12.2.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.Binding.Wpf.Reactive/13.0.1
+ReactiveUI.Binding.Wpf 13.0.1 | MIT
   Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Binding.Wpf/12.2.0
-ReactiveUI.Binding 12.2.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.Binding.Wpf/13.0.1
+ReactiveUI.Binding 13.0.1 | MIT
   Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Binding/12.2.0
-ReactiveUI.Core 28.1.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.Binding/13.0.1
+ReactiveUI.Core 29.0.0 | MIT
   Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Core/28.1.0
+  https://www.nuget.org/packages/ReactiveUI.Core/29.0.0
 ReactiveUI.Disposables 11.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/ReactiveUI.Disposables/11.2.0
@@ -672,12 +672,12 @@ ReactiveUI.Hosting.Extensions.WinUI 8.0.0 | MIT
 ReactiveUI.Hosting.Extensions.Wpf 8.0.0 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/ReactiveUI.Hosting.Extensions.Wpf/8.0.0
-ReactiveUI.Primitives.Avalonia.Reactive 10.4.0 | MIT
+ReactiveUI.Primitives.Avalonia.Reactive 11.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Primitives.Avalonia.Reactive/10.4.0
-ReactiveUI.Primitives.Avalonia 10.4.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.Primitives.Avalonia.Reactive/11.2.0
+ReactiveUI.Primitives.Avalonia 11.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Primitives.Avalonia/10.4.0
+  https://www.nuget.org/packages/ReactiveUI.Primitives.Avalonia/11.2.0
 ReactiveUI.Primitives.Core 11.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/ReactiveUI.Primitives.Core/11.2.0
@@ -693,54 +693,54 @@ ReactiveUI.Primitives.ObservableEvents 11.2.0 | MIT
 ReactiveUI.Primitives.Reactive 11.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/ReactiveUI.Primitives.Reactive/11.2.0
-ReactiveUI.Primitives.WinForms.Reactive 10.4.0 | MIT
+ReactiveUI.Primitives.WinForms.Reactive 11.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Primitives.WinForms.Reactive/10.4.0
+  https://www.nuget.org/packages/ReactiveUI.Primitives.WinForms.Reactive/11.2.0
 ReactiveUI.Primitives.WinForms 11.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/ReactiveUI.Primitives.WinForms/11.2.0
-ReactiveUI.Primitives.WinUI.Reactive 10.4.0 | MIT
+ReactiveUI.Primitives.WinUI.Reactive 11.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Primitives.WinUI.Reactive/10.4.0
-ReactiveUI.Primitives.WinUI 10.4.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.Primitives.WinUI.Reactive/11.2.0
+ReactiveUI.Primitives.WinUI 11.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Primitives.WinUI/10.4.0
-ReactiveUI.Primitives.Wpf.Reactive 10.4.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.Primitives.WinUI/11.2.0
+ReactiveUI.Primitives.Wpf.Reactive 11.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Primitives.Wpf.Reactive/10.4.0
+  https://www.nuget.org/packages/ReactiveUI.Primitives.Wpf.Reactive/11.2.0
 ReactiveUI.Primitives.Wpf 11.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/ReactiveUI.Primitives.Wpf/11.2.0
 ReactiveUI.Primitives 11.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/ReactiveUI.Primitives/11.2.0
-ReactiveUI.Reactive 28.1.0 | MIT
+ReactiveUI.Reactive 29.0.0 | MIT
   Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Reactive/28.1.0
-ReactiveUI.SourceGenerators 7.2.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.Reactive/29.0.0
+ReactiveUI.SourceGenerators 8.0.1 | MIT
   Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveUI.SourceGenerators/7.2.0
-ReactiveUI.WinForms.Reactive 28.1.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.SourceGenerators/8.0.1
+ReactiveUI.WinForms.Reactive 29.0.0 | MIT
   Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/ReactiveUI.WinForms.Reactive/28.1.0
-ReactiveUI.WinForms 28.1.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.WinForms.Reactive/29.0.0
+ReactiveUI.WinForms 29.0.0 | MIT
   Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/ReactiveUI.WinForms/28.1.0
-ReactiveUI.WinUI.Reactive 28.1.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.WinForms/29.0.0
+ReactiveUI.WinUI.Reactive 29.0.0 | MIT
   Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/ReactiveUI.WinUI.Reactive/28.1.0
-ReactiveUI.WinUI 28.1.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.WinUI.Reactive/29.0.0
+ReactiveUI.WinUI 29.0.0 | MIT
   Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/ReactiveUI.WinUI/28.1.0
-ReactiveUI.WPF.Reactive 28.1.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.WinUI/29.0.0
+ReactiveUI.WPF.Reactive 29.0.0 | MIT
   Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/ReactiveUI.WPF.Reactive/28.1.0
-ReactiveUI.WPF 28.1.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.WPF.Reactive/29.0.0
+ReactiveUI.WPF 29.0.0 | MIT
   Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/ReactiveUI.WPF/28.1.0
-ReactiveUI 28.1.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.WPF/29.0.0
+ReactiveUI 29.0.0 | MIT
   Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/ReactiveUI/28.1.0
+  https://www.nuget.org/packages/ReactiveUI/29.0.0
 SecuritySharp.Analyzers 5.6.2 | MIT
   Copyright (c) Glenn Watson and Contributors
   https://www.nuget.org/packages/SecuritySharp.Analyzers/5.6.2
@@ -795,33 +795,21 @@ SkiaSharp.Views 4.159.0 | MIT
 SkiaSharp 4.159.0 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/SkiaSharp/4.159.0
-Splat.Builder 22.1.0 | MIT
-  Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/Splat.Builder/22.1.0
 Splat.Builder 23.1.0 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/Splat.Builder/23.1.0
-Splat.Core 22.1.0 | MIT
-  Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/Splat.Core/22.1.0
 Splat.Core 23.1.0 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/Splat.Core/23.1.0
 Splat.Drawing 22.1.0 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/Splat.Drawing/22.1.0
-Splat.Logging 22.1.0 | MIT
-  Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/Splat.Logging/22.1.0
 Splat.Logging 23.1.0 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/Splat.Logging/23.1.0
 Splat.Microsoft.Extensions.DependencyInjection 23.1.0 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/Splat.Microsoft.Extensions.DependencyInjection/23.1.0
-Splat 22.1.0 | MIT
-  Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/Splat/22.1.0
 Splat 23.1.0 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/Splat/23.1.0
@@ -831,9 +819,6 @@ StyleSharp.Analyzers 5.6.2 | MIT
 System.Buffers 4.6.1 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/System.Buffers/4.6.1
-System.Collections.Immutable 10.0.10 | MIT
-  © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/System.Collections.Immutable/10.0.10
 System.Collections.Immutable 11.0.1 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/System.Collections.Immutable/11.0.1
@@ -1446,9 +1431,6 @@ Microsoft.Extensions.Configuration.Abstractions 10.0.3 | MIT
 Microsoft.Extensions.DependencyInjection.Abstractions 10.0.3 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions/10.0.3
-Microsoft.Extensions.DependencyInjection.Abstractions 8.0.0 | MIT
-  © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions/8.0.0
 Microsoft.Extensions.DependencyModel 10.0.10 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Extensions.DependencyModel/10.0.10
@@ -1464,9 +1446,6 @@ Microsoft.Extensions.Hosting.Abstractions 10.0.3 | MIT
 Microsoft.Extensions.Logging.Abstractions 10.0.3 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Extensions.Logging.Abstractions/10.0.3
-Microsoft.Extensions.Logging.Abstractions 8.0.0 | MIT
-  © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Microsoft.Extensions.Logging.Abstractions/8.0.0
 Microsoft.Extensions.Options 10.0.3 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Extensions.Options/10.0.3
@@ -1494,6 +1473,9 @@ Microsoft.NET.Test.Sdk 18.13.0 | MIT
 Microsoft.Testing.Extensions.CodeCoverage 18.12.0 | Package file: License.txt
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Testing.Extensions.CodeCoverage/18.12.0
+Microsoft.Testing.Extensions.GitHubActionsReport 2.5.3 | MIT
+  © Microsoft Corporation. All rights reserved.
+  https://www.nuget.org/packages/Microsoft.Testing.Extensions.GitHubActionsReport/2.5.3
 Microsoft.Testing.Extensions.Telemetry 2.5.3 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Microsoft.Testing.Extensions.Telemetry/2.5.3
@@ -1526,24 +1508,18 @@ Pragmastat 14.0.1 | MIT
 PublicApiGenerator 11.5.4 | MIT
   Copyright Jake Ginnivan 2010-2025. All rights reserved.
   https://www.nuget.org/packages/PublicApiGenerator/11.5.4
-ReactiveUI.Binding.Avalonia 12.1.0 | MIT
-  Copyright (c) 2026 ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Binding.Avalonia/12.1.0
-ReactiveUI.Primitives.Avalonia 10.2.3 | MIT
-  Copyright (c) ReactiveUI Association Inc 2026
-  https://www.nuget.org/packages/ReactiveUI.Primitives.Avalonia/10.2.3
 SafeSign 1.0.0 | MIT
   Copyright (c) 2026 Glenn Watson and Contributors
   https://www.nuget.org/packages/SafeSign/1.0.0
+StalledTests.Mtp.Extensions 0.1.1 | MIT
+  Copyright (c) Glenn Watson and Contributors
+  https://www.nuget.org/packages/StalledTests.Mtp.Extensions/0.1.1
 System.ClientModel 1.10.0 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/System.ClientModel/1.10.0
 System.CodeDom 6.0.0 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/System.CodeDom/6.0.0
-System.CodeDom 9.0.5 | MIT
-  © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/System.CodeDom/9.0.5
 System.IO.Packaging 10.0.2 | MIT
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/System.IO.Packaging/10.0.2
@@ -1559,30 +1535,24 @@ System.Security.Cryptography.ProtectedData 4.5.0 | https://github.com/dotnet/cor
 Tmds.DBus.Protocol 0.94.1 | MIT
   Tom Deseyn
   https://www.nuget.org/packages/Tmds.DBus.Protocol/0.94.1
-TUnit.Assertions 1.95.10 | MIT
+TUnit.Assertions 1.96.0 | MIT
   Copyright (c) Tom Longhurst 2026
-  https://www.nuget.org/packages/TUnit.Assertions/1.95.10
-TUnit.Core 1.95.10 | MIT
+  https://www.nuget.org/packages/TUnit.Assertions/1.96.0
+TUnit.Core 1.96.0 | MIT
   Copyright (c) Tom Longhurst 2026
-  https://www.nuget.org/packages/TUnit.Core/1.95.10
-TUnit.Engine 1.95.10 | MIT
+  https://www.nuget.org/packages/TUnit.Core/1.96.0
+TUnit.Engine 1.96.0 | MIT
   Copyright (c) Tom Longhurst 2026
-  https://www.nuget.org/packages/TUnit.Engine/1.95.10
-TUnit 1.95.10 | MIT
+  https://www.nuget.org/packages/TUnit.Engine/1.96.0
+TUnit 1.96.0 | MIT
   Copyright (c) Tom Longhurst 2026
-  https://www.nuget.org/packages/TUnit/1.95.10
+  https://www.nuget.org/packages/TUnit/1.96.0
 Xamarin.AndroidX.Activity 1.12.4.1 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Xamarin.AndroidX.Activity/1.12.4.1
-Xamarin.AndroidX.Annotation.Jvm 1.10.0.1 | MIT AND Apache-2.0
-  © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.AndroidX.Annotation.Jvm/1.10.0.1
 Xamarin.AndroidX.AppCompat 1.7.1.3 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Xamarin.AndroidX.AppCompat/1.7.1.3
-Xamarin.AndroidX.Collection.Jvm 1.6.0.1 | MIT AND Apache-2.0
-  © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.AndroidX.Collection.Jvm/1.6.0.1
 Xamarin.AndroidX.Core.SplashScreen 1.2.0.3 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Xamarin.AndroidX.Core.SplashScreen/1.2.0.3
@@ -1631,12 +1601,6 @@ Xamarin.AndroidX.Window.WindowCore 1.5.1.2 | MIT AND Apache-2.0
 Xamarin.AndroidX.Window 1.5.1.2 | MIT AND Apache-2.0
   © Microsoft Corporation. All rights reserved.
   https://www.nuget.org/packages/Xamarin.AndroidX.Window/1.5.1.2
-Xamarin.JSpecify 1.0.0.7 | MIT AND Apache-2.0
-  © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.JSpecify/1.0.0.7
-Xamarin.Kotlin.StdLib 2.4.0.1 | MIT AND Apache-2.0
-  © Microsoft Corporation. All rights reserved.
-  https://www.nuget.org/packages/Xamarin.Kotlin.StdLib/2.4.0.1
 
 3. License texts and notices for included code and artwork
 ----------------------------------------------------------

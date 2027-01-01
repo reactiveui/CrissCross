@@ -136,6 +136,20 @@ public sealed class DrawingTests
         await Assert.That(count).IsEqualTo(width);
     }
 
+    /// <summary>Checks points in an array and in any other sequence give the same line.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Lines_AreTheSameFromAnySequence()
+    {
+        Pixel[] pixels = [new(0, 0), new(Size, Middle), new(0, Size)];
+        LineStyle style = new(Rounding, Colors.Red);
+        using var fromArray = Draw((canvas, paint) => Drawing.DrawLines(canvas, paint, pixels, style));
+        using var fromQueue = Draw((canvas, paint) => Drawing.DrawLines(canvas, paint, new Queue<Pixel>(pixels), style));
+
+        await Assert.That(Array.Exists(fromArray.Pixels, static pixel => pixel == SKColors.Red)).IsTrue();
+        await Assert.That(fromQueue.Pixels.AsSpan().SequenceEqual(fromArray.Pixels)).IsTrue();
+    }
+
     /// <summary>Checks a surface is saved to a file.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

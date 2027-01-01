@@ -15,16 +15,17 @@ internal static class GridViewColumnWidths
 {
     /// <summary>Holds the desired width of each column of this library between its smallest and largest width.</summary>
     /// <param name="columns">The columns of a row or header presenter. Columns of other types are left as they are.</param>
-    internal static void Update(IEnumerable<System.Windows.Controls.GridViewColumn>? columns)
+    internal static void Update(IList<System.Windows.Controls.GridViewColumn>? columns)
     {
         if (columns is null)
         {
             return;
         }
 
-        foreach (var candidate in columns)
+        // Every row runs this on each measure and arrange, so it is indexed to leave no enumerator behind.
+        for (var index = 0; index < columns.Count; index++)
         {
-            if (candidate is GridViewColumn column)
+            if (columns[index] is GridViewColumn column)
             {
                 column.UpdateDesiredWidth();
             }

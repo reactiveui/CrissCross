@@ -50,6 +50,30 @@ public sealed partial class WindowsAutomationContextTests
             .IsEqualTo($"children;property {NameProperty} old new;live;property {NameProperty} new newer;event {LiveRegionChanged}");
     }
 
+    /// <summary>Checks a call from another thread runs on the UI thread, and reports the same errors as one made there.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [TUnit.Core.Executors.TestExecutor<AvaloniaUiTestExecutor>]
+    [SupportedOSPlatform("windows")]
+    [Test]
+    public async Task CallsFromAnotherThread_RunOnTheUiThread()
+    {
+        var thread = Environment.CurrentManagedThreadId;
+        var called = 0;
+        var context = new WindowsAutomationContext(new Window());
+
+        var queried = await Task.Run(() => context.Invoke(static () => Environment.CurrentManagedThreadId));
+        await Task.Run(() => context.Invoke(() => called = Environment.CurrentManagedThreadId));
+
+        await Assert.That(queried).IsEqualTo(thread);
+        await Assert.That(called).IsEqualTo(thread);
+        await Assert.That(context.Invoke(static () => Environment.CurrentManagedThreadId)).IsEqualTo(thread);
+        await Assert.That(() => Task.Run(() => context.Invoke(static () => throw new ArgumentException("bad")))).Throws<WindowsAutomationException>();
+        await Assert.That(() => context.Invoke(static () => throw new TimeoutException())).Throws<TimeoutException>();
+
+        context.Dispose();
+        await Assert.That(() => Task.Run(() => context.Invoke(static () => 1))).Throws<WindowsAutomationException>();
+    }
+
     /// <summary>Checks a property native clients do not know is not announced.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [TUnit.Core.Executors.TestExecutor<AvaloniaUiTestExecutor>]

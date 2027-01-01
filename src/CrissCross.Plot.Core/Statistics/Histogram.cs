@@ -338,15 +338,8 @@ public sealed class Histogram
             throw new InvalidOperationException(EmptySequenceMessage);
         }
 
-        var min = valueArray[0];
-        var max = valueArray[0];
-        for (int i = 1; i < valueArray.Length; i++)
-        {
-            min = Math.Min(min, valueArray[i]);
-            max = Math.Max(max, valueArray[i]);
-        }
-
-        return new(valueArray, min, max);
+        var range = DataSources.NumberRanges.Of(valueArray.AsSpan());
+        return new(valueArray, range.Min, range.Max);
     }
 
     /// <summary>Creates bin edges that reach the highest value, so the last bin can extend past it.</summary>

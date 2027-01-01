@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 using System.Threading.Tasks;
 
+using CrissCross.Compat;
 using CrissCross.Plot.DataSources;
 
 namespace CrissCross.Plot;
@@ -42,19 +43,7 @@ public class MinMaxCache
         var cacheSize = data.Count / cachePeriod;
         _cache = new SignalRangeY[cacheSize];
 
-        _ = Parallel.For(0, cacheSize, i =>
-        {
-            var min = double.PositiveInfinity;
-            var max = double.NegativeInfinity;
-
-            for (int j = 0; j < cachePeriod; j++)
-            {
-                var sample = data[(i * cachePeriod) + j];
-                AddSample(sample, ref min, ref max);
-            }
-
-            _cache[i] = new(min, max);
-        });
+        _ = Parallel.For(0, cacheSize, i => _cache[i] = Measure(data, i * cachePeriod, (i + 1) * cachePeriod));
     }
 
     /// <summary>Gets the number of source values in each cached period.</summary>
@@ -66,20 +55,18 @@ public class MinMaxCache
     /// <returns>The minimum and maximum values in the range.</returns>
     public SignalRangeY GetMinMax(int start, int end)
     {
-        var min = double.PositiveInfinity;
-        var max = double.NegativeInfinity;
-
         var firstCachedPeriod = (start / CachePeriod) + 1;
         var startOfCachedRange = firstCachedPeriod * CachePeriod;
         if (startOfCachedRange >= end)
         {
-            AddDataRange(start, end, ref min, ref max);
-            return new(min, max);
+            return Measure(_data, start, end);
         }
 
         var lastCachedPeriod = end / CachePeriod;
-        var endOfCachedRange = lastCachedPeriod * CachePeriod;
-        AddDataRange(start, startOfCachedRange, ref min, ref max);
+        var before = Measure(_data, start, startOfCachedRange);
+        var after = Measure(_data, lastCachedPeriod * CachePeriod, end);
+        var min = Math.Min(before.Min, after.Min);
+        var max = Math.Max(before.Max, after.Max);
 
         for (int i = firstCachedPeriod; i < lastCachedPeriod; i++)
         {
@@ -90,30 +77,30 @@ public class MinMaxCache
             max = max < cachedRange.Max ? cachedRange.Max : max;
         }
 
-        AddDataRange(endOfCachedRange, end, ref min, ref max);
         return new(min, max);
     }
 
-    /// <summary>Adds a value to the accumulated bounds.</summary>
-    /// <param name="sample">The value to add.</param>
-    /// <param name="min">The minimum accumulated value.</param>
-    /// <param name="max">The maximum accumulated value.</param>
-    private static void AddSample(double sample, ref double min, ref double max)
-    {
-        min = sample < min ? sample : min;
-        max = max < sample ? sample : max;
-    }
-
-    /// <summary>Adds source values in the half-open range to the accumulated bounds.</summary>
+    /// <summary>Gets the minimum and maximum of some values, apart from missing ones.</summary>
+    /// <param name="data">The values.</param>
     /// <param name="start">The inclusive start index.</param>
     /// <param name="end">The exclusive end index.</param>
-    /// <param name="min">The minimum accumulated value.</param>
-    /// <param name="max">The maximum accumulated value.</param>
-    private void AddDataRange(int start, int end, ref double min, ref double max)
+    /// <returns>The minimum and maximum, which are infinite when there is no value.</returns>
+    internal static SignalRangeY Measure(IReadOnlyList<double> data, int start, int end)
     {
-        for (int i = start; i < end; i++)
+        if (start < end && ListSpans.TryGetSpan(data, out var values))
         {
-            AddSample(_data[i], ref min, ref max);
+            return NumberRanges.WithoutNaN(values[start..end]);
         }
+
+        var min = double.PositiveInfinity;
+        var max = double.NegativeInfinity;
+        for (var i = start; i < end; i++)
+        {
+            var sample = data[i];
+            min = sample < min ? sample : min;
+            max = max < sample ? sample : max;
+        }
+
+        return new(min, max);
     }
 }

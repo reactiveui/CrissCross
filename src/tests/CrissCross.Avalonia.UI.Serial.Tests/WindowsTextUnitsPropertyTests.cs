@@ -58,6 +58,37 @@ public sealed class WindowsTextUnitsPropertyTests
         await Assert.That(static () => WindowsTextUnits.GetBoundaries(new(), (WindowsTextUnit)Far)).Throws<ArgumentOutOfRangeException>();
     }
 
+    /// <summary>Checks sorting gives each position once and in order, as a sorted set does.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task SortDistinct_MatchesASortedSet() =>
+        await Assert.That(static () => Gen.Int[0, 8].List[0, 12].Sample(
+            static positions =>
+            {
+                var expected = new SortedSet<int>(positions);
+                WindowsTextUnits.SortDistinct(positions);
+                return positions.SequenceEqual(expected);
+            },
+            threads: 1)).ThrowsNothing();
+
+    /// <summary>Checks the kept boundaries are used until the text or unit changes, and are always those of the text.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Refresh_KeepsBoundariesUntilTheTextChanges() =>
+        await Assert.That(static () => Gen.Select(Gen.String["ab \u00E9!7_"], Gen.String["ab \u00E9!7_"], Gen.Bool, Drawn.Of).Sample(
+            static (text, next, isWord) =>
+            {
+                var unit = isWord ? WindowsTextUnit.Word : WindowsTextUnit.Character;
+                var other = isWord ? WindowsTextUnit.Character : WindowsTextUnit.Word;
+                var known = WindowsTextUnits.Refresh(null, text, unit);
+                var changed = WindowsTextUnits.Refresh(known, next, unit);
+                return ReferenceEquals(WindowsTextUnits.Refresh(known, text, unit), known)
+                    && changed.Offsets.SequenceEqual(WindowsTextUnits.Refresh(null, next, unit).Offsets)
+                    && !ReferenceEquals(WindowsTextUnits.Refresh(known, text, other), known)
+                    && known.Offsets[^1] == text.Length;
+            },
+            threads: 1)).ThrowsNothing();
+
     /// <summary>Checks moving an end point against stepping one boundary at a time.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

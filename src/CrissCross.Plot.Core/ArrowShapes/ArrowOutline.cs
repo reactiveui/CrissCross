@@ -14,14 +14,15 @@ internal static class ArrowOutline
     /// <param name="pixelLine">The line whose second end is the tip of the arrow.</param>
     /// <param name="arrowStyle">The fill and line styles of the arrow.</param>
     /// <param name="pixels">The corners of the outline, with the tip at the origin and the base to the right.</param>
-    internal static void DrawAtTip(RenderPack rp, PixelLine pixelLine, ArrowStyle arrowStyle, Pixel[] pixels)
+    internal static void DrawAtTip(RenderPack rp, PixelLine pixelLine, ArrowStyle arrowStyle, ReadOnlySpan<Pixel> pixels)
     {
+        using var path = PathStrategies.Straight.CreatePath(pixels);
         rp.CanvasState.Save();
         rp.CanvasState.Translate(pixelLine.Pixel2);
         rp.CanvasState.RotateDegrees(pixelLine.AngleDegrees + QuarterTurnDegrees);
 
-        Drawing.FillPath(rp.Canvas, rp.Paint, pixels, arrowStyle.FillStyle);
-        Drawing.DrawPath(rp.Canvas, rp.Paint, pixels, arrowStyle.LineStyle);
+        Drawing.FillPath(rp.Canvas, rp.Paint, path, arrowStyle.FillStyle, path.Bounds.ToPixelRect());
+        Drawing.DrawLines(rp.Canvas, rp.Paint, path, arrowStyle.LineStyle);
 
         rp.CanvasState.Restore();
     }

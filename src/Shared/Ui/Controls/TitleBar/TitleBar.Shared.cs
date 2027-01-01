@@ -4,6 +4,7 @@
 
 using System.Collections.ObjectModel;
 using System.Windows.Input;
+using CrissCross.ControlRules;
 using ReactiveUI;
 
 #if CRISSCROSS_WINUI && REACTIVELIST_REACTIVE
@@ -147,42 +148,42 @@ public partial class TitleBar
     public bool IsMaximized
     {
         get => (bool)GetValue(IsMaximizedProperty);
-        internal set => SetValue(IsMaximizedProperty, value);
+        internal set => SetValue(IsMaximizedProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the GetValue value.</summary>
     public bool ForceShutdown
     {
         get => (bool)GetValue(ForceShutdownProperty);
-        set => SetValue(ForceShutdownProperty, value);
+        set => SetValue(ForceShutdownProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets whether gets or sets information whether to show maximize button.</summary>
     public bool ShowMaximize
     {
         get => (bool)GetValue(ShowMaximizeProperty);
-        set => SetValue(ShowMaximizeProperty, value);
+        set => SetValue(ShowMaximizeProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets whether gets or sets information whether to show minimize button.</summary>
     public bool ShowMinimize
     {
         get => (bool)GetValue(ShowMinimizeProperty);
-        set => SetValue(ShowMinimizeProperty, value);
+        set => SetValue(ShowMinimizeProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether gets or sets information whether to show help button.</summary>
     public bool ShowHelp
     {
         get => (bool)GetValue(ShowHelpProperty);
-        set => SetValue(ShowHelpProperty, value);
+        set => SetValue(ShowHelpProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets whether gets or sets information whether to show close button.</summary>
     public bool ShowClose
     {
         get => (bool)GetValue(ShowCloseProperty);
-        set => SetValue(ShowCloseProperty, value);
+        set => SetValue(ShowCloseProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether enables or disables the maximize functionality if disables the
@@ -190,14 +191,14 @@ public partial class TitleBar
     public bool CanMaximize
     {
         get => (bool)GetValue(CanMaximizeProperty);
-        set => SetValue(CanMaximizeProperty, value);
+        set => SetValue(CanMaximizeProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets whether enables or disable closing the window by double clicking on the icon.</summary>
     public bool CloseWindowByDoubleClickOnIcon
     {
         get => (bool)GetValue(CloseWindowByDoubleClickOnIconProperty);
-        set => SetValue(CloseWindowByDoubleClickOnIconProperty, value);
+        set => SetValue(CloseWindowByDoubleClickOnIconProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets command triggered after clicking the titlebar button.</summary>

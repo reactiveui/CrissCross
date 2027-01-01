@@ -72,14 +72,14 @@ public partial class RichTextBox
     {
         // The document refuses content over a limit, which may have been lowered, before anything else changes.
         Document.SetText(entry.Html);
-        Volatile.Write(ref _isUpdating, 1);
+        _state = _state with { IsUpdating = true };
         Text = entry.Html;
-        if (_editingTextBox is not null)
+        if (_state.EditingTextBox is not null)
         {
-            _editingTextBox.Text = Document.PlainText;
+            _state.EditingTextBox.Text = Document.PlainText;
         }
 
-        Volatile.Write(ref _isUpdating, 0);
+        _state = _state with { IsUpdating = false };
         var max = Document.Length;
         SetSelectionIndexes(Math.Clamp(entry.SelectionStart, 0, max), Math.Clamp(entry.SelectionEnd, 0, max), Math.Clamp(entry.CaretIndex, 0, max));
         ApplySelectionToTextBox();
@@ -344,25 +344,26 @@ public partial class RichTextBox
     /// <summary>Tells the editor commands to check again whether they can run.</summary>
     private void NotifyCommandStateChanged()
     {
-        foreach (
-            var command in new[]
-            {
-                CopyCommand,
-                CutCommand,
-                PasteCommand,
-                UndoCommand,
-                RedoCommand,
-                SelectAllCommand,
-                ToggleBoldCommand,
-                ToggleItalicCommand,
-                ToggleUnderlineCommand,
-                ToggleStrikethroughCommand,
-                ClearFormattingCommand,
-                SetFontFamilyCommand,
-                SetFontSizeCommand,
-                SetForegroundCommand,
-                SetHighlightCommand,
-            })
+        // This runs on every move of a selection drag, so the list stays on the stack.
+        ReadOnlySpan<ICommand> commands =
+        [
+            CopyCommand,
+            CutCommand,
+            PasteCommand,
+            UndoCommand,
+            RedoCommand,
+            SelectAllCommand,
+            ToggleBoldCommand,
+            ToggleItalicCommand,
+            ToggleUnderlineCommand,
+            ToggleStrikethroughCommand,
+            ClearFormattingCommand,
+            SetFontFamilyCommand,
+            SetFontSizeCommand,
+            SetForegroundCommand,
+            SetHighlightCommand,
+        ];
+        foreach (var command in commands)
         {
             if (command is RichTextCommand richTextCommand)
             {
@@ -376,25 +377,27 @@ public partial class RichTextBox
     {
         var limits = ResourceLimits;
         Document.ResourceLimits = limits;
-        if (_formattedPresenter is not null)
+        if (_state.FormattedPresenter is not null)
         {
-            _formattedPresenter.ResourceLimits = limits;
+            _state.FormattedPresenter.ResourceLimits = limits;
         }
 
-        if (_pagedPresenter is null)
+        if (_state.PagedPresenter is null)
         {
             return;
         }
 
-        _pagedPresenter.ResourceLimits = limits;
+        _state.PagedPresenter.ResourceLimits = limits;
     }
 
     /// <summary>Determines whether the document has any formatting or images.</summary>
     /// <returns><see langword="true"/> when at least one segment is formatted or is an image.</returns>
     private bool HasAnyFormatting()
     {
-        foreach (var segment in Document.Segments)
+        var segments = Document.Segments;
+        for (var index = 0; index < segments.Count; index++)
         {
+            var segment = segments[index];
             if (RichTextHelpers.HasFormatting(segment))
             {
                 return true;
@@ -421,7 +424,6 @@ public partial class RichTextBox
 
         _ = Document.ToggleFormatting(start, length, formatType);
         SyncTextFromDocument();
-        UpdateFormattedPresenter();
         CommitHistory(before);
 
         RaiseEvent(new FormattingEventArgs(FormattingAppliedEvent, this, formatType, SelectedText));

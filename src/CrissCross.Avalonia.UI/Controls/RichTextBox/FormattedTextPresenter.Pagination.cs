@@ -20,8 +20,10 @@ public partial class FormattedTextPresenter
     /// <returns>The relative document position.</returns>
     internal static int FindTableRowStart(RichTextTable table, int row)
     {
-        foreach (var cell in table.Cells)
+        var cells = table.Cells;
+        for (var index = 0; index < cells.Count; index++)
         {
+            var cell = cells[index];
             if (cell.Row == row)
             {
                 return cell.StartIndex;
@@ -71,8 +73,10 @@ public partial class FormattedTextPresenter
         var end = firstRow + 1;
         for (var row = firstRow; row < end; row++)
         {
-            foreach (var cell in table.Cells)
+            var cells = table.Cells;
+            for (var index = 0; index < cells.Count; index++)
             {
+                var cell = cells[index];
                 if (cell.Row == row)
                 {
                     end = Math.Max(end, Math.Min(table.RowCount, row + cell.RowSpan));

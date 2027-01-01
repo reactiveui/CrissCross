@@ -24,7 +24,7 @@ public partial class AsyncCommandButton
     public bool IsExecuting
     {
         get => (bool)GetValue(IsExecutingProperty);
-        set => SetValue(IsExecutingProperty, value);
+        set => SetValue(IsExecutingProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the progress from zero to one, or none for unknown progress.</summary>

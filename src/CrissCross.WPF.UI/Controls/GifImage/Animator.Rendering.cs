@@ -159,8 +159,10 @@ public sealed partial class Animator
         var actualRepeatBehavior = GetActualRepeatBehavior(metadata, repeatBehavior);
 
         var manager = new TimingManager(actualRepeatBehavior);
-        foreach (var frame in metadata.Frames!)
+        var frames = metadata.Frames!;
+        for (var index = 0; index < frames.Count; index++)
         {
+            var frame = frames[index];
             manager.Add(GifTiming.FrameDelay(frame));
         }
 
@@ -177,11 +179,10 @@ public sealed partial class Animator
     private void ClearArea(Int32Rect rect)
     {
         var bufferLength = BgraBytesPerPixel * rect.Width;
-        var lineBuffer = new byte[bufferLength];
         for (var y = 0; y < rect.Height; y++)
         {
             var offset = ((rect.Y + y) * _stride) + (BgraBytesPerPixel * rect.X);
-            CopyToBitmap(lineBuffer, _bitmap, offset, bufferLength);
+            CopyToBitmap(_clearBuffer, _bitmap, offset, bufferLength);
         }
 
         _bitmap.AddDirtyRect(new(rect.X, rect.Y, rect.Width, rect.Height));
@@ -337,15 +338,13 @@ public sealed partial class Animator
             using (_bitmap.LockInScope())
             {
                 UpdatePreviousFrame(frameIndex, frame);
-                var lineBuffer = new byte[(BgraBytesPerPixel * rect.Width)];
-
                 var palette = _palettes[frameIndex];
                 var transparencyIndex = palette.TransparencyIndex ?? -1;
 
                 // The passes run over the whole frame, also over the rows that hang below the canvas.
                 var rows = desc!.Interlace ? GifInterlace.GetRows(desc.Height) : null;
 
-                RenderFrameRows(desc, rect, rows, indexBuffer, lineBuffer, palette, transparencyIndex);
+                RenderFrameRows(desc, rect, rows, indexBuffer, _lineBuffer, palette, transparencyIndex);
 
                 _bitmap.AddDirtyRect(rect);
             }
@@ -381,9 +380,15 @@ public sealed partial class Animator
             return _cachedFrameBytes![frameIndex];
         }
 
-        var indexBuffer = new byte[desc.Width * desc.Height];
-        await indexStream!.ReadAllAsync(indexBuffer, 0, indexBuffer.Length, cancellationToken);
-        return indexBuffer;
+        // The exact read fills every index that is drawn, so what an earlier frame left is never seen.
+        var length = desc.Width * desc.Height;
+        if (_frameIndexBuffer.Length < length)
+        {
+            _frameIndexBuffer = new byte[length];
+        }
+
+        await indexStream!.ReadAllAsync(_frameIndexBuffer, 0, length, cancellationToken);
+        return _frameIndexBuffer;
     }
 
     /// <summary>Renders frame rows into the bitmap.</summary>
@@ -415,7 +420,7 @@ public sealed partial class Animator
 
             if (transparencyIndex >= 0)
             {
-                CopyFromBitmap(lineBuffer, _bitmap, offset, lineBuffer.Length);
+                CopyFromBitmap(lineBuffer, _bitmap, offset, BgraBytesPerPixel * rect.Width);
             }
 
             for (var x = 0; x < rect.Width; x++)
@@ -427,7 +432,7 @@ public sealed partial class Animator
                 }
             }
 
-            CopyToBitmap(lineBuffer, _bitmap, offset, lineBuffer.Length);
+            CopyToBitmap(lineBuffer, _bitmap, offset, BgraBytesPerPixel * rect.Width);
         }
     }
 

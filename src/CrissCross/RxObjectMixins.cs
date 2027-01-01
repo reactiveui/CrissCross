@@ -124,13 +124,13 @@ public static class RxObjectMixins
                                 .Subscribe(value =>
                                 {
                                     valuesByObservable[itemObservable] = value;
-                                    Publish(HasMatch(valuesByObservable.Values, predicate));
+                                    Publish(HasMatch(valuesByObservable, predicate));
                                 })
                                 .DisposeWith(currentInnerSubscriptions);
                         }
 
                         subscribing = false;
-                        Publish(HasMatch(valuesByObservable.Values, predicate));
+                        Publish(HasMatch(valuesByObservable, predicate));
                     })
                     .DisposeWith(disposable);
 
@@ -177,13 +177,16 @@ public static class RxObjectMixins
     }
 
     /// <summary>Gets whether any value matches.</summary>
-    /// <typeparam name="T">The value type.</typeparam>
-    /// <param name="values">The values.</param>
+    /// <typeparam name="TKey">The key type.</typeparam>
+    /// <typeparam name="TValue">The value type.</typeparam>
+    /// <param name="values">The values, by key.</param>
     /// <param name="predicate">The test.</param>
     /// <returns>Whether one of them passes.</returns>
-    internal static bool HasMatch<T>(IEnumerable<T> values, Func<T, bool> predicate)
+    internal static bool HasMatch<TKey, TValue>(Dictionary<TKey, TValue> values, Func<TValue, bool> predicate)
+        where TKey : notnull
     {
-        foreach (var value in values)
+        // The dictionary's own enumerator is a struct, so asking on each change of an item makes nothing.
+        foreach (var value in values.Values)
         {
             if (predicate(value))
             {

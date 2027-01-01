@@ -127,8 +127,13 @@ internal static class BbCodeTags
     /// <returns>The level from 1 to 6. It is 2 when the tag has no valid level.</returns>
     internal static int HeadingLevel(string tag, string? value)
     {
-        var text = tag.Length == NumberedHeadingLength && tag[0] == 'h' ? tag[1..] : value;
-        return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var level) && level != 0
+        if (tag.Length == NumberedHeadingLength && tag[0] == 'h')
+        {
+            // The one character after the h is read in place.
+            return tag[1] is >= '1' and <= '9' ? Math.Min(tag[1] - '0', MaximumHeadingLevel) : DefaultHeadingLevel;
+        }
+
+        return int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var level) && level != 0
             ? Math.Max(1, Math.Min(level, MaximumHeadingLevel))
             : DefaultHeadingLevel;
     }

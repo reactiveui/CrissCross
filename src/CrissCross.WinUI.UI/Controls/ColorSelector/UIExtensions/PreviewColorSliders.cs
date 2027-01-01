@@ -73,14 +73,15 @@ internal static class PreviewColorSliders
     /// <param name="colors">The colors.</param>
     internal static void ShowPreview(IPreviewColorSlider slider, ReadOnlySpan<Color> colors)
     {
-        slider.LeftCapColor.Color = colors[0];
-        slider.RightCapColor.Color = colors[^1];
+        SetColor(slider.LeftCapColor, colors[0]);
+        SetColor(slider.RightCapColor, colors[^1]);
         var target = slider.BackgroundGradient;
-        target.Clear();
         for (var index = 0; index < colors.Length; index++)
         {
-            target.Add(new() { Color = colors[index], Offset = index / (double)(colors.Length - 1) });
+            SetStop(target, index, colors[index], index / (double)(colors.Length - 1));
         }
+
+        Trim(target, colors.Length);
     }
 
     /// <summary>Shows a track that is sampled at even steps across one colour component.</summary>
@@ -96,13 +97,24 @@ internal static class PreviewColorSliders
         int sections,
         Func<ColorState, string, double, Color> preview)
     {
-        var colors = new Color[sections + 1];
-        for (var index = 0; index < colors.Length; index++)
+        var target = slider.BackgroundGradient;
+        for (var index = 0; index <= sections; index++)
         {
-            colors[index] = preview(state, component, index / (double)sections);
+            var position = index / (double)sections;
+            var color = preview(state, component, position);
+            SetStop(target, index, color, position);
+            if (index == 0)
+            {
+                SetColor(slider.LeftCapColor, color);
+            }
+
+            if (index == sections)
+            {
+                SetColor(slider.RightCapColor, color);
+            }
         }
 
-        ShowPreview(slider, colors);
+        Trim(target, sections + 1);
     }
 
     /// <summary>Replaces the gradient stops of the track.</summary>
@@ -136,4 +148,53 @@ internal static class PreviewColorSliders
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     internal static void OnPreviewSettingChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
         ((IPreviewColorSliderHost)d).GenerateBackground();
+
+    /// <summary>Colors a brush, leaving it alone when it already has the color.</summary>
+    /// <param name="brush">The brush.</param>
+    /// <param name="color">The color.</param>
+    private static void SetColor(SolidColorBrush brush, Color color)
+    {
+        if (brush.Color == color)
+        {
+            return;
+        }
+
+        brush.Color = color;
+    }
+
+    /// <summary>Sets one stop of the track, reusing the stop that is already there.</summary>
+    /// <param name="target">The stops.</param>
+    /// <param name="index">The position of the stop, no more than one past the last.</param>
+    /// <param name="color">The color.</param>
+    /// <param name="offset">The place, from 0 to 1.</param>
+    private static void SetStop(GradientStopCollection target, int index, Color color, double offset)
+    {
+        if (index == target.Count)
+        {
+            target.Add(new() { Color = color, Offset = offset });
+            return;
+        }
+
+        var stop = target[index];
+        if (stop.Color != color)
+        {
+            stop.Color = color;
+        }
+
+        if (!DoubleComparison.AreClose(stop.Offset, offset))
+        {
+            stop.Offset = offset;
+        }
+    }
+
+    /// <summary>Removes the stops past the ones in use.</summary>
+    /// <param name="target">The stops.</param>
+    /// <param name="count">The number in use.</param>
+    private static void Trim(GradientStopCollection target, int count)
+    {
+        while (target.Count > count)
+        {
+            target.RemoveAt(target.Count - 1);
+        }
+    }
 }

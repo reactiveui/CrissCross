@@ -4,6 +4,7 @@
 
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using CrissCross.ControlRules;
 using ReactiveUI;
 
 #if REACTIVE_SHIM
@@ -64,7 +65,7 @@ public class Snackbar : ContentView
     public bool IsShown
     {
         get => (bool)GetValue(IsShownProperty);
-        set => SetValue(IsShownProperty, value);
+        set => SetValue(IsShownProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>
@@ -74,7 +75,7 @@ public class Snackbar : ContentView
     public bool IsCloseButtonEnabled
     {
         get => (bool)GetValue(IsCloseButtonEnabledProperty);
-        set => SetValue(IsCloseButtonEnabledProperty, value);
+        set => SetValue(IsCloseButtonEnabledProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the optional title, shown in bold. The title is hidden when it is <see langword="null"/>, empty or only white space.</summary>

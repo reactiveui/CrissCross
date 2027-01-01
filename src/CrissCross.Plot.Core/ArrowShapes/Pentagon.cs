@@ -18,7 +18,7 @@ public class Pentagon : IArrowShape
         var length = pixelLine.Length;
 
         // origin is the tip, base extends to the right
-        Pixel[] pixels = [
+        ReadOnlySpan<Pixel> pixels = [
             new(0, 0),
             new(arrowStyle.ArrowheadLength, arrowStyle.ArrowheadWidth / HalfDivisor),
             new(length, arrowStyle.ArrowheadWidth / HalfDivisor),

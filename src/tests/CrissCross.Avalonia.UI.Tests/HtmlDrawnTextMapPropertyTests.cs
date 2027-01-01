@@ -127,16 +127,24 @@ public sealed partial class HtmlDrawnTextMapPropertyTests
                     ranges[hole] = new(hole, hole);
                 }
 
-                var moved = HtmlDrawnTextMap.TryShift(before, before, ranges, source, fault == Faults ? $"{source}x" : source);
-                return moved is null || (moved.Count == ranges.Count + source.Length - before.Length && moved[^1].End <= source.Length);
+                SourceRange[] original = [.. ranges];
+                if (!HtmlDrawnTextMap.TryShift(before, before, ranges, source, fault == Faults ? $"{source}x" : source))
+                {
+                    return ranges.SequenceEqual(original);
+                }
+
+                // Where each character has a place of its own before the edit, it has one after it.
+                return ranges.Count == original.Length + source.Length - before.Length
+                    && ranges[^1].End <= source.Length
+                    && (fault is 1 or Faults - 1 || !ranges.Exists(place => place != new SourceRange(ranges.IndexOf(place), ranges.IndexOf(place) + 1)));
             },
             iter: Samples * Longest);
 
         SourceRange[] three = [new(0, 1), new(1, Longest), new(Longest, Longest)];
-        await Assert.That(HtmlDrawnTextMap.TryShift("abc", "abc", [.. three], "abbc", "abbc")).IsNull();
-        await Assert.That(HtmlDrawnTextMap.TryShift("abcd", "abcd", [new(0, 1), new(1, Longest)], "abbcd", "abbcd")).IsNull();
-        await Assert.That(HtmlDrawnTextMap.TryShift("ab", "ab", [new(0, 1)], "aab", "aab")).IsNull();
-        await Assert.That(HtmlDrawnTextMap.TryShift("a<", "a", [new(0, 1)], "ab<", "ab")).IsNotNull();
+        await Assert.That(HtmlDrawnTextMap.TryShift("abc", "abc", [.. three], "abbc", "abbc")).IsFalse();
+        await Assert.That(HtmlDrawnTextMap.TryShift("abcd", "abcd", [new(0, 1), new(1, Longest)], "abbcd", "abbcd")).IsFalse();
+        await Assert.That(HtmlDrawnTextMap.TryShift("ab", "ab", [new(0, 1)], "aab", "aab")).IsFalse();
+        await Assert.That(HtmlDrawnTextMap.TryShift("a<", "a", [new(0, 1)], "ab<", "ab")).IsTrue();
     }
 
     /// <summary>Checks an edit under places of any length is shifted to places inside the new source, or left alone.</summary>
@@ -160,8 +168,8 @@ public sealed partial class HtmlDrawnTextMapPropertyTests
 
                 var from = Math.Min(at, before.Length);
                 var source = before.Remove(from, Math.Min(removed, before.Length - from)).Insert(from, added);
-                var moved = HtmlDrawnTextMap.TryShift(before, before, ranges, source, source);
-                return moved is null || moved.TrueForAll(place => place.Start >= 0 && place.End <= source.Length);
+                return !HtmlDrawnTextMap.TryShift(before, before, ranges, source, source)
+                    || ranges.TrueForAll(place => place.Start >= 0 && place.End <= source.Length);
             },
             iter: Samples * Longest * Longest);
 
@@ -179,7 +187,7 @@ public sealed partial class HtmlDrawnTextMapPropertyTests
         await Assert.That(HtmlDrawnTextMap.MapMarked("<p>&#xF0FFF;a</p>", "\U000F0FFFa", ControlResourceLimits.Default).Count)
             .IsEqualTo("\U000F0FFFa".Length);
         await Assert.That(HtmlDrawnTextMap.MapMarked("<p>a</p>", "abc", ControlResourceLimits.Default).Count).IsEqualTo("abc".Length);
-        await Assert.That(HtmlDrawnTextMap.TryShift("a<", "a<", [new(0, 1), new(0, "a<".Length)], "ab<", "ab<")).IsNull();
+        await Assert.That(HtmlDrawnTextMap.TryShift("a<", "a<", [new(0, 1), new(0, "a<".Length)], "ab<", "ab<")).IsFalse();
     }
 
     /// <summary>Gets whether the one pass map gives up or agrees with the marked map.</summary>

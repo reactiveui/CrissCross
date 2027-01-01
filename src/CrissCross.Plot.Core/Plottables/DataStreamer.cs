@@ -10,7 +10,7 @@ namespace CrissCross.Plot.Plottables;
 
 /// <summary>Displays a fixed-length stream of values that can be updated as new data arrives.</summary>
 [System.Diagnostics.DebuggerDisplay("DataStreamer: {IsVisible}")]
-public class DataStreamer : IPlottable, IManagesAxisLimits, IHasLine, IHasLegendText, IHasMarker
+public class DataStreamer : IPlottable, IManagesAxisLimits, IHasLine, IHasLegendText, IHasMarker, ISingleLegendItem
 {
     /// <summary>The alpha fraction used for the default fill colors.</summary>
     private const double FillTransparency = 0.2;
@@ -230,18 +230,15 @@ public class DataStreamer : IPlottable, IManagesAxisLimits, IHasLine, IHasLegend
     /// <param name="rp">The render pack containing the canvas and paint.</param>
     public virtual void Render(RenderPack rp)
     {
-        var segs = Renderer.GetSegments(rp);
-        if (segs.Count == 0)
-        {
-            return;
-        }
-
+        // The view makes the segments again to draw the line, so they are only asked for when they are filled.
         if (FillY)
         {
+            var segs = Renderer.GetSegments(rp);
             var baselinePixelY = Axes.YAxis.GetPixel(FillYValue + Data.OffsetY, rp.DataRect);
 
-            foreach (var seg in segs)
+            for (var index = 0; index < segs.Count; index++)
             {
+                var seg = segs[index];
                 using SKPathBuilder builder = new();
                 builder.MoveTo(seg[0].X, seg[0].Y);
                 for (int i = 1; i < seg.Length; i++)

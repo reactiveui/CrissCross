@@ -21,9 +21,13 @@ public sealed class LzwDecompressStatePropertyTests
     private static readonly StateMember<LzwDecompressState>[] Members =
     [
         StateChanges.Member(
-            static (LzwDecompressState state, byte[]? value) => state with { RemainingBytes = value },
-            static state => state.RemainingBytes,
-            StateValues.OrNull([Array.Empty<byte>(), new byte[1]])),
+            static (LzwDecompressState state, LzwEntry[]? value) => state with { Entries = value },
+            static state => state.Entries,
+            StateValues.OrNull([Array.Empty<LzwEntry>(), new LzwEntry[1]])),
+        StateChanges.Member(
+            static (LzwDecompressState state, int value) => state with { Given = value },
+            static state => state.Given,
+            [0, 1, int.MaxValue]),
         StateChanges.Member(
             static (LzwDecompressState state, BitReader value) => state with { Reader = value },
             static state => state.Reader,

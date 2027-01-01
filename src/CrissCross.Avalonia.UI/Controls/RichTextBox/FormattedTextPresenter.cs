@@ -66,35 +66,28 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
     /// <summary>Padding inside table cells.</summary>
     private const double CellPadding = 5;
 
+    /// <summary>The properties that the content is built from. A run sets only what it would not inherit from the presenter.</summary>
+    private static readonly AvaloniaProperty[] ContentProperties =
+    [
+        DocumentProperty, ResourceLimitsProperty, DefaultForegroundProperty, DefaultFontSizeProperty, ForegroundProperty, FontSizeProperty, FontFamilyProperty,
+        FontWeightProperty, FontStyleProperty,
+    ];
+
     /// <summary>Maps document ranges to the text formatter's ranges.</summary>
     private readonly List<RichLayoutRange> _layoutRanges = [];
 
-    /// <summary>The remote images this presenter has asked for, when it is not part of another presenter.</summary>
-    private RemoteImageCache? _ownRemoteImages;
-
-    /// <summary>Tracks the text formatter offset while constructing inlines.</summary>
-    private int _layoutOffset;
-
-    /// <summary>The current available content width.</summary>
-    private double _contentWidth = DefaultImageMaxWidth;
-
-    /// <summary>Rich content for a presenter embedded in a table cell.</summary>
-    private IReadOnlyList<TextSegment>? _inlineSegments;
-
-    /// <summary>Whether this presenter already owns one independently aligned paragraph.</summary>
-    private bool _isParagraph;
-
-    /// <summary>The first segment of the document the content was built from. Loading a document again replaces it.</summary>
-    private TextSegment? _builtFrom;
-
-    /// <summary>The paragraphs this presenter lays out, or <see langword="null"/> for the whole document.</summary>
-    private SegmentWindow? _window;
+    /// <summary>The values that change while the object is in use.</summary>
+    private FormattedTextPresenterState _state = new() { ContentWidth = DefaultImageMaxWidth };
 
     /// <summary>Raised when a hyperlink is activated.</summary>
     public event EventHandler<RichTextHyperlinkEventArgs>? HyperlinkActivated;
 
     /// <summary>Gets or sets a value indicating whether <see cref="RemoteImageLoader"/> may load images from the web and from file servers. The default is <see langword="false"/>.</summary>
-    public bool IsRemoteImageLoadingEnabled { get; set; }
+    public bool IsRemoteImageLoadingEnabled
+    {
+        get => _state.IsRemoteImageLoadingEnabled;
+        set => _state = _state with { IsRemoteImageLoadingEnabled = value };
+    }
 
     /// <summary>
     /// Gets or sets your loader for images on the web and on file servers. It is used only when <see cref="IsRemoteImageLoadingEnabled"/> is <see langword="true"/>.
@@ -156,7 +149,7 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
     private RemoteImageCache? SharedRemoteImages { get; set; }
 
     /// <summary>Gets the answers this presenter reads: the shared ones, or its own.</summary>
-    private RemoteImageCache RemoteImages => SharedRemoteImages ?? (_ownRemoteImages ??= new());
+    private RemoteImageCache RemoteImages => SharedRemoteImages ?? _state.OwnRemoteImages ?? CreateOwnRemoteImages();
 
     /// <summary>Gets the limits of an operation that starts now.</summary>
     private ControlResourceLimits Limits => ResourceLimits ?? Document?.ResourceLimits ?? ControlResourceLimits.Default;
@@ -164,12 +157,14 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
     /// <summary>Updates the inline collection from the document.</summary>
     public void UpdateInlines()
     {
-        (Inlines ??= []).Clear();
+        var shown = Inlines ??= [];
+        shown.Clear();
         _layoutRanges.Clear();
-        _layoutOffset = 0;
-        _builtFrom = Document?.Segments is { Count: > 0 } loaded ? loaded[0] : null;
+        _state = _state with { LayoutOffset = 0 };
+        var nextBuiltFrom = Document?.Segments is { Count: > 0 } loaded ? loaded[0] : null;
+        _state = _state with { BuiltFrom = nextBuiltFrom };
 
-        if (!_isParagraph)
+        if (!_state.IsParagraph)
         {
             TextAlignment = TextAlignment.Left;
         }
@@ -180,15 +175,18 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
             return;
         }
 
-        if (!_isParagraph && AppendAlignedParagraphs(segments))
+        // The collection reports each addition, so everything is added at once.
+        var inlines = new List<Inline>(segments.Count);
+        if (_state.IsParagraph || !AppendAlignedParagraphs(inlines, segments))
         {
-            return;
+            for (var index = 0; index < segments.Count; index++)
+            {
+                var segment = segments[index];
+                AppendSegment(inlines, segment);
+            }
         }
 
-        foreach (var segment in segments)
-        {
-            AppendSegment(segment);
-        }
+        shown.AddRange(inlines);
     }
 
     /// <summary>Measures the formatted document, including inline images and tables.</summary>
@@ -233,7 +231,7 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
             }
         }
 
-        return _layoutOffset;
+        return _state.LayoutOffset;
     }
 
     /// <summary>Finds the document position under a point in this presenter's coordinates.</summary>
@@ -275,10 +273,9 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
     {
         foreach (var range in _layoutRanges)
         {
-            var paragraphCaret = GetParagraphCaretRect(range, documentOffset);
-            if (paragraphCaret.HasValue)
+            if (GetParagraphCaretRect(range, documentOffset) is { } paragraphCaret)
             {
-                return paragraphCaret.Value;
+                return paragraphCaret;
             }
 
             if (range.Table is not { } table || range.Child is not Grid grid)
@@ -304,11 +301,19 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
     public IReadOnlyList<Rect> GetDocumentRangeRectangles(int start, int length)
     {
         var rectangles = new List<Rect>();
-        var end = Math.Min(GetDocumentOffset(_layoutOffset), start + Math.Max(0, length));
-        for (var index = Math.Max(_window?.Start ?? 0, start); index < end; index++)
+        var end = Math.Min(GetDocumentOffset(_state.LayoutOffset), start + Math.Max(0, length));
+        var first = Math.Max(_state.Window?.Start ?? 0, start);
+        if (first >= end)
         {
-            var left = GetDocumentCaretRect(index);
-            var right = GetDocumentCaretRect(index + 1);
+            return rectangles;
+        }
+
+        // The right edge of one position is the left edge of the next, so each is hit tested once.
+        var left = GetDocumentCaretRect(first);
+        Rect right;
+        for (var index = first; index < end; index++, left = right)
+        {
+            right = GetDocumentCaretRect(index + 1);
             var width = Math.Abs(right.Y - left.Y) < GeometryTolerance ? Math.Max(1, right.X - left.X) : Math.Max(1, Bounds.Width - left.X);
             var next = new Rect(left.X, left.Y, width, left.Height);
             if (rectangles.Count > 0 && Math.Abs(rectangles[^1].Y - next.Y) < GeometryTolerance
@@ -341,22 +346,24 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
     /// <param name="window">The paragraphs to lay out, or <see langword="null"/> for the whole document.</param>
     internal void Prepare(double width, SegmentWindow? window)
     {
-        _contentWidth = Math.Max(1, width);
-        _window = window;
+        var nextContentWidth = Math.Max(1, width);
+        _state = _state with { ContentWidth = nextContentWidth, Window = window };
     }
 
     /// <summary>Determines whether a document offset is laid out by this presenter.</summary>
     /// <param name="offset">The document offset.</param>
     /// <returns>Whether the presenter can place the offset.</returns>
-    internal bool Covers(int offset) => _window?.Covers(offset) ?? true;
+    internal bool Covers(int offset) => _state.Window?.Covers(offset) ?? true;
 
     /// <summary>Flattens independently formatted paragraphs into measured editable lines.</summary>
     /// <returns>The measured lines in document order.</returns>
     internal List<DocumentPageLayout.MeasuredLine> GetMeasuredDocumentLines()
     {
         var result = new List<DocumentPageLayout.MeasuredLine>();
-        foreach (var line in TextLayout.TextLines)
+        var textLines = TextLayout.TextLines;
+        for (var index = 0; index < textLines.Count; index++)
         {
+            var line = textLines[index];
             var range = FindParagraphRange(line.FirstTextSourceIndex, line.Length);
             var end = GetDocumentOffset(line.FirstTextSourceIndex + line.Length);
             if (range is { Child: FormattedTextPresenter paragraph } paragraphRange)
@@ -380,9 +387,9 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
     protected override Size MeasureOverride(Size availableSize)
     {
         var width = double.IsFinite(availableSize.Width) ? Math.Max(1, availableSize.Width) : DefaultImageMaxWidth;
-        if (Math.Abs(_contentWidth - width) > GeometryTolerance)
+        if (Math.Abs(_state.ContentWidth - width) > GeometryTolerance)
         {
-            _contentWidth = width;
+            _state = _state with { ContentWidth = width };
             FitContentToWidth();
         }
 
@@ -399,7 +406,7 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
 
         base.OnPointerReleased(e);
         var offset = GetDocumentPosition(e.GetPosition(this));
-        var segments = Document?.Segments ?? _inlineSegments;
+        var segments = Document?.Segments ?? _state.InlineSegments;
         if (segments is null)
         {
             return;
@@ -414,14 +421,7 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
         ArgumentExceptionHelper.ThrowIfNull(change);
         base.OnPropertyChanged(change);
 
-        if (
-            change.Property != DocumentProperty
-            && change.Property != ResourceLimitsProperty
-            && change.Property != DefaultForegroundProperty
-            && change.Property != DefaultFontSizeProperty
-            && change.Property != ForegroundProperty
-            && change.Property != FontSizeProperty
-            && change.Property != FontFamilyProperty)
+        if (Array.IndexOf(ContentProperties, change.Property) < 0)
         {
             return;
         }
@@ -525,6 +525,22 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
         return new(stream);
     }
 
+    /// <summary>Sets a property of a run unless it would inherit the same value.</summary>
+    /// <typeparam name="T">The type of the value.</typeparam>
+    /// <param name="run">The run.</param>
+    /// <param name="property">The property, which a run inherits.</param>
+    /// <param name="value">The value.</param>
+    /// <param name="inherited">The value of the presenter.</param>
+    private static void SetIfDifferent<T>(Run run, StyledProperty<T> property, T value, T inherited)
+    {
+        if (EqualityComparer<T>.Default.Equals(value, inherited))
+        {
+            return;
+        }
+
+        _ = run.SetValue(property, value);
+    }
+
     /// <summary>Replaces an atomic parent paragraph line with its actual wrapped text lines.</summary>
     /// <param name="result">The flattened measured lines.</param>
     /// <param name="paragraph">The independent paragraph presenter.</param>
@@ -616,8 +632,9 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
     /// <param name="offset">The document position.</param>
     private void ActivateHyperlink(IReadOnlyList<TextSegment> segments, int offset)
     {
-        foreach (var segment in segments)
+        for (var index = 0; index < segments.Count; index++)
         {
+            var segment = segments[index];
             if (segment.HyperlinkNavigationUri is not { } uri || offset < segment.StartIndex || offset >= segment.EndIndex)
             {
                 continue;
@@ -628,21 +645,22 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
         }
     }
 
-    /// <summary>Appends one segment to the inline collection.</summary>
+    /// <summary>Appends one segment to the inlines.</summary>
+    /// <param name="inlines">The inlines being built.</param>
     /// <param name="segment">The segment to append.</param>
-    private void AppendSegment(TextSegment segment)
+    private void AppendSegment(List<Inline> inlines, TextSegment segment)
     {
-        var start = _layoutOffset;
+        var start = _state.LayoutOffset;
         if (segment.ListMarker is { } marker)
         {
-            Inlines!.Add(new Run(marker));
+            inlines.Add(new Run(marker));
             AddLayoutRange(segment, start, marker.Length);
             return;
         }
 
         if (segment.IsPageBreak)
         {
-            Inlines!.Add(new Run("\n"));
+            inlines.Add(new Run("\n"));
             AddLayoutRange(segment, start, 1);
             return;
         }
@@ -650,22 +668,15 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
         if (segment.Table is { } table)
         {
             var grid = CreateTableElement(table);
-            Inlines!.Add(new InlineUIContainer(grid));
+            inlines.Add(new InlineUIContainer(grid));
             _layoutRanges.Add(new(segment.StartIndex, segment.Length, start, 1, grid, table));
-            _layoutOffset++;
+            _state = _state with { LayoutOffset = _state.LayoutOffset + 1 };
             return;
         }
 
-        if (segment.IsParagraphBreak)
+        if (segment.IsParagraphBreak || segment.IsLineBreak)
         {
-            AppendParagraphBreak();
-            AddLayoutRange(segment, start, Environment.NewLine.Length);
-            return;
-        }
-
-        if (segment.IsLineBreak)
-        {
-            AppendLineBreak();
+            inlines.Add(new Run(Environment.NewLine));
             AddLayoutRange(segment, start, Environment.NewLine.Length);
             return;
         }
@@ -673,9 +684,9 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
         if (segment.IsImage)
         {
             var child = CreateImageChild(segment);
-            Inlines!.Add(new InlineUIContainer(child));
+            inlines.Add(new InlineUIContainer(child));
             _layoutRanges.Add(new(segment.StartIndex, 1, start, 1, child, null));
-            _layoutOffset++;
+            _state = _state with { LayoutOffset = _state.LayoutOffset + 1 };
             return;
         }
 
@@ -684,25 +695,18 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
             return;
         }
 
-        AppendRunSegment(segment);
+        inlines.Add(CreateRun(segment));
         AddLayoutRange(segment, start, segment.Text.Length);
     }
 
-    /// <summary>Appends a paragraph break.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void AppendParagraphBreak() => Inlines!.Add(new Run(Environment.NewLine));
-
-    /// <summary>Appends a line break.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void AppendLineBreak() => AppendParagraphBreak();
-
     /// <summary>Builds independently aligned paragraph children when their alignments differ.</summary>
+    /// <param name="inlines">The inlines being built.</param>
     /// <param name="segments">The content segments.</param>
     /// <returns>Whether independent paragraph children were created.</returns>
-    private bool AppendAlignedParagraphs(IReadOnlyList<TextSegment> segments)
+    private bool AppendAlignedParagraphs(List<Inline> inlines, IReadOnlyList<TextSegment> segments)
     {
         var paragraphs = RichParagraphLayout.Create(segments);
-        if (_window is not { SeparateParagraphs: true } && !RichParagraphLayout.HasMixedAlignment(paragraphs))
+        if (_state.Window is not { SeparateParagraphs: true } && !RichParagraphLayout.HasMixedAlignment(paragraphs))
         {
             // There is at least one segment, so there is at least one paragraph.
             TextAlignment = paragraphs[0].Alignment;
@@ -712,13 +716,13 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
         foreach (var paragraph in paragraphs)
         {
             var child = CreateParagraphPresenter(paragraph);
-            Inlines!.Add(new InlineUIContainer(child) { BaselineAlignment = BaselineAlignment.Bottom });
+            inlines.Add(new InlineUIContainer(child) { BaselineAlignment = BaselineAlignment.Bottom });
             var end = paragraph.ParagraphBreak?.EndIndex ?? paragraph.End;
-            _layoutRanges.Add(new(paragraph.Start, end - paragraph.Start, _layoutOffset, 1, child, null));
-            _layoutOffset++;
+            _layoutRanges.Add(new(paragraph.Start, end - paragraph.Start, _state.LayoutOffset, 1, child, null));
+            _state = _state with { LayoutOffset = _state.LayoutOffset + 1 };
             if (paragraph.ParagraphBreak is { } paragraphBreak)
             {
-                AppendSegment(paragraphBreak);
+                AppendSegment(inlines, paragraphBreak);
             }
         }
 
@@ -732,13 +736,13 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
     {
         var presenter = new FormattedTextPresenter
         {
-            _isParagraph = true,
+            _state = new() { IsParagraph = true, ContentWidth = DefaultImageMaxWidth },
             SharedRemoteImages = RemoteImages,
             ResourceLimits = ResourceLimits,
             ImageSourceLoader = ImageSourceLoader,
             IsRemoteImageLoadingEnabled = IsRemoteImageLoadingEnabled,
             RemoteImageLoader = RemoteImageLoader,
-            Width = _contentWidth,
+            Width = _state.ContentWidth,
             DefaultForeground = DefaultForeground ?? Foreground,
             Foreground = DefaultForeground ?? Foreground,
             DefaultFontSize = DefaultFontSize,
@@ -746,8 +750,10 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
             FontFamily = FontFamily,
             TextWrapping = TextWrapping,
             TextAlignment = paragraph.Alignment,
-            _inlineSegments = paragraph.CreateLocalSegments(),
         };
+
+        // The content is given last, because each of the properties above draws the content again when it is set.
+        presenter._state = presenter._state with { InlineSegments = paragraph.CreateLocalSegments() };
         presenter.UpdateInlines();
         presenter.HyperlinkActivated += OnCellHyperlinkActivated;
         return presenter;
@@ -782,12 +788,12 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
             return null;
         }
 
-        if (documentOffset == end && range.LayoutStart + range.LayoutLength != _layoutOffset)
+        if (documentOffset == end && range.LayoutStart + range.LayoutLength != _state.LayoutOffset)
         {
             return null;
         }
 
-        var offset = Math.Min(documentOffset - range.DocumentStart, paragraph.GetDocumentOffset(paragraph._layoutOffset));
+        var offset = Math.Min(documentOffset - range.DocumentStart, paragraph.GetDocumentOffset(paragraph._state.LayoutOffset));
         var caret = paragraph.GetDocumentCaretRect(offset);
         var origin = paragraph.TranslatePoint(caret.Position, this);
 
@@ -802,7 +808,7 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
     private void AddLayoutRange(TextSegment segment, int start, int length)
     {
         _layoutRanges.Add(new(segment.StartIndex, segment.Length, start, length, null, null));
-        _layoutOffset += length;
+        _state = _state with { LayoutOffset = _state.LayoutOffset + length };
     }
 
     /// <summary>Builds a real grid with rich presenters in its spanning cells.</summary>
@@ -821,8 +827,10 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
             grid.RowDefinitions.Add(new(GridLength.Auto));
         }
 
-        foreach (var cell in table.Cells)
+        var cells = table.Cells;
+        for (var index = 0; index < cells.Count; index++)
         {
+            var cell = cells[index];
             var presenter = new FormattedTextPresenter
             {
                 SharedRemoteImages = RemoteImages,
@@ -834,9 +842,11 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
                 IsRemoteImageLoadingEnabled = IsRemoteImageLoadingEnabled,
                 RemoteImageLoader = RemoteImageLoader,
                 ImageSourceLoader = ImageSourceLoader,
-                _inlineSegments = cell.Segments,
                 VerticalAlignment = cell.ContentAlignment,
             };
+
+            // The content is given last, because each of the properties above draws the content again when it is set.
+            presenter._state = presenter._state with { InlineSegments = cell.Segments };
             presenter.UpdateInlines();
             presenter.HyperlinkActivated += OnCellHyperlinkActivated;
 
@@ -924,7 +934,7 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
     /// </summary>
     private void FitContentToWidth()
     {
-        if (Document?.Segments is { } segments && !ReferenceEquals(_builtFrom, segments.Count > 0 ? segments[0] : null))
+        if (Document?.Segments is { } segments && !ReferenceEquals(_state.BuiltFrom, segments.Count > 0 ? segments[0] : null))
         {
             UpdateInlines();
             return;
@@ -938,7 +948,7 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
             }
             else if (range.Child is FormattedTextPresenter paragraph)
             {
-                paragraph.Width = _contentWidth;
+                paragraph.Width = _state.ContentWidth;
             }
             else if (range.Child is Image image)
             {
@@ -950,13 +960,13 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
     /// <summary>Gets the widest an image may be shown.</summary>
     /// <returns>The width.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private double GetImageMaximumWidth() => Math.Min(DefaultImageMaxWidth, _contentWidth);
+    private double GetImageMaximumWidth() => Math.Min(DefaultImageMaxWidth, _state.ContentWidth);
 
     /// <summary>Gets the width of a table, which is never more than the content width.</summary>
     /// <param name="table">The table model.</param>
     /// <returns>The width.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private double GetTableWidth(RichTextTable table) => Math.Min(table.Width ?? _contentWidth, _contentWidth);
+    private double GetTableWidth(RichTextTable table) => Math.Min(table.Width ?? _state.ContentWidth, _state.ContentWidth);
 
     /// <summary>Gives a built table and its cells the widths of the current content width.</summary>
     /// <param name="grid">The table grid.</param>
@@ -970,19 +980,17 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
         }
     }
 
-    /// <summary>Appends a text run segment.</summary>
+    /// <summary>Makes a run of text, and sets only the formatting that differs from what it inherits from the presenter.</summary>
     /// <param name="segment">The text segment.</param>
-    private void AppendRunSegment(TextSegment segment)
+    /// <returns>The run.</returns>
+    private Run CreateRun(TextSegment segment)
     {
-        var run = new Run(segment.Text)
-        {
-            FontWeight = segment.FontWeight,
-            FontStyle = segment.FontStyle,
-            FontSize = segment.FontSize ?? DefaultFontSize,
-            FontFamily = segment.FontFamily ?? FontFamily,
-            Foreground = segment.Foreground ?? DefaultForeground ?? Foreground,
-        };
-
+        var run = new Run(segment.Text);
+        SetIfDifferent(run, FontWeightProperty, segment.FontWeight, FontWeight);
+        SetIfDifferent(run, FontStyleProperty, segment.FontStyle, FontStyle);
+        SetIfDifferent(run, FontSizeProperty, segment.FontSize ?? DefaultFontSize, FontSize);
+        SetIfDifferent(run, FontFamilyProperty, segment.FontFamily ?? FontFamily, FontFamily);
+        SetIfDifferent(run, ForegroundProperty, segment.Foreground ?? DefaultForeground ?? Foreground, Foreground);
         if (segment.TextDecorations is { } decorations)
         {
             run.TextDecorations = decorations;
@@ -993,7 +1001,7 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
             run.Background = segment.Background;
         }
 
-        Inlines!.Add(run);
+        return run;
     }
 
     /// <summary>Loads an image and catches the expected loading errors.</summary>
@@ -1018,9 +1026,9 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
     /// <returns>The text, or <see langword="null"/> when there is none.</returns>
     private IReadOnlyList<TextSegment>? TakeShownSegments()
     {
-        var segments = Document?.Segments ?? _inlineSegments;
-        _ownRemoteImages?.KeepOnly(segments);
-        return segments is not null && _window is { } window ? DocumentPageWindows.Take(segments, window.First, window.Count) : segments;
+        var segments = Document?.Segments ?? _state.InlineSegments;
+        _state.OwnRemoteImages?.KeepOnly(segments);
+        return segments is not null && _state.Window is { } window ? DocumentPageWindows.Take(segments, window.First, window.Count) : segments;
     }
 
     /// <summary>Loads one supported image source.</summary>
@@ -1066,6 +1074,15 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
         return bitmap is not null;
     }
 
+    /// <summary>Makes the remote images of a presenter that is not part of another presenter, when they are first asked for.</summary>
+    /// <returns>The remote images.</returns>
+    private RemoteImageCache CreateOwnRemoteImages()
+    {
+        RemoteImageCache images = new();
+        _state = _state with { OwnRemoteImages = images };
+        return images;
+    }
+
     /// <summary>Maps one document range to its formatter range and optional inline child.</summary>
     /// <param name="DocumentStart">The document start.</param>
     /// <param name="DocumentLength">The document length.</param>
@@ -1074,4 +1091,32 @@ public partial class FormattedTextPresenter : global::Avalonia.Controls.TextBloc
     /// <param name="Child">The optional inline control.</param>
     /// <param name="Table">The optional table model.</param>
     private readonly record struct RichLayoutRange(int DocumentStart, int DocumentLength, int LayoutStart, int LayoutLength, Control? Child, RichTextTable? Table);
+
+    /// <summary>The values that change while the object is in use.</summary>
+    private readonly record struct FormattedTextPresenterState
+    {
+        /// <summary>Gets the remote images this presenter has asked for, when it is not part of another presenter.</summary>
+        public RemoteImageCache? OwnRemoteImages { get; init; }
+
+        /// <summary>Gets the text formatter offset while the inlines are built.</summary>
+        public int LayoutOffset { get; init; }
+
+        /// <summary>Gets the current available content width.</summary>
+        public double ContentWidth { get; init; }
+
+        /// <summary>Gets the rich content of a presenter embedded in a table cell.</summary>
+        public IReadOnlyList<TextSegment>? InlineSegments { get; init; }
+
+        /// <summary>Gets a value indicating whether this presenter already owns one independently aligned paragraph.</summary>
+        public bool IsParagraph { get; init; }
+
+        /// <summary>Gets a value indicating whether the loader may load images from the web and from file servers.</summary>
+        public bool IsRemoteImageLoadingEnabled { get; init; }
+
+        /// <summary>Gets the first segment of the document the content was built from. Loading a document again replaces it.</summary>
+        public TextSegment? BuiltFrom { get; init; }
+
+        /// <summary>Gets the paragraphs this presenter lays out, or <see langword="null"/> for the whole document.</summary>
+        public SegmentWindow? Window { get; init; }
+    }
 }

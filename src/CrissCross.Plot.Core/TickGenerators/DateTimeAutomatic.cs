@@ -121,8 +121,10 @@ public class DateTimeAutomatic : IDateTimeTickGenerator
         foreach (var timeUnit in TheseTimeUnits)
         {
             var estimatedUnitTicks = timeSpan.Ticks / timeUnit.MinSize.Ticks;
-            foreach (var increment in timeUnit.Divisors)
+            var divisors = timeUnit.Divisors;
+            for (var index = 0; index < divisors.Count; index++)
             {
+                var increment = divisors[index];
                 var estimatedTicks = estimatedUnitTicks / increment;
                 if (estimatedTicks > targetTickCount / TickCountTolerance && estimatedTicks < targetTickCount * TickCountTolerance)
                 {
@@ -197,7 +199,7 @@ public class DateTimeAutomatic : IDateTimeTickGenerator
                 ? DateLabels.Format(date, unit.GetDateTimeFormatString())
                 : LabelFormatter(date);
 
-            var tickLabelSize = labelStyle.Measure(tickLabel, paint).Size;
+            var tickLabelSize = labelStyle.MeasureSize(tickLabel, paint);
             if (!tickLabelBounds.Contains(tickLabelSize))
             {
                 return new(ticks, tickLabelSize);

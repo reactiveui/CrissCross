@@ -4,6 +4,7 @@
 
 using System.Drawing;
 using System.Windows.Input;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
@@ -48,7 +49,7 @@ public class DynamicScrollBar : System.Windows.Controls.Primitives.ScrollBar
     public bool IsScrolling
     {
         get => (bool)GetValue(IsScrollingProperty);
-        set => SetValue(IsScrollingProperty, value);
+        set => SetValue(IsScrollingProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether scrolling or pointer activity keeps the bar active.</summary>
@@ -62,7 +63,7 @@ public class DynamicScrollBar : System.Windows.Controls.Primitives.ScrollBar
                 return;
             }
 
-            SetValue(IsInteractedProperty, value);
+            SetValue(IsInteractedProperty, BooleanBoxes.Of(value));
         }
     }
 

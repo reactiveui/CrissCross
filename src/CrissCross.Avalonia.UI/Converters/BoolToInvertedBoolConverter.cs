@@ -5,6 +5,7 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using Avalonia.Data.Converters;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Converters;
@@ -19,8 +20,9 @@ public class BoolToInvertedBoolConverter : IValueConverter
     public static BoolToInvertedBoolConverter Instance { get; } = new();
 
     /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        value is bool boolValue && !boolValue;
+        BooleanBoxes.Of(value is bool boolValue && !boolValue);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

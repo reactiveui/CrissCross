@@ -131,7 +131,7 @@ public sealed class CommonButtonBasePropertyTests
     /// <summary>Verifies the indicator shows while the pointer is over the button.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
-    public async Task Indicator_FollowsThePointer() =>
+    public async Task OnMouseEnterAndOnMouseLeave_ShowTheIndicatorOnlyWhileThePointerIsOver() =>
         await Assert.That(await UiProperty.Sample(
             static () => new ExposedCommonButton(),
             UiValues.Margin,
@@ -147,6 +147,20 @@ public sealed class CommonButtonBasePropertyTests
                 button.ExposedOnLostFocus();
                 var lost = hint.BorderThickness == new Thickness(0);
                 return hovered && left && lost;
+            })).IsTrue();
+
+    /// <summary>Verifies the style is never written out and a corner radius that was set always is, whatever the radius.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task ShouldSerializeProperty_LeavesOutOnlyTheStyle() =>
+        await Assert.That(await UiProperty.Sample(
+            static () => new ExposedCommonButton(),
+            UiValues.Corners,
+            static (button, radius) =>
+            {
+                button.CornerRadius1 = radius;
+                return !button.ExposedShouldSerialize(FrameworkElement.StyleProperty)
+                    && button.ExposedShouldSerialize(CommonButtonBase.CornerRadius1Property);
             })).IsTrue();
 
     /// <summary>Verifies a button without a template ignores the pointer, and its style is never written out.</summary>

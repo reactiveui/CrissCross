@@ -5,6 +5,7 @@
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Windows.Controls;
+using CrissCross.ControlRules;
 
 using ReactiveUI;
 
@@ -78,7 +79,7 @@ public partial class PasswordBox : System.Windows.Controls.TextBox, ITextInputHo
     public bool IsPasswordRevealed
     {
         get => (bool)GetValue(IsPasswordRevealedProperty);
-        private set => SetValue(IsPasswordRevealedProperty, value);
+        private set => SetValue(IsPasswordRevealedProperty, BooleanBoxes.Of(value));
     }
 
     /// <inheritdoc />

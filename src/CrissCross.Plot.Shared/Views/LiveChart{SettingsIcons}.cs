@@ -81,7 +81,7 @@ public partial class LiveChart
     /// <summary>Chooses the icon of the follow or explore button.</summary>
     /// <returns>The icon for the current state.</returns>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-    private AppBarIcons FollowIcon() => _locked ? AppBarIcons.Md_lock : AppBarIcons.Md_lock_open;
+    private AppBarIcons FollowIcon() => _state.Locked ? AppBarIcons.Md_lock : AppBarIcons.Md_lock_open;
 
     /// <summary>Chooses the icon of the pointer values button.</summary>
     /// <returns>The icon for the current state.</returns>

@@ -275,6 +275,32 @@ public partial class ViewModelRoutedViewHostMixinsTests
         }
     }
 
+    /// <summary>Verifies runtime key navigation reports a navigator that knows neither a view model nor a view for the key.</summary>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    [Test]
+    public async Task RuntimeNavigationKeys_ReportAKeyThatNamesNothing()
+    {
+        const string hostName = "resolution-nothing";
+        using var setup = new TestSetNavigationViewModel(hostName);
+        using var consumer = new TestHostedViewModel();
+        var host = new TestResolvedViewModelRoutedViewHost(hostName);
+        var navigator = new ViewFallbackNavigator { HasNoView = true, };
+        AppLocator.CurrentMutable.UnregisterAll<IBidirectionalNavigator>();
+        AppLocator.CurrentMutable.RegisterConstant<IBidirectionalNavigator>(navigator);
+        setup.SetMainNavigationHost(host);
+
+        try
+        {
+            await Assert.That(() => consumer.NavigateTo(typeof(TestNavigationView), new NavigationRequestOptions { HostName = hostName, }))
+                .Throws<NavigationResolutionException>();
+            await Assert.That(navigator.ViewRequestCount).IsEqualTo(1);
+        }
+        finally
+        {
+            AppLocator.CurrentMutable.UnregisterAll<IBidirectionalNavigator>();
+        }
+    }
+
     /// <summary>Verifies host operations provide the documented failure when no host has been registered.</summary>
     /// <returns>A task that represents the asynchronous operation.</returns>
     [Test]
@@ -434,6 +460,9 @@ public partial class ViewModelRoutedViewHostMixinsTests
         /// <summary>Gets or sets whether runtime view-model resolution fails unexpectedly.</summary>
         public bool UseUnexpectedError { get; set; }
 
+        /// <summary>Gets or sets whether runtime view resolution finds nothing.</summary>
+        public bool HasNoView { get; set; }
+
         /// <summary>Gets the number of view-model resolution attempts.</summary>
         public int ViewModelRequestCount { get; private set; }
 
@@ -467,7 +496,9 @@ public partial class ViewModelRoutedViewHostMixinsTests
         public IObservable<NavigationResolution> NavigateView(Type viewKey, NavigationRequestOptions options)
         {
             ViewRequestCount++;
-            return Observable.Return(new NavigationResolution(new TestNavigationViewModel(), new TestNavigationView(), options.Contract, options.Parameter, NavigationType.New));
+            return HasNoView
+                ? Observable.Throw<NavigationResolution>(new NavigationResolutionException("View navigation is unavailable."))
+                : Observable.Return(new NavigationResolution(new TestNavigationViewModel(), new TestNavigationView(), options.Contract, options.Parameter, NavigationType.New));
         }
     }
 }

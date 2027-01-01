@@ -32,7 +32,7 @@ public sealed partial class ViewModelRoutedViewHostPropertyTests
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
     [TUnit.Core.Executors.TestExecutor<AvaloniaNavigationTestExecutor>]
-    public async Task AnyDepth_IsHonoured() =>
+    public async Task OnPropertyChanged_HonoursAnyHistoryDepth() =>
         await Assert.That(static () =>
         {
             var original = RoutedNavigationEngine.DefaultMaximumHistoryDepth;

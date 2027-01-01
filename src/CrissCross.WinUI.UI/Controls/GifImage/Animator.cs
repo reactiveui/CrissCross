@@ -50,6 +50,9 @@ public sealed class Animator : IAnimator
     /// <summary>What the animator plays for.</summary>
     private readonly AnimatorHost _host;
 
+    /// <summary>Draws the pending frame. Made once, so that playing a frame makes no closure.</summary>
+    private readonly Func<GifRect> _renderPendingFrame;
+
     /// <summary>The values that change.</summary>
     private AnimatorState _state = new() { LastRender = Task.CompletedTask };
 
@@ -77,6 +80,7 @@ public sealed class Animator : IAnimator
         _isSourceStreamOwner = sourceUri is not null;
         _metadata = metadata;
         _renderer = new(metadata, sourceStream, cacheFrameDataInMemory, limits);
+        _renderPendingFrame = () => _renderer.Render(_state.PendingFrame);
         _bitmap = new(_renderer.Width, _renderer.Height);
         _timing = new(TimingManager.GetDelays(metadata.Frames!), GetRepeat(metadata, repeatBehavior));
         if (!cacheFrameDataInMemory)
@@ -435,7 +439,9 @@ public sealed class Animator : IAnimator
             return;
         }
 
-        var changed = await Task.Run(() => _renderer.Render(frameIndex), CancellationToken.None);
+        // Steps run one at a time, so no other step changes the pending frame until this one has drawn it.
+        _state = _state with { PendingFrame = frameIndex };
+        var changed = await Task.Run(_renderPendingFrame, CancellationToken.None);
         if (changed.IsEmpty || _state.IsDisposed)
         {
             return;

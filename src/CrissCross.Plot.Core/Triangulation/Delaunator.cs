@@ -30,6 +30,7 @@ SOFTWARE.
 --- NOTICE END ---
 */
 
+using System.Buffers;
 using System.Runtime.CompilerServices;
 
 namespace CrissCross.Plot.Triangulation;
@@ -80,8 +81,8 @@ public class Delaunator
     /// <summary>The tolerance used to skip near-duplicate points.</summary>
     private readonly double _epsilon = Math.Pow(2, -52);
 
-    /// <summary>The stack of edges awaiting legalization.</summary>
-    private readonly int[] _edgeStack = new int[EdgeStackCapacity];
+    /// <summary>The stack of edges awaiting legalization. Only the constructor needs this and the other working arrays, so they are rented and end up empty.</summary>
+    private readonly int[] _edgeStack;
 
     /// <summary>The size of the hull hash table.</summary>
     private readonly int _hashSize;
@@ -90,13 +91,13 @@ public class Delaunator
     private readonly double[] _coordinates;
 
     /// <summary>The previous point for each hull point.</summary>
-    private readonly int[] _hullPrev = [];
+    private readonly int[] _hullPrev;
 
     /// <summary>The next point for each hull point.</summary>
-    private readonly int[] _hullNext = [];
+    private readonly int[] _hullNext;
 
     /// <summary>The boundary triangle associated with each hull point.</summary>
-    private readonly int[] _hullTri = [];
+    private readonly int[] _hullTri;
 
     /// <summary>The hash table used to locate hull points.</summary>
     private readonly int[] _hullHash;
@@ -132,18 +133,19 @@ public class Delaunator
         var n = points.Length;
         var maxTriangles = (PlanarTriangleFactor * n) - PlanarTriangleOffset;
 
-        Triangles = new int[maxTriangles * EdgePointCount];
-        HalfEdges = new int[maxTriangles * EdgePointCount];
+        Triangles = ArrayPool<int>.Shared.Rent(maxTriangles * EdgePointCount);
+        HalfEdges = ArrayPool<int>.Shared.Rent(maxTriangles * EdgePointCount);
         _hashSize = (int)Math.Ceiling(Math.Sqrt(n));
 
-        _hullPrev = new int[n];
-        _hullNext = new int[n];
-        _hullTri = new int[n];
-        _hullHash = new int[_hashSize];
+        _edgeStack = ArrayPool<int>.Shared.Rent(EdgeStackCapacity);
+        _hullPrev = RentZeros(n);
+        _hullNext = RentZeros(n);
+        _hullTri = RentZeros(n);
+        _hullHash = RentZeros(_hashSize);
 
-        var ids = new int[n];
+        var ids = ArrayPool<int>.Shared.Rent(n);
 
-        var middle = InitializeIdsAndGetCenter(ids);
+        var middle = InitializeIdsAndGetCenter(ids.AsSpan(0, n));
 
         var i0 = FindCenterSeed(middle.X, middle.Y);
         var i0x = _coordinates[CoordinateComponentCount * i0];
@@ -177,23 +179,21 @@ public class Delaunator
         _cx = center.X;
         _cy = center.Y;
 
-        InitializeSeedHull(ids, i0, i1, i2);
+        InitializeSeedHull(ids.AsSpan(0, n), i0, i1, i2);
 
-        InsertPoints(ids, i0, i1, i2);
+        InsertPoints(ids.AsSpan(0, n), i0, i1, i2);
 
         Hull = CreateHullIndices();
 
-        _hullTri = [];
-        _hullNext = [];
-        _hullPrev = [];
-
-        //// trim typed triangle mesh arrays
-        var triangles = new int[_state.TrianglesLength];
-        var halfEdges = new int[_state.TrianglesLength];
-        Array.Copy(Triangles, triangles, _state.TrianglesLength);
-        Array.Copy(HalfEdges, halfEdges, _state.TrianglesLength);
-        Triangles = triangles;
-        HalfEdges = halfEdges;
+        Release(ref ids);
+        Release(ref _coordinates);
+        Release(ref _hullHash);
+        Release(ref _hullTri);
+        Release(ref _hullNext);
+        Release(ref _hullPrev);
+        Release(ref _edgeStack);
+        Triangles = Trim(Triangles, _state.TrianglesLength);
+        HalfEdges = Trim(HalfEdges, _state.TrianglesLength);
     }
 
     /// <summary>Gets the point index at the start of each half-edge.</summary>
@@ -228,30 +228,15 @@ public class Delaunator
 
     /// <summary>Gets the centroid of a polygon.</summary>
     /// <param name="points">The polygon vertices.</param>
-    /// <returns>The polygon centroid, or the default coordinate for a degenerate polygon.</returns>
+    /// <returns>
+    /// The polygon centroid. A polygon whose vertices lie on one line encloses no area, so its centroid is the
+    /// average of its vertices. No vertices give the default coordinate.
+    /// </returns>
     public static Coordinates3d GetCentroid(Coordinates3d[] points)
     {
         ArgumentExceptionHelper.ThrowIfNull(points);
 
-        var accumulatedArea = 0.0;
-        var centerX = 0.0;
-        var centerY = 0.0;
-
-        for (int i = 0, j = points.Length - 1; i < points.Length; j = i, i++)
-        {
-            var temp = (points[i].X * points[j].Y) - (points[j].X * points[i].Y);
-            accumulatedArea += temp;
-            centerX += (points[i].X + points[j].X) * temp;
-            centerY += (points[i].Y + points[j].Y) * temp;
-        }
-
-        if (Math.Abs(accumulatedArea) < MinimumCentroidArea)
-        {
-            return default;
-        }
-
-        accumulatedArea *= CentroidAreaScale;
-        return new(centerX / accumulatedArea, centerY / accumulatedArea, 0);
+        return points.Length == 0 ? default : GetCentroidOf(points);
     }
 
     /// <summary>Gets the next half-edge in a triangle.</summary>
@@ -349,24 +334,26 @@ public class Delaunator
     {
         triangleVerticeSelector ??= GetCentroid;
 
-        var seen = new HashSet<int>();
+        var seen = new bool[Points.Length];
         var vertices = new List<Coordinates3d>(InitialVoronoiVertexCapacity); // Keep it outside the loop, reuse capacity, less resizes.
 
         for (var e = 0; e < Triangles.Length; e++)
         {
             var pointIndex = Triangles[NextHalfedge(e)];
-
-            // True if element was added, If resize the set? O(n) : O(1)
-            if (!seen.Add(pointIndex))
+            if (seen[pointIndex])
             {
                 continue;
             }
 
-            foreach (var edge in EdgesAroundPoint(e))
+            seen[pointIndex] = true;
+
+            // The same walk as EdgesAroundPoint, without an enumerator for each point.
+            var edge = e;
+            do
             {
-                // triangleVerticeSelector cant be null, no need to check before invoke (?.).
                 vertices.Add(triangleVerticeSelector.Invoke(TriangleOfEdge(edge)));
-            }
+                edge = HalfEdges[NextHalfedge(edge)];
+            } while (edge != -1 && edge != e);
 
             yield return new VoronoiCell(pointIndex, vertices.ToArray());
             vertices.Clear(); // Clear elements, keep capacity
@@ -398,13 +385,8 @@ public class Delaunator
     /// <returns>The triangle vertices.</returns>
     public Coordinates3d[] GetTrianglePoints(int t)
     {
-        var points = new List<Coordinates3d>();
-        foreach (var p in PointsOfTriangle(t))
-        {
-            points.Add(Points[p]);
-        }
-
-        return points.ToArray();
+        var edge = EdgePointCount * t;
+        return [Points[Triangles[edge]], Points[Triangles[edge + 1]], Points[Triangles[edge + LastTriangleVertexOffset]]];
     }
 
     /// <summary>Gets relaxed points based on Voronoi circumcenters.</summary>
@@ -431,8 +413,8 @@ public class Delaunator
     /// <returns>The circumcenter.</returns>
     public Coordinates3d GetTriangleCircumcenter(int t)
     {
-        var vertices = GetTrianglePoints(t);
-        return GetCircumcenter(vertices[0], vertices[1], vertices[2]);
+        var edge = EdgePointCount * t;
+        return GetCircumcenter(Points[Triangles[edge]], Points[Triangles[edge + 1]], Points[Triangles[edge + LastTriangleVertexOffset]]);
     }
 
     /// <summary>Gets the centroid of a triangle.</summary>
@@ -440,8 +422,9 @@ public class Delaunator
     /// <returns>The centroid.</returns>
     public Coordinates3d GetCentroid(int t)
     {
-        var vertices = GetTrianglePoints(t);
-        return GetCentroid(vertices);
+        var edge = EdgePointCount * t;
+        ReadOnlySpan<Coordinates3d> vertices = [Points[Triangles[edge]], Points[Triangles[edge + 1]], Points[Triangles[edge + LastTriangleVertexOffset]]];
+        return GetCentroidOf(vertices);
     }
 
     /// <summary>Returns the half-edges that share a start point with the given half edge, in order.</summary>
@@ -487,12 +470,74 @@ public class Delaunator
         return adjacentTriangles;
     }
 
+    /// <summary>Gets the centroid of a polygon that has vertices.</summary>
+    /// <param name="points">The polygon vertices, of which there is at least one.</param>
+    /// <returns>The centroid, or the average of the vertices when they lie on one line.</returns>
+    private static Coordinates3d GetCentroidOf(ReadOnlySpan<Coordinates3d> points)
+    {
+        var accumulatedArea = 0.0;
+        var centerX = 0.0;
+        var centerY = 0.0;
+        var sumX = 0.0;
+        var sumY = 0.0;
+
+        for (int i = 0, j = points.Length - 1; i < points.Length; j = i, i++)
+        {
+            var temp = (points[i].X * points[j].Y) - (points[j].X * points[i].Y);
+            accumulatedArea += temp;
+            centerX += (points[i].X + points[j].X) * temp;
+            centerY += (points[i].Y + points[j].Y) * temp;
+            sumX += points[i].X;
+            sumY += points[i].Y;
+        }
+
+        // The area formula divides by the area. Without an area it would place the centroid far from the polygon.
+        if (Math.Abs(accumulatedArea) < MinimumCentroidArea)
+        {
+            return new(sumX / points.Length, sumY / points.Length, 0);
+        }
+
+        accumulatedArea *= CentroidAreaScale;
+        return new(centerX / accumulatedArea, centerY / accumulatedArea, 0);
+    }
+
+    /// <summary>Rents an array whose first numbers are zero.</summary>
+    /// <param name="length">How many numbers must be.</param>
+    /// <returns>The array, which can be longer.</returns>
+    private static int[] RentZeros(int length)
+    {
+        var rented = ArrayPool<int>.Shared.Rent(length);
+        rented.AsSpan(0, length).Clear();
+        return rented;
+    }
+
+    /// <summary>Copies the start of a rented array and gives the array back.</summary>
+    /// <param name="rented">The array.</param>
+    /// <param name="length">How many numbers to copy.</param>
+    /// <returns>The copy.</returns>
+    private static int[] Trim(int[] rented, int length)
+    {
+        var kept = rented.AsSpan(0, length).ToArray();
+        Release(ref rented);
+        return kept;
+    }
+
+    /// <summary>Gives a rented array back.</summary>
+    /// <typeparam name="T">The type of the numbers in it.</typeparam>
+    /// <param name="rented">The array, which is replaced by an empty one.</param>
+    private static void Release<T>(ref T[] rented)
+        where T : struct
+    {
+        ArrayPool<T>.Shared.Return(rented);
+        rented = [];
+    }
+
     /// <summary>Stores the planar coordinates of the input points.</summary>
     /// <param name="points">The input points.</param>
-    /// <returns>The packed X and Y coordinates.</returns>
+    /// <returns>The packed X and Y coordinates, in a rented array.</returns>
     private static double[] ProjectCoordinates(Coordinates3d[] points)
     {
-        var coordinates = new double[points.Length * CoordinateComponentCount];
+        var coordinates = ArrayPool<double>.Shared.Rent(points.Length * CoordinateComponentCount);
         for (var i = 0; i < points.Length; i++)
         {
             var point = points[i];
@@ -542,7 +587,7 @@ public class Delaunator
     /// <param name="dists">The distance for each point.</param>
     /// <param name="left">The first index to sort.</param>
     /// <param name="right">The last index to sort.</param>
-    private static void Quicksort(int[] ids, double[] dists, int left, int right)
+    private static void Quicksort(Span<int> ids, ReadOnlySpan<double> dists, int left, int right)
     {
         if (right - left <= InsertionSortThreshold)
         {
@@ -595,7 +640,7 @@ public class Delaunator
     /// <param name="left">The first index to sort.</param>
     /// <param name="right">The last index to sort.</param>
     /// <returns>The pivot index.</returns>
-    private static int PreparePivot(int[] ids, double[] dists, int left, int right)
+    private static int PreparePivot(Span<int> ids, ReadOnlySpan<double> dists, int left, int right)
     {
         var median = (left + right) >> 1;
         var i = left + 1;
@@ -623,7 +668,7 @@ public class Delaunator
     /// <param name="dists">The distance for each point.</param>
     /// <param name="left">The first index to sort.</param>
     /// <param name="right">The last index to sort.</param>
-    private static void InsertionSort(int[] ids, double[] dists, int left, int right)
+    private static void InsertionSort(Span<int> ids, ReadOnlySpan<double> dists, int left, int right)
     {
         for (var i = left + 1; i <= right; i++)
         {
@@ -644,7 +689,7 @@ public class Delaunator
     /// <param name="arr">The array to update.</param>
     /// <param name="i">The first array index.</param>
     /// <param name="j">The second array index.</param>
-    private static void Swap(int[] arr, int i, int j)
+    private static void Swap(Span<int> arr, int i, int j)
     {
         var tmp = arr[i];
         arr[i] = arr[j];
@@ -820,9 +865,9 @@ public class Delaunator
     /// <param name="i0">The first seed index.</param>
     /// <param name="i1">The second seed index.</param>
     /// <param name="i2">The third seed index.</param>
-    private void InitializeSeedHull(int[] ids, int i0, int i1, int i2)
+    private void InitializeSeedHull(Span<int> ids, int i0, int i1, int i2)
     {
-        var dists = new double[ids.Length];
+        var dists = ArrayPool<double>.Shared.Rent(ids.Length);
         for (var i = 0; i < ids.Length; i++)
         {
             dists[i] = Dist(_coordinates[CoordinateComponentCount * i], _coordinates[(CoordinateComponentCount * i) + 1], _cx, _cy);
@@ -830,6 +875,7 @@ public class Delaunator
 
         // sort the points by distance from the seed triangle circumcenter
         Quicksort(ids, dists, 0, ids.Length - 1);
+        ArrayPool<double>.Shared.Return(dists);
 
         // set up the seed triangle as the starting hull
         _state = _state with { HullStart = i0, HullSize = EdgePointCount };
@@ -858,7 +904,7 @@ public class Delaunator
     /// <param name="i0">The first seed index.</param>
     /// <param name="i1">The second seed index.</param>
     /// <param name="i2">The third seed index.</param>
-    private void InsertPoints(int[] ids, int i0, int i1, int i2)
+    private void InsertPoints(ReadOnlySpan<int> ids, int i0, int i1, int i2)
     {
         double xp = 0;
         double yp = 0;
@@ -1116,7 +1162,7 @@ public class Delaunator
     /// <summary>Initializes the point indices and calculates the center of their bounds.</summary>
     /// <param name="ids">The point indices to initialize.</param>
     /// <returns>The bounding box center.</returns>
-    private Coordinates InitializeIdsAndGetCenter(int[] ids)
+    private Coordinates InitializeIdsAndGetCenter(Span<int> ids)
     {
         var minX = double.PositiveInfinity;
         var minY = double.PositiveInfinity;
@@ -1228,7 +1274,7 @@ public class Delaunator
                 FlipEdge(a, b, ar, bl, p0, p1);
 
                 // don't worry about hitting the cap: it can only happen on extremely degenerate input
-                if (i < _edgeStack.Length)
+                if (i < EdgeStackCapacity)
                 {
                     _edgeStack[i] = b0 + ((b + 1) % EdgePointCount);
                     i++;

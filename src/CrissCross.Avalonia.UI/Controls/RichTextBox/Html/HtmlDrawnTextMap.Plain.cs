@@ -78,11 +78,8 @@ internal static partial class HtmlDrawnTextMap
         /// <summary>The open elements.</summary>
         private readonly List<Element> _open = [];
 
-        /// <summary>The place in the source.</summary>
-        private int _index;
-
-        /// <summary>The range of the end tag of the last cell.</summary>
-        private SourceRange _cellEnd;
+        /// <summary>The values that change while the object is in use.</summary>
+        private PlainReaderState _state;
 
         /// <summary>What an element is, as far as its place and what it draws are concerned.</summary>
         private enum Kind
@@ -128,7 +125,7 @@ internal static partial class HtmlDrawnTextMap
         }
 
         /// <summary>Gets the range of each drawn character.</summary>
-        internal List<SourceRange> Ranges { get; } = [with(drawn.Length)];
+        internal List<SourceRange> Ranges { get; } = [with(drawn.Length + TypingRoom)];
 
         /// <summary>Reads the markup.</summary>
         /// <returns><see langword="true"/> when it is plain and draws the expected text.</returns>
@@ -139,9 +136,9 @@ internal static partial class HtmlDrawnTextMap
                 return false;
             }
 
-            while (_index < source.Length)
+            while (_state.Index < source.Length)
             {
-                var isRead = source[_index] switch
+                var isRead = source[_state.Index] switch
                 {
                     '<' => TryReadTag(),
                     '&' => TryReadReference(),
@@ -200,16 +197,16 @@ internal static partial class HtmlDrawnTextMap
         /// <returns><see langword="true"/> when it is plain.</returns>
         private bool TryReadCharacter()
         {
-            var start = _index;
-            _index++;
-            return IsAtText() && TryDraw(source[start], new(start, _index));
+            var start = _state.Index;
+            _state = _state with { Index = _state.Index + 1 };
+            return IsAtText() && TryDraw(source[start], new(start, _state.Index));
         }
 
         /// <summary>Reads one of the common character references.</summary>
         /// <returns><see langword="true"/> when it is one of them.</returns>
         private bool TryReadReference()
         {
-            var rest = source.AsSpan(_index);
+            var rest = source.AsSpan(_state.Index);
             var (length, character) = rest switch
             {
                 ['&', 'a', 'm', 'p', ';', ..] => new PlainReference("&amp;".Length, '&'),
@@ -219,19 +216,19 @@ internal static partial class HtmlDrawnTextMap
                 ['&', 'n', 'b', 's', 'p', ';', ..] => new PlainReference("&nbsp;".Length, '\u00A0'),
                 _ => new PlainReference(0, '\0'),
             };
-            var start = _index;
-            _index += length;
-            return length > 0 && IsAtText() && TryDraw(character, new(start, _index));
+            var start = _state.Index;
+            _state = _state with { Index = _state.Index + length };
+            return length > 0 && IsAtText() && TryDraw(character, new(start, _state.Index));
         }
 
         /// <summary>Reads a start or end tag.</summary>
         /// <returns><see langword="true"/> when it is plain.</returns>
         private bool TryReadTag()
         {
-            var start = _index;
-            _index++;
-            var isEnd = _index < source.Length && source[_index] == '/';
-            _index += isEnd ? 1 : 0;
+            var start = _state.Index;
+            _state = _state with { Index = _state.Index + 1 };
+            var isEnd = _state.Index < source.Length && source[_state.Index] == '/';
+            _state = _state with { Index = _state.Index + (isEnd ? 1 : 0) };
             var name = ReadName();
             return Kinds.TryGetValue(name, out var kind) && (isEnd ? TryClose(name, start) : TryOpen(kind, name, start));
         }
@@ -240,10 +237,10 @@ internal static partial class HtmlDrawnTextMap
         /// <returns>The name, which is empty when there is none.</returns>
         private ReadOnlySpan<char> ReadName()
         {
-            var rest = source.AsSpan(_index);
+            var rest = source.AsSpan(_state.Index);
             var length = rest.IndexOfAny(NameEnds);
             length = length < 0 ? rest.Length : length;
-            _index += length;
+            _state = _state with { Index = _state.Index + length };
             return rest[..length];
         }
 
@@ -251,13 +248,15 @@ internal static partial class HtmlDrawnTextMap
         /// <returns><see langword="true"/> when there was at least one.</returns>
         private bool SkipSpace()
         {
-            var start = _index;
-            while (_index < source.Length && source[_index] is ' ' or '\t' or '\n')
+            var start = _state.Index;
+            var index = start;
+            while (index < source.Length && source[index] is ' ' or '\t' or '\n')
             {
-                _index++;
+                index++;
             }
 
-            return _index > start;
+            _state = _state with { Index = index };
+            return index > start;
         }
 
         /// <summary>Steps over one character if it is next.</summary>
@@ -265,12 +264,12 @@ internal static partial class HtmlDrawnTextMap
         /// <returns><see langword="true"/> when it was next.</returns>
         private bool TryTake(char character)
         {
-            if (_index >= source.Length || source[_index] != character)
+            if (_state.Index >= source.Length || source[_state.Index] != character)
             {
                 return false;
             }
 
-            _index++;
+            _state = _state with { Index = _state.Index + 1 };
             return true;
         }
 
@@ -320,21 +319,21 @@ internal static partial class HtmlDrawnTextMap
                 return true;
             }
 
-            if (_index >= source.Length || source[_index] is not ('"' or '\''))
+            if (_state.Index >= source.Length || source[_state.Index] is not ('"' or '\''))
             {
                 return false;
             }
 
-            var quote = source[_index];
-            _index++;
-            var length = source.AsSpan(_index).IndexOf(quote);
+            var quote = source[_state.Index];
+            _state = _state with { Index = _state.Index + 1 };
+            var length = source.AsSpan(_state.Index).IndexOf(quote);
             if (length < 0)
             {
                 return false;
             }
 
-            value = source.AsSpan(_index, length);
-            _index += length + 1;
+            value = source.AsSpan(_state.Index, length);
+            _state = _state with { Index = _state.Index + (length + 1) };
             return true;
         }
 
@@ -396,8 +395,8 @@ internal static partial class HtmlDrawnTextMap
             return kind switch
             {
                 // A style can make a break start a page instead.
-                Kind.Break => count == 0 && TryDrawLine(new(start, _index)),
-                Kind.Picture => !address.IsWhiteSpace() && !address.Contains('&') && TryDraw(Picture, new(start, _index)),
+                Kind.Break => count == 0 && TryDrawLine(new(start, _state.Index)),
+                Kind.Picture => !address.IsWhiteSpace() && !address.Contains('&') && TryDraw(Picture, new(start, _state.Index)),
                 _ => TryEnter(new(kind, nameStart, name.Length)),
             };
         }
@@ -408,13 +407,13 @@ internal static partial class HtmlDrawnTextMap
         private bool TryEnter(in Element element)
         {
             // A self-closing tag does not close any other element.
-            if (source[_index - "/>".Length] == '/')
+            if (source[_state.Index - "/>".Length] == '/')
             {
                 return false;
             }
 
-            _cellEnd = element.Kind == Kind.Row ? default : _cellEnd;
-            var isDrawn = element.Kind != Kind.Cell || _cellEnd == default || TryDraw('\t', _cellEnd);
+            _state = _state with { CellEnd = element.Kind == Kind.Row ? default : _state.CellEnd };
+            var isDrawn = element.Kind != Kind.Cell || _state.CellEnd == default || TryDraw('\t', _state.CellEnd);
             _open.Add(element);
             return isDrawn;
         }
@@ -440,11 +439,11 @@ internal static partial class HtmlDrawnTextMap
             _open.RemoveAt(_open.Count - 1);
             if (element.Kind == Kind.Cell)
             {
-                _cellEnd = new(start, _index);
+                _state = _state with { CellEnd = new(start, _state.Index) };
                 return true;
             }
 
-            return element.Kind is not (Kind.Paragraph or Kind.Division or Kind.Item or Kind.Row) || TryDrawLine(new(start, _index));
+            return element.Kind is not (Kind.Paragraph or Kind.Division or Kind.Item or Kind.Row) || TryDrawLine(new(start, _state.Index));
         }
 
         /// <summary>An open element.</summary>
@@ -452,5 +451,15 @@ internal static partial class HtmlDrawnTextMap
         /// <param name="NameStart">Where its name starts.</param>
         /// <param name="NameLength">The length of its name.</param>
         private readonly record struct Element(Kind Kind, int NameStart, int NameLength);
+
+        /// <summary>The values that change while the object is in use.</summary>
+        private readonly record struct PlainReaderState
+        {
+            /// <summary>Gets the place in the source.</summary>
+            public int Index { get; init; }
+
+            /// <summary>Gets the range of the end tag of the last cell.</summary>
+            public SourceRange CellEnd { get; init; }
+        }
     }
 }

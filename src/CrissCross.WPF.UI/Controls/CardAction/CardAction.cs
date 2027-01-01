@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Drawing;
+using CrissCross.ControlRules;
 #if REACTIVELIST_REACTIVE
 using CrissCross.Reactive.WPF.UI.Converters;
 #else
@@ -42,7 +43,7 @@ public class CardAction : System.Windows.Controls.Primitives.ButtonBase
     public bool IsChevronVisible
     {
         get => (bool)GetValue(IsChevronVisibleProperty);
-        set => SetValue(IsChevronVisibleProperty, value);
+        set => SetValue(IsChevronVisibleProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets displayed <see cref="IconElement"/>.</summary>

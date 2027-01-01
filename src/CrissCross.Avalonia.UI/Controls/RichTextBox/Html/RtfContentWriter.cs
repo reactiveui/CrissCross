@@ -1,6 +1,7 @@
 // Copyright (c) ReactiveUI and Contributors. All rights reserved.
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 using Avalonia.Media;
@@ -42,11 +43,12 @@ internal sealed partial class RtfContentWriter(ControlResourceLimits limits)
     /// <summary>The legacy CSS forced page break value.</summary>
     private const string AlwaysBreak = "always";
 
-    /// <summary>The CSS property that holds font names.</summary>
-    private const string FontFamilyProperty = "font-family";
-
     /// <summary>The RTF forced page break control.</summary>
     private const string PageBreak = "\\page ";
+
+    /// <summary>The characters that RTF text holds as they are.</summary>
+    private static readonly SearchValues<char> PlainCharacters = SearchValues.Create(
+        " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_`abcdefghijklmnopqrstuvwxyz|~");
 
     /// <summary>The document font table.</summary>
     private readonly List<string> _fonts = ["Arial"];
@@ -77,50 +79,39 @@ internal sealed partial class RtfContentWriter(ControlResourceLimits limits)
             _ = rtf.Append("\\red").Append(color.R).Append("\\green").Append(color.G).Append("\\blue").Append(color.B).Append(';');
         }
 
-        return rtf.Append("}\\viewkind4\\pard\\plain\\f0\\fs24 ").Append(_body).Append('}').ToString();
+        // The body is not copied into another buffer: the tables, which are known only now, are put in front of it.
+        _ = rtf.Append("}\\viewkind4\\pard\\plain\\f0\\fs24 ");
+        return _body.Insert(0, rtf.ToString()).Append('}').ToString();
     }
 
-    /// <summary>Escapes text for an RTF destination.</summary>
+    /// <summary>Escapes text for an RTF destination. Text that needs no escape is copied as it is.</summary>
     /// <param name = "output">The destination buffer.</param>
-    /// <param name = "value">The text to escape.</param>
-    private static void Escape(StringBuilder output, string value)
+    /// <param name = "text">The text to escape.</param>
+    private static void Escape(StringBuilder output, ReadOnlySpan<char> text)
     {
-        foreach (var character in value)
+        var index = text.IndexOfAnyExcept(PlainCharacters);
+        while (index >= 0)
         {
-            var escaped = character switch
-            {
-                '\\' or '{' or '}' => $"\\{character}",
-                '\r' => string.Empty,
-                '\n' => "\\line ",
-                '\t' => "\\tab ",
-                < ' ' or > '~' => string.Create(CultureInfo.InvariantCulture, $"\\u{unchecked((short)character)}?"),
-                _ => character.ToString(),
-            };
-            _ = output.Append(escaped);
-        }
-    }
-
-    /// <summary>Reads inline CSS declarations.</summary>
-    /// <param name = "element">The source element.</param>
-    /// <returns>The declarations indexed by property name. Values are in lower case, except for font names.</returns>
-    private static Dictionary<string, string> ReadStyles(HtmlNode element)
-    {
-        var styles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var declaration in (element.GetAttribute("style") ?? string.Empty).Split(';', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var colon = declaration.IndexOf(':');
-            if (colon <= 0)
-            {
-                continue;
-            }
-
-            var name = declaration[..colon].Trim();
-            var value = declaration[(colon + 1)..].Trim();
-            styles[name] = name.Equals(FontFamilyProperty, StringComparison.OrdinalIgnoreCase) ? value : value.ToLowerInvariant();
+            _ = output.Append(text[..index]);
+            AppendEscape(output, text[index]);
+            text = text[(index + 1)..];
+            index = text.IndexOfAnyExcept(PlainCharacters);
         }
 
-        return styles;
+        _ = output.Append(text);
     }
+
+    /// <summary>Writes a character that RTF cannot hold as it is.</summary>
+    /// <param name = "output">The destination buffer.</param>
+    /// <param name = "character">The character.</param>
+    private static void AppendEscape(StringBuilder output, char character) => _ = character switch
+    {
+        '\\' or '{' or '}' => output.Append('\\').Append(character),
+        '\r' => output,
+        '\n' => output.Append("\\line "),
+        '\t' => output.Append("\\tab "),
+        _ => output.Append(CultureInfo.InvariantCulture, $"\\u{unchecked((short)character)}?"),
+    };
 
     /// <summary>Parses a CSS size as points.</summary>
     /// <param name = "value">The CSS size.</param>
@@ -179,7 +170,7 @@ internal sealed partial class RtfContentWriter(ControlResourceLimits limits)
             return;
         }
 
-        var styles = ReadStyles(element);
+        var styles = InlineStyles.Of(element);
         var pageBefore = WritePageBreak(styles, "page-break-before", "break-before", inTable);
         if (!WriteSpecialElement(element, inTable, pageBefore))
         {
@@ -195,7 +186,7 @@ internal sealed partial class RtfContentWriter(ControlResourceLimits limits)
     /// <param name = "property">The modern CSS property.</param>
     /// <param name = "inTable">Whether the element is inside a cell.</param>
     /// <returns>Whether a break was written.</returns>
-    private bool WritePageBreak(Dictionary<string, string> styles, string legacyProperty, string property, bool inTable)
+    private bool WritePageBreak(InlineStyles styles, string legacyProperty, string property, bool inTable)
     {
         if (inTable || (styles.GetValueOrDefault(legacyProperty) != AlwaysBreak && styles.GetValueOrDefault(property) != "page"))
         {
@@ -247,7 +238,7 @@ internal sealed partial class RtfContentWriter(ControlResourceLimits limits)
     /// <param name = "element">The source element.</param>
     /// <param name = "styles">The inline declarations.</param>
     /// <param name = "inTable">Whether the element is inside a cell.</param>
-    private void WriteElement(HtmlNode element, Dictionary<string, string> styles, bool inTable)
+    private void WriteElement(HtmlNode element, InlineStyles styles, bool inTable)
     {
         var block = IsBlock(element.LocalName);
         _ = _body.Append('{');
@@ -295,7 +286,7 @@ internal sealed partial class RtfContentWriter(ControlResourceLimits limits)
     /// <summary>Writes paragraph controls.</summary>
     /// <param name = "styles">The inline declarations.</param>
     /// <param name = "inTable">Whether the paragraph is inside a cell.</param>
-    private void WriteParagraphStart(Dictionary<string, string> styles, bool inTable)
+    private void WriteParagraphStart(InlineStyles styles, bool inTable)
     {
         _ = _body.Append("\\pard");
         if (inTable)
@@ -331,11 +322,11 @@ internal sealed partial class RtfContentWriter(ControlResourceLimits limits)
     /// <summary>Writes inline character formatting.</summary>
     /// <param name = "element">The source element.</param>
     /// <param name = "styles">The inline declarations.</param>
-    private void WriteFormatting(HtmlNode element, Dictionary<string, string> styles)
+    private void WriteFormatting(HtmlNode element, InlineStyles styles)
     {
         WriteTagFormatting(element.LocalName);
         WriteStyleFormatting(styles);
-        WriteFont(styles.GetValueOrDefault(FontFamilyProperty) ?? element.GetAttribute("face"));
+        WriteFont(styles.GetValueOrDefault(InlineStyles.FontFamily) ?? element.GetAttribute("face"));
         if (styles.TryGetValue("font-size", out var size) && TryPoints(size, out var points))
         {
             _ = _body.Append("\\fs").Append((int)Math.Round(points * HalfPointsPerPoint)).Append(' ');
@@ -371,7 +362,7 @@ internal sealed partial class RtfContentWriter(ControlResourceLimits limits)
 
     /// <summary>Writes CSS character formatting.</summary>
     /// <param name = "styles">The inline declarations.</param>
-    private void WriteStyleFormatting(Dictionary<string, string> styles)
+    private void WriteStyleFormatting(InlineStyles styles)
     {
         if (styles.TryGetValue("font-weight", out var weight))
         {
@@ -389,7 +380,7 @@ internal sealed partial class RtfContentWriter(ControlResourceLimits limits)
 
     /// <summary>Writes CSS decoration and baseline controls.</summary>
     /// <param name = "styles">The inline declarations.</param>
-    private void WriteDecoration(Dictionary<string, string> styles)
+    private void WriteDecoration(InlineStyles styles)
     {
         if (styles.TryGetValue("text-decoration", out var decoration))
         {
@@ -484,7 +475,7 @@ internal sealed partial class RtfContentWriter(ControlResourceLimits limits)
 
         var bytes = Convert.FromBase64String(source[(comma + 1)..]);
         _ = _body.Append("{\\pict").Append(png ? "\\pngblip" : "\\jpegblip");
-        var styles = ReadStyles(element);
+        var styles = InlineStyles.Of(element);
         WriteImageSize(element.GetAttribute("width") ?? styles.GetValueOrDefault("width"), "picwgoal");
         WriteImageSize(element.GetAttribute("height") ?? styles.GetValueOrDefault("height"), "pichgoal");
         _ = _body.Append(' ').Append(Convert.ToHexString(bytes)).Append('}');

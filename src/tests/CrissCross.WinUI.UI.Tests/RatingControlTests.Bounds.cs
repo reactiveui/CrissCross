@@ -39,7 +39,7 @@ public sealed partial class RatingControlTests
         var rating = new RatingControl();
         UIElement? measured = null;
 
-        _ = RatingControl.Press(rating, true, area =>
+        _ = RatingControl.Press(rating, true, 0, (_, area) =>
         {
             measured = area;
             return 0D;

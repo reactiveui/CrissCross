@@ -16,38 +16,34 @@ namespace CrissCross;
 [System.Diagnostics.DebuggerDisplay("ValidationSummaryState: {Messages}")]
 public sealed class ValidationSummaryState
 {
-    /// <summary>The maximum number of categories included in the summary text.</summary>
-    private const int SummaryCategoryCapacity = 3;
+    /// <summary>The messages of every summary that has none.</summary>
+    private static readonly ReadOnlyCollection<ValidationMessage> NoMessages = new([]);
 
     /// <summary>Initializes a new instance of the <see cref="ValidationSummaryState"/> class.</summary>
     /// <param name="messages">The validation messages to summarize.</param>
     public ValidationSummaryState(IEnumerable<ValidationMessage>? messages)
     {
-        var messageList = new List<ValidationMessage>((messages as ICollection<ValidationMessage>)?.Count ?? 0);
+        ValidationMessage[] held = messages is null ? [] : [.. messages];
         var errorCount = 0;
         var warningCount = 0;
         var pendingCount = 0;
-        if (messages is not null)
+        foreach (var message in held)
         {
-            foreach (var message in messages)
+            if (message.Severity == ValidationSeverity.Error)
             {
-                messageList.Add(message);
-                if (message.Severity == ValidationSeverity.Error)
-                {
-                    errorCount++;
-                }
-                else if (message.Severity == ValidationSeverity.Warning)
-                {
-                    warningCount++;
-                }
-                else if (message.Severity == ValidationSeverity.Pending)
-                {
-                    pendingCount++;
-                }
+                errorCount++;
+            }
+            else if (message.Severity == ValidationSeverity.Warning)
+            {
+                warningCount++;
+            }
+            else if (message.Severity == ValidationSeverity.Pending)
+            {
+                pendingCount++;
             }
         }
 
-        Messages = new ReadOnlyCollection<ValidationMessage>(messageList);
+        Messages = held.Length == 0 ? NoMessages : new(held);
         ErrorCount = errorCount;
         WarningCount = warningCount;
         PendingCount = pendingCount;
@@ -88,11 +84,10 @@ public sealed class ValidationSummaryState
     {
         get
         {
-            var parts = new List<string>(SummaryCategoryCapacity);
-            AddCount(parts, ErrorCount, "error", "errors");
-            AddCount(parts, WarningCount, "warning", "warnings");
-            AddCount(parts, PendingCount, "pending", "pending");
-            return parts.Count == 0 ? "No validation messages" : string.Join(", ", parts);
+            var text = AddCount(string.Empty, ErrorCount, "error", "errors");
+            text = AddCount(text, WarningCount, "warning", "warnings");
+            text = AddCount(text, PendingCount, "pending", "pending");
+            return text.Length == 0 ? "No validation messages" : text;
         }
     }
 
@@ -107,32 +102,37 @@ public sealed class ValidationSummaryState
         }
 
         var normalized = fieldKey.Trim();
-        var matchingMessages = new List<ValidationMessage>();
+        List<ValidationMessage>? matchingMessages = null;
         for (var index = 0; index < Messages.Count; index++)
         {
             var message = Messages[index];
-            if (string.Equals(message.FieldKey, normalized, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(message.FieldKey, normalized, StringComparison.OrdinalIgnoreCase))
             {
-                matchingMessages.Add(message);
+                continue;
             }
+
+            matchingMessages ??= [];
+            matchingMessages.Add(message);
         }
 
-        return matchingMessages;
+        return matchingMessages is null ? [] : matchingMessages;
     }
 
-    /// <summary>Adds a labeled count to the summary parts.</summary>
-    /// <param name="parts">The summary parts.</param>
-    /// <param name="count">The count to add.</param>
+    /// <summary>Adds a labeled count to the summary text.</summary>
+    /// <param name="text">The text of the earlier counts, or empty text when there is none.</param>
+    /// <param name="count">The count to add. Zero adds nothing.</param>
     /// <param name="singular">The label for one.</param>
     /// <param name="plural">The label for more than one.</param>
-    private static void AddCount(List<string> parts, int count, string singular, string plural)
+    /// <returns>The text with the count.</returns>
+    private static string AddCount(string text, int count, string singular, string plural)
     {
         if (count == 0)
         {
-            return;
+            return text;
         }
 
-        parts.Add($"{count} {(count == 1 ? singular : plural)}");
+        var label = count == 1 ? singular : plural;
+        return text.Length == 0 ? $"{count} {label}" : $"{text}, {count} {label}";
     }
 
     /// <summary>Finds the first blocking validation error.</summary>

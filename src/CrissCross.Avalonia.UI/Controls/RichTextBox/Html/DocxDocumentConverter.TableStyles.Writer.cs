@@ -55,26 +55,37 @@ internal static partial class DocxDocumentConverter
     /// <summary>Outer side names in CSS shorthand order.</summary>
     private static readonly string[] TableCssSides = ["top", "right", TableCssBottom, "left"];
 
+    /// <summary>The padding of each side, in the same order.</summary>
+    private static readonly string[] TablePaddingNames = ["padding-top", "padding-right", "padding-bottom", "padding-left"];
+
+    /// <summary>The border of each side, in the same order.</summary>
+    private static readonly string[] TableBorderNames = ["border-top", "border-right", "border-bottom", "border-left"];
+
+    /// <summary>The parts of a border, in the order they are applied.</summary>
+    private static readonly DocxBorderComponent[] TableBorderComponents =
+    [
+        new("border-width", ["border-top-width", "border-right-width", "border-bottom-width", "border-left-width"], true),
+        new("border-style", ["border-top-style", "border-right-style", "border-bottom-style", "border-left-style"], true),
+        new("border-color", ["border-top-color", "border-right-color", "border-bottom-color", "border-left-color"], false),
+    ];
+
     /// <summary>Applies changed table or cell CSS declarations.</summary>
     /// <param name="source">The HTML element.</param>
     /// <param name="properties">The native property container.</param>
     /// <param name="cell">Whether the element is a cell.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void ApplyTableStyles(HtmlNode source, XElement properties, bool cell) =>
-        ApplyTableStyles(source, Styles(source), properties, cell);
-
-    /// <summary>Reconciles the import snapshot before applying changed declarations.</summary>
-    /// <param name="source">The HTML element.</param>
-    /// <param name="styles">The current declarations.</param>
-    /// <param name="properties">The native property container.</param>
-    /// <param name="cell">Whether this is a cell.</param>
-    private static void ApplyTableStyles(
-        HtmlNode source,
-        Dictionary<string, string> styles,
-        XElement properties,
-        bool cell)
+    private static void ApplyTableStyles(HtmlNode source, XElement properties, bool cell)
     {
-        ApplyTableSnapshotChanges(source, styles);
+        var style = source.GetAttribute("style");
+        var snapshot = source.GetAttribute(TableCssSnapshotAttribute);
+
+        // Most tables and cells have no style, or the one they were imported with.
+        if (string.Equals(style ?? string.Empty, snapshot ?? string.Empty, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var styles = ReadTableStyles(style, StringComparer.OrdinalIgnoreCase);
+        ApplyTableSnapshotChanges(snapshot, styles);
         ApplyTableStyles(styles, properties, cell);
     }
 
@@ -112,11 +123,11 @@ internal static partial class DocxDocumentConverter
     }
 
     /// <summary>Retains native values for unchanged CSS and resets removed declarations.</summary>
-    /// <param name="source">The imported element.</param>
+    /// <param name="snapshot">The original declarations.</param>
     /// <param name="styles">The current declarations.</param>
-    private static void ApplyTableSnapshotChanges(HtmlNode source, Dictionary<string, string> styles)
+    private static void ApplyTableSnapshotChanges(string? snapshot, Dictionary<string, string> styles)
     {
-        foreach (var (property, original) in ParseTableSnapshot(source.GetAttribute(TableCssSnapshotAttribute)))
+        foreach (var (property, original) in ReadTableStyles(snapshot, StringComparer.Ordinal))
         {
             if (styles.TryGetValue(property, out var value))
             {
@@ -156,21 +167,17 @@ internal static partial class DocxDocumentConverter
         _ => "none",
     };
 
-    /// <summary>Reads declarations from the imported CSS snapshot.</summary>
-    /// <param name="snapshot">The original declarations.</param>
-    /// <returns>The declarations keyed by property name.</returns>
-    private static Dictionary<string, string> ParseTableSnapshot(string? snapshot)
+    /// <summary>Reads the declarations of a table or cell, so that those that did not change can be taken out.</summary>
+    /// <param name="css">The declarations.</param>
+    /// <param name="comparer">How property names are compared.</param>
+    /// <returns>The values in lower case, keyed by property name in lower case. A later duplicate replaces an earlier one.</returns>
+    private static Dictionary<string, string> ReadTableStyles(string? css, StringComparer comparer)
     {
-        var result = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var declaration in (snapshot ?? string.Empty).Split(';', StringSplitOptions.RemoveEmptyEntries))
+        var result = new Dictionary<string, string>(comparer);
+        var rest = css.AsSpan();
+        while (CssDeclaration.TryRead(ref rest, out var name, out var value))
         {
-            var colon = declaration.IndexOf(':');
-            if (colon <= 0)
-            {
-                continue;
-            }
-
-            result[declaration[..colon].Trim().ToLowerInvariant()] = declaration[(colon + 1)..].Trim().ToLowerInvariant();
+            result[name.ToString().ToLowerInvariant()] = value.ToString().ToLowerInvariant();
         }
 
         return result;
@@ -295,7 +302,7 @@ internal static partial class DocxDocumentConverter
         for (var index = 0; index < TableCssSides.Length; index++)
         {
             var side = TableCssSides[index];
-            var text = styles.TryGetValue($"padding-{side}", out var individual) ? individual : TableSideValue(shorthand, index);
+            var text = styles.TryGetValue(TablePaddingNames[index], out var individual) ? individual : TableSideValue(shorthand, index);
             if (text is null || TableCssLength(text) is not { } pixels)
             {
                 continue;
@@ -348,15 +355,17 @@ internal static partial class DocxDocumentConverter
         var side = TableCssSides[index];
         var border = TableSide(borders, side) ?? new(Word + side);
         _ = styles.TryGetValue("border", out var common);
-        var shorthand = styles.TryGetValue($"border-{side}", out var individual) ? individual : common;
+        var shorthand = styles.TryGetValue(TableBorderNames[index], out var individual) ? individual : common;
         if (shorthand is not null)
         {
             ApplyTableBorderShorthand(border, shorthand);
         }
 
-        ApplyTableBorderComponent(styles, border, "width", index);
-        ApplyTableBorderComponent(styles, border, "style", index);
-        ApplyTableBorderComponent(styles, border, ColorElementName, index);
+        foreach (var component in TableBorderComponents)
+        {
+            ApplyTableBorderComponent(styles, border, component, index);
+        }
+
         if (border.Attribute(Word + "val") is null)
         {
             return;
@@ -418,12 +427,11 @@ internal static partial class DocxDocumentConverter
     /// <summary>Applies a side-specific or expanded common border component.</summary>
     /// <param name="styles">The changed CSS declarations.</param>
     /// <param name="border">The native border.</param>
-    /// <param name="component">The component name.</param>
+    /// <param name="component">The component.</param>
     /// <param name="index">The side index.</param>
-    private static void ApplyTableBorderComponent(Dictionary<string, string> styles, XElement border, string component, int index)
+    private static void ApplyTableBorderComponent(Dictionary<string, string> styles, XElement border, in DocxBorderComponent component, int index)
     {
-        _ = styles.TryGetValue($"border-{component}", out var common);
-        var text = TableBorderComponentValue(styles, component, index, common);
+        var text = TableBorderComponentValue(styles, component, index);
         if (text is null)
         {
             return;
@@ -439,22 +447,18 @@ internal static partial class DocxDocumentConverter
 
     /// <summary>Resolves the applicable individual or common border component.</summary>
     /// <param name="styles">The changed declarations.</param>
-    /// <param name="component">The component name.</param>
+    /// <param name="component">The component.</param>
     /// <param name="index">The side index.</param>
-    /// <param name="common">The common value.</param>
     /// <returns>The value for that side, or <see langword="null"/> if no declaration supplies one.</returns>
-    private static string? TableBorderComponentValue(
-        Dictionary<string, string> styles,
-        string component,
-        int index,
-        string? common)
+    private static string? TableBorderComponentValue(Dictionary<string, string> styles, in DocxBorderComponent component, int index)
     {
-        if (styles.TryGetValue($"border-{TableCssSides[index]}-{component}", out var individual))
+        if (styles.TryGetValue(component.SideNames[index], out var individual))
         {
             return individual;
         }
 
-        return component == ColorElementName ? common : TableSideValue(common, index);
+        var common = styles.GetValueOrDefault(component.Name);
+        return component.HasSides ? TableSideValue(common, index) : common;
     }
 
     /// <summary>Applies one border width, pattern or color token.</summary>

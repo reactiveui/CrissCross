@@ -350,8 +350,12 @@ public partial class DataLoggerUI : ReactiveObject, IRxObject, IPlottableUI
             return;
         }
 
-        PlotLine!.Add((double[])[.. values]);
-        var points = PlotLine.Data.Coordinates;
+        for (var i = 0; i < values.Count; i++)
+        {
+            PlotLine!.Add(values[i]);
+        }
+
+        var points = PlotLine!.Data.Coordinates;
         SeriesSamples.TrimSeries(points, limit, keepsOldest);
         SeriesSamples.TrimSeries(points, ReactivePlotBindingOptions.LimitLoggedPoints(window, MaximumLoggedPoints), keepsOldest: false);
         PlotLine.ManageAxisLimits = false;

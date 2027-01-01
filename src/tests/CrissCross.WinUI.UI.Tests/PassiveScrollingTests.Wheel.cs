@@ -30,4 +30,25 @@ public sealed partial class PassiveScrollingTests
 
         await Assert.That(viewer.ScrollState.IsWheelUsedByContent).IsEqualTo(isUsed);
     }
+
+    /// <summary>A wheel event the content used, or a horizontal one, is left alone; one with nothing to scroll goes to the parent.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task TakeViewerWheel_LeavesTheContentAndHorizontalWheelsAlone()
+    {
+        const int delta = -120;
+        IPassiveScrollHost viewer = new PassiveScrollViewer();
+        var scroller = new Microsoft.UI.Xaml.Controls.ScrollViewer();
+
+        PassiveScrolling.RecordContentWheel(viewer, true);
+        var used = PassiveScrolling.TakeViewerWheel(viewer, scroller, false, delta);
+        var isForgotten = !viewer.ScrollState.IsWheelUsedByContent;
+        var horizontal = PassiveScrolling.TakeViewerWheel(viewer, scroller, true, delta);
+        var passed = PassiveScrolling.TakeViewerWheel(viewer, scroller, false, delta);
+
+        await Assert.That(used).IsNull();
+        await Assert.That(isForgotten).IsTrue();
+        await Assert.That(horizontal).IsNull();
+        await Assert.That(passed).IsFalse();
+    }
 }

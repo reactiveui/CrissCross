@@ -15,9 +15,6 @@ public static class Drawing
     /// <summary>The line width used when none is given.</summary>
     private const float DefaultLineWidth = 3;
 
-    /// <summary>The minimum number of points required for a line path.</summary>
-    private const int MinimumLinePointCount = 2;
-
     /// <summary>The precision scale used when measuring text paths.</summary>
     private const float PathMeasurePrecisionScale = 1F;
 
@@ -38,9 +35,6 @@ public static class Drawing
 
     /// <summary>The divisor used to center text on a path.</summary>
     private const float PathTextCenterDivisor = 4F;
-
-    /// <summary>The strategy used to build straight line paths.</summary>
-    private static readonly PathStrategies.Straight StraightLineStrategy = new();
 
     /// <summary>Draws a line segment, optionally applying the supplied stroke style.</summary>
     /// <param name="canvas">The canvas that receives the drawing operation.</param>
@@ -133,7 +127,7 @@ public static class Drawing
         paint.IsStroke = true;
         paint.IsAntialias = antiAlias;
         paint.StrokeWidth = width;
-        paint.SKPathEffect = pattern.GetPathEffect();
+        paint.SKPathEffect = LinePatternEffects.Of(pattern);
 
         canvas.DrawLine(line.Pixel1.ToSKPoint(), line.Pixel2.ToSKPoint(), paint.SKPaint);
     }
@@ -163,16 +157,7 @@ public static class Drawing
             return;
         }
 
-        var pixelArray = CopyPixels(pixels);
-        if (pixelArray.Length < MinimumLinePointCount)
-        {
-            return;
-        }
-
-        LineStrokePaint.Apply(canvas, paint, lineStyle);
-
-        using var path = StraightLineStrategy.GetPath(pixelArray);
-        canvas.DrawPath(path, paint.SKPaint);
+        PixelDrawing.DrawLines(canvas, paint, CopyPixels(pixels), lineStyle);
     }
 
     /// <summary>Draws the existing path with the supplied line style.</summary>
@@ -735,8 +720,6 @@ public static class Drawing
             return;
         }
 
-        CanvasState canvasState = new(canvas);
-        canvasState.Save();
         fillStyle.ApplyToPaint(paint, outerRect);
 
         using SKPathBuilder builder = new() { FillType = SKPathFillType.EvenOdd };
@@ -745,8 +728,6 @@ public static class Drawing
         using var path = builder.Detach();
 
         canvas.DrawPath(path, paint.SKPaint);
-
-        canvasState.Restore();
     }
 
     /// <summary>Draws a pie-shaped arc with angles corrected for the ellipse aspect ratio.</summary>
@@ -803,17 +784,13 @@ public static class Drawing
     /// <param name="style">The marker configuration; rendering is skipped when it is not visible.</param>
     public static void DrawMarkers(SKCanvas canvas, Paint paint, IEnumerable<Pixel> pixels, MarkerStyle style)
     {
+        // Markers that cannot be seen need no copy of the pixels.
         if (!style.IsVisible || (style.Shape == MarkerShape.None && style.CustomRenderer is null))
         {
             return;
         }
 
-        var marker = style.CustomRenderer ?? style.Shape.CreateMarker();
-
-        foreach (var pixel in pixels)
-        {
-            marker.Render(canvas, paint, pixel, style.Size, style);
-        }
+        PixelDrawing.DrawMarkers(canvas, paint, CopyPixels(pixels), style);
     }
 
     /// <summary>Renders markers for the ordered pixels, assigning a colormap color to each index.</summary>
@@ -829,22 +806,7 @@ public static class Drawing
             return;
         }
 
-        var marker = style.CustomRenderer ?? style.Shape.CreateMarker();
-        var fillColor = style.FillColor;
-        var lineColor = style.LineColor;
-        try
-        {
-            for (int i = 0; i < pixels.Count; i++)
-            {
-                style.MarkerColor = colormap.GetColor(i, pixels.Count);
-                marker.Render(canvas, paint, pixels[i], style.Size, style);
-            }
-        }
-        finally
-        {
-            style.FillColor = fillColor;
-            style.LineColor = lineColor;
-        }
+        PixelDrawing.DrawMarkers(canvas, paint, CopyPixels(pixels), style, colormap);
     }
 
     /// <summary>Creates a bitmap containing ARGB pixel values.</summary>
@@ -1017,9 +979,9 @@ public static class Drawing
     /// <param name="lineStyle">The stroke configuration; rendering is skipped when it cannot be rendered.</param>
     /// <param name="builder">The empty path builder, which is empty again afterwards.</param>
     /// <param name="close">true to connect the final point to the first point; otherwise, false.</param>
-    internal static void StrokePixels(SKCanvas canvas, Paint paint, Pixel[] pixels, LineStyle lineStyle, SKPathBuilder builder, bool close)
+    internal static void StrokePixels(SKCanvas canvas, Paint paint, ReadOnlySpan<Pixel> pixels, LineStyle lineStyle, SKPathBuilder builder, bool close)
     {
-        if (!lineStyle.CanBeRendered || pixels.Length == 0)
+        if (!lineStyle.CanBeRendered || pixels.IsEmpty)
         {
             return;
         }

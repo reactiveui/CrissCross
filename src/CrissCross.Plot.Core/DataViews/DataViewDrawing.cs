@@ -6,16 +6,18 @@ namespace CrissCross.Plot.DataViews;
 /// <summary>Draws what a view of a data streamer shows.</summary>
 internal static class DataViewDrawing
 {
-    /// <summary>Draws each segment with the line and markers of the streamer.</summary>
+    /// <summary>Draws a segment with the line and markers of the streamer.</summary>
     /// <param name="rp">The render.</param>
-    /// <param name="segments">The pixels of each segment.</param>
+    /// <param name="pixels">The pixels of the segment. A single pixel is not drawn.</param>
     /// <param name="streamer">The streamer.</param>
-    internal static void Draw(RenderPack rp, IReadOnlyList<Pixel[]> segments, Plottables.DataStreamer streamer)
+    internal static void Draw(RenderPack rp, ReadOnlySpan<Pixel> pixels, Plottables.DataStreamer streamer)
     {
-        for (var index = 0; index < segments.Count; index++)
+        if (pixels.Length <= 1)
         {
-            Drawing.DrawLines(rp.Canvas, rp.Paint, segments[index], streamer.LineStyle);
-            Drawing.DrawMarkers(rp.Canvas, rp.Paint, segments[index], streamer.MarkerStyle);
+            return;
         }
+
+        PixelDrawing.DrawLines(rp.Canvas, rp.Paint, pixels, streamer.LineStyle);
+        PixelDrawing.DrawMarkers(rp.Canvas, rp.Paint, pixels, streamer.MarkerStyle);
     }
 }

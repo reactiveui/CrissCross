@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Threading;
+using CrissCross.ControlRules;
 
 #if CRISSCROSS_WINUI && REACTIVELIST_REACTIVE
 using Microsoft.UI.Dispatching;
@@ -76,7 +77,7 @@ public partial class NumericPushButton
     public bool UseCrissCrossThemeManager
     {
         get => (bool)GetValue(UseCrissCrossThemeManagerProperty);
-        set => SetValue(UseCrissCrossThemeManagerProperty, value);
+        set => SetValue(UseCrissCrossThemeManagerProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets how many decimal places to visualize.</summary>
@@ -160,7 +161,7 @@ public partial class NumericPushButton
     public bool UnitsOnNewLine
     {
         get => (bool)GetValue(UnitsOnNewLineProperty);
-        set => SetValue(UnitsOnNewLineProperty, value);
+        set => SetValue(UnitsOnNewLineProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether [units on new line].</summary>
@@ -170,7 +171,7 @@ public partial class NumericPushButton
     public bool UseSeperateEditValue
     {
         get => (bool)GetValue(UseSeperateEditValueProperty);
-        set => SetValue(UseSeperateEditValueProperty, value);
+        set => SetValue(UseSeperateEditValueProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether the user changed.</summary>

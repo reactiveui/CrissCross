@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System;
+using System.Runtime.CompilerServices;
 
 #if CRISSCROSS_WINUI && REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WinUI.UI;
@@ -33,35 +34,30 @@ internal static class SquareGradient
     private const int AlphaOffset = 3;
 
     /// <summary>Draws the colors of one hue. Saturation grows to the right, and value or lightness grows to the top.</summary>
+    /// <param name="pixels">The buffer that receives blue, green, red and alpha bytes. It may be longer than the picture.</param>
     /// <param name="width">The width in pixels.</param>
     /// <param name="height">The height in pixels.</param>
     /// <param name="hue">The hue in degrees.</param>
     /// <param name="pickerType">The color space.</param>
-    /// <returns>The pixels as blue, green, red and alpha bytes.</returns>
-    internal static byte[] CreatePixels(int width, int height, double hue, PickerType pickerType)
+    internal static void DrawPixels(byte[] pixels, int width, int height, double hue, PickerType pickerType)
     {
-        var pixels = new byte[width * height * BytesPerPixel];
         Fill(pixels, new(width, height, hue, pickerType, BytesPerPixel, LastColorOffset, 0));
-        for (var position = AlphaOffset; position < pixels.Length; position += BytesPerPixel)
+        var length = width * height * BytesPerPixel;
+        for (var position = AlphaOffset; position < length; position += BytesPerPixel)
         {
             pixels[position] = byte.MaxValue;
         }
-
-        return pixels;
     }
 
-    /// <summary>Draws the same colors as <see cref="CreatePixels"/>, red first and with no alpha.</summary>
+    /// <summary>Draws the same colors as <see cref="DrawPixels"/>, red first and with no alpha.</summary>
+    /// <param name="pixels">The buffer that receives red, green and blue bytes. It may be longer than the picture.</param>
     /// <param name="width">The width in pixels.</param>
     /// <param name="height">The height in pixels.</param>
     /// <param name="hue">The hue in degrees.</param>
     /// <param name="pickerType">The color space.</param>
-    /// <returns>The pixels as red, green and blue bytes.</returns>
-    internal static byte[] CreateRgbPixels(int width, int height, double hue, PickerType pickerType)
-    {
-        var pixels = new byte[width * height * RgbBytesPerPixel];
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void DrawRgbPixels(byte[] pixels, int width, int height, double hue, PickerType pickerType) =>
         Fill(pixels, new(width, height, hue, pickerType, RgbBytesPerPixel, 0, LastColorOffset));
-        return pixels;
-    }
 
     /// <summary>Gets the position of a coordinate on an axis.</summary>
     /// <param name="value">The coordinate.</param>

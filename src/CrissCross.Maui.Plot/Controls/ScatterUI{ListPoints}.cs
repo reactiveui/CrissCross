@@ -2,7 +2,10 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
+using CrissCross.Compat;
 using CrissCross.Plot;
+using CrissCross.Plot.DataSources;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Maui.Plot;
@@ -48,16 +51,14 @@ public partial class ScatterUI
         ArgumentExceptionHelper.ThrowIfNull(y);
         ArgumentOutOfRangeExceptionHelper.ThrowIfLessThan(y.Count, x.Count, nameof(y));
 
-        var points = new Coordinates[x.Count];
-        for (var i = 0; i < points.Length; i++)
-        {
-            points[i] = new(x[i], y[i]);
-        }
-
         using (Plot.Plot.EnterSync())
         {
             _points.Clear();
-            _points.AddRange(points);
+            for (var i = 0; i < x.Count; i++)
+            {
+                _points.Add(new(x[i], y[i]));
+            }
+
             if (PlotLine is { } line)
             {
                 line.LineStyle.IsVisible = false;
@@ -71,6 +72,12 @@ public partial class ScatterUI
     /// <returns>The range. The minimum is greater than the maximum when no value is finite.</returns>
     internal static ValueRange GetFiniteRange(IList<double> values)
     {
+        if (values is IReadOnlyList<double> list && ListSpans.TryGetSpan(list, out var held))
+        {
+            var range = NumberRanges.OfReal(held);
+            return new(range.Min, range.Max);
+        }
+
         var min = double.PositiveInfinity;
         var max = double.NegativeInfinity;
 
@@ -108,6 +115,12 @@ public partial class ScatterUI
 
         Plot.Refresh();
     }
+
+    /// <summary>Draws the points of a bound series, unless the series is paused. The list of this series copies them.</summary>
+    /// <param name="x">The X values.</param>
+    /// <param name="y">The Y values, one for each X value.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void ShowOwned(double[] x, double[] y) => ShowBound(x, y);
 
     /// <summary>Releases unmanaged and - optionally - managed resources.</summary>
     /// <param name="disposing"><see langword="true"/> to also dispose the chart settings; otherwise, <see langword="false"/>.</param>

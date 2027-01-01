@@ -280,6 +280,32 @@ public sealed partial class ColorPropertyTests
         await Assert.That(checks).IsGreaterThan(0);
     }
 
+    /// <summary>Checks digits in either case give the color, with or without the leading sign.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Hex_ReadsDigitsInEitherCase()
+    {
+        var checks = PropertyCheck.Holds(Gen.Select(Gen.Byte, Gen.Byte, Gen.Byte, Gen.Byte, Drawn.Of), static input =>
+        {
+            var (red, green, blue, alpha) = input;
+            var opaque = $"{red:x2}{green:X2}{blue:x2}";
+            var hex = $"{opaque}{alpha:X2}";
+            return Color.FromHex(hex) == new Color(red, green, blue, alpha)
+                && Color.FromHex($"#{hex}") == new Color(red, green, blue, alpha)
+                && Color.FromHex(opaque) == new Color(red, green, blue);
+        });
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks a sign alone and a number of more than 32 bits give a clear black.</summary>
+    /// <param name="hex">The text.</param>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [Arguments("#")]
+    [Arguments("#123456789")]
+    [Arguments("#12345G")]
+    public async Task HexThatIsNoNumber_IsClear(string hex) => await Assert.That(Color.FromHex(hex)).IsEqualTo(new(0U));
+
     /// <summary>Checks changes of hue, saturation and lightness against the CSS conversions.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

@@ -143,14 +143,19 @@ internal static class FlowDocumentEditPropertyFixtures
 
         for (var index = change.Length - 1; index >= 0;)
         {
+            // One delete can take more drawn text than it was asked for, and leave the next place past the end.
             var previous = document.Length;
-            document.Delete(change.Start + index, 1);
+            if (change.Start + index < previous)
+            {
+                document.Delete(change.Start + index, 1);
+            }
+
             index -= Math.Max(1, previous - document.Length);
         }
 
         if (change.Text.Length != 0)
         {
-            document.Insert(change.Start, encoded);
+            document.Insert(Math.Min(change.Start, document.Length), encoded);
         }
     }
 

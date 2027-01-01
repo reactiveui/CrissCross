@@ -131,7 +131,7 @@ public partial class BBCodeBlock : System.Windows.Controls.TextBlock, ICommandSo
     public bool OpenExternalLinks
     {
         get => (bool)GetValue(OpenExternalLinksProperty);
-        set => SetValue(OpenExternalLinksProperty, value);
+        set => SetValue(OpenExternalLinksProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether image tags may load from HTTP and HTTPS addresses.</summary>
@@ -139,7 +139,7 @@ public partial class BBCodeBlock : System.Windows.Controls.TextBlock, ICommandSo
     public bool AllowRemoteImages
     {
         get => (bool)GetValue(AllowRemoteImagesProperty);
-        set => SetValue(AllowRemoteImagesProperty, value);
+        set => SetValue(AllowRemoteImagesProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the limits on the markup and its downloaded images.</summary>

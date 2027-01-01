@@ -7,7 +7,7 @@ namespace CrissCross.Plot;
 public partial class LegendItem
 {
     /// <summary>Gets or sets the line style displayed by this legend item.</summary>
-    public LineStyle LineStyle { get; set; } = new() { Width = 0 };
+    public LineStyle LineStyle { get => field ??= new() { Width = 0 }; set; }
 
     /// <summary>Gets or sets the width of the displayed line.</summary>
     public float LineWidth { get => LineStyle.Width; set => LineStyle.Width = value; }
@@ -19,7 +19,7 @@ public partial class LegendItem
     public Color LineColor { get => LineStyle.Color; set => LineStyle.Color = value; }
 
     /// <summary>Gets or sets the fill style displayed by this legend item.</summary>
-    public FillStyle FillStyle { get; set; } = new();
+    public FillStyle FillStyle { get => field ??= new(); set; }
 
     /// <summary>Gets or sets the color used to fill the legend item.</summary>
     public Color FillColor { get => FillStyle.Color; set => FillStyle.Color = value; }
@@ -31,10 +31,10 @@ public partial class LegendItem
     public IHatch? FillHatch { get => FillStyle.Hatch; set => FillStyle.Hatch = value; }
 
     /// <summary>Gets or sets the outline line style.</summary>
-    public LineStyle OutlineStyle { get; set; } = new() { Width = 0 };
+    public LineStyle OutlineStyle { get => field ??= new() { Width = 0 }; set; }
 
     /// <summary>Gets or sets the marker style displayed by this legend item.</summary>
-    public MarkerStyle MarkerStyle { get; set; } = new();
+    public MarkerStyle MarkerStyle { get => field ??= new(); set; }
 
     /// <summary>Gets or sets the marker shape.</summary>
     public MarkerShape MarkerShape { get => MarkerStyle.Shape; set => MarkerStyle.Shape = value; }
@@ -98,9 +98,6 @@ public partial class LegendItem
 
     /// <summary>Gets the pixel rectangle used for the last label render.</summary>
     public PixelRect LabelLastRenderPixelRect => LabelStyle.LastRenderPixelRect;
-
-    /// <summary>Gets or sets the label text.</summary>
-    public string LabelText { get => LabelStyle.Text; set => LabelStyle.Text = value; }
 
     /// <summary>Gets or sets the label alignment.</summary>
     public Alignment LabelAlignment { get => LabelStyle.Alignment; set => LabelStyle.Alignment = value; }

@@ -29,6 +29,9 @@ internal sealed class StoredTypes
     /// <summary>The known types by their names without the parts that vary.</summary>
     private readonly ConcurrentDictionary<string, Type> _types = new(StringComparer.Ordinal);
 
+    /// <summary>The shortened name of each type, so that a save does not shorten the same name again.</summary>
+    private readonly ConcurrentDictionary<Type, string> _names = new();
+
     /// <summary>Initializes a new instance of the <see cref="StoredTypes"/> class with the plain value types.</summary>
     internal StoredTypes()
     {
@@ -51,6 +54,12 @@ internal sealed class StoredTypes
     internal void Add(Type type)
     {
         var stored = Nullable.GetUnderlyingType(type) ?? type;
+        if (_names.TryGetValue(stored, out var known))
+        {
+            _types[known] = stored;
+            return;
+        }
+
         Add(stored.AssemblyQualifiedName, stored);
     }
 
@@ -64,7 +73,9 @@ internal sealed class StoredTypes
             return;
         }
 
-        _types[Simplify(name)] = type;
+        var simple = Simplify(name);
+        _types[simple] = type;
+        _names[type] = simple;
     }
 
     /// <summary>Gets the known type that a name in a file means.</summary>

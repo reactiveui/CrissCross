@@ -4,6 +4,7 @@
 
 namespace CrissCross.Plot;
 
-/// <summary>Where a label was last drawn.</summary>
-/// <param name="LastRenderPixelRect">The area.</param>
-internal readonly record struct LabelStyleState(PixelRect LastRenderPixelRect);
+/// <summary>What a label style knows from its last drawing.</summary>
+/// <param name="LastRenderPixelRect">The area the label was drawn in.</param>
+/// <param name="Texts">The texts it drew, or <see langword="null"/> before the first.</param>
+internal readonly record struct LabelStyleState(PixelRect LastRenderPixelRect, DrawnTexts? Texts = null);

@@ -100,6 +100,52 @@ public sealed partial class NavigationViewContentPresenterPropertyTests
         }
     }
 
+    /// <summary>Verifies each initialisation makes the presenter tell its page of leaving once more when it is unloaded.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task OnInitialized_MakesUnloadingTellThePageOfLeavingOnceMore()
+    {
+        await Assert.That(await ReadAsync()).IsEqualTo("told");
+
+        static async Task<string> ReadAsync()
+        {
+            const int MostRaises = 4;
+            const int Runs = 12;
+            foreach (var raises in Gen.Int[0, MostRaises].Array[Runs].Single())
+            {
+                var presenter = new ExposedContentPresenter();
+                var window = new Window { Content = presenter };
+                List<string> heard = [];
+                try
+                {
+                    window.Show();
+                    _ = presenter.Navigate(new AwarePage(PagePart, heard));
+                    await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    heard.Clear();
+                    presenter.RaiseEvent(new(FrameworkElement.UnloadedEvent));
+                    var already = heard.Count;
+                    for (var i = 0; i < raises; i++)
+                    {
+                        presenter.ExposedOnInitialized();
+                    }
+
+                    heard.Clear();
+                    presenter.RaiseEvent(new(FrameworkElement.UnloadedEvent));
+                    if (heard.Count != already + raises)
+                    {
+                        return $"{heard.Count} for {already} and {raises}";
+                    }
+                }
+                finally
+                {
+                    window.Close();
+                }
+            }
+
+            return "told";
+        }
+    }
+
     /// <summary>Verifies each listening part of any content is notified once, and nothing else is.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

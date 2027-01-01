@@ -21,12 +21,6 @@ public partial class RichTextBox
     /// <summary>The maximum pointer movement allowed for hyperlink activation.</summary>
     private const double HyperlinkClickTolerance = 4;
 
-    /// <summary>The hyperlink pressed before an editing surface captures the pointer.</summary>
-    private TextSegment? _pressedHyperlink;
-
-    /// <summary>The original pointer position.</summary>
-    private Point _hyperlinkPressPoint;
-
     /// <summary>Occurs when a hyperlink cannot be opened by the platform.</summary>
     public event EventHandler<RichTextHyperlinkNavigationFailedEventArgs>? HyperlinkNavigationFailed;
 
@@ -99,8 +93,9 @@ public partial class RichTextBox
     /// <returns>The hyperlink at the position, or null.</returns>
     private static TextSegment? FindHyperlink(IReadOnlyList<TextSegment> segments, int offset)
     {
-        foreach (var segment in segments)
+        for (var index = 0; index < segments.Count; index++)
         {
+            var segment = segments[index];
             if (offset < segment.StartIndex || offset >= segment.EndIndex)
             {
                 continue;
@@ -116,8 +111,10 @@ public partial class RichTextBox
                 continue;
             }
 
-            foreach (var cell in table.Cells)
+            var cells = table.Cells;
+            for (var i = 0; i < cells.Count; i++)
             {
+                var cell = cells[i];
                 if (FindHyperlink(cell.Segments, offset - segment.StartIndex - cell.StartIndex) is { } hyperlink)
                 {
                     return hyperlink;
@@ -140,20 +137,22 @@ public partial class RichTextBox
     /// <param name="e">The pointer event.</param>
     private void OnHyperlinkPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        _pressedHyperlink = null;
+        _state = _state with { PressedHyperlink = null };
         if (!IsDocumentEnabled || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed
             || (!IsReadOnlyInternal && (e.KeyModifiers & KeyModifiers.Control) == 0))
         {
             return;
         }
 
-        _hyperlinkPressPoint = e.GetPosition(this);
-        if (!TryGetRenderedDocumentOffsetFromPoint(_hyperlinkPressPoint, out var offset))
+        var nextHyperlinkPressPoint = e.GetPosition(this);
+        _state = _state with { HyperlinkPressPoint = nextHyperlinkPressPoint };
+        if (!TryGetRenderedDocumentOffsetFromPoint(_state.HyperlinkPressPoint, out var offset))
         {
             return;
         }
 
-        _pressedHyperlink = FindHyperlink(Document.Segments, offset);
+        var nextPressedHyperlink = FindHyperlink(Document.Segments, offset);
+        _state = _state with { PressedHyperlink = nextPressedHyperlink };
     }
 
     /// <summary>Activates a click, but not a drag, even when the editing surface owns the pointer.</summary>
@@ -161,8 +160,8 @@ public partial class RichTextBox
     /// <param name="e">The pointer event.</param>
     private void OnHyperlinkPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
-        var hyperlink = _pressedHyperlink;
-        _pressedHyperlink = null;
+        var hyperlink = _state.PressedHyperlink;
+        _state = _state with { PressedHyperlink = null };
         var point = e.GetPosition(this);
         if (hyperlink is null || e.InitialPressMouseButton != MouseButton.Left || !IsDocumentEnabled)
         {
@@ -170,8 +169,8 @@ public partial class RichTextBox
         }
 
         e.Handled = true;
-        if (Math.Abs(point.X - _hyperlinkPressPoint.X) > HyperlinkClickTolerance
-            || Math.Abs(point.Y - _hyperlinkPressPoint.Y) > HyperlinkClickTolerance)
+        if (Math.Abs(point.X - _state.HyperlinkPressPoint.X) > HyperlinkClickTolerance
+            || Math.Abs(point.Y - _state.HyperlinkPressPoint.Y) > HyperlinkClickTolerance)
         {
             return;
         }

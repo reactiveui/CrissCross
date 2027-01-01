@@ -15,6 +15,15 @@ public sealed partial class NumericConversionPropertyTests
     /// <summary>The first year a date axis shows as itself: earlier dates are shown as the start of this year.</summary>
     private const int FirstShownYear = 100;
 
+    /// <summary>The seconds in one day.</summary>
+    private const int SecondsInADay = 86_400;
+
+    /// <summary>How far apart two numbers of the same moment may be: much less than a second.</summary>
+    private const double NearlyTheSameMoment = 1e-6;
+
+    /// <summary>The day whose number is zero. Earlier days have negative numbers.</summary>
+    private static readonly DateOnly DayZero = new(1_899, 12, 30);
+
     /// <summary>The first date an axis shows as itself.</summary>
     private static readonly DateOnly FirstShown = new(FirstShownYear, 1, 1);
 
@@ -43,6 +52,33 @@ public sealed partial class NumericConversionPropertyTests
             var number = NumericConversion.GenericToDouble(ref time);
             NumericConversion.DoubleToGeneric(number, out TimeOnly back);
             return number is >= 0 and < 1 && Math.Abs(back.Ticks - time.Ticks) < TimeSpan.TicksPerMillisecond;
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Checks the number of a date and a time gives both back, and that any number at all gives a time inside the day.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task ToDateOnlyAndToTimeOnly_TakeApartTheNumberOfADateAndATime()
+    {
+        var days = Gen.Int[FirstShown.DayNumber, DateOnly.MaxValue.DayNumber].Select(DateOnly.FromDayNumber);
+        var seconds = Gen.Int[0, SecondsInADay - 1];
+        var checks = PropertyCheck.Holds(Gen.Select(days, seconds, Gen.Double, Drawn.Of), static input =>
+        {
+            var time = new TimeOnly(input.Second * TimeSpan.TicksPerSecond);
+            var number = NumericConversion.ToNumber(input.First.ToDateTimeOffset(time));
+
+            // Days before day zero have negative numbers that count the other way, so the two numbers only add up from day zero on.
+            var sum = NumericConversion.ToNumber(input.First) + NumericConversion.ToNumber(time);
+            var anyTime = NumericConversion.ToTimeOnly(input.Third);
+            return NumericConversion.ToDateOnly(NumericConversion.ToNumber(input.First)) == input.First
+                && NumericConversion.ToTimeOnly(NumericConversion.ToNumber(time)) == time
+                && NumericConversion.ToDateOnly(number) == input.First
+                && Math.Abs(NumericConversion.ToTimeOnly(number).Ticks - time.Ticks) < TimeSpan.TicksPerSecond
+                && (input.First < DayZero || Math.Abs(sum - number) < NearlyTheSameMoment)
+                && anyTime.Ticks is >= 0 and < TimeSpan.TicksPerDay
+                && (double.IsFinite(input.Third) || anyTime == TimeOnly.MinValue);
         });
 
         await Assert.That(checks).IsGreaterThan(0);

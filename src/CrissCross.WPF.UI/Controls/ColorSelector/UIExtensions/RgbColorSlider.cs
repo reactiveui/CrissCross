@@ -67,7 +67,7 @@ public sealed partial class RgbColorSlider : System.Windows.Controls.Slider, IPr
         var colorStart = GetColorForSelectedArgb(ColorPreviewSliders.MinimumColorChannelValue);
         var colorEnd = GetColorForSelectedArgb(ColorPreviewSliders.MaximumColorChannelValue);
         ColorPreviewSliders.SetCaps(this, colorStart, colorEnd);
-        ColorPreviewSliders.SetGradient(BackgroundGradient, [new GradientStop(colorStart, 0.0), new GradientStop(colorEnd, 1)]);
+        ColorPreviewSliders.UpdateStops(BackgroundGradient, [new(colorStart, 0.0), new(colorEnd, 1)]);
     }
 
     /// <summary>Builds a preview color by replacing the component selected for this slider.</summary>

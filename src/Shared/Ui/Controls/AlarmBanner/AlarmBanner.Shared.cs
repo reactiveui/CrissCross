@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
 using ReactiveUI;
 
 #if CRISSCROSS_WINUI && REACTIVELIST_REACTIVE
@@ -49,14 +50,14 @@ public partial class AlarmBanner
     public bool IsActive
     {
         get => (bool)GetValue(IsActiveProperty);
-        set => SetValue(IsActiveProperty, value);
+        set => SetValue(IsActiveProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether the user can close the banner.</summary>
     public bool IsClosable
     {
         get => (bool)GetValue(IsClosableProperty);
-        set => SetValue(IsClosableProperty, value);
+        set => SetValue(IsClosableProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the text message displayed by the banner.</summary>
@@ -84,7 +85,7 @@ public partial class AlarmBanner
     public bool IsAcknowledgeVisible
     {
         get => (bool)GetValue(IsAcknowledgeVisibleProperty);
-        set => SetValue(IsAcknowledgeVisibleProperty, value);
+        set => SetValue(IsAcknowledgeVisibleProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets the acknowledge command.</summary>

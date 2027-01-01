@@ -243,8 +243,10 @@ public class DataFilterPanel : ContentView
         }
 
         var expressions = new List<FilterExpression>(state.Descriptors.Count);
-        foreach (var descriptor in state.Descriptors)
+        var descriptors = state.Descriptors;
+        for (var index = 0; index < descriptors.Count; index++)
         {
+            var descriptor = descriptors[index];
             expressions.Add(new(descriptor.Key, GetSelectedOperator(descriptor, state), GetEditorValue(descriptor, state), descriptor.DisplayName));
         }
 
@@ -257,8 +259,10 @@ public class DataFilterPanel : ContentView
     /// <returns>The expression value, or <see langword="null"/> when no expression matches.</returns>
     internal static object? GetExpressionValue(FilterDescriptor descriptor, DataFilterPanelState? state)
     {
-        foreach (var expression in state?.Expressions ?? [])
+        var expressions = state?.Expressions ?? [];
+        for (var index = 0; index < expressions.Count; index++)
         {
+            var expression = expressions[index];
             if (expression.FieldKey == descriptor.Key)
             {
                 return expression.Value;
@@ -274,8 +278,10 @@ public class DataFilterPanel : ContentView
     /// <returns>The matching operator, or the default operator of the descriptor when none matches.</returns>
     internal static FilterOperator GetExpressionOperator(FilterDescriptor descriptor, DataFilterPanelState? state)
     {
-        foreach (var expression in state?.Expressions ?? [])
+        var expressions = state?.Expressions ?? [];
+        for (var index = 0; index < expressions.Count; index++)
         {
+            var expression = expressions[index];
             if (expression.FieldKey == descriptor.Key && descriptor.SupportsOperator(expression.Operator))
             {
                 return expression.Operator;
@@ -480,8 +486,10 @@ public class DataFilterPanel : ContentView
     {
         _descriptorHost.Children.Clear();
         _summaryLabel.Text = state?.SummaryText ?? "No filters";
-        foreach (var descriptor in state?.Descriptors ?? [])
+        var descriptors = state?.Descriptors ?? [];
+        for (var index = 0; index < descriptors.Count; index++)
         {
+            var descriptor = descriptors[index];
             _descriptorHost.Children.Add(CreateDescriptorEditor(descriptor));
         }
 
@@ -509,9 +517,10 @@ public class DataFilterPanel : ContentView
     {
         var picker = new Picker { Title = $"Operator for {descriptor.DisplayName}" };
         picker.SetDynamicResource(Picker.TextColorProperty, TextColorResourceKey);
-        foreach (var @operator in descriptor.SupportedOperators)
+        var supportedOperators = descriptor.SupportedOperators;
+        for (var index = 0; index < supportedOperators.Count; index++)
         {
-            picker.Items.Add(@operator.ToString());
+            picker.Items.Add(supportedOperators[index].ToString());
         }
 
         picker.SelectedIndex = EditorValues.IndexOf(descriptor.SupportedOperators, GetSelectedOperator(descriptor, FilterPanelState));
@@ -561,8 +570,10 @@ public class DataFilterPanel : ContentView
     {
         var picker = new Picker { Title = descriptor.DisplayName };
         picker.SetDynamicResource(Picker.TextColorProperty, TextColorResourceKey);
-        foreach (var choice in descriptor.Choices ?? [])
+        var choices = descriptor.Choices ?? [];
+        for (var index = 0; index < choices.Count; index++)
         {
+            var choice = choices[index];
             picker.Items.Add(EditorValues.ChoiceText(choice));
         }
 

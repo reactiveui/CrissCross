@@ -44,7 +44,7 @@ public partial class LiveChart
     private void MainChartGrid_MouseUp(object sender, MouseEventArgs e)
     {
         DraggedPlottable = null;
-        ChartPointerRules.Release(ViewModel!, _locked);
+        ChartPointerRules.Release(ViewModel!, _state.Locked);
     }
 
     /// <summary>Adds a coordinate marker on Ctrl plus left button; otherwise, starts to drag an axis line under the pointer.</summary>

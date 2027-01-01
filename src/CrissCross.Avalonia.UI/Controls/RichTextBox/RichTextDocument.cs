@@ -24,23 +24,20 @@ public class RichTextDocument
     /// <summary>The formatted segments parsed from the content.</summary>
     private readonly List<TextSegment> _segments = [];
 
-    /// <summary>The HTML content.</summary>
-    private string _rawText = string.Empty;
-
-    /// <summary>The visible text of the content, with the source position of each character.</summary>
-    private HtmlTextProjection _projection = HtmlTextProjection.Create(string.Empty);
+    /// <summary>The values that change while the object is in use.</summary>
+    private RichTextDocumentState _state = new() { RawText = string.Empty, Projection = HtmlTextProjection.Create(string.Empty) };
 
     /// <summary>Gets the segments in the document.</summary>
     public IReadOnlyList<TextSegment> Segments => _segments;
 
     /// <summary>Gets the raw HTML content of the document.</summary>
-    public string PlainText => _rawText;
+    public string PlainText => _state.RawText;
 
     /// <summary>Gets the rendered plain-text projection of the document.</summary>
-    public string RenderedText => _projection.Text;
+    public string RenderedText => _state.Projection.Text;
 
     /// <summary>Gets the total rendered text length, excluding markup tags.</summary>
-    public int Length => _projection.Length;
+    public int Length => _state.Projection.Length;
 
     /// <summary>
     /// Gets or sets the limits of this document, or <see langword="null"/> to follow <see cref="ControlResourceLimits.Default"/>. A
@@ -49,7 +46,7 @@ public class RichTextDocument
     public ControlResourceLimits? ResourceLimits { get; set; }
 
     /// <summary>Gets the segments of the last read of the content. Every read makes another list.</summary>
-    internal IReadOnlyList<TextSegment> ParsedSegments => _projection.Segments;
+    internal IReadOnlyList<TextSegment> ParsedSegments => _state.Projection.Segments;
 
     /// <summary>Gets the limits of an operation that starts now.</summary>
     private ControlResourceLimits Limits => ResourceLimits ?? ControlResourceLimits.Default;
@@ -70,7 +67,7 @@ public class RichTextDocument
             return;
         }
 
-        Load(_rawText + text, Limits);
+        Load(_state.RawText + text, Limits);
     }
 
     /// <summary>Inserts text at the specified position in the visible text.</summary>
@@ -84,8 +81,8 @@ public class RichTextDocument
             return;
         }
 
-        var index = _projection.GetSourceInsertionOffset(offset);
-        Load(_rawText.Insert(index, text), Limits);
+        var index = _state.Projection.GetSourceInsertionOffset(offset);
+        Load(_state.RawText.Insert(index, text), Limits);
     }
 
     /// <summary>Deletes a range of visible text and removes empty formatting elements.</summary>
@@ -93,13 +90,13 @@ public class RichTextDocument
     /// <param name="length">The number of characters to delete. Zero or less changes nothing.</param>
     public void Delete(int offset, int length)
     {
-        if (length <= 0 || offset < 0 || offset >= _projection.Length)
+        if (length <= 0 || offset < 0 || offset >= _state.Projection.Length)
         {
             return;
         }
 
         var limits = Limits;
-        Load(RemoveEmptyFormattingElements(HtmlSelectionFragment.Replace(_projection, offset, length, string.Empty)), limits);
+        Load(RemoveEmptyFormattingElements(HtmlSelectionFragment.Replace(_state.Projection, offset, length, string.Empty)), limits);
     }
 
     /// <summary>Replaces a range of visible text with new content and removes empty formatting elements.</summary>
@@ -109,7 +106,7 @@ public class RichTextDocument
     public void Replace(int offset, int length, string? text)
     {
         var limits = Limits;
-        var replaced = HtmlSelectionFragment.Replace(_projection, Math.Clamp(offset, 0, _projection.Length), Math.Max(0, length), text ?? string.Empty);
+        var replaced = HtmlSelectionFragment.Replace(_state.Projection, Math.Clamp(offset, 0, _state.Projection.Length), Math.Max(0, length), text ?? string.Empty);
         Load(RemoveEmptyFormattingElements(replaced), limits);
     }
 
@@ -121,14 +118,14 @@ public class RichTextDocument
     public bool ToggleFormatting(int start, int length, TextFormatType formatType)
     {
         var limits = Limits;
-        var (content, applied) = HtmlFormattingHelper.Toggle(_rawText, start, length, formatType, limits);
+        var (content, applied) = HtmlFormattingHelper.Toggle(_state.RawText, start, length, formatType, limits);
         Load(content, limits);
         return applied;
     }
 
     /// <summary>Clears all formatting from the whole document and keeps the visible text.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void ClearFormatting() => Load(HtmlClipboardUtilities.EncodePlainText(_projection.Text), Limits);
+    public void ClearFormatting() => Load(HtmlClipboardUtilities.EncodePlainText(_state.Projection.Text), Limits);
 
     /// <summary>Clears character formatting from a range. Links, images, tables and paragraph settings stay.</summary>
     /// <param name="offset">The rendered start offset.</param>
@@ -136,7 +133,7 @@ public class RichTextDocument
     public void ClearFormatting(int offset, int length)
     {
         var limits = Limits;
-        Load(HtmlFormattingRemover.Remove(_rawText, offset, length, limits), limits);
+        Load(HtmlFormattingRemover.Remove(_state.RawText, offset, length, limits), limits);
     }
 
     /// <summary>Gets rendered text for a document range.</summary>
@@ -144,7 +141,7 @@ public class RichTextDocument
     /// <param name="length">The rendered range length.</param>
     /// <returns>The rendered text in the requested range.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public string GetTextRange(int offset, int length) => _projection.GetRangeText(offset, length);
+    public string GetTextRange(int offset, int length) => _state.Projection.GetRangeText(offset, length);
 
     /// <summary>Gets the source HTML fragment for a rendered document range.</summary>
     /// <param name="offset">The rendered start offset.</param>
@@ -152,15 +149,15 @@ public class RichTextDocument
     /// <returns>The source HTML fragment for the requested range.</returns>
     public string GetHtmlRange(int offset, int length)
     {
-        if (length <= 0 || string.IsNullOrEmpty(_rawText))
+        if (length <= 0 || string.IsNullOrEmpty(_state.RawText))
         {
             return string.Empty;
         }
 
-        var (sourceStart, sourceLength) = _projection.GetSourceRange(offset, length);
-        return sourceLength <= 0 || sourceStart < 0 || sourceStart >= _rawText.Length
+        var (sourceStart, sourceLength) = _state.Projection.GetSourceRange(offset, length);
+        return sourceLength <= 0 || sourceStart < 0 || sourceStart >= _state.RawText.Length
             ? string.Empty
-            : _rawText.Substring(sourceStart, Math.Min(sourceLength, _rawText.Length - sourceStart));
+            : _state.RawText.Substring(sourceStart, Math.Min(sourceLength, _state.RawText.Length - sourceStart));
     }
 
     /// <summary>Removes empty bold, italic, underline and strikethrough elements, including ones that become empty during removal.</summary>
@@ -263,10 +260,19 @@ public class RichTextDocument
     /// <param name="limits">The limits of the operation that made the source.</param>
     private void Load(string rawText, ControlResourceLimits limits)
     {
-        var projection = HtmlTextProjection.Create(rawText, limits, _projection);
-        _rawText = rawText;
-        _projection = projection;
+        var projection = HtmlTextProjection.Create(rawText, limits, _state.Projection);
+        _state = _state with { RawText = rawText, Projection = projection };
         _segments.Clear();
         _segments.AddRange(projection.Segments);
+    }
+
+    /// <summary>The values that change while the object is in use.</summary>
+    private readonly record struct RichTextDocumentState
+    {
+        /// <summary>Gets the HTML content.</summary>
+        public string RawText { get; init; }
+
+        /// <summary>Gets the visible text of the content, with the source position of each character.</summary>
+        public HtmlTextProjection Projection { get; init; }
     }
 }

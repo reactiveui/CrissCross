@@ -24,16 +24,16 @@ public readonly record struct RenderDetails
         PreviousAxisLimits = lastRender.AxisLimits;
         PreviousAxisLimitsByAxis = lastRender.AxisLimitsByAxis;
 
-        var axisLimitsByAxis = new Dictionary<IAxis, CoordinateRange>();
-        foreach (var axis in rp.Plot.Axes.GetAxes())
-        {
-            axisLimitsByAxis.Add(axis, axis.Range);
-        }
+        var axes = rp.Plot.Axes;
+        var axisCount = axes.XAxes.Count + axes.YAxes.Count;
+        AxisLimitsChanged = HasChanged(axes.XAxes, PreviousAxisLimitsByAxis) || HasChanged(axes.YAxes, PreviousAxisLimitsByAxis);
 
-        AxisLimitsByAxis = axisLimitsByAxis;
+        // The ranges of the last drawing are never written again, so an unchanged view keeps them.
+        AxisLimitsByAxis = !AxisLimitsChanged && PreviousAxisLimitsByAxis.Count == axisCount
+            ? PreviousAxisLimitsByAxis
+            : ReadRanges(axes.XAxes, axes.YAxes, axisCount);
         Layout = rp.Layout;
         Count = lastRender.Count + 1;
-        AxisLimitsChanged = AxisLimitsChangedChecker();
         SizeChanged = !DataRect.Equals(lastRender.DataRect);
     }
 
@@ -171,35 +171,22 @@ public readonly record struct RenderDetails
         return false;
     }
 
-    /// <summary>Gets the range an axis was drawn with.</summary>
-    /// <param name="axis">The axis.</param>
-    /// <returns>The range, or <see langword="null"/> when the axis was not drawn.</returns>
-    private CoordinateRange? RangeOf(IAxis? axis) =>
-        axis is not null && AxisLimitsByAxis.TryGetValue(axis, out var range) ? range : null;
-
-    /// <summary>Determines whether any axis limit changed since the preceding render.</summary>
-    /// <returns><see langword="true"/> when the axis limits changed; otherwise, <see langword="false"/>.</returns>
-    private bool AxisLimitsChangedChecker()
+    /// <summary>Determines whether the range of an axis differs from the one in the last drawing.</summary>
+    /// <typeparam name="TAxis">The type of axis.</typeparam>
+    /// <param name="axes">The axes.</param>
+    /// <param name="before">The ranges of the last drawing, or <see langword="null"/> when there was none.</param>
+    /// <returns><see langword="true"/> for a new range or a new axis.</returns>
+    private static bool HasChanged<TAxis>(List<TAxis> axes, IReadOnlyDictionary<IAxis, CoordinateRange>? before)
+        where TAxis : IAxis
     {
-        if (PreviousAxisLimitsByAxis is null)
+        if (before is null)
         {
             return true;
         }
 
-        foreach (var axis in AxisLimitsByAxis.Keys)
+        foreach (var axis in axes)
         {
-            if (axis is null)
-            {
-                continue;
-            }
-
-            if (!PreviousAxisLimitsByAxis.TryGetValue(axis, out var rangeBefore))
-            {
-                return true;
-            }
-
-            var rangeNow = AxisLimitsByAxis[axis];
-            if (rangeNow != rangeBefore)
+            if (!before.TryGetValue(axis, out var rangeBefore) || axis.Range != rangeBefore)
             {
                 return true;
             }
@@ -207,4 +194,31 @@ public readonly record struct RenderDetails
 
         return false;
     }
+
+    /// <summary>Reads the range of every axis.</summary>
+    /// <param name="horizontal">The horizontal axes.</param>
+    /// <param name="vertical">The vertical axes.</param>
+    /// <param name="count">The number of axes.</param>
+    /// <returns>The range of each axis.</returns>
+    private static Dictionary<IAxis, CoordinateRange> ReadRanges(List<IXAxis> horizontal, List<IYAxis> vertical, int count)
+    {
+        Dictionary<IAxis, CoordinateRange> ranges = [with(capacity: count)];
+        foreach (var axis in horizontal)
+        {
+            ranges.Add(axis, axis.Range);
+        }
+
+        foreach (var axis in vertical)
+        {
+            ranges.Add(axis, axis.Range);
+        }
+
+        return ranges;
+    }
+
+    /// <summary>Gets the range an axis was drawn with.</summary>
+    /// <param name="axis">The axis.</param>
+    /// <returns>The range, or <see langword="null"/> when the axis was not drawn.</returns>
+    private CoordinateRange? RangeOf(IAxis? axis) =>
+        axis is not null && AxisLimitsByAxis.TryGetValue(axis, out var range) ? range : null;
 }

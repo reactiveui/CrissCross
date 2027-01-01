@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
 using ReactiveUI;
 
 #if REACTIVELIST_REACTIVE
@@ -50,8 +51,8 @@ public partial class AlarmBanner : System.Windows.Controls.ContentControl
     {
         SetValue(
             AcknowledgeCommandProperty,
-            ReactiveCommand.Create<object>(_ => SetCurrentValue(IsActiveProperty, false)));
+            ReactiveCommand.Create<object>(_ => SetCurrentValue(IsActiveProperty, BooleanBoxes.Of(false))));
 
-        SetValue(CloseCommandProperty, ReactiveCommand.Create<object>(_ => SetCurrentValue(IsActiveProperty, false)));
+        SetValue(CloseCommandProperty, ReactiveCommand.Create<object>(_ => SetCurrentValue(IsActiveProperty, BooleanBoxes.Of(false))));
     }
 }

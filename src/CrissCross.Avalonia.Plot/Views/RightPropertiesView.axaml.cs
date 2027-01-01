@@ -26,14 +26,8 @@ namespace CrissCross.Avalonia.Plot;
 [System.Diagnostics.DebuggerDisplay("RightPropertiesView: {BindingRoot}")]
 public partial class RightPropertiesView : ReactiveUserControl<RightPropertiesViewModel>
 {
-    /// <summary>Stores the model whose editor notifications are subscribed.</summary>
-    private RightPropertiesViewModel? _observedModel;
-
-    /// <summary>Prevents model updates while editor values are synchronized.</summary>
-    private bool _updatingEditors;
-
-    /// <summary>Set from a change in an editor until the dispatcher has finished with it.</summary>
-    private bool _editing;
+    /// <summary>The values that change while the object is in use.</summary>
+    private RightPropertiesViewState _state;
 
     /// <summary>Initializes a new instance of the <see cref="RightPropertiesView"/> class.</summary>
     public RightPropertiesView()
@@ -73,15 +67,15 @@ public partial class RightPropertiesView : ReactiveUserControl<RightPropertiesVi
             return;
         }
 
-        if (_observedModel is { } previous)
+        if (_state.ObservedModel is { } previous)
         {
             previous.PropertyChanged -= ModelPropertyChanged;
             ((INotifyCollectionChanged)previous.LineColors).CollectionChanged -= ChoicesCollectionChanged;
             ((INotifyCollectionChanged)previous.Visibilities).CollectionChanged -= ChoicesCollectionChanged;
         }
 
-        _observedModel = ViewModel;
-        if (_observedModel is not { } model)
+        _state = _state with { ObservedModel = ViewModel };
+        if (_state.ObservedModel is not { } model)
         {
             return;
         }
@@ -110,7 +104,7 @@ public partial class RightPropertiesView : ReactiveUserControl<RightPropertiesVi
     /// because replacing the choices of a selector inside its own selection change breaks its selection.</summary>
     private void RefreshEditors()
     {
-        if (!Dispatcher.UIThread.CheckAccess() || _editing || _updatingEditors)
+        if (!Dispatcher.UIThread.CheckAccess() || _state.Editing || _state.UpdatingEditors)
         {
             Dispatcher.UIThread.Post(UpdateEditors);
             return;
@@ -121,7 +115,7 @@ public partial class RightPropertiesView : ReactiveUserControl<RightPropertiesVi
 
     /// <summary>Allows refreshes to run at once again.</summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-    private void EndEdit() => _editing = false;
+    private void EndEdit() => _state = _state with { Editing = false };
 
     /// <summary>Copies strongly typed model values into the editors.</summary>
     private void UpdateEditors()
@@ -131,7 +125,7 @@ public partial class RightPropertiesView : ReactiveUserControl<RightPropertiesVi
             return;
         }
 
-        _updatingEditors = true;
+        _state = _state with { UpdatingEditors = true };
         try
         {
             colorsComboBox.ItemsSource = model.LineColors.ToArray();
@@ -143,7 +137,7 @@ public partial class RightPropertiesView : ReactiveUserControl<RightPropertiesVi
         }
         finally
         {
-            _updatingEditors = false;
+            _state = _state with { UpdatingEditors = false };
         }
     }
 
@@ -152,7 +146,7 @@ public partial class RightPropertiesView : ReactiveUserControl<RightPropertiesVi
     /// <param name="e">The changed Avalonia property.</param>
     private void EditorPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
     {
-        if (_updatingEditors || ViewModel is not { } model)
+        if (_state.UpdatingEditors || ViewModel is not { } model)
         {
             return;
         }
@@ -164,7 +158,7 @@ public partial class RightPropertiesView : ReactiveUserControl<RightPropertiesVi
 
         // Refreshes are queued until the dispatcher has finished with this change, so that handlers that the app
         // adds to the editor, which run after this one, are covered too.
-        _editing = true;
+        _state = _state with { Editing = true };
         Dispatcher.UIThread.Post(EndEdit);
         if (e.Property == TextBox.TextProperty)
         {
@@ -193,5 +187,18 @@ public partial class RightPropertiesView : ReactiveUserControl<RightPropertiesVi
         {
             model.ItemVisibility = visibilityComboBox.SelectedItem as string;
         }
+    }
+
+    /// <summary>The values that change while the object is in use.</summary>
+    private readonly record struct RightPropertiesViewState
+    {
+        /// <summary>Gets stores the model whose editor notifications are subscribed.</summary>
+        public RightPropertiesViewModel? ObservedModel { get; init; }
+
+        /// <summary>Gets prevents model updates while editor values are synchronized.</summary>
+        public bool UpdatingEditors { get; init; }
+
+        /// <summary>Gets set from a change in an editor until the dispatcher has finished with it.</summary>
+        public bool Editing { get; init; }
     }
 }

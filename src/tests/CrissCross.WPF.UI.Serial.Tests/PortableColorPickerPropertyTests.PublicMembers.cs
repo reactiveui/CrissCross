@@ -50,6 +50,44 @@ public sealed partial class PortableColorPickerPropertyTests
         }
     }
 
+    /// <summary>The edited colours are made by the first initialisation and kept by every later one, and the main one still follows a new state.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task OnInitialized_MakesTheEditedColoursOnceHoweverOftenItIsRaised()
+    {
+        await Assert.That(Holds()).IsTrue();
+
+        static bool Holds()
+        {
+            const int MostRaises = 4;
+            const int Runs = 20;
+            Gen.Select(Gen.Int[1, MostRaises], PickerContract.Colours, Drawn.Of).Sample(
+                static (raises, colour) =>
+                {
+                    PortableColorPicker picker = new();
+                    Initialise(picker, EventArgs.Empty);
+                    var made = ((IColorPickerHost)picker).Color;
+                    var second = picker.SecondColor;
+                    var hint = picker.HintNotifyableColor;
+                    for (var i = 1; i < raises; i++)
+                    {
+                        Initialise(picker, EventArgs.Empty);
+                    }
+
+                    return made is not null
+                        && second is not null
+                        && hint is not null
+                        && ReferenceEquals(((IColorPickerHost)picker).Color, made)
+                        && ReferenceEquals(picker.SecondColor, second)
+                        && ReferenceEquals(picker.HintNotifyableColor, hint)
+                        && PickerContract.FollowsState(picker, PortableColorPicker.ColorStateProperty, PortableColorPicker.ColorProperty, PortableColorPicker.ColorChangedEvent, colour);
+                },
+                threads: 1,
+                iter: Runs);
+            return true;
+        }
+    }
+
     /// <summary>Raises the initialisation; a subclass in this assembly cannot load the XAML.</summary>
     /// <param name="picker">The picker.</param>
     /// <param name="e">The event.</param>

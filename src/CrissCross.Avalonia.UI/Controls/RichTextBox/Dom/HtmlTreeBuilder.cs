@@ -35,35 +35,14 @@ internal sealed partial class HtmlTreeBuilder
     /// <summary>The most elements that may be open.</summary>
     private readonly int _maximumDepth;
 
-    /// <summary>The document being built, or for a fragment, a holder that belongs to the document the fragment is for.</summary>
-    private HtmlNode _document = HtmlNode.CreateDocument();
+    /// <summary>
+    /// The modes and flags, which change with most tags. They are apart from <see cref="_nodes"/> so that changing one copies a few
+    /// numbers and no references, which is what kept a small document as fast to read as before.
+    /// </summary>
+    private HtmlTreeBuilderState _state = new() { FramesetAllowed = true };
 
-    /// <summary>The element whose content a fragment is read as, or <see langword="null"/> for a document.</summary>
-    private HtmlNode? _context;
-
-    /// <summary>The insertion mode.</summary>
-    private HtmlInsertionMode _mode;
-
-    /// <summary>The insertion mode to go back to after text.</summary>
-    private HtmlInsertionMode _originalMode;
-
-    /// <summary>The head element.</summary>
-    private HtmlNode? _head;
-
-    /// <summary>The open form element.</summary>
-    private HtmlNode? _form;
-
-    /// <summary>Whether a frameset may still replace the body.</summary>
-    private bool _framesetAllowed = true;
-
-    /// <summary>Whether content that does not belong in a table is moved in front of it.</summary>
-    private bool _fosterParenting;
-
-    /// <summary>Whether the next line feed is dropped.</summary>
-    private bool _skipLineFeed;
-
-    /// <summary>Whether the document is read in quirks mode.</summary>
-    private bool _isQuirks;
+    /// <summary>The nodes the builder keeps hold of, which change a few times in a document.</summary>
+    private HtmlTreeBuilderNodes _nodes = new() { Document = HtmlNode.CreateDocument() };
 
     /// <summary>Initializes a new instance of the <see cref="HtmlTreeBuilder"/> class.</summary>
     /// <param name="maximumDepth">The most elements that may be open.</param>
@@ -76,24 +55,23 @@ internal sealed partial class HtmlTreeBuilder
     internal bool IsForeign => _open.Count > 0 && AdjustedCurrentNode.Namespace != HtmlNamespaceKind.Html;
 
     /// <summary>Gets the document that was built.</summary>
-    internal HtmlNode Document => _document;
+    internal HtmlNode Document => _nodes.Document;
 
     /// <summary>Gets the innermost open element.</summary>
     private HtmlNode CurrentNode => _open[^1];
 
     /// <summary>Gets the element whose rules apply, which for the root of a fragment is the element the fragment is read in.</summary>
-    private HtmlNode AdjustedCurrentNode => _context is not null && _open.Count == 1 ? _context : CurrentNode;
+    private HtmlNode AdjustedCurrentNode => _nodes.Context is not null && _open.Count == 1 ? _nodes.Context : CurrentNode;
 
     /// <summary>Prepares to read the content of an element.</summary>
     /// <param name="context">The element.</param>
     /// <returns>The element of the fragment that will hold what is read.</returns>
     internal HtmlNode StartFragment(HtmlNode context)
     {
-        _context = context;
-        _isQuirks = !HasStandardType(context.Document);
-        _document = context.Document.CreateFragment();
-        var root = _document.CreateElement(HtmlName.Get("html"), HtmlNamespaceKind.Html, null);
-        _document.Link(root, null);
+        _state = _state with { IsQuirks = !HasStandardType(context.Document) };
+        _nodes = _nodes with { Context = context, Document = context.Document.CreateFragment() };
+        var root = _nodes.Document.CreateElement(HtmlName.Get("html"), HtmlNamespaceKind.Html, null);
+        _nodes.Document.Link(root, null);
         _open.Add(root);
         if (HtmlElementGroups.Is(context, HtmlTag.Template))
         {
@@ -108,7 +86,7 @@ internal sealed partial class HtmlTreeBuilder
                 continue;
             }
 
-            _form = node;
+            _nodes = _nodes with { Form = node };
             break;
         }
 
@@ -119,8 +97,8 @@ internal sealed partial class HtmlTreeBuilder
     /// <param name="token">The token.</param>
     internal void Process(HtmlToken token)
     {
-        _skipLineFeed = false;
-        if (_mode == HtmlInsertionMode.InTableText)
+        _state = _state with { SkipLineFeed = false };
+        if (_state.Mode == HtmlInsertionMode.InTableText)
         {
             FlushTableText();
         }
@@ -131,7 +109,7 @@ internal sealed partial class HtmlTreeBuilder
             return;
         }
 
-        while (!(UsesForeignRules(token) ? ProcessForeign(token) : ProcessByMode(token, _mode)))
+        while (!(UsesForeignRules(token) ? ProcessForeign(token) : ProcessByMode(token, _state.Mode)))
         {
             // The token is handled again in the mode the last rule moved to.
         }
@@ -141,9 +119,9 @@ internal sealed partial class HtmlTreeBuilder
     /// <param name="text">The text.</param>
     internal void ProcessCharacters(ReadOnlySpan<char> text)
     {
-        if (_skipLineFeed)
+        if (_state.SkipLineFeed)
         {
-            _skipLineFeed = false;
+            _state = _state with { SkipLineFeed = false };
             if (text is ['\n', ..])
             {
                 text = text[1..];
@@ -212,14 +190,14 @@ internal sealed partial class HtmlTreeBuilder
     /// <param name="token">The token.</param>
     private void ProcessComment(HtmlToken token)
     {
-        var comment = _document.CreateComment(token.Data.Span);
+        var comment = _nodes.Document.CreateComment(token.Data.Span);
 
         // In a drawing or formula a comment goes where the next node goes, whatever the mode.
-        switch (_open.Count > 0 && IsForeign ? HtmlInsertionMode.InBody : _mode)
+        switch (_open.Count > 0 && IsForeign ? HtmlInsertionMode.InBody : _state.Mode)
         {
             case HtmlInsertionMode.Initial or HtmlInsertionMode.BeforeHtml or HtmlInsertionMode.AfterAfterBody or HtmlInsertionMode.AfterAfterFrameset:
             {
-                _document.Link(comment, null);
+                _nodes.Document.Link(comment, null);
                 break;
             }
 
@@ -269,7 +247,7 @@ internal sealed partial class HtmlTreeBuilder
     /// <summary>Handles the start of some text by the rules of the mode.</summary>
     /// <param name="text">The text.</param>
     /// <returns>The number of characters handled. Zero means that the mode changed and the text is handled again.</returns>
-    private int CharactersByMode(ReadOnlySpan<char> text) => _mode switch
+    private int CharactersByMode(ReadOnlySpan<char> text) => _state.Mode switch
     {
         HtmlInsertionMode.Initial or HtmlInsertionMode.BeforeHtml or HtmlInsertionMode.BeforeHead => StartCharacters(text),
         HtmlInsertionMode.InHead or HtmlInsertionMode.InHeadNoScript or HtmlInsertionMode.AfterHead or HtmlInsertionMode.InColumnGroup =>
@@ -281,7 +259,7 @@ internal sealed partial class HtmlTreeBuilder
     /// <summary>Handles the start of some text in the body, a table, a frameset or after them.</summary>
     /// <param name="text">The text.</param>
     /// <returns>The number of characters handled. Zero means that the mode changed and the text is handled again.</returns>
-    private int ContentCharacters(ReadOnlySpan<char> text) => _mode switch
+    private int ContentCharacters(ReadOnlySpan<char> text) => _state.Mode switch
     {
         HtmlInsertionMode.InTable or HtmlInsertionMode.InTableBody or HtmlInsertionMode.InRow => TableCharacters(text),
         HtmlInsertionMode.InTableText => CollectTableText(text),
@@ -321,14 +299,13 @@ internal sealed partial class HtmlTreeBuilder
     {
         if (CurrentNode.Namespace == HtmlNamespaceKind.Html && TextCollectingElements.Contains(CurrentNode.Tag))
         {
-            _originalMode = _mode;
-            _mode = HtmlInsertionMode.InTableText;
+            _state = _state with { OriginalMode = _state.Mode, Mode = HtmlInsertionMode.InTableText };
             return 0;
         }
 
-        _fosterParenting = true;
+        _state = _state with { FosterParenting = true };
         var used = BodyCharacters(text);
-        _fosterParenting = false;
+        _state = _state with { FosterParenting = false };
         return used;
     }
 
@@ -343,19 +320,18 @@ internal sealed partial class HtmlTreeBuilder
             return BodyCharacters(text[..spaces]);
         }
 
-        _mode = HtmlInsertionMode.InBody;
+        _state = _state with { Mode = HtmlInsertionMode.InBody };
         return 0;
     }
 
     /// <summary>Makes the element that text before the head calls for.</summary>
     private void LeaveStartMode()
     {
-        switch (_mode)
+        switch (_state.Mode)
         {
             case HtmlInsertionMode.Initial:
             {
-                _isQuirks = true;
-                _mode = HtmlInsertionMode.BeforeHtml;
+                _state = _state with { IsQuirks = true, Mode = HtmlInsertionMode.BeforeHtml };
                 break;
             }
 
@@ -385,26 +361,26 @@ internal sealed partial class HtmlTreeBuilder
             return spaces;
         }
 
-        switch (_mode)
+        switch (_state.Mode)
         {
             case HtmlInsertionMode.InHead:
             {
                 _ = _open.Remove(CurrentNode);
-                _mode = HtmlInsertionMode.AfterHead;
+                _state = _state with { Mode = HtmlInsertionMode.AfterHead };
                 return 0;
             }
 
             case HtmlInsertionMode.InHeadNoScript:
             {
                 Pop();
-                _mode = HtmlInsertionMode.InHead;
+                _state = _state with { Mode = HtmlInsertionMode.InHead };
                 return 0;
             }
 
             case HtmlInsertionMode.AfterHead:
             {
                 _ = InsertElement(HtmlName.Get("body"), null, -1);
-                _mode = HtmlInsertionMode.InBody;
+                _state = _state with { Mode = HtmlInsertionMode.InBody };
                 return 0;
             }
 
@@ -417,7 +393,7 @@ internal sealed partial class HtmlTreeBuilder
                 }
 
                 Pop();
-                _mode = HtmlInsertionMode.InTable;
+                _state = _state with { Mode = HtmlInsertionMode.InTable };
                 return 0;
             }
         }
@@ -431,7 +407,7 @@ internal sealed partial class HtmlTreeBuilder
     {
         if (spaces > 0)
         {
-            if (_mode == HtmlInsertionMode.AfterAfterFrameset)
+            if (_state.Mode == HtmlInsertionMode.AfterAfterFrameset)
             {
                 return BodyCharacters(text[..spaces]);
             }
@@ -459,7 +435,7 @@ internal sealed partial class HtmlTreeBuilder
         InsertText(text);
         if (CountSpaces(text) != text.Length)
         {
-            _framesetAllowed = false;
+            _state = _state with { FramesetAllowed = false };
         }
 
         return text.Length;
@@ -482,7 +458,7 @@ internal sealed partial class HtmlTreeBuilder
         InsertText(run);
         if (CountSpaces(run) != run.Length)
         {
-            _framesetAllowed = false;
+            _state = _state with { FramesetAllowed = false };
         }
 
         return length;
@@ -506,7 +482,7 @@ internal sealed partial class HtmlTreeBuilder
     /// <summary>Inserts the text kept from a table: in front of the table when any of it is more than white space.</summary>
     private void FlushTableText()
     {
-        _mode = _originalMode;
+        _state = _state with { Mode = _state.OriginalMode };
         if (_tableText.Length == 0)
         {
             return;
@@ -518,13 +494,50 @@ internal sealed partial class HtmlTreeBuilder
         }
         else
         {
-            _fosterParenting = true;
+            _state = _state with { FosterParenting = true };
             ReconstructFormatting();
             InsertText(_tableText.Span);
-            _framesetAllowed = false;
-            _fosterParenting = false;
+            _state = _state with { FramesetAllowed = false, FosterParenting = false };
         }
 
         _tableText.Clear();
+    }
+
+    /// <summary>The values that change while the object is in use.</summary>
+    private readonly record struct HtmlTreeBuilderState
+    {
+        /// <summary>Gets the insertion mode.</summary>
+        public HtmlInsertionMode Mode { get; init; }
+
+        /// <summary>Gets the insertion mode to go back to after text.</summary>
+        public HtmlInsertionMode OriginalMode { get; init; }
+
+        /// <summary>Gets a value indicating whether a frameset may still replace the body.</summary>
+        public bool FramesetAllowed { get; init; }
+
+        /// <summary>Gets a value indicating whether content that does not belong in a table is moved in front of it.</summary>
+        public bool FosterParenting { get; init; }
+
+        /// <summary>Gets a value indicating whether the next line feed is dropped.</summary>
+        public bool SkipLineFeed { get; init; }
+
+        /// <summary>Gets a value indicating whether the document is read in quirks mode.</summary>
+        public bool IsQuirks { get; init; }
+    }
+
+    /// <summary>The nodes the builder keeps hold of.</summary>
+    private readonly record struct HtmlTreeBuilderNodes
+    {
+        /// <summary>Gets the document being built, or for a fragment, a holder that belongs to the document the fragment is for.</summary>
+        public HtmlNode Document { get; init; }
+
+        /// <summary>Gets the element whose content a fragment is read as, or <see langword="null"/> for a document.</summary>
+        public HtmlNode? Context { get; init; }
+
+        /// <summary>Gets the head element.</summary>
+        public HtmlNode? Head { get; init; }
+
+        /// <summary>Gets the open form element.</summary>
+        public HtmlNode? Form { get; init; }
     }
 }

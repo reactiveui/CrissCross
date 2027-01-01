@@ -374,10 +374,10 @@ public readonly struct PixelRect : IEquatable<PixelRect>
     /// <summary>Determines whether this rectangle has the same edges as another rectangle.</summary>
     /// <param name="other">The rectangle to compare.</param>
     /// <returns><see langword="true"/> if all edges are equal; otherwise, <see langword="false"/>.</returns>
-    public bool Equals(PixelRect other) => Equals(Left, other.Left)
-            && Equals(Right, other.Right)
-            && Equals(Top, other.Top)
-            && Equals(Bottom, other.Bottom);
+    public bool Equals(PixelRect other) => ExactComparison.AreSameValue(Left, other.Left)
+            && ExactComparison.AreSameValue(Right, other.Right)
+            && ExactComparison.AreSameValue(Top, other.Top)
+            && ExactComparison.AreSameValue(Bottom, other.Bottom);
 
     /// <summary>Determines whether this rectangle is equal to the specified object.</summary>
     /// <param name="obj">The object to compare.</param>

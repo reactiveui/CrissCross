@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Collections.ObjectModel;
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 
@@ -70,7 +71,7 @@ public partial class AppBar : Control, IHaveAppBar
     public bool AppBarEnabled
     {
         get => (bool)GetValue(AppBarEnabledProperty);
-        set => SetValue(AppBarEnabledProperty, value);
+        set => SetValue(AppBarEnabledProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Checks whether a press outside the bar opens it.</summary>

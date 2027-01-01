@@ -8,7 +8,7 @@ namespace CrissCross.Plot.DataSources;
 /// <typeparam name="Tx">The type of the X values.</typeparam>
 /// <typeparam name="Ty">The type of the Y values.</typeparam>
 [System.Diagnostics.DebuggerDisplay("SignalXYSourceGenericList: {Count}")]
-public partial class SignalXYSourceGenericList<Tx, Ty> : ISignalXYSource, IDataSource, IGetNearest
+public partial class SignalXYSourceGenericList<Tx, Ty> : ISignalXYSource, IDataSource, IGetNearest, IRentsPixels
 {
     /// <summary>The X values.</summary>
     private readonly IReadOnlyList<Tx> _xs;

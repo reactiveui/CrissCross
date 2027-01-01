@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Globalization;
 using System.Runtime.CompilerServices;
 
 #if CRISSCROSS_AVALONIA && REACTIVELIST_REACTIVE
@@ -27,6 +28,9 @@ internal static class InitialsGeneratorExtensions
 {
     /// <summary>Maximum leading characters inspected for character type detection.</summary>
     private const int CharacterDetectionLimit = 3;
+
+    /// <summary>The initials that fit on the stack. Only a long run of combining marks needs more.</summary>
+    private const int InitialsBufferLength = 16;
 
     /// <summary>Unicode ranges treated as glyph character sets.</summary>
     private static readonly CodePointRange[] _glyphRanges =
@@ -131,38 +135,20 @@ internal static class InitialsGeneratorExtensions
             // We'll attempt to make initials only if we recognize a name in the Standard character set.
             if (type == CharacterType.Standard)
             {
-                var displayName = str.TrimEnd();
-
-                StripTrailingBrackets(ref displayName);
-
-                var words = SplitWords(displayName);
-
-                if (words.Length == 1)
+                var name = StripTrailingBrackets(str.AsSpan().TrimEnd()).Trim();
+                if (name.IsEmpty)
                 {
-                    // If there's only a single long word, we'll show one initial.
-                    var firstWord = words[0];
-
-                    var result = GetFirstFullCharacter(firstWord);
-
-                    return result.ToUpper();
+                    return string.Empty;
                 }
 
-                if (words.Length > 1)
-                {
-                    // If there's at least two words, we'll show two initials.
-                    // NOTE: Based on current implementation, we could be showing punctuation.
-                    // For example, "John -Smith" would be "J-".
-                    var firstWord = words[0];
-                    var lastWord = words[^1];
+                // If there's only a single long word, we'll show one initial.
+                var firstWord = name[..FindWordEnd(name)];
+                var first = GetFirstFullCharacter(firstWord);
 
-                    var result = GetFirstFullCharacter(firstWord);
-                    result += GetFirstFullCharacter(lastWord);
-
-                    return result.ToUpper();
-                }
-
-                // If there's only spaces in the name, we'll get a Vector size of 0.
-                return string.Empty;
+                // If there's at least two words, we'll show two initials.
+                // NOTE: Based on current implementation, we could be showing punctuation.
+                // For example, "John -Smith" would be "J-".
+                return ToUpperText(first, firstWord.Length == name.Length ? default : GetFirstFullCharacter(name[FindLastWord(name)..]));
             }
 
             // Return empty string. In our code-behind we will produce a generic glyph as a result.
@@ -202,47 +188,74 @@ internal static class InitialsGeneratorExtensions
         }
     }
 
-    /// <summary>Splits a name into its words.</summary>
-    /// <param name="source">The text to split.</param>
-    /// <returns>The words in order. Leading, trailing and repeated spaces add no words.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static string[] SplitWords(string source) => source.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+    /// <summary>Joins one or two initials in upper case, making only the string that is returned.</summary>
+    /// <param name="first">The first initial.</param>
+    /// <param name="last">The last initial, or nothing for a single word.</param>
+    /// <returns>The initials in the case rules of the current culture.</returns>
+    private static string ToUpperText(ReadOnlySpan<char> first, ReadOnlySpan<char> last)
+    {
+        var length = first.Length + last.Length;
+        var initials = length <= InitialsBufferLength ? stackalloc char[InitialsBufferLength] : new char[length];
+        _ = first.ToUpper(initials, CultureInfo.CurrentCulture);
+        _ = last.ToUpper(initials[first.Length..], CultureInfo.CurrentCulture);
+        return initials[..length].ToString();
+    }
+
+    /// <summary>Finds where the first word of a name ends.</summary>
+    /// <param name="name">The name, which starts with a word.</param>
+    /// <returns>The place of the first space after it, or the length of the name.</returns>
+    private static int FindWordEnd(ReadOnlySpan<char> name)
+    {
+        var end = 0;
+        while (end < name.Length && !char.IsWhiteSpace(name[end]))
+        {
+            end++;
+        }
+
+        return end;
+    }
+
+    /// <summary>Finds where the last word of a name starts.</summary>
+    /// <param name="name">The name, which ends with a word.</param>
+    /// <returns>The place after the last space, or the start of the name.</returns>
+    private static int FindLastWord(ReadOnlySpan<char> name)
+    {
+        var start = name.Length;
+        while (start > 0 && !char.IsWhiteSpace(name[start - 1]))
+        {
+            start--;
+        }
+
+        return start;
+    }
 
     /// <summary>Helper function to remove bracket qualifier from the end of a display name if present.</summary>
-    /// <param name="source">String on which to perform the operation.</param>
-    private static void StripTrailingBrackets(ref string source)
+    /// <param name="source">The name without space at its end.</param>
+    /// <returns>The name without its last text in brackets.</returns>
+    private static ReadOnlySpan<char> StripTrailingBrackets(ReadOnlySpan<char> source)
     {
         // Guidance from the world readiness team is that text within a final set of brackets
         // can be removed for the purposes of calculating initials. ex. John Smith (OSG)
-        string[] delimiters = ["{}", "()", "[]"];
-
-        if (source.Length == 0)
+        var opening = source.IsEmpty ? '\0' : source[^1] switch
         {
-            return;
+            '}' => '{',
+            ')' => '(',
+            ']' => '[',
+            _ => '\0',
+        };
+        if (opening == '\0')
+        {
+            return source;
         }
 
-        foreach (var delimiter in delimiters)
-        {
-            if (source[^1] != delimiter[1])
-            {
-                continue;
-            }
-
-            var start = source.LastIndexOf(delimiter[0]);
-            if (start == -1)
-            {
-                continue;
-            }
-
-            source = source.Remove(start);
-            return;
-        }
+        var start = source.LastIndexOf(opening);
+        return start < 0 ? source : source[..start];
     }
 
     /// <summary>Reads the first usable initial with its following combining marks.</summary>
-    /// <param name="str">The word to inspect for an initial.</param>
-    /// <returns>A wstring which represents a given character.</returns>
-    private static string GetFirstFullCharacter(string str)
+    /// <param name="str">The word to inspect for an initial. It has at least one character.</param>
+    /// <returns>The characters of the initial.</returns>
+    private static ReadOnlySpan<char> GetFirstFullCharacter(ReadOnlySpan<char> str)
     {
         // Index should begin at the first desireable character.
         var start = 0;
@@ -269,7 +282,8 @@ internal static class InitialsGeneratorExtensions
 
         // Combining characters begin only after the first character, so we should start
         // looking 1 after the start character. A surrogate pair is one character.
-        var index = char.IsSurrogatePair(str, start) ? start + 1 + 1 : start + 1;
+        var isPair = start + 1 < str.Length && char.IsSurrogatePair(str[start], str[start + 1]);
+        var index = isPair ? start + 1 + 1 : start + 1;
 
         while (index < str.Length)
         {
@@ -290,9 +304,18 @@ internal static class InitialsGeneratorExtensions
     /// <param name="codePoint">The Unicode code point.</param>
     /// <param name="ranges">The ranges to inspect.</param>
     /// <returns><c>true</c> when the code point is in a range; otherwise, <c>false</c>.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsInAnyRange(int codePoint, CodePointRange[] ranges) =>
-        System.Array.Exists(ranges, range => range.Contains(codePoint));
+    private static bool IsInAnyRange(int codePoint, CodePointRange[] ranges)
+    {
+        foreach (var range in ranges)
+        {
+            if (range.Contains(codePoint))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>Determines whether the character is a combining diacritical mark.</summary>
     /// <param name="character">The character to inspect.</param>

@@ -35,6 +35,36 @@ public sealed partial class AxisManagerTests
         await Assert.That(Task.Run(() => plot.RenderInMemory())).CompletesWithin(_drawingTimeout);
     }
 
+    /// <summary>Checks the panels are one array until one is added, removed or replaced, and always those of now.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task CurrentPanels_IsKeptUntilAPanelChanges()
+    {
+        using var plot = new Plot();
+        var axes = plot.Axes;
+        var first = axes.CurrentPanels();
+        await Assert.That(ReferenceEquals(axes.CurrentPanels(), first)).IsTrue();
+
+        List<Action> changes =
+        [
+            () => axes.AddLeftAxis(),
+            () => axes.XAxes[0] = new BottomAxis(),
+            () => axes.YAxes[0] = new LeftAxis(),
+            () => axes.Panels.Add(new BottomAxis()),
+            () => axes.Panels[0] = new BottomAxis(),
+            () => axes.Panels.Clear(),
+        ];
+        foreach (var change in changes)
+        {
+            var before = axes.CurrentPanels();
+            change();
+            var after = axes.CurrentPanels();
+
+            await Assert.That(ReferenceEquals(before, after)).IsFalse();
+            await Assert.That(after).IsEquivalentTo(axes.GetPanels(), TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        }
+    }
+
     /// <summary>Checks new axes join the edge they are for.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

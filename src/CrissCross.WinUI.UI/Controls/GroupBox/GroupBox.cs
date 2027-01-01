@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 
 #if REACTIVELIST_REACTIVE
@@ -64,7 +65,7 @@ public partial class GroupBox : ContentControl
     public bool HasHeader
     {
         get => (bool)GetValue(HasHeaderProperty);
-        private set => SetValue(HasHeaderProperty, value);
+        private set => SetValue(HasHeaderProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the template that shows the header.</summary>

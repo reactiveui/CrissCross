@@ -41,6 +41,9 @@ public class FontIcon : Control, IIconElement
     public static readonly StyledProperty<string?> GlyphProperty =
         AvaloniaProperty.Register<FontIcon, string?>(nameof(Glyph), string.Empty);
 
+    /// <summary>The laid out glyph, kept for the passes that follow.</summary>
+    private GlyphText _glyphText;
+
     /// <summary>Initializes static members of the <see cref="FontIcon"/> class. It stops icons from taking keyboard focus and redraws them when their look changes.</summary>
     static FontIcon()
     {
@@ -105,9 +108,9 @@ public class FontIcon : Control, IIconElement
     {
         ArgumentExceptionHelper.ThrowIfNull(context);
         base.Render(context);
-        GlyphIconOperations.Draw(context, Bounds.Size, Look);
+        GlyphIconOperations.Draw(context, Bounds.Size, Look, ref _glyphText);
     }
 
     /// <inheritdoc/>
-    protected override Size MeasureOverride(Size availableSize) => GlyphIconOperations.Measure(Look);
+    protected override Size MeasureOverride(Size availableSize) => GlyphIconOperations.Measure(Look, ref _glyphText);
 }

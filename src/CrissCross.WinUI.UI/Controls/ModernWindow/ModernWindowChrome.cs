@@ -4,6 +4,7 @@
 
 using System.Collections.ObjectModel;
 using System.Windows.Input;
+using CrissCross.ControlRules;
 using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml.Controls;
@@ -274,14 +275,14 @@ public partial class ModernWindowChrome : ContentControl, IWindowChrome
     public bool AppBarEnabled
     {
         get => (bool)GetValue(AppBarEnabledProperty);
-        set => SetValue(AppBarEnabledProperty, value);
+        set => SetValue(AppBarEnabledProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets a value indicating whether the app bar stays open when the user clicks outside it.</summary>
     public bool AppBarIsSticky
     {
         get => (bool)GetValue(AppBarIsStickyProperty);
-        internal set => SetValue(AppBarIsStickyProperty, value);
+        internal set => SetValue(AppBarIsStickyProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the elements on the left side of the app bar. They can be 88 high.</summary>
@@ -316,7 +317,7 @@ public partial class ModernWindowChrome : ContentControl, IWindowChrome
     public bool IsTitleVisible
     {
         get => (bool)GetValue(IsTitleVisibleProperty);
-        set => SetValue(IsTitleVisibleProperty, value);
+        set => SetValue(IsTitleVisibleProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the image of the logo in the top right corner.</summary>
@@ -515,6 +516,13 @@ public partial class ModernWindowChrome : ContentControl, IWindowChrome
 
         chrome.HideAppBar();
     }
+
+    /// <summary>Checks whether either Windows key is held.</summary>
+    /// <param name="read">Gets the state of a key.</param>
+    /// <returns><see langword="true"/> if one of them is down.</returns>
+    internal static bool IsWindowsKeyDown(Func<VirtualKey, CoreVirtualKeyStates> read) =>
+        (read(VirtualKey.LeftWindows) & CoreVirtualKeyStates.Down) != 0
+        || (read(VirtualKey.RightWindows) & CoreVirtualKeyStates.Down) != 0;
 
     /// <summary>Gets the title bar of the window that the chrome is connected to and still shown in.</summary>
     /// <param name="attached">The window that the chrome is connected to.</param>
@@ -728,11 +736,7 @@ public partial class ModernWindowChrome : ContentControl, IWindowChrome
     /// <param name="sender">The control.</param>
     /// <param name="e">The key data.</param>
     [ExcludeFromCodeCoverage]
-    private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        HandleKey(this, e.Key, IsDown(VirtualKey.LeftWindows) || IsDown(VirtualKey.RightWindows));
-
-        static bool IsDown(VirtualKey key) =>
-            (InputKeyboardSource.GetKeyStateForCurrentThread(key) & CoreVirtualKeyStates.Down) != 0;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e) =>
+        HandleKey(this, e.Key, IsWindowsKeyDown(InputKeyboardSource.GetKeyStateForCurrentThread));
 }

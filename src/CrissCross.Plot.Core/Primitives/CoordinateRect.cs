@@ -195,10 +195,10 @@ public readonly struct CoordinateRect : IEquatable<CoordinateRect>
     /// <summary>Determines whether this rectangle is equal to another rectangle.</summary>
     /// <param name="other">The rectangle to compare with this instance.</param>
     /// <returns><see langword="true"/> if the rectangles are equal; otherwise, <see langword="false"/>.</returns>
-    public bool Equals(CoordinateRect other) => Equals(Left, other.Left)
-            && Equals(Right, other.Right)
-            && Equals(Top, other.Top)
-            && Equals(Bottom, other.Bottom);
+    public bool Equals(CoordinateRect other) => ExactComparison.AreSameValue(Left, other.Left)
+            && ExactComparison.AreSameValue(Right, other.Right)
+            && ExactComparison.AreSameValue(Top, other.Top)
+            && ExactComparison.AreSameValue(Bottom, other.Bottom);
 
     /// <summary>Determines whether this rectangle is equal to the specified object.</summary>
     /// <param name="obj">The object to compare with this instance.</param>

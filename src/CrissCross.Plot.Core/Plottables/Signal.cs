@@ -2,13 +2,14 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 using System.Runtime.CompilerServices;
+using CrissCross.Plot.DataSources;
 
 namespace CrissCross.Plot.Plottables;
 
 /// <summary>Renders a sampled signal as a line at both high and low display densities.</summary>
 /// <param name="data">The signal source to render.</param>
 [System.Diagnostics.DebuggerDisplay("Signal: {IsVisible}")]
-public class Signal(ISignalSource data) : IPlottable, IHasLine, IHasMarker, IHasLegendText, IGetNearest
+public class Signal(ISignalSource data) : IPlottable, IHasLine, IHasMarker, IHasLegendText, IGetNearest, ISingleLegendItem
 {
     /// <summary>Gets or sets whether this signal is visible.</summary>
     public bool IsVisible { get; set; } = true;
@@ -179,18 +180,18 @@ public class Signal(ISignalSource data) : IPlottable, IHasLine, IHasMarker, IHas
         var visibleXRange = GetVisibleXRange(Axes.DataRect);
         var firstIndex = Data.GetIndex(visibleXRange.Min, true);
         var lastIndex = Data.GetIndex(visibleXRange.Max + Data.Period, true);
-        List<Pixel> points = [];
+        if (lastIndex < firstIndex)
+        {
+            return;
+        }
 
+        using var rented = RentedPixels.Rent(lastIndex - firstIndex + 1);
+        var points = rented.Pixels;
         for (int i = firstIndex; i <= lastIndex; i++)
         {
             var x = Axes.GetPixelX(Data.GetX(i));
             var y = Axes.GetPixelY((Data.GetY(i) * Data.YScale) + Data.YOffset);
-            points.Add(new(x, y));
-        }
-
-        if (points.Count == 0)
-        {
-            return;
+            points[i - firstIndex] = new(x, y);
         }
 
         using SKPathBuilder builder = new();
@@ -211,7 +212,7 @@ public class Signal(ISignalSource data) : IPlottable, IHasLine, IHasMarker, IHas
         rp.Paint.IsStroke = false;
         var radius = (float)Math.Min(Math.Sqrt(Constants.DensityMarkerFactor / pointsPerPixel), MaximumMarkerSize);
         MarkerSize = radius * MaximumMarkerSize * (float)Constants.DensityMarkerFactor;
-        Drawing.DrawMarkers(rp.Canvas, rp.Paint, points, MarkerStyle);
+        PixelDrawing.DrawMarkers(rp.Canvas, rp.Paint, points, MarkerStyle);
     }
 
     /// <summary>Renders pixel columns containing the signal's vertical extrema at high display density.</summary>

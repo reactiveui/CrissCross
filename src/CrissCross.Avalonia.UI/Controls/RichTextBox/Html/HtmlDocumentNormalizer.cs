@@ -48,12 +48,8 @@ internal static class HtmlDocumentNormalizer
     /// <summary>Parses HTML that is already normalized.</summary>
     /// <param name="normalized">A document or a fragment.</param>
     /// <returns>The body.</returns>
-    internal static HtmlNode ParseAsBody(string normalized)
-    {
-        // A parser drops white space before the body, so text that starts with a space needs the tag.
-        var source = HtmlMarkup.IsDocument(normalized) ? normalized : $"<body>{normalized}";
-        return HtmlDocumentParser.Parse(source).Body!;
-    }
+    internal static HtmlNode ParseAsBody(string normalized) =>
+        (HtmlMarkup.IsDocument(normalized) ? HtmlDocumentParser.Parse(normalized) : HtmlDocumentParser.ParseBodyContent(normalized)).Body!;
 
     /// <summary>Creates a standalone clipboard fragment within the limits.</summary>
     /// <param name="html">The source document or fragment.</param>
@@ -129,8 +125,7 @@ internal static class HtmlDocumentNormalizer
 
         // The parser says which parts of the source are text, where what looks like a tag is not one.
         var parsed = HtmlDrawnTextMap.ReadParse(html, ParseAsBody);
-        var index = 0;
-        while (index < html.Length)
+        for (var index = HtmlMarkup.FindBracket(html, 0); index < html.Length; index = HtmlMarkup.FindBracket(html, index))
         {
             if (!HtmlMarkup.IsMarkup(html, index))
             {

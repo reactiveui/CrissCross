@@ -9,8 +9,8 @@ namespace CrissCross.ControlRules;
 /// <summary>Selects the suggestions that fit a search text.</summary>
 internal static class SuggestionFilter
 {
-    /// <summary>The characters between the words. .NET Framework has no overload that takes one character and options.</summary>
-    private static readonly char[] WordSeparators = [' '];
+    /// <summary>The character between the words.</summary>
+    private const char WordSeparator = ' ';
 
     /// <summary>Gets the items whose text contains every word of the search text. Case is ignored.</summary>
     /// <param name="items">All items.</param>
@@ -19,8 +19,8 @@ internal static class SuggestionFilter
     /// <returns>The items that fit, in their original order. A search text without words returns the original list.</returns>
     internal static IList Filter(IList items, string text, Func<object, string> getText)
     {
-        var words = text.Split(WordSeparators, StringSplitOptions.RemoveEmptyEntries);
-        if (words.Length == 0)
+        var words = text.AsSpan().Trim(WordSeparator);
+        if (words.IsEmpty)
         {
             return items;
         }
@@ -28,7 +28,7 @@ internal static class SuggestionFilter
         var matches = new List<object>();
         for (var i = 0; i < items.Count; i++)
         {
-            if (items[i] is not { } item || !ContainsAll(getText(item), words))
+            if (items[i] is not { } item || !ContainsAll(getText(item).AsSpan(), words))
             {
                 continue;
             }
@@ -39,15 +39,18 @@ internal static class SuggestionFilter
         return matches;
     }
 
-    /// <summary>Checks whether a text contains all words.</summary>
+    /// <summary>Checks whether a text contains all words. The words are read in place.</summary>
     /// <param name="text">The text.</param>
-    /// <param name="words">The words.</param>
+    /// <param name="words">The words, separated by spaces.</param>
     /// <returns>True if the text contains each word; otherwise, false.</returns>
-    private static bool ContainsAll(string text, string[] words)
+    private static bool ContainsAll(ReadOnlySpan<char> text, ReadOnlySpan<char> words)
     {
-        foreach (var word in words)
+        while (!words.IsEmpty)
         {
-            if (!text.Contains(word, StringComparison.OrdinalIgnoreCase))
+            var end = words.IndexOf(WordSeparator);
+            var word = end < 0 ? words : words[..end];
+            words = end < 0 ? default : words[(end + 1)..];
+            if (!word.IsEmpty && text.IndexOf(word, StringComparison.OrdinalIgnoreCase) < 0)
             {
                 return false;
             }

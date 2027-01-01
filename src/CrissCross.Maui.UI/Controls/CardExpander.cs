@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
+
 #if REACTIVE_SHIM
 namespace CrissCross.Reactive.Maui.UI.Controls;
 #else
@@ -52,6 +54,9 @@ public class CardExpander : ContentView
     /// <summary>Hosts the supplementary content while it is expanded.</summary>
     private readonly ContentView _expandedHost = new();
 
+    /// <summary>The header shown when the caller supplies none.</summary>
+    private readonly Label _defaultHeader = new() { Text = "Details" };
+
     /// <summary>Initializes a new instance of the <see cref="CardExpander"/> class.</summary>
     public CardExpander()
     {
@@ -79,7 +84,7 @@ public class CardExpander : ContentView
     public bool IsExpanded
     {
         get => (bool)GetValue(IsExpandedProperty);
-        set => SetValue(IsExpandedProperty, value);
+        set => SetValue(IsExpandedProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the padding applied by a card-expander template to expanded content.</summary>
@@ -92,9 +97,13 @@ public class CardExpander : ContentView
     /// <summary>Updates the native composition from the immutable bindable-property snapshot.</summary>
     private void Refresh()
     {
-        _headerHost.Content = Header ?? new Label { Text = "Details" };
+        _headerHost.Content = Header ?? _defaultHeader;
         _expandedHost.Content = ExpandedContent;
-        _expandedHost.Padding = ContentPadding;
+        if (_expandedHost.Padding != ContentPadding)
+        {
+            _expandedHost.Padding = ContentPadding;
+        }
+
         _expandedHost.IsVisible = IsExpanded && ExpandedContent is not null;
     }
 }

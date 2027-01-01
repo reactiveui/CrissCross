@@ -17,6 +17,22 @@ public sealed class HtmlMarkupPropertyTests
     /// <summary>The longest name or value of a sample.</summary>
     private const int Longest = 8;
 
+    /// <summary>Checks the bracket found is the first at or after a place, and the end of the text when there is none.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task FindBracket_FindsTheFirstOne() =>
+        await Assert.That(static () => Gen.Select(Gen.String[Gen.Char["a<> "], 0, Longest], Gen.Int[0, Longest], Drawn.Of).Sample(static (source, place) =>
+        {
+            var start = Math.Min(place, source.Length);
+            var expected = start;
+            while (expected < source.Length && source[expected] != '<')
+            {
+                expected++;
+            }
+
+            return HtmlMarkup.FindBracket(source, start) == expected;
+        })).ThrowsNothing();
+
     /// <summary>Checks the name, the attribute value and the end of a written tag are read back.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

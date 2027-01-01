@@ -79,7 +79,12 @@ public class CardColor : ContentView
     /// <summary>Updates the swatch, labels and accessibility description from the property values.</summary>
     private void Refresh()
     {
-        _swatch.Background = new SolidColorBrush(Color);
+        // Only a new colour needs a new brush; the title and subtitle change on their own.
+        if (_swatch.Background is not SolidColorBrush current || !Equals(current.Color, Color))
+        {
+            _swatch.Background = new SolidColorBrush(Color);
+        }
+
         _title.Text = Title;
         _subtitle.Text = Subtitle;
         _subtitle.IsVisible = !string.IsNullOrWhiteSpace(Subtitle);

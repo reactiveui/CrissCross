@@ -19,8 +19,10 @@ public partial class FormattedTextPresenter
     internal List<DocumentRange> GetAutomationLineRanges()
     {
         var result = new List<DocumentRange>();
-        foreach (var line in TextLayout.TextLines)
+        var textLines = TextLayout.TextLines;
+        for (var i = 0; i < textLines.Count; i++)
         {
+            var line = textLines[i];
             var range = FindParagraphRange(line.FirstTextSourceIndex, line.Length);
             if (range is { Child: FormattedTextPresenter paragraph } paragraphRange)
             {

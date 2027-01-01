@@ -60,14 +60,8 @@ public sealed class RichTextEditorRibbon : UserControl
     /// <summary>The controls that require an editable selection.</summary>
     private readonly List<Control> _formattingControls = [];
 
-    /// <summary>Reports insertion failures without interrupting the document.</summary>
-    private global::Avalonia.Controls.TextBlock _status = new();
-
-    /// <summary>The currently subscribed editor.</summary>
-    private RichTextBox? _observedEditor;
-
-    /// <summary>Tracks whether the ribbon is attached to a visual tree.</summary>
-    private bool _attached;
+    /// <summary>The values that change while the object is in use.</summary>
+    private RichTextEditorRibbonState _state = new() { Status = new() };
 
     /// <summary>Initializes a new instance of the <see cref="RichTextEditorRibbon"/> class.</summary>
     public RichTextEditorRibbon() => BuildRibbon();
@@ -151,14 +145,14 @@ public sealed class RichTextEditorRibbon : UserControl
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        _attached = true;
+        _state = _state with { Attached = true };
         ObserveEditor();
     }
 
     /// <inheritdoc/>
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        _attached = false;
+        _state = _state with { Attached = false };
         ObserveEditor();
         base.OnDetachedFromVisualTree(e);
     }
@@ -206,15 +200,15 @@ public sealed class RichTextEditorRibbon : UserControl
     /// <summary>Updates the editor subscription when the target or attachment changes.</summary>
     private void ObserveEditor()
     {
-        if (_observedEditor is not null)
+        if (_state.ObservedEditor is not null)
         {
-            _observedEditor.PropertyChanged -= OnEditorPropertyChanged;
+            _state.ObservedEditor.PropertyChanged -= OnEditorPropertyChanged;
         }
 
-        _observedEditor = _attached ? Editor : null;
-        if (_observedEditor is not null)
+        _state = _state with { ObservedEditor = _state.Attached ? Editor : null };
+        if (_state.ObservedEditor is not null)
         {
-            _observedEditor.PropertyChanged += OnEditorPropertyChanged;
+            _state.ObservedEditor.PropertyChanged += OnEditorPropertyChanged;
         }
 
         RefreshInsertionState();
@@ -246,7 +240,7 @@ public sealed class RichTextEditorRibbon : UserControl
     {
         _insertionControls.Clear();
         _formattingControls.Clear();
-        _status = new();
+        _state = _state with { Status = new() };
         var panel = new global::Avalonia.Controls.StackPanel { Spacing = GroupSpacing };
         var commands = new WrapPanel();
         panel.Children.Add(commands);
@@ -284,11 +278,11 @@ public sealed class RichTextEditorRibbon : UserControl
             if (Uri.TryCreate(address.Text, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeMailto))
             {
                 Editor?.InsertHyperlink(uri);
-                _status.Text = string.Empty;
+                _state.Status.Text = string.Empty;
             }
             else
             {
-                _status.Text = "Enter an absolute HTTP, HTTPS, or mail address.";
+                _state.Status.Text = "Enter an absolute HTTP, HTTPS, or mail address.";
             }
         });
         AddInsertion(insert, "Table 3 \u00D7 3", () => Editor?.InsertTable(DefaultTableDimension, DefaultTableDimension)); // multiplication sign
@@ -297,7 +291,7 @@ public sealed class RichTextEditorRibbon : UserControl
         image.Click += OnImageClick;
         insert.Children.Add(image);
         _insertionControls.Add(image);
-        panel.Children.Add(_status);
+        panel.Children.Add(_state.Status);
         Content = panel;
         RefreshInsertionState();
     }
@@ -340,7 +334,20 @@ public sealed class RichTextEditorRibbon : UserControl
     private async void OnImageClick(object? sender, RoutedEventArgs e)
     {
         var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
-        RibbonImageTarget? target = Editor is { } editor ? new(editor, this, _status) : null;
+        RibbonImageTarget? target = Editor is { } editor ? new(editor, this, _state.Status) : null;
         await PickImageAsync(target, storage?.CanOpen == true, storage).ConfigureAwait(true);
+    }
+
+    /// <summary>The values that change while the object is in use.</summary>
+    private readonly record struct RichTextEditorRibbonState
+    {
+        /// <summary>Gets the text that reports insertion failures without interrupting the document.</summary>
+        public global::Avalonia.Controls.TextBlock Status { get; init; }
+
+        /// <summary>Gets the currently subscribed editor.</summary>
+        public RichTextBox? ObservedEditor { get; init; }
+
+        /// <summary>Gets a value indicating whether the ribbon is attached to a visual tree.</summary>
+        public bool Attached { get; init; }
     }
 }

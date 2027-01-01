@@ -185,7 +185,8 @@ The generator cannot cover every type. The attributes on such a type have no eff
 
 - the type is generic, a struct, or not visible to the rest of its assembly
 - a marked property has no setter that your assembly can use, is init-only, is static, or overrides another
-- a default value needs a type converter- the project uses a C# version before 9, or targets .NET Framework without a `ModuleInitializerAttribute`
+- a default value needs a type converter
+- the project uses a C# version before 9, or targets .NET Framework without a `ModuleInitializerAttribute`
 
 For those types, and for types you cannot mark, name the properties and events with methods:
 
@@ -197,9 +198,11 @@ tracker.Configure(new TrackingRequest<EditorSettings>())
     {
         EventHandler handler = (_, _) => save();
         settings.Changed += handler;
-        return Disposable.Create(() => settings.Changed -= handler);
+        return Scope.Create(() => settings.Changed -= handler);
     });
 ```
+
+`Scope` is in `ReactiveUI.Primitives.Disposables`.
 
 To save and restore the size, position and state of a window, call `TrackWindowPlacement`:
 

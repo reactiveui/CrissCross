@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 
 #if CRISSCROSS_WINUI && REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WinUI.UI.Controls;
@@ -58,6 +59,6 @@ public partial class PersonPicture
     public bool IsGroup
     {
         get => (bool)GetValue(IsGroupProperty);
-        set => SetValue(IsGroupProperty, value);
+        set => SetValue(IsGroupProperty, BooleanBoxes.Of(value));
     }
 }

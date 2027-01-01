@@ -127,7 +127,7 @@ internal sealed partial class WindowsTextProvider : IWindowsTextProvider
         }
 
         var rectangles = Editor.GetAutomationVisibleRectangles(0, Editor.Document.Length);
-        var boundaries = WindowsTextUnits.GetBoundaries(Editor, WindowsTextUnit.Character);
+        var boundaries = _node.GetTextBoundaries(Editor, WindowsTextUnit.Character);
         var intervals = new List<DocumentRange>();
         foreach (var rectangle in rectangles)
         {

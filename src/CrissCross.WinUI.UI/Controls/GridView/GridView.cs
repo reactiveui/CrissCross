@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Markup;
 
@@ -73,7 +74,7 @@ public class GridView : DependencyObject
     public bool AllowsColumnReorder
     {
         get => (bool)GetValue(AllowsColumnReorderProperty);
-        set => SetValue(AllowsColumnReorderProperty, value);
+        set => SetValue(AllowsColumnReorderProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the style of the column headers.</summary>

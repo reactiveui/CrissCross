@@ -56,8 +56,7 @@ internal static class HtmlNesting
         var open = new List<string>();
         var foreign = new HtmlForeignContent();
         var deepest = 0;
-        var index = 0;
-        while (index < html.Length)
+        for (var index = HtmlMarkup.FindBracket(html, 0); index < html.Length; index = HtmlMarkup.FindBracket(html, index))
         {
             if (!HtmlMarkup.IsMarkup(html, index))
             {
@@ -72,7 +71,7 @@ internal static class HtmlNesting
                 continue;
             }
 
-            var name = HtmlMarkup.GetName(html.AsSpan(index)).ToString().ToLowerInvariant();
+            var name = HtmlName.GetLower(HtmlMarkup.GetName(html.AsSpan(index))).Text;
             var isEnd = html[index + 1] == '/';
             var isEmpty = html[tagEnd - 1] == '/';
             Follow(open, name, isEnd, foreign.IsForeign && isEmpty);

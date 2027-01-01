@@ -57,6 +57,9 @@ public class UiControlBenchmarks
     /// <summary>A panel that makes only the items in view.</summary>
     private VirtualizingItemsControl? _list;
 
+    /// <summary>A color picker.</summary>
+    private ColorSliders? _picker;
+
     /// <summary>Makes the controls.</summary>
     /// <returns>A task that completes when they are made.</returns>
     [GlobalSetup]
@@ -69,6 +72,7 @@ public class UiControlBenchmarks
             _view = View();
             _number = new() { Minimum = 0, Maximum = Largest };
             _list = List();
+            _picker = new();
             return true;
         });
     }
@@ -153,19 +157,24 @@ public class UiControlBenchmarks
         return icon;
     });
 
-    /// <summary>Changes the colour of a picker, which updates each of its parts.</summary>
-    /// <returns>The last colour.</returns>
+    /// <summary>Makes a color picker.</summary>
+    /// <returns>The picker.</returns>
     [Benchmark]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public object PickColors() => _thread!.Run(static () =>
+    public object MakePicker() => _thread!.Run(static () => new ColorSliders());
+
+    /// <summary>Changes the color of a picker, which updates each of its parts.</summary>
+    /// <returns>The last color.</returns>
+    [Benchmark]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public object PickColors() => _thread!.Run(() =>
     {
-        ColorSliders picker = new();
         for (var i = 0; i < Changes; i++)
         {
-            picker.SelectedColor = System.Windows.Media.Color.FromRgb((byte)i, (byte)(i * Step), (byte)Changes);
+            _picker!.SelectedColor = System.Windows.Media.Color.FromRgb((byte)i, (byte)(i * Step), (byte)Changes);
         }
 
-        return picker.SelectedColor;
+        return _picker!.SelectedColor;
     });
 
     /// <summary>Queues messages on a presenter and lets go of them.</summary>

@@ -41,39 +41,40 @@ public partial class LiveChart
         {
             UiScheduler = new MauiDispatcherSequencer(Dispatcher),
             MaxAxisCount = Math.Max(1, ViewModel.YAxisList.Count),
-            BatchWindow = _batchWindowMilliseconds > 0 ? TimeSpan.FromMilliseconds(_batchWindowMilliseconds) : null,
-            MaxBatchSize = _maximumBatchSize,
-            OverflowStrategy = _overflowStrategy,
-            ErrorMode = _errorMode,
+            BatchWindow = _state.Batching.BatchWindowMilliseconds > 0 ? _state.Batching.BatchWindow : null,
+            MaxBatchSize = _state.Batching.MaxBatchSize,
+            OverflowStrategy = _state.Batching.OverflowStrategy,
+            ErrorMode = _state.Batching.ErrorMode,
         };
-        _reactivePlotConnection = new ReactivePlotBinder().Bind(
+        var nextReactivePlotConnection = new ReactivePlotBinder().Bind(
             ViewModel,
             sourceArray,
             options);
+        _state = _state with { ReactivePlotConnection = nextReactivePlotConnection };
         ViewModel.InitializeAxisLines();
     }
 
     /// <summary>Disposes the reactive plot connection and the crosshair subscription.</summary>
     private void DisposeReactivePlotConnection()
     {
-        _reactivePlotConnection?.Dispose();
-        _reactivePlotConnection = null;
+        _state.ReactivePlotConnection?.Dispose();
+        _state = _state with { ReactivePlotConnection = null };
         DisposeCrosshairSubscription();
     }
 
     /// <summary>Disposes the crosshair visibility subscription.</summary>
     private void DisposeCrosshairSubscription()
     {
-        _crosshairDisposable?.Dispose();
-        _crosshairDisposable = null;
+        _state.CrosshairDisposable?.Dispose();
+        _state = _state with { CrosshairDisposable = null };
     }
 
     /// <summary>Unlocks the chart, scales it automatically and hides the pointer values, ready for new data.</summary>
     private void ResetChartControls()
     {
-        _needLock = true;
+        _state = _state with { NeedLock = true };
         ExecuteLockUnlock();
-        _needAutoScale = true;
+        _state = _state with { NeedAutoScale = true };
         ExecuteManAutoScale();
         SetPointerValues(false);
     }
@@ -113,7 +114,8 @@ public partial class LiveChart
         ViewModel.InitializeSignalPlotLines(input.Data);
         CompleteDataChange();
         var crossHairEnabled = this.WhenAnyValue(static x => x.ViewModel.CrossHairEnabled);
-        _crosshairDisposable = crossHairEnabled.Subscribe(ApplyCrosshairVisibility);
+        var nextCrosshairDisposable = crossHairEnabled.Subscribe(ApplyCrosshairVisibility);
+        _state = _state with { CrosshairDisposable = nextCrosshairDisposable };
     }
 
     /// <summary>Shows the streams in <see cref="SignalObservablesWithTimeStamp"/>, if there are any.</summary>

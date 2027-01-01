@@ -112,8 +112,6 @@ public partial class CheckBoxModern
             return;
         }
 
-        CheckBackground = isHovered
-            ? new SolidColorBrush(Color.FromRgb(HoverRedChannel, HoverGreenChannel, HoverBlueChannel))
-            : Brushes.White;
+        CheckBackground = isHovered ? _hoverBackground : Brushes.White;
     }
 }

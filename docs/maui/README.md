@@ -30,9 +30,15 @@ public sealed class DetailsPage : ContentPage, INavigationAnimationPreference
     x:Class="Example.AppShell"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-    xmlns:rxNav="https://github.com/reactivemarbles/CrissCross">
+    xmlns:local="clr-namespace:Example"
+    xmlns:rxNav="https://github.com/reactivemarbles/CrissCross"
+    Name="appShell">
+
+    <ShellContent ContentTemplate="{DataTemplate local:MainView}" />
 </rxNav:NavigationShell>
 ```
+
+Give the shell at least one `ShellContent` before you navigate. A shell with no content records the request in its history but cannot show a page.
 
 ```csharp
 public partial class AppShell : NavigationShell

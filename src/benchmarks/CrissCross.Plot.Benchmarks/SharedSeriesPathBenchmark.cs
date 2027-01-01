@@ -168,7 +168,7 @@ public class SharedSeriesPathBenchmark : IDisposable
         var total = 0D;
         foreach (var source in _signalSources)
         {
-            total += ((SignalSourceBase)source).GetLimitsY(0, PointCount - 1).Max;
+            total += ((ISampleRangeSource)source).GetLimitsY(0, PointCount - 1).Max;
         }
 
         return total;
