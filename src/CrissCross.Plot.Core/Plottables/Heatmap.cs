@@ -1,6 +1,8 @@
 // Copyright (c) ReactiveUI and Contributors. All rights reserved.
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
+using CrissCross.Plot.DataSources;
+
 namespace CrissCross.Plot.Plottables;
 
 /// <summary>Displays a two-dimensional array of values as a color-mapped heatmap.</summary>
@@ -227,10 +229,12 @@ public class Heatmap(RectangularGrid<double> intensities) : IPlottable, IHasColo
     public void Update()
     {
         var range = GetDataRange(Intensities);
-        _state = _state with { DataRange = range };
-        var colors = GetArgbValues();
+
+        // The bitmap reads the color array, so it goes before the array is filled again.
         _state.Bitmap?.Dispose();
-        _state = _state with { CellColors = colors, Bitmap = null };
+        _state = _state with { DataRange = range, Bitmap = null };
+        var colors = GetArgbValues();
+        _state = _state with { CellColors = colors };
     }
 
     /// <summary>Gets the indexes of the cell beneath the specified coordinate.</summary>
@@ -336,24 +340,8 @@ public class Heatmap(RectangularGrid<double> intensities) : IPlottable, IHasColo
     /// <returns>The range, or zero to zero when there is no real number.</returns>
     internal static Range GetDataRange(RectangularGrid<double> values)
     {
-        var minimum = double.PositiveInfinity;
-        var maximum = double.NegativeInfinity;
-        for (int row = 0; row < values.GetLength(0); row++)
-        {
-            for (int column = 0; column < values.GetLength(1); column++)
-            {
-                var value = values[row, column];
-                if (!NumericConversion.IsReal(value))
-                {
-                    continue;
-                }
-
-                minimum = Math.Min(minimum, value);
-                maximum = Math.Max(maximum, value);
-            }
-        }
-
-        return minimum <= maximum ? new(minimum, maximum) : default;
+        var range = NumberRanges.OfReal(values.Cells);
+        return range.Min <= range.Max ? new(range.Min, range.Max) : default;
     }
 
     /// <summary>Gets the horizontal positions of the first and last columns.</summary>
@@ -379,12 +367,13 @@ public class Heatmap(RectangularGrid<double> intensities) : IPlottable, IHasColo
         return new(across.Value1, across.Value2, up.Value1, up.Value2);
     }
 
-    /// <summary>Gets the heatmap cell colors as ARGB values in bitmap order.</summary>
+    /// <summary>Gets the heatmap cell colors as ARGB values in bitmap order. The array of the last update is filled again when its size fits.</summary>
     /// <returns>The color value for each heatmap cell.</returns>
     private uint[] GetArgbValues()
     {
         var range = GetRange();
-        var argb = new uint[Intensities.Length];
+        var count = Intensities.Length;
+        var argb = _state.CellColors is { } colors && colors.Length == count ? colors : new uint[count];
 
         // The XOR disables flipping when the flip property and the extent are inverted.
         var rect = GetExtentOrDefault();
@@ -395,43 +384,49 @@ public class Heatmap(RectangularGrid<double> intensities) : IPlottable, IHasColo
 
         for (int rowIndex = 0; rowIndex < height; rowIndex++)
         {
-            var destinationRowIndex = flipY ? height - 1 - rowIndex : rowIndex;
-            for (int columnIndex = 0; columnIndex < width; columnIndex++)
-            {
-                var sourceColumnIndex = flipX ? width - 1 - columnIndex : columnIndex;
-                var destinationIndex = (destinationRowIndex * width) + columnIndex;
-                argb[destinationIndex] = GetCellArgb(rowIndex, sourceColumnIndex, range);
-            }
+            var target = argb.AsSpan((flipY ? height - 1 - rowIndex : rowIndex) * width, width);
+            ColorRow(rowIndex, target, range, flipX);
         }
 
         return argb;
     }
 
-    /// <summary>Gets the ARGB color for one heatmap cell.</summary>
+    /// <summary>Gets the ARGB colors of one row of cells, with the alpha map and opacity settings.</summary>
     /// <param name="rowIndex">The source row index.</param>
-    /// <param name="columnIndex">The source column index.</param>
+    /// <param name="target">Receives a color for each column.</param>
     /// <param name="range">The intensity range used by the colormap.</param>
-    /// <returns>The cell color, including alpha-map and opacity settings.</returns>
-    private uint GetCellArgb(int rowIndex, int columnIndex, Range range)
+    /// <param name="flipX">Whether the columns are read from the last one.</param>
+    private void ColorRow(int rowIndex, Span<uint> target, Range range, bool flipX)
     {
-        var intensity = Intensities[rowIndex, columnIndex];
-        if (double.IsNaN(intensity))
+        var source = Intensities.Cells.Slice(rowIndex * target.Length, target.Length);
+        var colormap = Colormap;
+        var alphas = AlphaMap;
+        var opacity = Opacity;
+        var isSeeThrough = BitConverter.DoubleToInt64Bits(opacity) != BitConverter.DoubleToInt64Bits(1D);
+        var notNumber = NaNCellColor.ARGB;
+        for (int columnIndex = 0; columnIndex < target.Length; columnIndex++)
         {
-            return NaNCellColor.ARGB;
-        }
+            var sourceColumnIndex = flipX ? target.Length - 1 - columnIndex : columnIndex;
+            var intensity = source[sourceColumnIndex];
+            if (double.IsNaN(intensity))
+            {
+                target[columnIndex] = notNumber;
+                continue;
+            }
 
-        var cellColor = Colormap.GetColor(intensity, range);
-        if (AlphaMap is not null)
-        {
-            cellColor = cellColor.WithAlpha(AlphaMap[rowIndex, columnIndex]);
-        }
+            var cellColor = colormap.GetColor(intensity, range);
+            if (alphas is not null)
+            {
+                cellColor = cellColor.WithAlpha(alphas[rowIndex, sourceColumnIndex]);
+            }
 
-        if (BitConverter.DoubleToInt64Bits(Opacity) != BitConverter.DoubleToInt64Bits(1D))
-        {
-            cellColor = cellColor.WithAlpha((byte)(cellColor.Alpha * Opacity));
-        }
+            if (isSeeThrough)
+            {
+                cellColor = cellColor.WithAlpha((byte)(cellColor.Alpha * opacity));
+            }
 
-        return cellColor.ARGB;
+            target[columnIndex] = cellColor.ARGB;
+        }
     }
 
     /// <summary>Provides built-in heatmap rendering strategies.</summary>

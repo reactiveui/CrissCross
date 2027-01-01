@@ -22,8 +22,9 @@ internal static class NavigationSuggestions
 
         var words = GetWords(query!);
         string? first = null;
-        foreach (var label in labels)
+        for (var index = 0; index < labels.Count; index++)
         {
+            var label = labels[index];
             if (string.Equals(label, query, StringComparison.CurrentCultureIgnoreCase))
             {
                 return label;

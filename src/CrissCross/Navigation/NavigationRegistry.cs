@@ -66,8 +66,8 @@ public sealed class NavigationRegistry : INavigationRegistry
             typeof(TViewKey),
             typeof(TView),
             normalizedContract,
-            serviceProvider => registration.CreateViewModel(serviceProvider),
-            serviceProvider => registration.CreateView(serviceProvider));
+            registration.CreateViewModel,
+            registration.CreateView);
 
         _viewModelRegistrations.Add(viewModelKey, descriptor);
         _viewRegistrations.Add(viewKey, descriptor);

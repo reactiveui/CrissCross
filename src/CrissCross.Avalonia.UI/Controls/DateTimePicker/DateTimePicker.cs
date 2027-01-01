@@ -136,6 +136,9 @@ public class DateTimePicker : global::Avalonia.Controls.StackPanel
         SetCurrentValue(
             SelectedDateProperty,
             PickerDayAndTime.WithTime(SelectedDate, SelectedTimeOfDay, DateOnly.FromDateTime(TimeProvider.GetLocalNow().DateTime), TimeProvider.LocalTimeZone));
+
+        // No time on a selected day means midnight. A day already at midnight does not change, so it reports no time back.
+        SetCurrentValue(SelectedTimeOfDayProperty, PickerDayAndTime.TimeOf(SelectedDate));
     }
 
     /// <summary>Shows the selection in the two child pickers.</summary>

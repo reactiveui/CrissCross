@@ -45,6 +45,9 @@ internal sealed partial class WindowsAutomationNode : IWindowsRawElementProvider
     /// <summary>The stable native runtime identifier.</summary>
     private readonly int[] _runtimeId;
 
+    /// <summary>The character or word boundaries that a client asked for last.</summary>
+    private WindowsTextBoundaries? _boundaries;
+
     /// <summary>Initializes a new instance of the <see cref="WindowsAutomationNode"/> class.</summary>
     /// <param name="context">The window registration.</param>
     /// <param name="peer">The managed peer.</param>
@@ -146,6 +149,21 @@ internal sealed partial class WindowsAutomationNode : IWindowsRawElementProvider
 
         announces = identifier == PropertyId.Name && peer.GetLiveSetting() != AutomationLiveSetting.Off;
         return true;
+    }
+
+    /// <summary>Gets the boundaries of a text unit, and keeps the character or word boundaries until the text changes.</summary>
+    /// <param name="editor">The editor of this node.</param>
+    /// <param name="unit">The text unit.</param>
+    /// <returns>The sorted insertion positions, which the caller only reads.</returns>
+    internal List<int> GetTextBoundaries(RichTextBox editor, WindowsTextUnit unit)
+    {
+        if (!WindowsTextUnits.IsFoundInText(unit))
+        {
+            return WindowsTextUnits.GetBoundaries(editor, unit);
+        }
+
+        _boundaries = WindowsTextUnits.Refresh(_boundaries, editor.Document.PlainText, unit);
+        return _boundaries.Offsets;
     }
 
     /// <summary>Attaches subscriptions after construction completes.</summary>

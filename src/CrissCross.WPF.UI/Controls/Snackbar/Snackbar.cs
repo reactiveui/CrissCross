@@ -68,7 +68,7 @@ public partial class Snackbar : ContentControl, IAppearanceControl, IIconControl
         get => (bool)GetValue(IsShownProperty);
         set
         {
-            SetValue(IsShownProperty, value);
+            SetValue(IsShownProperty, BooleanBoxes.Of(value));
 
             if (value)
             {
@@ -121,7 +121,7 @@ public partial class Snackbar : ContentControl, IAppearanceControl, IIconControl
             return;
         }
 
-        SetCurrentValue(IsShownProperty, shown);
+        SetCurrentValue(IsShownProperty, BooleanBoxes.Of(shown));
         if (shown)
         {
             OnOpened();

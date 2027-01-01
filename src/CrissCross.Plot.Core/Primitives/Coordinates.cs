@@ -104,7 +104,7 @@ public readonly struct Coordinates(double x, double y) : IEquatable<Coordinates>
     /// <summary>Determines whether this coordinate equals another coordinate.</summary>
     /// <param name="other">The coordinate to compare.</param>
     /// <returns><see langword="true"/> when both coordinates are equal.</returns>
-    public bool Equals(Coordinates other) => Equals(X, other.X) && Equals(Y, other.Y);
+    public bool Equals(Coordinates other) => ExactComparison.AreSameValue(X, other.X) && ExactComparison.AreSameValue(Y, other.Y);
 
     /// <summary>Determines whether this coordinate equals the specified object.</summary>
     /// <param name="obj">The object to compare.</param>

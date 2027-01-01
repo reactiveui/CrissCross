@@ -19,4 +19,11 @@ internal readonly record struct CoordinateListPoints(List<Coordinates> Items) : 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public double GetY(int index) => Items[index].Y;
+
+    /// <inheritdoc/>
+    public SignalRangeY MeasureY(int first, int count)
+    {
+        var range = VisibleRanges.GetLimits(Items, first, count).VerticalRange;
+        return double.IsNaN(range.Min) ? new(double.PositiveInfinity, double.NegativeInfinity) : new(range.Min, range.Max);
+    }
 }

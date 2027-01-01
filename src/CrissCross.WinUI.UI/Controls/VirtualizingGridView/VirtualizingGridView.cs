@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Foundation.Collections;
 
@@ -116,7 +117,7 @@ public partial class VirtualizingGridView : Microsoft.UI.Xaml.Controls.ListView,
     public bool StretchItems
     {
         get => (bool)GetValue(StretchItemsProperty);
-        set => SetValue(StretchItemsProperty, value);
+        set => SetValue(StretchItemsProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets how the items are shown. A new <see cref="View"/> also sets this value.</summary>

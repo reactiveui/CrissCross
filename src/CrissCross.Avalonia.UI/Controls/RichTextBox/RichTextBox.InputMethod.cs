@@ -118,7 +118,7 @@ public partial class RichTextBox
     private string EncodePreeditText(string text)
     {
         var encoded = HtmlClipboardUtilities.EncodePlainText(text);
-        if (_typingStyles.Count == 0 || _typingStylePosition != Math.Min(SelectionStart, SelectionEnd))
+        if (_typingStyles.Count == 0 || _state.TypingStylePosition != Math.Min(SelectionStart, SelectionEnd))
         {
             return encoded;
         }
@@ -136,14 +136,8 @@ public partial class RichTextBox
     /// <param name="owner">The paper editor.</param>
     private sealed class PagedInputMethodClient(RichTextBox owner) : TextInputMethodClient
     {
-        /// <summary>The composition selection anchor.</summary>
-        private int _compositionStart;
-
-        /// <summary>The composition selection endpoint.</summary>
-        private int _compositionEnd;
-
-        /// <summary>Whether an uncommitted composition is active.</summary>
-        private bool _composing;
+        /// <summary>The values that change while the object is in use.</summary>
+        private PagedInputMethodClientState _state;
 
         /// <inheritdoc/>
         public override Visual TextViewVisual => owner;
@@ -158,7 +152,7 @@ public partial class RichTextBox
         public override string SurroundingText => owner.Document.PlainText;
 
         /// <inheritdoc/>
-        public override Rect CursorRectangle => owner._pagedPresenter is { } presenter
+        public override Rect CursorRectangle => owner._state.PagedPresenter is { } presenter
             ? PlaceCursorRectangle(presenter.GetInputMethodCursorRectangle(), presenter.TransformToVisual(owner))
             : default;
 
@@ -195,34 +189,32 @@ public partial class RichTextBox
                 return;
             }
 
-            if (!_composing && !string.IsNullOrEmpty(preeditText))
+            if (!_state.Composing && !string.IsNullOrEmpty(preeditText))
             {
-                _compositionStart = owner.SelectionStart;
-                _compositionEnd = owner.SelectionEnd;
-                _composing = true;
+                _state = _state with { CompositionStart = owner.SelectionStart, CompositionEnd = owner.SelectionEnd, Composing = true };
             }
 
-            owner._pagedPresenter?.SetPreedit(
+            owner._state.PagedPresenter?.SetPreedit(
                 preeditText,
                 cursorPos,
-                Math.Min(_compositionStart, _compositionEnd),
-                Math.Abs(_compositionEnd - _compositionStart),
+                Math.Min(_state.CompositionStart, _state.CompositionEnd),
+                Math.Abs(_state.CompositionEnd - _state.CompositionStart),
                 owner.EncodePreeditText(preeditText ?? string.Empty));
             if (string.IsNullOrEmpty(preeditText))
             {
-                _composing = false;
+                _state = _state with { Composing = false };
             }
 
             RaiseCursorRectangleChanged();
-            owner._pagedPresenter?.UpdateLayout();
-            owner._pagedPresenter?.BringIntoView(owner._pagedPresenter.GetInputMethodCursorRectangle());
+            owner._state.PagedPresenter?.UpdateLayout();
+            owner._state.PagedPresenter?.BringIntoView(owner._state.PagedPresenter.GetInputMethodCursorRectangle());
         }
 
         /// <summary>Clears preedit before the document commits its single undoable replacement.</summary>
         public void PrepareCommit()
         {
-            owner._pagedPresenter?.SetPreedit(null, null, 0);
-            _composing = false;
+            owner._state.PagedPresenter?.SetPreedit(null, null, 0);
+            _state = _state with { Composing = false };
         }
 
         /// <summary>Cancels transient input and requests a platform reset.</summary>
@@ -236,7 +228,7 @@ public partial class RichTextBox
         /// <summary>Notifies the platform after the document changes.</summary>
         public void NotifyText()
         {
-            if (_composing)
+            if (_state.Composing)
             {
                 Cancel();
             }
@@ -248,7 +240,7 @@ public partial class RichTextBox
         /// <summary>Notifies the platform after the selection changes.</summary>
         public void NotifySelection()
         {
-            if (_composing && (owner.SelectionStart != _compositionStart || owner.SelectionEnd != _compositionEnd))
+            if (_state.Composing && (owner.SelectionStart != _state.CompositionStart || owner.SelectionEnd != _state.CompositionEnd))
             {
                 Cancel();
             }
@@ -260,5 +252,18 @@ public partial class RichTextBox
         /// <summary>Notifies the platform after scrolling or page layout changes.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void NotifyGeometry() => RaiseCursorRectangleChanged();
+
+        /// <summary>The values that change while the object is in use.</summary>
+        private readonly record struct PagedInputMethodClientState
+        {
+            /// <summary>Gets the composition selection anchor.</summary>
+            public int CompositionStart { get; init; }
+
+            /// <summary>Gets the composition selection endpoint.</summary>
+            public int CompositionEnd { get; init; }
+
+            /// <summary>Gets a value indicating whether an uncommitted composition is active.</summary>
+            public bool Composing { get; init; }
+        }
     }
 }

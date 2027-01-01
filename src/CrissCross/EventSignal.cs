@@ -42,11 +42,14 @@ public static class EventSignal
 
         return SignalFactory.CreateSafe<TEventArgs>(observer =>
         {
-            var handler = handlerFactory((_, eventArgs) => observer.OnNext(eventArgs));
+            // The subscription receives the event itself, so a subscriber needs no object to carry its observer.
+            var subscription = new EventSubscription<TEventHandler, TEventArgs>(observer, removeHandler);
+            var handler = handlerFactory(subscription.OnEvent);
+            subscription.Handler = handler;
 
             addHandler(handler);
 
-            return new EventSubscription<TEventHandler>(removeHandler, handler);
+            return subscription;
         });
     }
 
@@ -62,18 +65,28 @@ public static class EventSignal
         where TEventArgs : EventArgs =>
         From<EventHandler<TEventArgs>, TEventArgs>(static handler => handler, addHandler, removeHandler);
 
-    /// <summary>Removes an event handler when the observable subscription is disposed.</summary>
+    /// <summary>Passes an event to its observer, and removes the handler when the subscription is disposed.</summary>
     /// <typeparam name="TEventHandler">The event handler delegate type.</typeparam>
+    /// <typeparam name="TEventArgs">The event arguments type.</typeparam>
+    /// <param name="observer">The observer the event arguments go to.</param>
     /// <param name="removeHandler">The event unsubscription callback.</param>
-    /// <param name="handler">The subscribed event handler.</param>
-    internal sealed class EventSubscription<TEventHandler>(Action<TEventHandler> removeHandler, TEventHandler handler) : IDisposable
+    internal sealed class EventSubscription<TEventHandler, TEventArgs>(IObserver<TEventArgs> observer, Action<TEventHandler> removeHandler) : IDisposable
         where TEventHandler : Delegate
     {
         /// <summary>The unsubscription callback, or null once it has run.</summary>
         private Action<TEventHandler>? _removeHandler = removeHandler;
 
+        /// <summary>Gets or sets the delegate that was added to the event, which is the one removed.</summary>
+        internal TEventHandler? Handler { get; set; }
+
         /// <summary>Removes the subscribed event handler once.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void Dispose() => Interlocked.Exchange(ref _removeHandler, null)?.Invoke(handler);
+        public void Dispose() => Interlocked.Exchange(ref _removeHandler, null)?.Invoke(Handler!);
+
+        /// <summary>Sends the arguments of a raised event to the observer.</summary>
+        /// <param name="sender">The object that raised the event, which is not used.</param>
+        /// <param name="eventArgs">The event arguments.</param>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal void OnEvent(object? sender, TEventArgs eventArgs) => observer.OnNext(eventArgs);
     }
 }

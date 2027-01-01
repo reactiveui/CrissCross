@@ -84,20 +84,7 @@ internal static class HtmlFormattingHelper
     private static SelectionFormatting GetSelectionState(string source, int start, int length, TextFormatType formatType, ControlResourceLimits limits)
     {
         var segments = HtmlContentParser.Parse(HtmlSelectionFragment.Create(source, start, length, limits), limits);
-        var hasContent = false;
-        var applied = false;
-        foreach (var segment in GetTextLeaves(segments))
-        {
-            if (string.IsNullOrWhiteSpace(segment.Text))
-            {
-                continue;
-            }
-
-            hasContent = true;
-            applied |= !HasFormatting(segment, formatType);
-        }
-
-        return new(hasContent, applied);
+        return ReadFormatting(segments, formatType, default);
     }
 
     /// <summary>Applies the requested state to selected source leaves.</summary>
@@ -224,40 +211,89 @@ internal static class HtmlFormattingHelper
         var renderedStart = projection.GetTextOffset(start);
         var renderedLength = projection.GetTextOffset(start + length) - renderedStart;
         var segments = HtmlContentParser.Parse(HtmlSelectionFragment.Create(source, renderedStart, renderedLength, limits), limits);
-        var otherDecoration = false;
-        foreach (var segment in GetTextLeaves(segments))
-        {
-            otherDecoration |= formatType == TextFormatType.Underline ? segment.IsStrikethrough : segment.IsUnderline;
-        }
+        var otherDecoration = HasOtherDecoration(segments, formatType);
 
         var retainedDecoration = formatType == TextFormatType.Underline ? "line-through" : "underline";
         var decoration = otherDecoration ? retainedDecoration : "none";
         return $"<span style=\"text-decoration:{decoration}\">";
     }
 
-    /// <summary>Enumerates text leaves inside structural table segments.</summary>
+    /// <summary>Reads the format of the text in some segments, including the text in table cells.</summary>
     /// <param name="segments">The parsed document segments.</param>
-    /// <returns>The leaves that carry effective character formatting.</returns>
-    private static IEnumerable<TextSegment> GetTextLeaves(IReadOnlyList<TextSegment> segments)
+    /// <param name="formatType">The requested format.</param>
+    /// <param name="found">What the text before these segments holds.</param>
+    /// <returns>What the text up to the end of these segments holds. The walk stops at the first text that lacks the format.</returns>
+    private static SelectionFormatting ReadFormatting(IReadOnlyList<TextSegment> segments, TextFormatType formatType, SelectionFormatting found)
     {
-        foreach (var segment in segments)
+        for (var index = 0; index < segments.Count && !found.Applied; index++)
         {
+            var segment = segments[index];
             if (segment.Table is { } table)
             {
-                foreach (var cell in table.Cells)
+                var cells = table.Cells;
+                for (var i = 0; i < cells.Count; i++)
                 {
-                    foreach (var leaf in GetTextLeaves(cell.Segments))
-                    {
-                        yield return leaf;
-                    }
+                    found = ReadFormatting(cells[i].Segments, formatType, found);
                 }
             }
-            else if (!segment.IsImage && segment.ListMarker is null)
+            else if (IsTextLeaf(segment) && !string.IsNullOrWhiteSpace(segment.Text))
             {
-                yield return segment;
+                found = new(true, !HasFormatting(segment, formatType));
             }
         }
+
+        return found;
     }
+
+    /// <summary>Checks whether some text has the decoration that is not being removed, including the text in table cells.</summary>
+    /// <param name="segments">The parsed document segments.</param>
+    /// <param name="formatType">The decoration being removed.</param>
+    /// <returns>Whether the other decoration is in use.</returns>
+    private static bool HasOtherDecoration(IReadOnlyList<TextSegment> segments, TextFormatType formatType)
+    {
+        for (var index = 0; index < segments.Count; index++)
+        {
+            var segment = segments[index];
+            if (segment.Table is { } table ? HasOtherDecoration(table, formatType) : IsTextLeaf(segment) && HasOtherDecoration(segment, formatType))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Checks whether some text in a table has the decoration that is not being removed.</summary>
+    /// <param name="table">The table.</param>
+    /// <param name="formatType">The decoration being removed.</param>
+    /// <returns>Whether the other decoration is in use.</returns>
+    private static bool HasOtherDecoration(RichTextTable table, TextFormatType formatType)
+    {
+        var cells = table.Cells;
+        for (var index = 0; index < cells.Count; index++)
+        {
+            if (HasOtherDecoration(cells[index].Segments, formatType))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Checks whether one segment has the decoration that is not being removed.</summary>
+    /// <param name="segment">The segment.</param>
+    /// <param name="formatType">The decoration being removed.</param>
+    /// <returns>Whether the other decoration is in use.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool HasOtherDecoration(TextSegment segment, TextFormatType formatType) =>
+        formatType == TextFormatType.Underline ? segment.IsStrikethrough : segment.IsUnderline;
+
+    /// <summary>Checks whether a segment is text that carries its own formatting.</summary>
+    /// <param name="segment">The segment, which is not a table.</param>
+    /// <returns><see langword="true"/> unless it is a picture or a list marker.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsTextLeaf(TextSegment segment) => !segment.IsImage && segment.ListMarker is null;
 
     /// <summary>Determines whether a token is drawn.</summary>
     /// <param name="source">The source markup.</param>

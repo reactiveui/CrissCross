@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
+
 #if CRISSCROSS_WINUI
 using System.Threading;
 using System.Windows.Input;
@@ -52,7 +54,7 @@ public partial class NumberPad
     public bool HideMask
     {
         get => (bool)GetValue(HideMaskProperty);
-        set => SetValue(HideMaskProperty, value);
+        set => SetValue(HideMaskProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Stops the limits timer, releases event subscriptions and closes the keypad.</summary>

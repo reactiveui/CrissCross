@@ -107,6 +107,27 @@ internal static class PassiveScrolling
         return value > 0D ? value : 0D;
     }
 
+    /// <summary>Decides whether the viewer keeps a wheel event from its parent, and forgets what the content did with it.</summary>
+    /// <param name="host">The viewer.</param>
+    /// <param name="scrollViewer">The scroll viewer that got the event.</param>
+    /// <param name="isHorizontal">Whether the wheel is a horizontal one.</param>
+    /// <param name="delta">How far the wheel turned.</param>
+    /// <returns>Whether the event is handled, or <see langword="null"/> to leave it as it is.</returns>
+    internal static bool? TakeViewerWheel(IPassiveScrollHost host, ScrollViewer scrollViewer, bool isHorizontal, int delta)
+    {
+        var isUsedByContent = host.ScrollState.IsWheelUsedByContent;
+        host.ScrollState = host.ScrollState with { IsWheelUsedByContent = false };
+
+        return isUsedByContent || isHorizontal
+            ? null
+            : !ScrollRules.PassesWheelToParent(
+                scrollViewer.VerticalScrollBarVisibility == ScrollBarVisibility.Disabled,
+                scrollViewer.ScrollableHeight,
+                scrollViewer.VerticalOffset,
+                delta,
+                host.IsScrollSpillEnabled);
+    }
+
     /// <summary>Removes the handlers from the parts of the old template.</summary>
     /// <param name="host">The viewer.</param>
     private static void Detach(IPassiveScrollHost host)
@@ -151,27 +172,14 @@ internal static class PassiveScrolling
         host.RaiseScrollChanged(new(previous, current));
     }
 
-    /// <summary>Decides whether the parent gets a wheel event.</summary>
+    /// <summary>Handles a wheel event of the scroll viewer.</summary>
     /// <param name="host">The viewer.</param>
     /// <param name="scrollViewer">The scroll viewer that got the event.</param>
     /// <param name="e">The event data.</param>
     [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
     private static void OnViewerWheel(IPassiveScrollHost host, ScrollViewer scrollViewer, PointerRoutedEventArgs e)
     {
-        var isUsedByContent = host.ScrollState.IsWheelUsedByContent;
-        host.ScrollState = host.ScrollState with { IsWheelUsedByContent = false };
         var properties = e.GetCurrentPoint(scrollViewer).Properties;
-
-        if (isUsedByContent || properties.IsHorizontalMouseWheel)
-        {
-            return;
-        }
-
-        e.Handled = !ScrollRules.PassesWheelToParent(
-            scrollViewer.VerticalScrollBarVisibility == ScrollBarVisibility.Disabled,
-            scrollViewer.ScrollableHeight,
-            scrollViewer.VerticalOffset,
-            properties.MouseWheelDelta,
-            host.IsScrollSpillEnabled);
+        e.Handled = TakeViewerWheel(host, scrollViewer, properties.IsHorizontalMouseWheel, properties.MouseWheelDelta) ?? e.Handled;
     }
 }

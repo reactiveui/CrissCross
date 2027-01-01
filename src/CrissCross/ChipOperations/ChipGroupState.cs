@@ -27,27 +27,11 @@ public sealed class ChipGroupState
     {
         ArgumentExceptionHelper.ThrowIfNull(chips);
 
-        var allChips = new List<ChipModel>((chips as ICollection<ChipModel>)?.Count ?? 0);
-        var selectedChips = new List<ChipModel>();
-        var removableChips = new List<ChipModel>();
-        foreach (var chip in chips)
-        {
-            allChips.Add(chip);
-            if (chip.IsSelected)
-            {
-                selectedChips.Add(chip);
-            }
-
-            if (chip.IsRemovable)
-            {
-                removableChips.Add(chip);
-            }
-        }
-
+        ChipModel[] allChips = [.. chips];
         Chips = allChips;
         SelectionMode = selectionMode;
-        SelectedChips = selectedChips;
-        RemovableChips = removableChips;
+        SelectedChips = ItemSubsets.Where(allChips, static chip => chip.IsSelected);
+        RemovableChips = ItemSubsets.Where(allChips, static chip => chip.IsRemovable);
     }
 
     /// <summary>Gets the chips displayed by the group.</summary>

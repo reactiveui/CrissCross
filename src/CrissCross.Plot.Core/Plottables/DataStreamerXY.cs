@@ -4,13 +4,14 @@
 
 using System.Runtime.CompilerServices;
 using CrissCross.Plot.Collections;
+using CrissCross.Plot.DataSources;
 
 namespace CrissCross.Plot.Plottables;
 
 /// <summary>Streams coordinate pairs into a fixed-capacity buffer for plotting.</summary>
 /// <param name="capacity">The maximum number of points retained by the streamer.</param>
 [System.Diagnostics.DebuggerDisplay("DataStreamerXY: {IsVisible}")]
-public class DataStreamerXY(int capacity) : IPlottable, IManagesAxisLimits, IHasLine, IHasLegendText, IHasMarker
+public class DataStreamerXY(int capacity) : IPlottable, IManagesAxisLimits, IHasLine, IHasLegendText, IHasMarker, ISingleLegendItem
 {
     /// <summary>Gets or sets whether the streamer is visible.</summary>
     public bool IsVisible { get; set; } = true;
@@ -130,27 +131,43 @@ public class DataStreamerXY(int capacity) : IPlottable, IManagesAxisLimits, IHas
     /// <param name="rp">The render pack containing the canvas and paint.</param>
     public virtual void Render(RenderPack rp)
     {
-        List<OrderedPixel> orderedPixels = [];
-        var order = 0;
-        foreach (var coordinate in Buffer)
+        using var rented = RentedPixels.Rent(Buffer.Count);
+        var pixels = rented.Pixels;
+        var isInOrder = true;
+        for (var index = 0; index < pixels.Length; index++)
         {
-            orderedPixels.Add(new(Axes.GetPixel(coordinate), order));
-            order++;
+            pixels[index] = Axes.GetPixel(Buffer[index]);
+            isInOrder = isInOrder && (index == 0 || pixels[index - 1].X.CompareTo(pixels[index].X) <= 0);
         }
 
-        orderedPixels.Sort(static (left, right) =>
+        // Points usually arrive from left to right, and then there is nothing to sort.
+        if (!isInOrder)
+        {
+            SortByX(pixels);
+        }
+
+        PixelDrawing.DrawLines(rp.Canvas, rp.Paint, pixels, LineStyle);
+        PixelDrawing.DrawMarkers(rp.Canvas, rp.Paint, pixels, MarkerStyle);
+    }
+
+    /// <summary>Puts pixels in order from left to right. Pixels in the same column keep the order they had.</summary>
+    /// <param name="pixels">The pixels.</param>
+    internal static void SortByX(Span<Pixel> pixels)
+    {
+        var ordered = new OrderedPixel[pixels.Length];
+        for (var index = 0; index < ordered.Length; index++)
+        {
+            ordered[index] = new(pixels[index], index);
+        }
+
+        Array.Sort(ordered, static (left, right) =>
         {
             var horizontalOrder = left.Point.X.CompareTo(right.Point.X);
             return horizontalOrder != 0 ? horizontalOrder : left.Order.CompareTo(right.Order);
         });
-
-        var pixels = new Pixel[orderedPixels.Count];
-        for (int i = 0; i < orderedPixels.Count; i++)
+        for (var index = 0; index < ordered.Length; index++)
         {
-            pixels[i] = orderedPixels[i].Point;
+            pixels[index] = ordered[index].Point;
         }
-
-        Drawing.DrawLines(rp.Canvas, rp.Paint, pixels, LineStyle);
-        Drawing.DrawMarkers(rp.Canvas, rp.Paint, pixels, MarkerStyle);
     }
 }

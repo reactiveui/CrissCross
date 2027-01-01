@@ -79,6 +79,26 @@ public sealed class RichTextEditingShimTests
         await Assert.That(document.Text).IsEqualTo("Replacement<br />Line");
     }
 
+    /// <summary>Verifies that typing still works when taking a line break also takes the line it kept open.</summary>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    [TUnit.Core.Executors.TestExecutor<AvaloniaUiTestExecutor>]
+    [Test]
+    public async Task EditingShim_StillTypesWhenADeleteShortensTheTextBeforeIt()
+    {
+        const string Typed = "< &";
+        const string Removed = "\nwx";
+        var document = new FlowDocument();
+        document.SetText("\n<table><tr><td>mn</td><td>op</td></tr></table></td></tr><br>\n<a href=\"https://example.com/\">wx</a>");
+        var old = document.PlainText;
+
+        var changed = RichTextEditingShim.ApplyPlainTextChange(document, string.Concat(old.AsSpan(0, old.Length - Removed.Length), Typed));
+
+        await Assert.That(old).EndsWith(Removed);
+        await Assert.That(changed).IsTrue();
+        await Assert.That(document.PlainText).Contains(Typed);
+        await Assert.That(document.PlainText).DoesNotContain("wx");
+    }
+
     /// <summary>Verifies that a changed range never starts or ends inside a Windows line break.</summary>
     /// <param name="oldText">The committed text.</param>
     /// <param name="newText">The replacement text.</param>

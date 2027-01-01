@@ -5,11 +5,13 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using ReactiveUI;
+using ReactiveUI.Binding;
 
 namespace CrissCross.Avalonia.Test.Views;
 
 /// <summary>The navigation host of the test application on platforms that show a single view. It adds a back button beside the navigation frame.</summary>
 [System.Diagnostics.DebuggerDisplay("MainUserControl: {_navBack}")]
+[ExcludeFromViewRegistration]
 public partial class MainUserControl : NavigationUserControl<MainWindowViewModel>
 {
     /// <summary>The height of the back button, in device-independent pixels.</summary>

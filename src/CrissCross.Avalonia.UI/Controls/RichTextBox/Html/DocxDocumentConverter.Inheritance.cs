@@ -27,11 +27,12 @@ internal static partial class DocxDocumentConverter
         var properties = new XElement(Word + "rPr");
         foreach (var element in ancestors)
         {
-            var styles = Styles(element);
-            ApplyTypographyStyles(styles, properties);
-            _ = styles.Remove("background");
-            _ = styles.Remove("background-color");
-            ApplyColorStyles(styles, properties);
+            var styles = InlineStyles.Of(element);
+            if (!styles.IsEmpty)
+            {
+                ApplyTypographyStyles(styles, properties);
+                ApplyForeground(styles, properties);
+            }
 
             if (element.LocalName == "th")
             {

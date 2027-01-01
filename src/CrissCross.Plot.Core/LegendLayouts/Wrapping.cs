@@ -70,7 +70,7 @@ public class Wrapping : ILegendLayout
         float maxMarkerSize = 0;
         for (int i = 0; i < items.Length; i++)
         {
-            var labelSize = items[i].LabelStyle.Measure(items[i].LabelText, paint).Size;
+            var labelSize = items[i].LabelStyle.MeasureSize(items[i].LabelText, paint);
             labelSizes[i] = labelSize;
             maxLabelWidth = Math.Max(maxLabelWidth, labelSize.Width);
             maxLabelHeight = Math.Max(maxLabelHeight, labelSize.Height);

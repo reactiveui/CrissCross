@@ -69,6 +69,52 @@ public sealed partial class NavigationShellTests
         await Assert.That(shell.NavigationStack.Count).IsEqualTo(TwoEntries);
     }
 
+    /// <summary>Verifies a shell with no items completes each kind of navigation without moving a page.</summary>
+    /// <param name="historyCount">The number of requests in the history.</param>
+    /// <param name="navigationType">The direction of the navigation.</param>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [Arguments(1, NavigationType.New)]
+    [Arguments(TwoEntries, NavigationType.New)]
+    [Arguments(TwoEntries, NavigationType.Back)]
+    public async Task Navigation_WithoutItems_CompletesWithoutMovingAPage(int historyCount, NavigationType navigationType)
+    {
+        using var shell = new NavigationShell { Name = ShellHarness.NewShellName() };
+        using var page = new TestPage();
+        for (var i = 0; i < historyCount; i++)
+        {
+            _ = ShellHarness.Show(shell, page);
+        }
+
+        await shell.GotoPageAsync(page, navigationType);
+
+        await Assert.That(shell.NavigationStack.Count).IsEqualTo(historyCount);
+        await Assert.That(shell.CurrentPage).IsNull();
+        await Assert.That(page.Parent).IsNull();
+    }
+
+    /// <summary>Verifies a request made before the shell has items is recorded once, and later page changes still count.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Navigation_BeforeTheFirstItem_IsRecordedOnce()
+    {
+        using var shell = new NavigationShell { Name = ShellHarness.NewShellName() };
+        using var requested = new TestPage();
+        _ = ShellHarness.Show(shell, requested);
+        using var rootViewModel = new TestViewModel();
+        using var root = new TestPage { ViewModel = rootViewModel };
+        shell.Items.Add(new ShellContent { Content = root });
+        ShellHarness.ShowInWindow(shell);
+        var afterFirstItem = shell.NavigationStack.Count;
+        using var pushedViewModel = new TestViewModel();
+        using var pushed = new TestPage { ViewModel = pushedViewModel };
+
+        await shell.Navigation.PushAsync(pushed);
+
+        await Assert.That(afterFirstItem).IsEqualTo(1);
+        await Assert.That(shell.NavigationStack.Count).IsEqualTo(TwoEntries);
+    }
+
     /// <summary>Verifies later requests push the page, and going back pops it.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

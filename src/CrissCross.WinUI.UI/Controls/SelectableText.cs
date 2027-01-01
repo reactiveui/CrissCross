@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 
 #if REACTIVELIST_REACTIVE
@@ -27,7 +28,7 @@ internal static class SelectableText
             return;
         }
 
-        editor.SetValue(readOnlyProperty, true);
+        editor.SetValue(readOnlyProperty, BooleanBoxes.Of(true));
         if (ThemeResources.Find(editor, templateKey) is not ControlTemplate template)
         {
             return;

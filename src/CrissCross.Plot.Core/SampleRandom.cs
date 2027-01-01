@@ -53,27 +53,15 @@ internal sealed class SampleRandom
     /// <summary>The number of bits in half a word.</summary>
     private const int HalfWordBits = 32;
 
-    /// <summary>The first word of state.</summary>
-    private ulong _first;
-
-    /// <summary>The second word of state.</summary>
-    private ulong _second;
-
-    /// <summary>The third word of state.</summary>
-    private ulong _third;
-
-    /// <summary>The fourth word of state.</summary>
-    private ulong _fourth;
+    /// <summary>The four words of state, replaced whole by each draw.</summary>
+    private SampleRandomState _state;
 
     /// <summary>Initializes a new instance of the <see cref="SampleRandom"/> class from a seed.</summary>
     /// <param name="seed">The seed.</param>
     internal SampleRandom(int seed)
     {
         var counter = unchecked((ulong)seed);
-        _first = SplitMix(ref counter);
-        _second = SplitMix(ref counter);
-        _third = SplitMix(ref counter);
-        _fourth = SplitMix(ref counter);
+        _state = new(SplitMix(ref counter), SplitMix(ref counter), SplitMix(ref counter), SplitMix(ref counter));
     }
 
     /// <summary>Initializes a new instance of the <see cref="SampleRandom"/> class from its four words of state.</summary>
@@ -81,13 +69,7 @@ internal sealed class SampleRandom
     /// <param name="second">The second word.</param>
     /// <param name="third">The third word.</param>
     /// <param name="fourth">The fourth word. The four must not all be zero.</param>
-    internal SampleRandom(ulong first, ulong second, ulong third, ulong fourth)
-    {
-        _first = first;
-        _second = second;
-        _third = third;
-        _fourth = fourth;
-    }
+    internal SampleRandom(ulong first, ulong second, ulong third, ulong fourth) => _state = new(first, second, third, fourth);
 
     /// <summary>Takes the next SplitMix64 number.</summary>
     /// <param name="counter">The counter, which is moved on.</param>
@@ -110,14 +92,15 @@ internal sealed class SampleRandom
     {
         unchecked
         {
-            var result = Turn(_second * Scramble, ScrambleTurn) * Finish;
-            var shifted = _second << UpdateShift;
-            _third ^= _first;
-            _fourth ^= _second;
-            _second ^= _third;
-            _first ^= _fourth;
-            _third ^= shifted;
-            _fourth = Turn(_fourth, UpdateTurn);
+            var (first, second, third, fourth) = _state;
+            var result = Turn(second * Scramble, ScrambleTurn) * Finish;
+            var shifted = second << UpdateShift;
+            third ^= first;
+            fourth ^= second;
+            second ^= third;
+            first ^= fourth;
+            third ^= shifted;
+            _state = new(first, second, third, Turn(fourth, UpdateTurn));
             return result;
         }
     }
@@ -163,4 +146,11 @@ internal sealed class SampleRandom
     /// <returns>The turned word.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ulong Turn(ulong value, int bits) => (value << bits) | (value >> (WordBits - bits));
+
+    /// <summary>The four words of state of the generator.</summary>
+    /// <param name="First">The first word.</param>
+    /// <param name="Second">The second word.</param>
+    /// <param name="Third">The third word.</param>
+    /// <param name="Fourth">The fourth word.</param>
+    private readonly record struct SampleRandomState(ulong First, ulong Second, ulong Third, ulong Fourth);
 }

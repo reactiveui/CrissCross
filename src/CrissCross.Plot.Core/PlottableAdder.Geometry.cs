@@ -549,8 +549,10 @@ public partial class PlottableAdder
         HistogramBars hb = new(histogram);
         Plot.Attach(hb);
 
-        foreach (var bar in hb.Bars)
+        var bars = hb.Bars;
+        for (var index = 0; index < bars.Count; index++)
         {
+            var bar = bars[index];
             bar.LineWidth = 0;
             bar.FillStyle.AntiAlias = false;
             bar.FillColor = color ?? Palette.GetColor(0);

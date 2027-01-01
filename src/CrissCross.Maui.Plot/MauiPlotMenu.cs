@@ -240,12 +240,12 @@ public class MauiPlotMenu : IPlotMenu
     /// <returns>The title and text of the message to show.</returns>
     internal static DialogMessage SaveImage(PlotModel plot, string folder, string fileName)
     {
-        var filePath = Path.Combine(folder, fileName);
         if (!DrawnPlotSize.TryGet(plot, out var width, out var height))
         {
             return new(ErrorTitle, DrawnPlotSize.NotDrawnSaveError);
         }
 
+        var filePath = Path.Combine(folder, fileName);
         try
         {
             _ = Directory.CreateDirectory(folder);
@@ -258,29 +258,53 @@ public class MauiPlotMenu : IPlotMenu
         }
     }
 
-    /// <summary>Asks for an image format and file name, then saves the plot.</summary>
+    /// <summary>Asks for an image format and then a file name, saves the plot and reports the result.</summary>
     /// <param name="plot">The plot to save.</param>
-    /// <param name="page">The page that displays dialogs.</param>
+    /// <param name="dialogs">The dialogs to ask and report with.</param>
+    /// <param name="folder">The folder the picture goes in.</param>
     /// <param name="defaultName">The file name to use when the user types none.</param>
     /// <returns>A task that completes after the dialogs are closed.</returns>
-    [ExcludeFromCodeCoverage]
-    private static async Task ShowSaveDialogsAsync(PlotModel plot, Page page, string defaultName)
+    internal static async Task SaveThroughDialogsAsync(PlotModel plot, SaveDialogs dialogs, string folder, string defaultName)
     {
         string[] formats = ["PNG Files .png", "JPEG Files .jpg", "BMP Files .bmp", "WebP Files .webp", "SVG Files .svg"];
-        var selectedFormat = await page.DisplayActionSheetAsync("Select a format", null, null, formats);
+        var selectedFormat = await dialogs.ChooseFormat(formats);
         if (string.IsNullOrWhiteSpace(selectedFormat))
         {
             return;
         }
 
-        var requestedName = await page.DisplayPromptAsync("File name", "Enter the file name", placeholder: defaultName);
+        var requestedName = await dialogs.AskName(defaultName);
         if (requestedName is null)
         {
             return;
         }
 
-        var folder = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
-        var (title, message) = SaveRequestedImage(plot, folder, requestedName, defaultName, Path.GetExtension(selectedFormat));
-        await page.DisplayAlertAsync(title, message, "OK");
+        await dialogs.Report(SaveRequestedImage(plot, folder, requestedName, defaultName, Path.GetExtension(selectedFormat)));
     }
+
+    /// <summary>Asks for an image format and file name on a page, then saves the plot to the pictures folder.</summary>
+    /// <param name="plot">The plot to save.</param>
+    /// <param name="page">The page that displays dialogs.</param>
+    /// <param name="defaultName">The file name to use when the user types none.</param>
+    /// <returns>A task that completes after the dialogs are closed.</returns>
+    [ExcludeFromCodeCoverage]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Task ShowSaveDialogsAsync(PlotModel plot, Page page, string defaultName) =>
+        SaveThroughDialogsAsync(
+            plot,
+            new(
+                formats => page.DisplayActionSheetAsync("Select a format", null, null, formats),
+                placeholder => page.DisplayPromptAsync("File name", "Enter the file name", placeholder: placeholder),
+                message => page.DisplayAlertAsync(message.Title, message.Message, "OK")),
+            Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
+            defaultName);
+
+    /// <summary>The dialogs that saving a picture goes through.</summary>
+    /// <param name="ChooseFormat">Offers the formats and gives the chosen one, or nothing.</param>
+    /// <param name="AskName">Asks for a file name, showing the default one, and gives <see langword="null"/> when cancelled.</param>
+    /// <param name="Report">Shows the result.</param>
+    internal readonly record struct SaveDialogs(
+        Func<string[], Task<string?>> ChooseFormat,
+        Func<string, Task<string?>> AskName,
+        Func<DialogMessage, Task> Report);
 }

@@ -14,6 +14,59 @@ namespace CrissCross.Plot.Core.Tests;
 /// <summary>Checks the settings of <see cref="DataStreamerXY"/>.</summary>
 public sealed partial class DataStreamerXYPropertyTests
 {
+    /// <summary>Points from left to right.</summary>
+    private static readonly int[] _inOrder = [1, 2, 3, 4];
+
+    /// <summary>The same points in another order.</summary>
+    private static readonly int[] _outOfOrder = [3, 1, 4, 2];
+
+    /// <summary>Checks points that arrive out of order are drawn as the same points in order.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task PointsOutOfOrder_AreDrawnFromLeftToRight()
+    {
+        var inOrder = Draw(_inOrder);
+
+        await Assert.That(Draw(_outOfOrder).AsSpan().SequenceEqual(inOrder)).IsTrue();
+        await Assert.That(Draw(_inOrder[1..]).AsSpan().SequenceEqual(inOrder)).IsFalse();
+    }
+
+    /// <summary>Checks pixels are sorted from left to right, and those in the same column keep their order.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task SortByX_KeepsTheOrderInsideAColumn() =>
+        await Assert.That(PropertyCheck.Holds(Gen.Int[0, 5].Array[0, 40], static columns =>
+        {
+            // The height of each pixel is its place before the sort.
+            var pixels = new Pixel[columns.Length];
+            for (var index = 0; index < pixels.Length; index++)
+            {
+                pixels[index] = new(columns[index], index);
+            }
+
+            DataStreamerXY.SortByX(pixels);
+            for (var index = 0; index < pixels.Length; index++)
+            {
+                if (columns[(int)pixels[index].Y] != (int)pixels[index].X)
+                {
+                    return false;
+                }
+
+                if (index == 0)
+                {
+                    continue;
+                }
+
+                var order = pixels[index - 1].X.CompareTo(pixels[index].X);
+                if (order > 0 || (order == 0 && pixels[index - 1].Y >= pixels[index].Y))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        })).IsGreaterThan(0);
+
     /// <summary>Checks every setting keeps its value and leaves the others alone.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
@@ -101,5 +154,21 @@ public sealed partial class DataStreamerXYPropertyTests
         });
 
         await Assert.That(checks).IsGreaterThan(0);
+    }
+
+    /// <summary>Draws points whose height is their distance across.</summary>
+    /// <param name="values">The points, in the order they arrive.</param>
+    /// <returns>The picture.</returns>
+    private static byte[] Draw(int[] values)
+    {
+        using var plot = new Plot();
+        var streamer = plot.Add.DataStreamerXY(values.Length);
+        foreach (var value in values)
+        {
+            streamer.Add(value, value);
+        }
+
+        plot.Axes.SetLimits(0, PlottableMemberCases.Largest, 0, PlottableMemberCases.Largest);
+        return plot.GetImage(PlottableMemberCases.Size, PlottableMemberCases.Size).GetImageBytes();
     }
 }

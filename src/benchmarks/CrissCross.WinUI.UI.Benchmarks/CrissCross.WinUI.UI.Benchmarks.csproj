@@ -26,6 +26,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\CrissCross.WinUI.UI\CrissCross.WinUI.UI.csproj" />
+    <ProjectReference Include="..\..\CrissCross.WinUI.Plot\CrissCross.WinUI.Plot.csproj" />
     <Using Include="ReactiveUI.Binding" />
   </ItemGroup>
   <ItemGroup>

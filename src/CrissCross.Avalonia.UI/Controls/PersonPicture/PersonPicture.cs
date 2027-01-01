@@ -49,14 +49,8 @@ public class PersonPicture : TemplatedControl
         nameof(BadgeText),
         string.Empty);
 
-    /// <summary>The template text that shows the initials.</summary>
-    private global::Avalonia.Controls.TextBlock? _initialsPart;
-
-    /// <summary>The template badge.</summary>
-    private global::Avalonia.Controls.Border? _badgePart;
-
-    /// <summary>The template text of the badge.</summary>
-    private global::Avalonia.Controls.TextBlock? _badgeTextPart;
+    /// <summary>The values that change while the object is in use.</summary>
+    private PersonPictureState _state;
 
     /// <summary>Gets or sets the name of the person or group. The default is an empty string.</summary>
     public string DisplayName
@@ -105,9 +99,12 @@ public class PersonPicture : TemplatedControl
     {
         ArgumentExceptionHelper.ThrowIfNull(e);
         base.OnApplyTemplate(e);
-        _initialsPart = e.NameScope.Find<global::Avalonia.Controls.TextBlock>("InitialsText");
-        _badgePart = e.NameScope.Find<global::Avalonia.Controls.Border>("BadgeBorder");
-        _badgeTextPart = e.NameScope.Find<global::Avalonia.Controls.TextBlock>(nameof(BadgeText));
+        var nextInitialsPart = e.NameScope.Find<global::Avalonia.Controls.TextBlock>("InitialsText");
+        _state = _state with { InitialsPart = nextInitialsPart };
+        var nextBadgePart = e.NameScope.Find<global::Avalonia.Controls.Border>("BadgeBorder");
+        _state = _state with { BadgePart = nextBadgePart };
+        var nextBadgeTextPart = e.NameScope.Find<global::Avalonia.Controls.TextBlock>(nameof(BadgeText));
+        _state = _state with { BadgeTextPart = nextBadgeTextPart };
         UpdateInitials();
         UpdateBadge();
     }
@@ -130,24 +127,41 @@ public class PersonPicture : TemplatedControl
     /// <summary>Shows the initials given, or else the ones made from the name.</summary>
     private void UpdateInitials()
     {
-        if (_initialsPart is null)
+        if (_state.InitialsPart is null)
         {
             return;
         }
 
-        _initialsPart.Text = PersonText.Initials(Initials, InitialsGeneratorExtensions.InitialsFromDisplayName(DisplayName));
+        // Initials are only worked out of the name when none were given.
+        var given = Initials;
+        _state.InitialsPart.Text = PersonText.Initials(
+            given,
+            string.IsNullOrWhiteSpace(given) ? InitialsGeneratorExtensions.InitialsFromDisplayName(DisplayName) : null);
     }
 
     /// <summary>Shows the badge number or glyph, or hides the badge.</summary>
     private void UpdateBadge()
     {
-        if (_badgePart is null || _badgeTextPart is null)
+        if (_state.BadgePart is null || _state.BadgeTextPart is null)
         {
             return;
         }
 
         var text = PersonText.Badge(BadgeNumber, BadgeGlyph);
-        _badgeTextPart.Text = text;
-        _badgePart.IsVisible = text.Length > 0;
+        _state.BadgeTextPart.Text = text;
+        _state.BadgePart.IsVisible = text.Length > 0;
+    }
+
+    /// <summary>The values that change while the object is in use.</summary>
+    private readonly record struct PersonPictureState
+    {
+        /// <summary>Gets the template text that shows the initials.</summary>
+        public global::Avalonia.Controls.TextBlock? InitialsPart { get; init; }
+
+        /// <summary>Gets the template badge.</summary>
+        public global::Avalonia.Controls.Border? BadgePart { get; init; }
+
+        /// <summary>Gets the template text of the badge.</summary>
+        public global::Avalonia.Controls.TextBlock? BadgeTextPart { get; init; }
     }
 }

@@ -192,7 +192,7 @@ public partial class RichTextBox
         }
 
         ReplaceSelectionWithHtml(EncodeTypedText(text, Math.Min(SelectionStart, SelectionEnd)));
-        _typingStylePosition = CaretIndex;
+        _state = _state with { TypingStylePosition = CaretIndex };
     }
 
     /// <summary>Replaces the current selection with HTML. Nothing happens when the control cannot be edited.</summary>

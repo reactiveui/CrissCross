@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using ButtonBase = Microsoft.UI.Xaml.Controls.Primitives.ButtonBase;
@@ -98,7 +99,7 @@ public partial class ColorDisplay
     public bool UseHintColor
     {
         get => (bool)GetValue(UseHintColorProperty);
-        set => SetValue(UseHintColorProperty, value);
+        set => SetValue(UseHintColorProperty, BooleanBoxes.Of(value));
     }
 
     /// <inheritdoc/>

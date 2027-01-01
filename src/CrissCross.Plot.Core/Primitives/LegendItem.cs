@@ -7,6 +7,9 @@ namespace CrissCross.Plot;
 [System.Diagnostics.DebuggerDisplay("LegendItem: {IsVisible}")]
 public partial class LegendItem : IHasLabel, IHasMarker, IHasLine, IHasFill, IHasArrow
 {
+    /// <summary>The label style, once it is used.</summary>
+    private LabelStyle? _labelStyle;
+
     /// <summary>Gets an empty sequence of legend items.</summary>
     public static IEnumerable<LegendItem> None => [];
 
@@ -20,7 +23,28 @@ public partial class LegendItem : IHasLabel, IHasMarker, IHasLine, IHasFill, IHa
     public int? Index { get; set; }
 
     /// <summary>Gets or sets the label style used to render this legend item.</summary>
-    public LabelStyle LabelStyle { get; set; } = new() { Alignment = Alignment.MiddleLeft };
+    public LabelStyle LabelStyle
+    {
+        // Items are made for every plottable, and the ones without text are dropped, so each style is made when it is first used.
+        get => _labelStyle ??= new() { Alignment = Alignment.MiddleLeft };
+        set => _labelStyle = value;
+    }
+
+    /// <summary>Gets or sets the label text.</summary>
+    public string LabelText
+    {
+        get => _labelStyle?.Text ?? string.Empty;
+        set
+        {
+            // A label without text is what an unused style already stands for.
+            if (_labelStyle is null && string.IsNullOrEmpty(value))
+            {
+                return;
+            }
+
+            LabelStyle.Text = value;
+        }
+    }
 
     /// <summary>Gets or sets the outline width.</summary>
     public float OutlineWidth { get => OutlineStyle.Width; set => OutlineStyle.Width = value; }
@@ -46,7 +70,7 @@ public partial class LegendItem : IHasLabel, IHasMarker, IHasLine, IHasFill, IHa
     public float MarkerLineWidth { get => MarkerStyle.LineWidth; set => MarkerStyle.LineWidth = value; }
 
     /// <summary>Gets or sets the arrow style displayed by this legend item.</summary>
-    public ArrowStyle ArrowStyle { get; set; } = new();
+    public ArrowStyle ArrowStyle { get => field ??= new(); set; }
 
     /// <summary>Creates a legend item with the specified marker style.</summary>
     /// <param name="plottable">The associated plottable.</param>

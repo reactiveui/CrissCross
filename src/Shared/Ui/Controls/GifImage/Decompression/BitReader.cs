@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Buffers.Binary;
+
 #if CRISSCROSS_WINUI && REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WinUI.UI.Controls.Decompression;
 #elif CRISSCROSS_WINUI
@@ -51,12 +53,6 @@ internal readonly record struct BitReader(int BytePosition, int BitPosition, int
             return -1;
         }
 
-        // The following code assumes it's running on a little-endian architecture.
-        // It's probably safe to assume it will always be the case, because:
-        // - Windows only supports little-endian architectures: x86/x64 and ARM (which supports
-        //   both endiannesses, but Windows on ARM is always in little-endian mode)
-        // - No platforms other than Windows support XAML applications
-        // If the situation changes, this code will have to be updated.
         if (bytePosition == -1)
         {
             bytePosition = 0;
@@ -80,14 +76,14 @@ internal readonly record struct BitReader(int BytePosition, int BitPosition, int
     /// <returns>The packed window, with missing bytes left as zero.</returns>
     private static int ReadInt32(ReadOnlySpan<byte> buffer, int bytePosition)
     {
-        var value = 0;
-        for (var i = 0; i < ReadWindowByteCount; i++)
+        if (bytePosition <= buffer.Length - ReadWindowByteCount)
         {
-            if (bytePosition + i >= buffer.Length)
-            {
-                break;
-            }
+            return BinaryPrimitives.ReadInt32LittleEndian(buffer[bytePosition..]);
+        }
 
+        var value = 0;
+        for (var i = 0; bytePosition + i < buffer.Length; i++)
+        {
             value |= buffer[bytePosition + i] << (i << ByteShift);
         }
 

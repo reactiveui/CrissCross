@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WinUI.UI.Controls;
 #else
@@ -30,14 +32,14 @@ public partial class Card : Microsoft.UI.Xaml.Controls.ContentControl
     public bool HasFooter
     {
         get => (bool)GetValue(HasFooterProperty);
-        internal set => SetValue(HasFooterProperty, value);
+        internal set => SetValue(HasFooterProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets a value indicating whether the header content is not null.</summary>
     public bool HasHeader
     {
         get => (bool)GetValue(HasHeaderProperty);
-        internal set => SetValue(HasHeaderProperty, value);
+        internal set => SetValue(HasHeaderProperty, BooleanBoxes.Of(value));
     }
 
     /// <inheritdoc />

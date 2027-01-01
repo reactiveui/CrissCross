@@ -15,7 +15,7 @@ namespace CrissCross.WinUI.UI.Controls;
 public sealed partial class StatusBarPanel : Panel
 {
     /// <summary>The values that change.</summary>
-    private StatusBarPanelState _state = new() { Widths = [], AtEnd = [], Slots = [] };
+    private StatusBarPanelState _state = new() { Children = [], Widths = [], AtEnd = [], Slots = [] };
 
     /// <summary>Gets the horizontal place of each item.</summary>
     /// <param name="widths">The width that each item needs.</param>
@@ -60,11 +60,14 @@ public sealed partial class StatusBarPanel : Panel
     {
         var width = 0D;
         var height = 0D;
-        foreach (var child in Children)
+        var children = PanelChildren.Read(Children, _state.Children);
+        _state = _state with { Children = children };
+        foreach (var child in children)
         {
             child.Measure(new(Math.Max(0D, availableSize.Width - width), availableSize.Height));
-            width += child.DesiredSize.Width;
-            height = Math.Max(height, child.DesiredSize.Height);
+            var desired = child.DesiredSize;
+            width += desired.Width;
+            height = Math.Max(height, desired.Height);
         }
 
         return new(width, height);
@@ -73,24 +76,24 @@ public sealed partial class StatusBarPanel : Panel
     /// <inheritdoc />
     protected override Size ArrangeOverride(Size finalSize)
     {
-        var count = Children.Count;
-        if (_state.Widths.Length != count)
+        var children = PanelChildren.Current(Children, _state.Children);
+        if (_state.Widths.Length != children.Length)
         {
-            _state = _state with { Widths = new double[count], AtEnd = new bool[count], Slots = new PanelSlot[count] };
+            _state = _state with { Widths = new double[children.Length], AtEnd = new bool[children.Length], Slots = new PanelSlot[children.Length] };
         }
 
-        for (var index = 0; index < count; index++)
+        for (var index = 0; index < children.Length; index++)
         {
-            _state.Widths[index] = Children[index].DesiredSize.Width;
+            _state.Widths[index] = children[index].DesiredSize.Width;
 
             // Every element of WinUI that a panel holds is a framework element.
-            _state.AtEnd[index] = IsAtEnd((FrameworkElement)Children[index]);
+            _state.AtEnd[index] = IsAtEnd((FrameworkElement)children[index]);
         }
 
         Arrange(_state.Widths, _state.AtEnd, finalSize.Width, _state.Slots);
-        for (var index = 0; index < count; index++)
+        for (var index = 0; index < children.Length; index++)
         {
-            Children[index].Arrange(new(_state.Slots[index].Start, 0D, _state.Slots[index].Length, finalSize.Height));
+            children[index].Arrange(new(_state.Slots[index].Start, 0D, _state.Slots[index].Length, finalSize.Height));
         }
 
         return finalSize;

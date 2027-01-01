@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 using NativeTextBox = Microsoft.UI.Xaml.Controls.TextBox;
 
@@ -68,7 +69,7 @@ public partial class HexColorTextBox : Control, IColorPickerHost
     public bool ShowAlpha
     {
         get => (bool)GetValue(ShowAlphaProperty);
-        set => SetValue(ShowAlphaProperty, value);
+        set => SetValue(ShowAlphaProperty, BooleanBoxes.Of(value));
     }
 
     /// <inheritdoc/>

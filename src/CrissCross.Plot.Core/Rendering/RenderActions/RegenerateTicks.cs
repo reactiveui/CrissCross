@@ -10,24 +10,50 @@ public class RegenerateTicks : IRenderAction
     /// <param name="rp">The render pack containing the plot and its data-area dimensions.</param>
     public void Render(RenderPack rp)
     {
-        HashSet<IXAxis> regeneratedXAxes = [];
+        IXAxis? firstXAxis = null;
+        HashSet<IXAxis>? otherXAxes = null;
         foreach (var plottable in rp.Plot.PlottableList)
         {
             var horizontalAxis = plottable.Axes.XAxis;
-            if (regeneratedXAxes.Add(horizontalAxis))
+            if (IsNew(horizontalAxis, ref firstXAxis, ref otherXAxes))
             {
                 horizontalAxis.RegenerateTicks(rp.DataRect.Width, rp.Paint);
             }
         }
 
-        HashSet<IYAxis> regeneratedYAxes = [];
+        IYAxis? firstYAxis = null;
+        HashSet<IYAxis>? otherYAxes = null;
         foreach (var plottable in rp.Plot.PlottableList)
         {
             var verticalAxis = plottable.Axes.YAxis;
-            if (regeneratedYAxes.Add(verticalAxis))
+            if (IsNew(verticalAxis, ref firstYAxis, ref otherYAxes))
             {
                 verticalAxis.RegenerateTicks(rp.DataRect.Height, rp.Paint);
             }
         }
+    }
+
+    /// <summary>Checks whether an axis was not seen before. Most plots use one axis each way, which needs no set.</summary>
+    /// <typeparam name="T">The type of the axis.</typeparam>
+    /// <param name="axis">The axis.</param>
+    /// <param name="first">The first axis seen.</param>
+    /// <param name="others">The other axes seen, or <see langword="null"/> while there are none.</param>
+    /// <returns>Whether it is new.</returns>
+    internal static bool IsNew<T>(T axis, ref T? first, ref HashSet<T>? others)
+        where T : class
+    {
+        if (first is null)
+        {
+            first = axis;
+            return true;
+        }
+
+        if (first.Equals(axis))
+        {
+            return false;
+        }
+
+        others ??= [];
+        return others.Add(axis);
     }
 }

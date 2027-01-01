@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using Avalonia.Media;
 using CsCheck;
 #if REACTIVELIST_REACTIVE
 using CrissCross.Reactive.Avalonia.UI.Controls;
@@ -109,6 +110,34 @@ public sealed partial class FormattedTextPresenterPropertyTests
         Gen.Int[0, Kinds - 1].Array[1, Blocks].Sample(RangesAreOrdered, iter: PresenterEdgePropertyFixtures.Samples, threads: 1);
 
         await Assert.That(new FormattedTextPresenter().GetDocumentOffset(0)).IsEqualTo(0);
+    }
+
+    /// <summary>Checks a run has the formatting of its text and the defaults, whatever the presenter has and is later given.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [TUnit.Core.Executors.TestExecutor<AvaloniaUiTestExecutor>]
+    [Test]
+    public async Task Runs_HaveTheFormattingOfTheirText()
+    {
+        const double defaultSize = 14;
+        const double ownSize = 20;
+        var weights = Gen.OneOf(FontWeight.Normal, FontWeight.Bold);
+        var styles = Gen.OneOf(FontStyle.Normal, FontStyle.Italic);
+        Gen.Select(weights, styles, Gen.OneOf(defaultSize, ownSize), Gen.Bool, weights, styles, Drawn.Of).Sample(
+            static (weight, style, size, hasDefault, laterWeight, laterStyle) =>
+            {
+                var document = new FlowDocument();
+                document.SetText("<p>a<b>b</b><i>c</i><span style='font-size:20px;color:red'>d</span></p>");
+                var fallback = hasDefault ? Brushes.Blue : null;
+                var presenter = new FormattedTextPresenter { FontWeight = weight, FontStyle = style, FontSize = size, DefaultForeground = fallback, Foreground = Brushes.Green, Document = document };
+                var isBuilt = HasFormatting(presenter);
+                presenter.FontWeight = laterWeight;
+                presenter.FontStyle = laterStyle;
+                return isBuilt && HasFormatting(presenter);
+            },
+            iter: PresenterEdgePropertyFixtures.Samples,
+            threads: 1);
+
+        await Assert.That(new FormattedTextPresenter().DefaultFontSize).IsEqualTo(defaultSize);
     }
 
     /// <summary>Checks a presenter whose inline list was taken away builds its text again.</summary>

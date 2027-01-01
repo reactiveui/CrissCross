@@ -15,12 +15,23 @@ namespace CrissCross.WPF.UI.Controls;
 /// <summary>Contains CircularGauge scale and range rendering operations.</summary>
 public sealed partial class CircularGauge
 {
-    /// <summary>Creates a scale translation at the specified radius and angle.</summary>
+    /// <summary>Places an element on the scale. It turns the element first and then moves it out from the dial center.</summary>
+    /// <param name="turn">How far the element itself turns, in degrees.</param>
     /// <param name="radius">The distance from the dial center.</param>
-    /// <param name="angleRadians">The angle in radians.</param>
-    /// <returns>The horizontal and vertical offsets, truncated to whole units.</returns>
-    private static TranslateTransform CreateScaleTranslation(double radius, double angleRadians) =>
-        new() { X = (int)(radius * Math.Cos(angleRadians)), Y = (int)(radius * Math.Sin(angleRadians)) };
+    /// <param name="angle">The angle of the place on the scale, in degrees.</param>
+    /// <returns>A frozen transform, whose offsets are truncated to whole units.</returns>
+    internal static MatrixTransform PlaceOnScale(double turn, double radius, double angle)
+    {
+        var radians = angle * Math.PI / SemiCircleDegrees;
+        var matrix = Matrix.Identity;
+        matrix.Rotate(turn);
+        matrix.Translate((int)(radius * Math.Cos(radians)), (int)(radius * Math.Sin(radians)));
+
+        // A tick never moves after it is drawn, so WPF does not have to watch its transform.
+        var transform = new MatrixTransform(matrix);
+        transform.Freeze();
+        return transform;
+    }
 
     /// <summary>Draws the range arcs below, within and above the optimal range.</summary>
     private void DrawRangeIndicator()
@@ -103,11 +114,6 @@ public sealed partial class CircularGauge
     /// <param name="major">The tick.</param>
     private void DrawMajorTick(GaugeTick major)
     {
-        var indicatorRadians = major.Angle * Math.PI / SemiCircleDegrees;
-        var tickTransform = new TransformGroup();
-        tickTransform.Children.Add(new RotateTransform { Angle = major.Angle });
-        tickTransform.Children.Add(CreateScaleTranslation(ScaleRadius, indicatorRadians));
-
         var label = new TextBlock
         {
             Height = ScaleLabelSize.Height,
@@ -117,7 +123,7 @@ public sealed partial class CircularGauge
             TextAlignment = TextAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Center,
-            RenderTransform = CreateScaleTranslation(ScaleLabelRadius, indicatorRadians),
+            RenderTransform = PlaceOnScale(0, ScaleLabelRadius, major.Angle),
             Text = major.Value.ToString(CultureInfo.InvariantCulture),
         };
         var tick = new Rectangle
@@ -128,7 +134,7 @@ public sealed partial class CircularGauge
             RenderTransformOrigin = new(CenterOrigin, CenterOrigin),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
-            RenderTransform = tickTransform,
+            RenderTransform = PlaceOnScale(major.Angle, ScaleRadius, major.Angle),
         };
         _ = _state.RootGrid!.Children.Add(tick);
         _ = _state.RootGrid.Children.Add(label);
@@ -141,11 +147,6 @@ public sealed partial class CircularGauge
     /// <param name="angle">Where the tick is.</param>
     private void DrawMinorTick(double angle)
     {
-        var radians = angle * Math.PI / SemiCircleDegrees;
-        var transform = new TransformGroup();
-        transform.Children.Add(new RotateTransform { Angle = angle });
-        transform.Children.Add(CreateScaleTranslation(ScaleRadius, radians));
-
         var tick = new Rectangle
         {
             Height = MinorTickSize.Height,
@@ -154,7 +155,7 @@ public sealed partial class CircularGauge
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             RenderTransformOrigin = new(CenterOrigin, CenterOrigin),
-            RenderTransform = transform,
+            RenderTransform = PlaceOnScale(angle, ScaleRadius, angle),
         };
         _ = _state.RootGrid!.Children.Add(tick);
         _ht.Add($"mr_{_state.NumberOfpoints}_{_state.NumberOfMinorpoints}", tick);

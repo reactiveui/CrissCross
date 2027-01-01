@@ -65,4 +65,10 @@ internal static class TriangulationCases
     /// <param name="expected">The number wanted.</param>
     /// <returns>Whether they are.</returns>
     internal static bool Near(double actual, double expected) => Math.Abs(actual - expected) < Tolerance;
+
+    /// <summary>Checks two lengths are the same for their size. Three points almost on one line have a circle far too large for a fixed error.</summary>
+    /// <param name="actual">The length found.</param>
+    /// <param name="expected">The length wanted.</param>
+    /// <returns>Whether they are.</returns>
+    internal static bool NearForItsSize(double actual, double expected) => Math.Abs(actual - expected) < Tolerance * Math.Max(1, Math.Abs(expected));
 }

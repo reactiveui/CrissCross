@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 
 #if REACTIVELIST_REACTIVE
@@ -95,7 +96,7 @@ public partial class ColorSliders : Control, IColorPickerHost
     public bool ShowAlpha
     {
         get => (bool)GetValue(ShowAlphaProperty);
-        set => SetValue(ShowAlphaProperty, value);
+        set => SetValue(ShowAlphaProperty, BooleanBoxes.Of(value));
     }
 
     /// <inheritdoc/>

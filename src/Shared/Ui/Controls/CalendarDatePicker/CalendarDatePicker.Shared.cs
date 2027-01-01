@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
+
 #if CRISSCROSS_WINUI && REACTIVELIST_REACTIVE
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -49,7 +51,7 @@ public partial class CalendarDatePicker
     public bool IsTodayHighlighted
     {
         get => (bool)GetValue(IsTodayHighlightedProperty);
-        set => SetValue(IsTodayHighlightedProperty, value);
+        set => SetValue(IsTodayHighlightedProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether the calendar popup is open.</summary>
@@ -57,7 +59,7 @@ public partial class CalendarDatePicker
     public bool IsCalendarOpen
     {
         get => (bool)GetValue(IsCalendarOpenProperty);
-        set => SetValue(IsCalendarOpenProperty, value);
+        set => SetValue(IsCalendarOpenProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the first day shown in each week. The default comes from the current culture.</summary>

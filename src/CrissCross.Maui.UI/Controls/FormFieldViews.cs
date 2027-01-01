@@ -10,6 +10,7 @@ namespace CrissCross.Maui.UI.Controls;
 
 /// <summary>The views of the template of a form field.</summary>
 /// <param name="Header">The view that holds the field header.</param>
+/// <param name="HeaderText">The label that shows a header that is not a view.</param>
 /// <param name="Required">The label that marks the field as required.</param>
 /// <param name="Helper">The label that shows the helper text.</param>
 /// <param name="Status">The label that states the validation state in words, so that it does not rely on color.</param>
@@ -17,6 +18,7 @@ namespace CrissCross.Maui.UI.Controls;
 /// <param name="Messages">The layout that holds the validation messages.</param>
 internal readonly record struct FormFieldViews(
     ContentView Header,
+    Label HeaderText,
     Label Required,
     Label Helper,
     Label Status,

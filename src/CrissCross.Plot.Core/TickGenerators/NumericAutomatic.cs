@@ -7,6 +7,18 @@ namespace CrissCross.Plot.TickGenerators;
 [System.Diagnostics.DebuggerDisplay("NumericAutomatic: {Ticks}")]
 public class NumericAutomatic : ITickGenerator
 {
+    /// <summary>The most minor positions that are collected without an array.</summary>
+    private const int MostMinorTicksOnStack = 256;
+
+    /// <summary>The room for a label that is tried first.</summary>
+    private const float EstimatedTickLabelHeight = 12;
+
+    /// <summary>The formatter used when none is given. It always gives the same label for the same number and culture.</summary>
+    private static readonly Func<double, string> _numberLabels = LabelFormatters.Numeric;
+
+    /// <summary>The ticks made for the last questions.</summary>
+    private NumericTickMemory _state = NumericTickMemory.None;
+
     /// <summary>Gets or sets gets the calculator used to choose decimal tick spacing.</summary>
     public DecimalTickSpacingCalculator TickSpacingCalculator { get; set; } = new();
 
@@ -27,7 +39,7 @@ public class NumericAutomatic : ITickGenerator
     public bool IntegerTicksOnly { get; set; }
 
     /// <summary>Gets or sets the formatter used for major tick labels.</summary>
-    public Func<double, string> LabelFormatter { get; set; } = LabelFormatters.Numeric;
+    public Func<double, string> LabelFormatter { get; set; } = _numberLabels;
 
     /// <summary>Gets or sets the generator used to create minor ticks.</summary>
     public IMinorTickGenerator MinorTickGenerator { get; set; } = new EvenlySpacedMinorTickGenerator(Defaults.MinorTickCount);
@@ -46,9 +58,27 @@ public class NumericAutomatic : ITickGenerator
     /// <param name="labelStyle">The tick-label style.</param>
     public void Regenerate(CoordinateRange range, Edge edge, PixelLength size, Paint paint, LabelStyle labelStyle)
     {
-        const int EstimatedTickLabelHeight = 12;
+        // Only our own formatter and minor ticks are known to answer the same question the same way each time.
+        if (LabelFormatter != _numberLabels || GetEvenMinorTicks() is not { } minorPerMajor)
+        {
+            var fresh = NumericTickLabels.None;
+            Ticks = GenerateFinalTicks(GenerateLabels(range, edge, size, paint, labelStyle, ref fresh), range);
+            return;
+        }
 
-        Ticks = GenerateTicks(range, edge, size, new(EstimatedTickLabelHeight), paint, labelStyle);
+        NumericTickSettings settings = new(TargetTickCount, MaxTickCount, IntegerTicksOnly, MinimumTickSpacing, TickDensity, minorPerMajor);
+        NumericTickRequest asked = new(range, size.Length, new(TickLabelFace.Of(labelStyle), CultureInfo.CurrentCulture, edge.IsVertical()), settings);
+        if (NumericTickMemory.Find(in _state, in asked) is { } held)
+        {
+            Ticks = held;
+            return;
+        }
+
+        // Widths also depend on the face, and texts only on the culture.
+        var known = Equals(_state.Latest.Kind.Culture, asked.Kind.Culture) ? _state.Labels : NumericTickLabels.None;
+        known = _state.Latest.Kind == asked.Kind ? known : known with { Widths = [] };
+        Ticks = GenerateFinalTicks(GenerateLabels(range, edge, size, paint, labelStyle, ref known), range);
+        _state = NumericTickMemory.Add(in _state, in asked, Ticks, in known);
     }
 
     /// <summary>Determines whether a position is close enough to an integer to keep when only integers are wanted.</summary>
@@ -61,76 +91,129 @@ public class NumericAutomatic : ITickGenerator
         return Math.Abs(position - (int)position) < IntegerPositionTolerance;
     }
 
-    /// <summary>Generates major tick positions and labels, retrying if labels exceed their estimated width.</summary>
+    /// <summary>Gets the number of minor spaces between two major ticks when the minor ticks are evenly spaced.</summary>
+    /// <returns>The number, or <see langword="null"/> when another generator makes the minor ticks.</returns>
+    private double? GetEvenMinorTicks() =>
+        MinorTickGenerator is EvenlySpacedMinorTickGenerator even && even.GetType() == typeof(EvenlySpacedMinorTickGenerator)
+            ? even.MinorTicksPerMajorTick
+            : null;
+
+    /// <summary>Generates major tick positions and labels, and tries again with more room while the labels do not fit.</summary>
     /// <param name="range">The visible coordinate range.</param>
     /// <param name="edge">The axis edge.</param>
     /// <param name="axisLength">The axis length in pixels.</param>
-    /// <param name="maxLabelLength">The estimated maximum label length.</param>
     /// <param name="paint">The paint settings.</param>
     /// <param name="labelStyle">The tick-label style.</param>
-    /// <param name="depth">The current recalculation depth.</param>
-    /// <returns>The generated major and minor ticks.</returns>
-    private Tick[] GenerateTicks(in CoordinateRange range, Edge edge, PixelLength axisLength, PixelLength maxLabelLength, Paint paint, LabelStyle labelStyle, int depth = 0)
+    /// <param name="known">The labels that need not be written again. Receives the labels to keep for the next time.</param>
+    /// <returns>The positions and labels of the major ticks.</returns>
+    private NumericTickLabels GenerateLabels(in CoordinateRange range, Edge edge, PixelLength axisLength, Paint paint, LabelStyle labelStyle, ref NumericTickLabels known)
     {
-        const int MaximumRecalculationDepth = 3;
-
-        if (depth > MaximumRecalculationDepth)
+        // A number is one line, so every label is as high as any other, and the room is known before there are labels.
+        var isShared = LabelFormatter == _numberLabels;
+        var isVertical = edge.IsVertical();
+        if (isShared && isVertical)
         {
-            Debug.WriteLine($"Warning: Tick recursion depth = {depth}");
+            var height = TargetTickCount.HasValue ? 0 : labelStyle.MeasureHeight("0", paint);
+            var stacked = GeneratePositions(range, axisLength, Math.Max(EstimatedTickLabelHeight, height));
+            known = NumericTickLabels.Create(stacked, LabelFormatter, in known, hasWidths: false);
+            return known;
         }
 
-        var labelWidth = Math.Max(MinimumTickSpacing, maxLabelLength.Length * (1 / (float)TickDensity));
-
-        if (TargetTickCount.HasValue)
+        // The first labels lie closest together, so they are the ones that the next labels are most likely to be among.
+        var labels = NumericTickLabels.Create(
+            GeneratePositions(range, axisLength, EstimatedTickLabelHeight),
+            LabelFormatter,
+            isShared ? known : NumericTickLabels.None,
+            !isVertical);
+        known = labels;
+        var room = EstimatedTickLabelHeight;
+        while (!TargetTickCount.HasValue)
         {
-            labelWidth = axisLength.Length / (TargetTickCount.Value + 1);
+            var needed = isVertical
+                ? labelStyle.MeasureHighestString(labels.Texts, paint).Height
+                : NumericTickLabels.MeasureWidest(in labels, labelStyle, paint);
+            if (!(needed > room))
+            {
+                break;
+            }
+
+            room = needed;
+            var positions = GeneratePositions(range, axisLength, room);
+            labels = NumericTickLabels.Create(positions, LabelFormatter, isShared ? known : NumericTickLabels.None, !isVertical);
         }
 
-        var majorTickPositions = TickSpacingCalculator.GenerateTickPositions(range, axisLength, labelWidth);
-        var majorTickLabels = new string[majorTickPositions.Length];
-        for (int i = 0; i < majorTickPositions.Length; i++)
+        return labels;
+    }
+
+    /// <summary>Generates major tick positions.</summary>
+    /// <param name="range">The visible coordinate range.</param>
+    /// <param name="axisLength">The axis length in pixels.</param>
+    /// <param name="room">The room for each label along the axis, which a wanted number of ticks overrides.</param>
+    /// <returns>The positions, from low to high.</returns>
+    private double[] GeneratePositions(in CoordinateRange range, PixelLength axisLength, float room)
+    {
+        var labelWidth = TargetTickCount.HasValue
+            ? axisLength.Length / (TargetTickCount.Value + 1)
+            : Math.Max(MinimumTickSpacing, room * (1 / (float)TickDensity));
+        return TickSpacingCalculator.GenerateTickPositions(range, axisLength, labelWidth);
+    }
+
+    /// <summary>Gets the minor tick positions in view.</summary>
+    /// <param name="majorPositions">The major tick positions.</param>
+    /// <param name="visibleRange">The visible coordinate range.</param>
+    /// <param name="reserved">Room for the positions, which is used when there are few enough.</param>
+    /// <returns>The minor tick positions.</returns>
+    private ReadOnlySpan<double> GetMinorPositions(double[] majorPositions, scoped in CoordinateRange visibleRange, Span<double> reserved)
+    {
+        if (GetEvenMinorTicks() is { } minorPerMajor)
         {
-            majorTickLabels[i] = LabelFormatter(majorTickPositions[i]);
+            var count = EvenlySpacedMinorTickGenerator.Collect(majorPositions, in visibleRange, minorPerMajor, reserved);
+            if (count <= reserved.Length)
+            {
+                return reserved[..count];
+            }
         }
 
-        var actualMaxLength = edge.IsVertical()
-            ? new PixelLength(labelStyle.MeasureHighestString(majorTickLabels, paint).Height)
-            : labelStyle.MeasureWidestString(majorTickLabels, paint).Width;
-
-        return actualMaxLength.Length > maxLabelLength.Length
-            ? GenerateTicks(range, edge, axisLength, actualMaxLength, paint, labelStyle, depth + 1)
-            : GenerateFinalTicks(majorTickPositions, majorTickLabels, range);
+        var made = MinorTickGenerator.GetMinorTicks(majorPositions, visibleRange);
+        return made as double[] ?? [.. made];
     }
 
     /// <summary>Creates the visible major and minor ticks from their positions and labels.</summary>
-    /// <param name="positions">The major tick positions.</param>
-    /// <param name="labels">The corresponding major tick labels.</param>
+    /// <param name="majorTicks">The positions and labels of the major ticks.</param>
     /// <param name="visibleRange">The visible coordinate range.</param>
     /// <returns>The ordered major and minor ticks.</returns>
-    private Tick[] GenerateFinalTicks(double[] positions, string[] labels, in CoordinateRange visibleRange)
+    private Tick[] GenerateFinalTicks(NumericTickLabels majorTicks, in CoordinateRange visibleRange)
     {
+        var (positions, labels, _) = majorTicks;
         var retainedPositions = IntegerTicksOnly ? Array.FindAll(positions, IsInteger) : positions;
-        var minorPositions = MinorTickGenerator.GetMinorTicks(retainedPositions, visibleRange);
-        var minorCount = minorPositions is ICollection<double> collection ? collection.Count : 0;
-        List<Tick> ticks = [with(capacity: positions.Length + minorCount)];
+        var minorPositions = GetMinorPositions(retainedPositions, visibleRange, stackalloc double[MostMinorTicksOnStack]);
+        var ticks = new Tick[positions.Length + minorPositions.Length];
+        var count = 0;
         for (int i = 0; i < positions.Length; i++)
         {
             var position = positions[i];
-            if (visibleRange.Contains(position) && (!IntegerTicksOnly || IsInteger(position)))
+            if (!visibleRange.Contains(position) || (IntegerTicksOnly && !IsInteger(position)))
             {
-                ticks.Add(Tick.Major(position, labels[i]));
+                continue;
             }
+
+            ticks[count] = Tick.Major(position, labels[i]);
+            count++;
         }
 
         foreach (var minorPosition in minorPositions)
         {
-            if (visibleRange.Contains(minorPosition))
+            if (!visibleRange.Contains(minorPosition))
             {
-                ticks.Add(Tick.Minor(minorPosition));
+                continue;
             }
+
+            ticks[count] = Tick.Minor(minorPosition);
+            count++;
         }
 
-        return [.. ticks];
+        // Every tick is normally in view, so the array is seldom copied.
+        return count == ticks.Length ? ticks : ticks.AsSpan(0, count).ToArray();
     }
 
     /// <summary>Stores defaults used by this tick generator.</summary>

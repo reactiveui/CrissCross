@@ -219,7 +219,7 @@ internal static partial class DocxDocumentConverter
         /// <returns>The native numbering format.</returns>
         private static string ListFormat(HtmlNode list)
         {
-            var style = Styles(list).GetValueOrDefault("list-style-type");
+            var style = InlineStyles.Of(list).GetValueOrDefault("list-style-type");
             return style switch
             {
                 "upper-roman" => "upperRoman",
@@ -245,9 +245,9 @@ internal static partial class DocxDocumentConverter
             }
 
             var number = CreateNumbering(list.LocalName == "ul", list.GetAttribute("start"));
-            var instance = FindReaderElement(_numbering, Word + "num", WriterNumberId, number);
+            var instance = FindReaderElement(_state.Numbering, Word + "num", WriterNumberId, number);
             var abstractId = Value(instance!.Element(Word + WriterAbstractNumberId));
-            var definition = FindReaderElement(_numbering, Word + AbstractNumberElement, WriterAbstractNumberId, abstractId);
+            var definition = FindReaderElement(_state.Numbering, Word + AbstractNumberElement, WriterAbstractNumberId, abstractId);
             var format = ListFormat(list);
             if (definition is not null)
             {
@@ -307,7 +307,7 @@ internal static partial class DocxDocumentConverter
                 return null;
             }
 
-            var root = _numbering ?? ReadNumberingRoot(_parts, _path, _rels);
+            var root = _state.Numbering ?? ReadNumberingRoot(_parts, _path, _rels);
             var number = FindReaderElement(root, Word + "num", WriterNumberId, id);
             var abstractId = Value(number?.Element(Word + WriterAbstractNumberId));
             return FindReaderElement(root, Word + AbstractNumberElement, WriterAbstractNumberId, abstractId) is not null ? id : null;

@@ -171,6 +171,29 @@ public sealed class PlotSeriesDataPropertyTests
         await Assert.That(Check).ThrowsNothing();
     }
 
+    /// <summary>Checks any times of day are drawn at the part of the day that has passed, in order, on a date axis.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task TimeOfDay_DrawsEachTimeAtThePartOfTheDayThatHasPassed()
+    {
+        static void Check() => Gen.Long[0, TimeSpan.TicksPerDay - 1].Array.Sample(static ticks =>
+        {
+            var times = Array.ConvertAll(ticks, static value => new TimeOnly(value));
+            var series = PlotSeriesData.TimeOfDay(SeriesName, 1, times, new double[times.Length]);
+            var isMatch = series.X.Count == times.Length && series.XAxisKind == PlotXAxisKind.OADate && series.Key == new PlotSeriesKey(SeriesName, 1);
+            for (var i = 0; isMatch && i < times.Length; i++)
+            {
+                isMatch = series.X[i] is >= 0 and < 1
+                    && BitConverter.DoubleToInt64Bits(series.X[i]) == BitConverter.DoubleToInt64Bits((double)ticks[i] / TimeSpan.TicksPerDay)
+                    && NumericConversion.ToTimeOnly(series.X[i]) == times[i];
+            }
+
+            return isMatch;
+        });
+
+        await Assert.That(Check).ThrowsNothing();
+    }
+
     /// <summary>Gets whether each point of a series is at its clock time.</summary>
     /// <param name="series">The series.</param>
     /// <param name="times">The clock times.</param>

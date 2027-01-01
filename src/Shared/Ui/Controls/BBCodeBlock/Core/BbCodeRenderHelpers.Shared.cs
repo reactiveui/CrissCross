@@ -41,8 +41,10 @@ internal static partial class BbCodeRenderHelpers
     {
         var items = new List<IReadOnlyList<BbCodeNode>>();
         var current = new List<BbCodeNode>();
-        foreach (var child in list.Children)
+        var children = list.Children;
+        for (var index = 0; index < children.Count; index++)
         {
+            var child = children[index];
             if (child.Name is not ("li" or "*"))
             {
                 current.Add(child);
@@ -66,16 +68,20 @@ internal static partial class BbCodeRenderHelpers
     internal static List<IReadOnlyList<BbCodeNode>> GetRows(BbCodeNode table)
     {
         var rows = new List<IReadOnlyList<BbCodeNode>>();
-        foreach (var row in table.Children)
+        var tags = table.Children;
+        for (var index = 0; index < tags.Count; index++)
         {
+            var row = tags[index];
             if (row.Name is not ("tr" or "row"))
             {
                 continue;
             }
 
             List<BbCodeNode> cells = [];
-            foreach (var child in row.Children)
+            var children = row.Children;
+            for (var i = 0; i < children.Count; i++)
             {
+                var child = children[i];
                 if (child.Name is "th" or "td" or "cell")
                 {
                     cells.Add(child);
@@ -101,18 +107,43 @@ internal static partial class BbCodeRenderHelpers
     internal static List<IReadOnlyList<BbCodeNode>> GetPipeRows(string text)
     {
         List<IReadOnlyList<BbCodeNode>> rows = [];
-        foreach (var line in text.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries))
+        var remaining = text.AsSpan();
+        while (!remaining.IsEmpty)
         {
-            List<BbCodeNode> row = [];
-            foreach (var value in line.Trim().Trim('|').Split('|'))
+            var end = remaining.IndexOf('\n');
+            var line = end < 0 ? remaining : remaining[..end];
+            remaining = end < 0 ? default : remaining[(end + 1)..];
+
+            // A carriage return belongs to the break only when a line feed follows it.
+            if (end > 0 && !line.IsEmpty && line[^1] == '\r')
             {
-                row.Add(new(value.Trim()));
+                line = line[..^1];
             }
 
-            rows.Add(row);
+            if (!line.IsEmpty)
+            {
+                rows.Add(SplitPipeRow(line.Trim().Trim('|')));
+            }
         }
 
         return rows;
+    }
+
+    /// <summary>Splits one row into its cells.</summary>
+    /// <param name="line">The row without its outer bars.</param>
+    /// <returns>The cells.</returns>
+    private static List<BbCodeNode> SplitPipeRow(ReadOnlySpan<char> line)
+    {
+        List<BbCodeNode> row = [];
+        int bar;
+        while ((bar = line.IndexOf('|')) >= 0)
+        {
+            row.Add(new(line[..bar].Trim().ToString()));
+            line = line[(bar + 1)..];
+        }
+
+        row.Add(new(line.Trim().ToString()));
+        return row;
     }
 
     /// <summary>Appends the buffered list item and clears the buffer. Blank text between the tags of a list is not an item.</summary>

@@ -116,7 +116,7 @@ public class RatingControl : System.Windows.Controls.ContentControl
     public bool HalfStarEnabled
     {
         get => (bool)GetValue(HalfStarEnabledProperty);
-        set => SetValue(HalfStarEnabledProperty, value);
+        set => SetValue(HalfStarEnabledProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Is called when Template is changed.</summary>
@@ -274,8 +274,20 @@ public class RatingControl : System.Windows.Controls.ContentControl
             return;
         }
 
-        star.Filled = starValue == StarValue.Filled;
-        star.Symbol = starValue == StarValue.HalfFilled ? StarHalfSymbol : StarSymbol;
+        // Every pointer move comes through here, and writing either property boxes its value even when it is unchanged.
+        var filled = starValue == StarValue.Filled;
+        if (star.Filled != filled)
+        {
+            star.Filled = filled;
+        }
+
+        var symbol = starValue == StarValue.HalfFilled ? StarHalfSymbol : StarSymbol;
+        if (star.Symbol == symbol)
+        {
+            return;
+        }
+
+        star.Symbol = symbol;
     }
 
     /// <summary>Applies a new number of stars to the rating and the template.</summary>

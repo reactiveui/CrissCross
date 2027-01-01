@@ -182,17 +182,24 @@ public partial class WinUiPlotMenu : IPlotMenu
         return TryWriteClipboard(() => Clipboard.SetContent(package));
     }
 
+    /// <summary>Adds the picture formats a plot can be saved in.</summary>
+    /// <param name="choices">The extensions of each format, under its name.</param>
+    internal static void AddFileTypes(IDictionary<string, IList<string>> choices)
+    {
+        choices.Add("PNG Files", [".png"]);
+        choices.Add("JPEG Files", [".jpg", ".jpeg"]);
+        choices.Add("BMP Files", [".bmp"]);
+        choices.Add("WebP Files", [".webp"]);
+        choices.Add("SVG Files", [".svg"]);
+    }
+
     /// <summary>Asks the user where to save an image.</summary>
     /// <returns>The path, or <see langword="null"/> when the user cancels.</returns>
     [ExcludeFromCodeCoverage]
     private async Task<string?> PickSavePathAsync()
     {
         FileSavePicker picker = new() { SuggestedStartLocation = PickerLocationId.PicturesLibrary, SuggestedFileName = Path.GetFileNameWithoutExtension(DefaultSaveImageFilename) };
-        picker.FileTypeChoices.Add("PNG Files", [".png"]);
-        picker.FileTypeChoices.Add("JPEG Files", [".jpg", ".jpeg"]);
-        picker.FileTypeChoices.Add("BMP Files", [".bmp"]);
-        picker.FileTypeChoices.Add("WebP Files", [".webp"]);
-        picker.FileTypeChoices.Add("SVG Files", [".svg"]);
+        AddFileTypes(picker.FileTypeChoices);
         WinRT.Interop.InitializeWithWindow.Initialize(
             picker,
             Microsoft.UI.Win32Interop.GetWindowFromWindowId(_control.XamlRoot.ContentIslandEnvironment.AppWindowId));

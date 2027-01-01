@@ -28,17 +28,19 @@ internal static partial class DocxDocumentConverter
     /// <param name="properties">The preserved Word properties.</param>
     /// <param name="cell">Whether these are cell properties.</param>
     /// <param name="output">The HTML destination.</param>
+    /// <param name="parts">The package.</param>
     private static void ReadTableStyleAttributes(
         XElement? properties,
         bool cell,
-        StringBuilder output)
+        StringBuilder output,
+        Dictionary<string, byte[]> parts)
     {
         if (properties is null)
         {
             return;
         }
 
-        var css = new StringBuilder();
+        var css = ((DocxPackage)parts).Css.Clear();
         if (Value(properties.Element(Word + "shd"), "fill") is { } fill)
         {
             _ = css.Append("background-color:").Append(TableReaderColor(fill, "transparent")).Append(';');
@@ -52,9 +54,13 @@ internal static partial class DocxDocumentConverter
             _ = css.Append("vertical-align:").Append(alignment == "center" ? "middle" : alignment).Append(';');
         }
 
-        var style = css.Length == 0 ? null : css.ToString();
-        Attribute(output, ReaderStyle, style);
-        Attribute(output, TableCssSnapshotAttribute, style);
+        if (css.Length == 0)
+        {
+            return;
+        }
+
+        Attribute(output, ReaderStyle, css);
+        Attribute(output, TableCssSnapshotAttribute, css);
     }
 
     /// <summary>Reads a preferred table or cell width.</summary>
@@ -88,13 +94,14 @@ internal static partial class DocxDocumentConverter
             return;
         }
 
-        var padding = new string[TableSideCount];
-        for (var index = 0; index < TableCssSides.Length; index++)
+        var separator = "padding:";
+        foreach (var side in TableCssSides)
         {
-            padding[index] = $"{TwipPixels(Value(TableSide(margins, TableCssSides[index]), "w")) ?? ReaderDisabledValue}px";
+            _ = css.Append(separator).Append(TwipPixels(Value(TableSide(margins, side), "w")) ?? ReaderDisabledValue).Append("px");
+            separator = " ";
         }
 
-        _ = css.Append("padding:").AppendJoin(' ', padding).Append(';');
+        _ = css.Append(';');
     }
 
     /// <summary>Finds the margin or border of a side.</summary>
@@ -124,26 +131,30 @@ internal static partial class DocxDocumentConverter
         }
 
         var values = new string?[TableSideCount];
-        var widths = new string[TableSideCount];
         for (var index = 0; index < TableCssSides.Length; index++)
         {
-            var border = TableSide(borders, TableCssSides[index]);
-            values[index] = ReadTableBorder(border);
-            widths[index] = TableReaderBorderWidth(border);
+            values[index] = ReadTableBorder(TableSide(borders, TableCssSides[index]));
         }
 
-        if (!HasTableBorder(values))
+        if (!values.AsSpan().ContainsAnyExcept((string?)null))
         {
             return;
         }
 
-        if (values[0] is { } uniform && values[1] == uniform && values[2] == uniform && values[3] == uniform)
+        if (!values.AsSpan().ContainsAnyExcept(values[0]))
         {
-            _ = css.Append("border:").Append(uniform).Append(';');
+            _ = css.Append("border:").Append(values[0]).Append(';');
             return;
         }
 
-        _ = css.Append("border-width:").AppendJoin(' ', widths).Append(';');
+        var separator = "border-width:";
+        foreach (var side in TableCssSides)
+        {
+            _ = css.Append(separator).Append(TableReaderBorderWidth(TableSide(borders, side)));
+            separator = " ";
+        }
+
+        _ = css.Append(';');
         for (var index = 0; index < TableCssSides.Length; index++)
         {
             if (values[index] is { } value)
@@ -151,22 +162,6 @@ internal static partial class DocxDocumentConverter
                 _ = css.Append("border-").Append(TableCssSides[index]).Append(':').Append(value).Append(';');
             }
         }
-    }
-
-    /// <summary>Checks whether any outer side has a border.</summary>
-    /// <param name="values">The outer border values.</param>
-    /// <returns>Whether a border is present.</returns>
-    private static bool HasTableBorder(string?[] values)
-    {
-        foreach (var value in values)
-        {
-            if (value is not null)
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /// <summary>Reads one outer border as a CSS shorthand.</summary>

@@ -3,8 +3,10 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Avalonia.Data;
 using Avalonia.Data.Converters;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Converters;
@@ -19,8 +21,9 @@ public class EnumToBoolConverter : IValueConverter
     public static EnumToBoolConverter Instance { get; } = new();
 
     /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        value is not null && parameter is not null && value.Equals(parameter);
+        BooleanBoxes.Of(value is not null && parameter is not null && value.Equals(parameter));
 
     /// <inheritdoc/>
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => value is true && parameter is not null ? parameter : BindingOperations.DoNothing;

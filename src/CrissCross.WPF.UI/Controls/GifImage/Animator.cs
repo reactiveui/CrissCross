@@ -84,6 +84,12 @@ public sealed partial class Animator : DependencyObject, IAnimator
     /// <summary>The number of bytes between consecutive bitmap rows.</summary>
     private readonly int _stride;
 
+    /// <summary>One bitmap row, filled again for each row drawn so that playing a frame makes no array.</summary>
+    private readonly byte[] _lineBuffer;
+
+    /// <summary>One transparent bitmap row, which is never written to.</summary>
+    private readonly byte[] _clearBuffer;
+
     /// <summary>Tracks frame delays, the pause state, and when the repeat limit is reached.</summary>
     private readonly TimingManager _timingManager;
 
@@ -95,6 +101,9 @@ public sealed partial class Animator : DependencyObject, IAnimator
 
     /// <summary>The values that change while the instance is in use.</summary>
     private AnimatorState _state;
+
+    /// <summary>The palette indexes of the frame being drawn, when frames are not cached. It grows to the largest frame.</summary>
+    private byte[] _frameIndexBuffer = [];
 
     /// <summary>Prevents disposal from running more than once.</summary>
     private int _disposed;
@@ -129,8 +138,10 @@ public sealed partial class Animator : DependencyObject, IAnimator
         // The sizes come from the file, so they are checked before anything is allocated from them.
         var maxPixels = limits.MaximumAnimationPixels;
         GifLimits.EnsurePixels(desc!.Width, desc.Height, maxPixels);
-        foreach (var frame in metadata.Frames!)
+        var frames = metadata.Frames!;
+        for (var index = 0; index < frames.Count; index++)
         {
+            var frame = frames[index];
             GifLimits.EnsurePixels(frame.Descriptor!.Width, frame.Descriptor.Height, maxPixels);
         }
 
@@ -140,6 +151,8 @@ public sealed partial class Animator : DependencyObject, IAnimator
             BgraBytesPerPixel
             * (((desc.Width * BitmapStrideAlignmentBits) + BitmapStrideAlignmentMask) / BitmapStrideAlignmentBits));
         _previousBackBuffer = new byte[checked(desc.Height * _stride)];
+        _lineBuffer = new byte[_stride];
+        _clearBuffer = new byte[_stride];
         _indexStreamBuffer = CreateIndexStreamBuffer(metadata, _sourceStream);
         _timingManager = CreateTimingManager(metadata, repeatBehavior);
 

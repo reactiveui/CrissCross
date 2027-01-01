@@ -93,6 +93,13 @@ public sealed class TextSelection
     /// <exception cref="ArgumentOutOfRangeException">A position is negative or greater than the document length.</exception>
     internal void Select(int startOffset, int endOffset)
     {
+        // Every selection property that changes reaches here, mostly with positions the pointers already hold.
+        if (Start.Offset == startOffset && End.Offset == endOffset
+            && ReferenceEquals(Start.Document, _document) && ReferenceEquals(End.Document, _document))
+        {
+            return;
+        }
+
         Start = _document.GetTextPointer(startOffset);
         End = _document.GetTextPointer(endOffset);
     }

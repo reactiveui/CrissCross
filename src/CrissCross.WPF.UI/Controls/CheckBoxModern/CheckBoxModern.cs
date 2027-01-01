@@ -110,6 +110,14 @@ public partial class CheckBoxModern : Control, ICommandSource, IDisposable
     /// <summary>The red RGB channel used for the hover check background.</summary>
     private const byte HoverRedChannel = 190;
 
+    /// <summary>The fill of a disabled box. Frozen, so every box shares it.</summary>
+    private static readonly SolidColorBrush _disabledBackground =
+        CreateFrozenBrush(DisabledColorChannel, DisabledColorChannel, DisabledColorChannel);
+
+    /// <summary>The fill of a box under the pointer. Frozen, so every box shares it.</summary>
+    private static readonly SolidColorBrush _hoverBackground =
+        CreateFrozenBrush(HoverRedChannel, HoverGreenChannel, HoverBlueChannel);
+
     /// <summary>Owns the input, load and command subscriptions.</summary>
     private readonly CompositeDisposable _disposables = [];
 
@@ -167,6 +175,18 @@ public partial class CheckBoxModern : Control, ICommandSource, IDisposable
         _isChecked.Dispose();
         _disposables.Dispose();
         _state.CommandSubscription?.Dispose();
+    }
+
+    /// <summary>Creates a brush that cannot change.</summary>
+    /// <param name="red">The red channel.</param>
+    /// <param name="green">The green channel.</param>
+    /// <param name="blue">The blue channel.</param>
+    /// <returns>The brush.</returns>
+    private static SolidColorBrush CreateFrozenBrush(byte red, byte green, byte blue)
+    {
+        var brush = new SolidColorBrush(Color.FromRgb(red, green, blue));
+        brush.Freeze();
+        return brush;
     }
 
     /// <summary>Refreshes the displayed symbol when the checked state changes.</summary>
@@ -237,8 +257,7 @@ public partial class CheckBoxModern : Control, ICommandSource, IDisposable
         }
         else
         {
-            CheckBackground = new SolidColorBrush(
-                Color.FromRgb(DisabledColorChannel, DisabledColorChannel, DisabledColorChannel));
+            CheckBackground = _disabledBackground;
             await StarTimer();
         }
     }

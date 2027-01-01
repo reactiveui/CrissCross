@@ -4,6 +4,7 @@
 
 #if !PLOT_MAUI
 using CrissCross.Plot;
+using CrissCross.Plot.Plottables;
 
 #if PLOT_AVALONIA && REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.Plot;
@@ -22,11 +23,8 @@ namespace CrissCross.WPF.Plot;
 /// <summary>Draws the points from arrays, which are replaced for each set of points.</summary>
 public partial class ScatterUI
 {
-    /// <summary>A reusable buffer for the X values.</summary>
-    private double[]? _horizontalBuffer;
-
-    /// <summary>A reusable buffer for the Y values.</summary>
-    private double[]? _verticalBuffer;
+    /// <summary>The reusable buffers for the X and Y values, which are always the same length.</summary>
+    private PointBuffers _buffers;
 
     /// <summary>Creates a scatter plot with the specified color.</summary>
     /// <param name="color">A string representing the color of the scatter plot, specified in hexadecimal format (e.g.,
@@ -55,48 +53,21 @@ public partial class ScatterUI
 
         var count = x.Count;
         ArgumentOutOfRangeExceptionHelper.ThrowIfLessThan(y.Count, count, nameof(y));
-        if (PlotLine is { } previous)
+
+        // A series that shows as many points as before writes them over the ones it replaces.
+        if (_buffers.Horizontal is not { } horizontal || _buffers.Vertical is not { } vertical || horizontal.Length != count)
         {
-            Axes = previous.Axes;
-            Plot.Plot.Remove(previous);
+            horizontal = new double[count];
+            vertical = new double[count];
         }
 
-        // Reuse or grow buffers to avoid allocations
-        if (_horizontalBuffer is null || _horizontalBuffer.Length < count)
-        {
-            _horizontalBuffer = new double[count];
-            _verticalBuffer = new double[count];
-        }
-
-        // Copy data to buffers
         for (var i = 0; i < count; i++)
         {
-            _horizontalBuffer[i] = x[i];
-            _verticalBuffer![i] = y[i];
+            horizontal[i] = x[i];
+            vertical[i] = y[i];
         }
 
-        // Create correctly sized arrays for scatter plot
-        double[] xs;
-        double[] ys;
-        if (count == _horizontalBuffer.Length)
-        {
-            xs = _horizontalBuffer;
-            ys = _verticalBuffer!;
-        }
-        else
-        {
-            xs = new double[count];
-            ys = new double[count];
-            Array.Copy(_horizontalBuffer, xs, count);
-            Array.Copy(_verticalBuffer!, ys, count);
-        }
-
-        PlotLine = Plot.Plot.Add.Scatter(xs, ys);
-        PlotLine.LineStyle.Width = 1F;
-        PlotLine.LineStyle.IsVisible = false;
-        PlotLine.MarkerSize = 1F;
-        PlotLine!.Axes = Axes;
-        ChartSettings.ApplyAppearance(PlotLine);
+        ReplaceLine(horizontal, vertical);
     }
 
     /// <summary>Draws a set of points, unless the series is paused.</summary>
@@ -110,18 +81,22 @@ public partial class ScatterUI
         }
 
         InsertData(x, y);
+        ScaleTo(x, y);
+        Plot.Refresh();
+    }
 
-        // UPDATE X AXIS
-        if (x.Count > 0 && (ManualScale || AutoScale))
+    /// <summary>Draws a set of points without copying them, unless the series is paused.</summary>
+    /// <param name="x">The X values. The caller changes them only to show them again.</param>
+    /// <param name="y">The Y values, as many as the X values. The caller changes them only to show them again.</param>
+    internal void ShowOwned(double[] x, double[] y)
+    {
+        if (ChartSettings.IsPaused)
         {
-            // Calculate min/max without LINQ allocations
-            var (xMin, xMax) = SeriesSamples.MinMax(x);
-            var (yMin, yMax) = SeriesSamples.MinMax(y);
-
-            Plot.Plot.Axes.SetLimitsX(xMin - 1, xMax + 1, Plot.Plot.Axes.Bottom);
-            Plot.Plot.Axes.SetLimitsY(yMin - 1, yMax + 1, Plot.Plot.Axes.Left);
+            return;
         }
 
+        ReplaceLine(x, y);
+        ScaleTo(x, y);
         Plot.Refresh();
     }
 
@@ -136,13 +111,73 @@ public partial class ScatterUI
             {
                 // Disposing the settings also disposes their checked command.
                 item.ChartSettings.Dispose();
-                item._horizontalBuffer = null;
-                item._verticalBuffer = null;
+                item._buffers = default;
             });
         RxObjectOperations.Dispose(in _state, disposing);
     }
 
+    /// <summary>Draws points in place of the ones that are drawn, on the same axes. A line that already reads these arrays stays.</summary>
+    /// <param name="x">The X values. The plot reads this array each time it draws.</param>
+    /// <param name="y">The Y values, as many as the X values.</param>
+    private void ReplaceLine(double[] x, double[] y)
+    {
+        if (PlotLine is { } previous)
+        {
+            Axes = previous.Axes;
+        }
+
+        if (!IsDrawnFrom(x, y))
+        {
+            if (PlotLine is not null)
+            {
+                Plot.Plot.Remove(PlotLine);
+            }
+
+            PlotLine = Plot.Plot.Add.Scatter(x, y);
+            _buffers = new(x, y, PlotLine);
+        }
+
+        PlotLine!.LineStyle.Width = 1F;
+        PlotLine.LineStyle.IsVisible = false;
+        PlotLine.MarkerSize = 1F;
+        PlotLine.Axes = Axes;
+        ChartSettings.ApplyAppearance(PlotLine);
+    }
+
+    /// <summary>Tells whether the line on the plot reads two arrays.</summary>
+    /// <param name="x">The X values.</param>
+    /// <param name="y">The Y values.</param>
+    /// <returns><see langword="true"/> when the line shows what the arrays hold the next time it is drawn.</returns>
+    private bool IsDrawnFrom(double[] x, double[] y) =>
+        _buffers.Line is { } line
+        && ReferenceEquals(line, PlotLine)
+        && ReferenceEquals(x, _buffers.Horizontal)
+        && ReferenceEquals(y, _buffers.Vertical)
+        && Plot.Plot.PlottableList.Contains(line);
+
+    /// <summary>Fits the axes to points when the series sets their limits.</summary>
+    /// <param name="x">The X values.</param>
+    /// <param name="y">The Y values.</param>
+    private void ScaleTo(IList<double> x, IList<double> y)
+    {
+        if (x.Count == 0 || !(ManualScale || AutoScale))
+        {
+            return;
+        }
+
+        var (xMin, xMax) = SeriesSamples.MinMax(x);
+        var (yMin, yMax) = SeriesSamples.MinMax(y);
+        Plot.Plot.Axes.SetLimitsX(xMin - 1, xMax + 1, Plot.Plot.Axes.Bottom);
+        Plot.Plot.Axes.SetLimitsY(yMin - 1, yMax + 1, Plot.Plot.Axes.Left);
+    }
+
     /// <summary>Makes the series take its color, width and visibility from the chart settings.</summary>
     private partial void FollowSettings() => ChartSettings.FollowAppearance(Plot, () => PlotLine);
+
+    /// <summary>The reusable buffers of the points.</summary>
+    /// <param name="Horizontal">The buffer for the X values, or <see langword="null"/> before the first points.</param>
+    /// <param name="Vertical">The buffer for the Y values, as long as <paramref name="Horizontal"/>.</param>
+    /// <param name="Line">The line that reads the buffers.</param>
+    private readonly record struct PointBuffers(double[]? Horizontal, double[]? Vertical, Scatter? Line);
 }
 #endif

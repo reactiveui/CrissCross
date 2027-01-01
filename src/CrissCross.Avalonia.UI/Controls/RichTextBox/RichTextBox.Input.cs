@@ -3,7 +3,6 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
-using System.Threading;
 using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls;
@@ -88,13 +87,13 @@ public partial class RichTextBox
     /// <param name="e">The event data.</param>
     private void OnTextBoxTextChanged(object? sender, TextChangedEventArgs e)
     {
-        if (Volatile.Read(ref _isUpdating) != 0)
+        if (_state.IsUpdating)
         {
             return;
         }
 
         // Only the current text box is listened to.
-        var newText = _editingTextBox!.Text ?? string.Empty;
+        var newText = _state.EditingTextBox!.Text ?? string.Empty;
         try
         {
             ApplyTypedText(newText);
@@ -121,7 +120,7 @@ public partial class RichTextBox
             return;
         }
 
-        Volatile.Write(ref _isUpdating, 1);
+        _state = _state with { IsUpdating = true };
         try
         {
             Text = Document.Text;
@@ -129,7 +128,7 @@ public partial class RichTextBox
         }
         finally
         {
-            Volatile.Write(ref _isUpdating, 0);
+            _state = _state with { IsUpdating = false };
         }
 
         CommitHistory(before);
@@ -140,28 +139,28 @@ public partial class RichTextBox
     /// <param name="e">The property change data.</param>
     private void OnTextBoxPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
     {
-        if (IsPageLayoutEnabled || _isCopyingSelection || Volatile.Read(ref _isUpdating) != 0)
+        if (IsPageLayoutEnabled || _state.IsCopyingSelection || _state.IsUpdating)
         {
             return;
         }
 
         if ((e.Property == global::Avalonia.Controls.TextBox.SelectionStartProperty
                 || e.Property == global::Avalonia.Controls.TextBox.SelectionEndProperty)
-            && _editingTextBox is not null)
+            && _state.EditingTextBox is not null)
         {
             var max = Document.Length;
             SetSelectionIndexes(
-                Math.Clamp(_editingTextBox.SelectionStart, 0, max),
-                Math.Clamp(_editingTextBox.SelectionEnd, 0, max),
-                Math.Clamp(_editingTextBox.CaretIndex, 0, max));
+                Math.Clamp(_state.EditingTextBox.SelectionStart, 0, max),
+                Math.Clamp(_state.EditingTextBox.SelectionEnd, 0, max),
+                Math.Clamp(_state.EditingTextBox.CaretIndex, 0, max));
             SynchronizeSelectionFromIndexes(raiseEvent: true);
             UpdateContextMenuState();
         }
         else if (e.Property == global::Avalonia.Controls.TextBox.CaretIndexProperty
-            && _editingTextBox is not null)
+            && _state.EditingTextBox is not null)
         {
             // The text box reports its selection itself, so its caret moves here without collapsing it.
-            SetSelectionIndexes(SelectionStart, SelectionEnd, Math.Clamp(_editingTextBox.CaretIndex, 0, Document.Length));
+            SetSelectionIndexes(SelectionStart, SelectionEnd, Math.Clamp(_state.EditingTextBox.CaretIndex, 0, Document.Length));
         }
     }
 
@@ -204,7 +203,6 @@ public partial class RichTextBox
         var before = CaptureHistory();
         Document.ClearFormatting(Math.Min(SelectionStart, SelectionEnd), Math.Abs(SelectionEnd - SelectionStart));
         SyncTextFromDocument();
-        UpdateFormattedPresenter();
         CommitHistory(before);
     }
 
@@ -218,18 +216,18 @@ public partial class RichTextBox
         if (resetUndo)
         {
             _typingStyles.Clear();
-            _typingStylePosition = -1;
+            _state = _state with { TypingStylePosition = -1 };
         }
 
-        Volatile.Write(ref _isUpdating, 1);
+        _state = _state with { IsUpdating = true };
         Text = html;
-        if (_editingTextBox is not null)
+        if (_state.EditingTextBox is not null)
         {
-            _editingTextBox.Text = Document.PlainText;
-            _editingTextBox.CaretIndex = Document.Length;
+            _state.EditingTextBox.Text = Document.PlainText;
+            _state.EditingTextBox.CaretIndex = Document.Length;
         }
 
-        Volatile.Write(ref _isUpdating, 0);
+        _state = _state with { IsUpdating = false };
         ClampSelectionToDocument();
         UpdateFormattedPresenter();
         if (resetUndo)
@@ -279,22 +277,22 @@ public partial class RichTextBox
     /// <param name="update">The update action.</param>
     private void UpdateEditingTextBox(Action<global::Avalonia.Controls.TextBox> update)
     {
-        if (_editingTextBox is null)
+        if (_state.EditingTextBox is null)
         {
             return;
         }
 
-        update(_editingTextBox);
+        update(_state.EditingTextBox);
     }
 
     /// <summary>Handles text property updates.</summary>
     private void OnTextPropertyChanged()
     {
-        Volatile.Write(ref _isUpdating, 1);
+        _state = _state with { IsUpdating = true };
         try
         {
             Document.SetText(Text);
-            _editingTextBox?.Text = Document.PlainText;
+            _state.EditingTextBox?.Text = Document.PlainText;
             UpdateFormattedPresenter();
         }
         catch (Exception exception) when (IsRefusal(exception))
@@ -305,7 +303,7 @@ public partial class RichTextBox
         }
         finally
         {
-            Volatile.Write(ref _isUpdating, 0);
+            _state = _state with { IsUpdating = false };
         }
 
         ClampSelectionToDocument();
@@ -315,27 +313,27 @@ public partial class RichTextBox
     /// <summary>Shows the document again in the editing text box, after an edit was refused.</summary>
     private void RestoreEditingText()
     {
-        Volatile.Write(ref _isUpdating, 1);
-        _editingTextBox!.Text = Document.PlainText;
-        Volatile.Write(ref _isUpdating, 0);
+        _state = _state with { IsUpdating = true };
+        _state.EditingTextBox!.Text = Document.PlainText;
+        _state = _state with { IsUpdating = false };
     }
 
     /// <summary>Handles text wrapping property updates.</summary>
     private void OnTextWrappingPropertyChanged()
     {
         UpdateEditingTextBox(textBox => textBox.TextWrapping = TextWrapping);
-        if (_formattedPresenter is null)
+        if (_state.FormattedPresenter is null)
         {
             return;
         }
 
-        _formattedPresenter.TextWrapping = TextWrapping;
+        _state.FormattedPresenter.TextWrapping = TextWrapping;
     }
 
     /// <summary>Handles selection index property updates.</summary>
     private void OnSelectionIndexPropertyChanged()
     {
-        if (_isCopyingSelection)
+        if (_state.IsCopyingSelection)
         {
             return;
         }
@@ -348,7 +346,7 @@ public partial class RichTextBox
     /// <summary>Handles caret index property updates.</summary>
     private void OnCaretIndexPropertyChanged()
     {
-        if (_isCopyingSelection)
+        if (_state.IsCopyingSelection)
         {
             return;
         }
@@ -379,12 +377,12 @@ public partial class RichTextBox
     /// <summary>Handles document enabled property updates.</summary>
     private void OnDocumentEnabledPropertyChanged()
     {
-        if (_formattedPresenter is null)
+        if (_state.FormattedPresenter is null)
         {
             return;
         }
 
-        _formattedPresenter.IsHitTestVisible = IsDocumentEnabled;
+        _state.FormattedPresenter.IsHitTestVisible = IsDocumentEnabled;
     }
 
     /// <summary>Handles drag and drop enabled property updates.</summary>
@@ -406,8 +404,8 @@ public partial class RichTextBox
     private void SetAllowDropOnSurfaces(bool allowDrop)
     {
         DragDrop.SetAllowDrop(this, allowDrop);
-        RichTextHelpers.SetAllowDrop(_editingTextBox, allowDrop);
-        RichTextHelpers.SetAllowDrop(_formattedPresenter, allowDrop);
+        RichTextHelpers.SetAllowDrop(_state.EditingTextBox, allowDrop);
+        RichTextHelpers.SetAllowDrop(_state.FormattedPresenter, allowDrop);
     }
 
     /// <summary>Gets the clipboard adapter to use.</summary>

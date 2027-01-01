@@ -54,7 +54,7 @@ public sealed partial class ReactiveTreeViewPropertyTests
     /// <summary>Each row is in a container unless it already is one.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
-    public async Task ContainerOverrides_WrapOnlyWhatIsNotAContainer()
+    public async Task GetContainerForItemOverrideAndIsItemItsOwnContainerOverride_WrapOnlyWhatIsNotAContainer()
     {
         await Assert.That(Holds()).IsTrue();
 

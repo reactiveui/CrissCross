@@ -71,7 +71,7 @@ public class RatingControl : HorizontalStackLayout
     public new bool IsReadOnly
     {
         get => (bool)GetValue(IsReadOnlyProperty);
-        set => SetValue(IsReadOnlyProperty, value);
+        set => SetValue(IsReadOnlyProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Applies a user-selected rating and forwards it through <see cref="ValueChangedCommand"/>.</summary>

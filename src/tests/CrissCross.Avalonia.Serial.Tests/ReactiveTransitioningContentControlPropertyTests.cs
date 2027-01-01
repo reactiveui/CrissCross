@@ -42,12 +42,144 @@ public sealed class ReactiveTransitioningContentControlPropertyTests
     /// <summary>The most steps in one history.</summary>
     private const int MostSteps = 12;
 
+    /// <summary>The step that changes a property other than the content.</summary>
+    private const int Other = -5;
+
+    /// <summary>The number of runs of a property that shows a window on each run.</summary>
+    private const int FewerRuns = 30;
+
+    /// <summary>Any content: nothing, a piece of text, or one of the controls.</summary>
+    private static readonly Gen<int> Contents = Gen.OneOf(Gen.Const(Clear), Gen.Const(Text), Gen.Int[0, ControlCount - 1]);
+
     /// <summary>Checks that after any mix of content changes and moves, only the newest content shows.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
     public async Task Content_IsTheOnlyThingShown() =>
         await Assert.That(static () => Gen.Int[Text, ControlCount - 1].Array[0, MostSteps].Sample(ShowsTheNewestContent, threads: 1))
             .ThrowsNothing();
+
+    /// <summary>Checks content given before the control has a template is the one thing shown once the template is applied.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task OnApplyTemplate_ShowsTheContentGivenBeforeTheTemplate() =>
+        await Assert.That(static () => Contents.Sample(
+            static content =>
+            {
+                var pages = CreatePages();
+                using var control = new ReactiveTransitioningContentControl();
+                SetContent(content, control, pages);
+                var window = new Window { Content = control };
+                window.Show();
+                try
+                {
+                    return Settles(control, window, pages);
+                }
+                finally
+                {
+                    window.Close();
+                }
+            },
+            iter: FewerRuns,
+            threads: 1)).ThrowsNothing();
+
+    /// <summary>Checks content given while the control is out of its window is the one thing shown once it is put back.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task OnAttachedToVisualTree_ShowsTheContentGivenWhileDetached() =>
+        await Assert.That(static () => Gen.Select(Contents, Contents, Drawn.Of).Sample(
+            static (first, second) =>
+            {
+                var pages = CreatePages();
+                using var control = new ReactiveTransitioningContentControl();
+                SetContent(first, control, pages);
+                var window = new Window { Content = control };
+                window.Show();
+                try
+                {
+                    var wasShown = Settles(control, window, pages);
+                    window.Content = null;
+                    Dispatcher.UIThread.RunJobs();
+                    SetContent(second, control, pages);
+                    window.Content = control;
+                    return wasShown && Settles(control, window, pages);
+                }
+                finally
+                {
+                    window.Close();
+                }
+            },
+            iter: FewerRuns,
+            threads: 1)).ThrowsNothing();
+
+    /// <summary>Checks taking the control out of its window part way through a transition leaves nothing on screen, and putting it back shows the newest content.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task OnDetachedFromVisualTree_StopsATransitionPartWayThrough() =>
+        await Assert.That(static () => Gen.Select(Contents, Contents, Drawn.Of).Sample(
+            static (first, second) =>
+            {
+                var pages = CreatePages();
+                using var control = new ReactiveTransitioningContentControl();
+                SetContent(first, control, pages);
+                var window = new Window { Content = control };
+                window.Show();
+                try
+                {
+                    var wasShown = Settles(control, window, pages);
+                    SetContent(second, control, pages);
+                    window.Content = null;
+                    Dispatcher.UIThread.RunJobs();
+                    var isOffScreen = Array.TrueForAll(pages, static page => TopLevel.GetTopLevel(page) is null);
+                    window.Content = control;
+                    return wasShown && isOffScreen && Settles(control, window, pages);
+                }
+                finally
+                {
+                    window.Close();
+                }
+            },
+            iter: FewerRuns,
+            threads: 1)).ThrowsNothing();
+
+    /// <summary>Checks each new content is the one thing shown, and a change to any other property leaves it showing.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task OnPropertyChanged_ShowsNewContentAndIgnoresOtherProperties() =>
+        await Assert.That(static () => Gen.OneOf(Contents, Gen.Const(Other)).Array[0, MostSteps].Sample(
+            static steps =>
+            {
+                var pages = CreatePages();
+                using var control = new ReactiveTransitioningContentControl();
+                var window = new Window { Content = control };
+                window.Show();
+                try
+                {
+                    foreach (var step in steps)
+                    {
+                        if (step == Other)
+                        {
+                            control.Tag = new();
+                        }
+                        else
+                        {
+                            SetContent(step, control, pages);
+                        }
+
+                        if (!Settles(control, window, pages))
+                        {
+                            return false;
+                        }
+                    }
+
+                    return true;
+                }
+                finally
+                {
+                    window.Close();
+                }
+            },
+            iter: FewerRuns,
+            threads: 1)).ThrowsNothing();
 
     /// <summary>Checks each step of a transition is more visible than the one before, up to fully visible.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
@@ -87,7 +219,7 @@ public sealed class ReactiveTransitioningContentControlPropertyTests
     /// <summary>Checks only presenters with the two names of the template are taken.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
-    public async Task Presenters_AreTakenByName() =>
+    public async Task RegisterContentPresenter_TakesPresentersByName() =>
         await Assert.That(static () => NavigationTestDoubles.PresenterNames.Sample(
             static name =>
             {
@@ -124,7 +256,7 @@ public sealed class ReactiveTransitioningContentControlPropertyTests
     /// <returns>Whether only the newest content showed after every step.</returns>
     private static bool ShowsTheNewestContent(int[] steps)
     {
-        TextBlock[] pages = [new() { Text = "0" }, new() { Text = "1" }, new() { Text = "2" }];
+        var pages = CreatePages();
         using var control = new ReactiveTransitioningContentControl();
         var window = new Window { Content = control };
         window.Show();
@@ -149,6 +281,10 @@ public sealed class ReactiveTransitioningContentControlPropertyTests
         }
     }
 
+    /// <summary>Creates the controls that can be shown.</summary>
+    /// <returns>The controls.</returns>
+    private static TextBlock[] CreatePages() => [new() { Text = "0" }, new() { Text = "1" }, new() { Text = "2" }];
+
     /// <summary>Does one step.</summary>
     /// <param name="step">The step, or the index of the control to show.</param>
     /// <param name="window">The window holding the control.</param>
@@ -162,12 +298,31 @@ public sealed class ReactiveTransitioningContentControlPropertyTests
             return;
         }
 
-        control.Content = step switch
+        SetContent(step, control, pages);
+    }
+
+    /// <summary>Gives the control its content.</summary>
+    /// <param name="content">Nothing, a piece of text, or the index of the control to show.</param>
+    /// <param name="control">The control.</param>
+    /// <param name="pages">The controls that can be shown.</param>
+    private static void SetContent(int content, ReactiveTransitioningContentControl control, TextBlock[] pages) =>
+        control.Content = content switch
         {
             Clear => null,
             Text => "text",
-            _ => pages[step],
+            _ => pages[content],
         };
+
+    /// <summary>Lets the window catch up, then gets whether the control shows its content and nothing else.</summary>
+    /// <param name="control">The control.</param>
+    /// <param name="window">The window holding the control.</param>
+    /// <param name="pages">The controls that can be shown.</param>
+    /// <returns>Whether the screen matches the content.</returns>
+    private static bool Settles(ReactiveTransitioningContentControl control, Window window, TextBlock[] pages)
+    {
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        return IsShowing(control, window, pages);
     }
 
     /// <summary>Gets whether the control shows its content and nothing else.</summary>

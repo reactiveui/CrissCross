@@ -6,6 +6,7 @@ using System.Collections;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 
 #if CRISSCROSS_WINUI && REACTIVELIST_REACTIVE
 using CrissCross.Reactive.WinUI.UI.Animations;
@@ -36,7 +37,7 @@ public partial class NavigationView
     public bool EnableDebugMessages
     {
         get => (bool)GetValue(EnableDebugMessagesProperty);
-        set => SetValue(EnableDebugMessagesProperty, value);
+        set => SetValue(EnableDebugMessagesProperty, BooleanBoxes.Of(value));
     }
 
     /// <inheritdoc/>
@@ -57,7 +58,7 @@ public partial class NavigationView
     public bool AlwaysShowHeader
     {
         get => (bool)GetValue(AlwaysShowHeaderProperty);
-        set => SetValue(AlwaysShowHeaderProperty, value);
+        set => SetValue(AlwaysShowHeaderProperty, BooleanBoxes.Of(value));
     }
 
     /// <inheritdoc/>
@@ -107,7 +108,7 @@ public partial class NavigationView
     public bool IsBackEnabled
     {
         get => (bool)GetValue(IsBackEnabledProperty);
-        protected set => SetValue(IsBackEnabledProperty, value);
+        protected set => SetValue(IsBackEnabledProperty, BooleanBoxes.Of(value));
     }
 
     /// <inheritdoc/>
@@ -129,21 +130,21 @@ public partial class NavigationView
     public bool IsPaneToggleVisible
     {
         get => (bool)GetValue(IsPaneToggleVisibleProperty);
-        set => SetValue(IsPaneToggleVisibleProperty, value);
+        set => SetValue(IsPaneToggleVisibleProperty, BooleanBoxes.Of(value));
     }
 
     /// <inheritdoc/>
     public bool IsPaneOpen
     {
         get => (bool)GetValue(IsPaneOpenProperty);
-        set => SetValue(IsPaneOpenProperty, value);
+        set => SetValue(IsPaneOpenProperty, BooleanBoxes.Of(value));
     }
 
     /// <inheritdoc/>
     public bool IsPaneVisible
     {
         get => (bool)GetValue(IsPaneVisibleProperty);
-        set => SetValue(IsPaneVisibleProperty, value);
+        set => SetValue(IsPaneVisibleProperty, BooleanBoxes.Of(value));
     }
 
     /// <inheritdoc/>

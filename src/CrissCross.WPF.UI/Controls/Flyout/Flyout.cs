@@ -4,6 +4,7 @@
 
 using System.Runtime.CompilerServices;
 using System.Windows.Controls.Primitives;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
@@ -68,7 +69,7 @@ public class Flyout : System.Windows.Controls.ContentControl
     public bool IsOpen
     {
         get => (bool)GetValue(IsOpenProperty);
-        set => SetValue(IsOpenProperty, value);
+        set => SetValue(IsOpenProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets where the popup opens. The default is above its placement target.</summary>
@@ -112,7 +113,7 @@ public class Flyout : System.Windows.Controls.ContentControl
             return;
         }
 
-        SetCurrentValue(IsOpenProperty, true);
+        SetCurrentValue(IsOpenProperty, BooleanBoxes.Of(true));
     }
 
     /// <summary>Closes the flyout without replacing a binding on its open state.</summary>
@@ -123,7 +124,7 @@ public class Flyout : System.Windows.Controls.ContentControl
             return;
         }
 
-        SetCurrentValue(IsOpenProperty, false);
+        SetCurrentValue(IsOpenProperty, BooleanBoxes.Of(false));
     }
 
     /// <summary>Raises the flyout's routed open event.</summary>

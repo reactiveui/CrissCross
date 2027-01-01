@@ -219,14 +219,12 @@ public partial class TitleBar : Control, IThemeControl
     /// <returns>The native hit-test code, or zero when the message has no hit-test result.</returns>
     internal static IntPtr HandleWindowMessage(TitleBarButton?[] buttons, in TitleBarFrameParts parts, int msg, IntPtr longParameter, ref bool handled)
     {
-        var message = (User32.WindowMessage)msg;
-
-        if (
-            message
-            is not (User32.WindowMessage.NCHITTEST or User32.WindowMessage.NCMOUSELEAVE or User32.WindowMessage.NCLBUTTONDOWN or User32.WindowMessage.NCLBUTTONUP))
+        if (!IsFrameMessage(msg))
         {
             return IntPtr.Zero;
         }
+
+        var message = (User32.WindowMessage)msg;
 
         if (TryHandleButtonHook(buttons, message, longParameter, out var handledButtonResult))
         {
@@ -242,6 +240,15 @@ public partial class TitleBar : Control, IThemeControl
         handled = true;
         return (IntPtr)hit;
     }
+
+    /// <summary>Gets whether a window message is one that the title bar answers.</summary>
+    /// <param name="msg">The native window message identifier.</param>
+    /// <returns><see langword="true"/> for the non-client hit test, mouse leave and left button messages.</returns>
+    internal static bool IsFrameMessage(int msg) => (User32.WindowMessage)msg
+        is User32.WindowMessage.NCHITTEST
+        or User32.WindowMessage.NCMOUSELEAVE
+        or User32.WindowMessage.NCLBUTTONDOWN
+        or User32.WindowMessage.NCLBUTTONUP;
 
     /// <summary>Gets where to open the system menu, in device-independent units.</summary>
     /// <param name="screen">The pointer position in screen pixels.</param>
@@ -534,8 +541,12 @@ public partial class TitleBar : Control, IThemeControl
         window.StateChanged += OnParentWindowStateChanged;
         var handle = new WindowInteropHelper(window).Handle;
         var windowSource = HwndSource.FromHwnd(handle)!;
+
+        // The hook sees every message of the window, so the parts are only read for the messages the frame answers.
         HwndSourceHook hook = (IntPtr _, int msg, IntPtr _, IntPtr longParameter, ref bool handled) =>
-            HandleWindowMessage(_buttons, new(this, _state.Icon, CloseWindowByDoubleClickOnIcon, Header, TitleContent), msg, longParameter, ref handled);
+            IsFrameMessage(msg)
+                ? HandleWindowMessage(_buttons, new(this, _state.Icon, CloseWindowByDoubleClickOnIcon, Header, TitleContent), msg, longParameter, ref handled)
+                : IntPtr.Zero;
         _state = _state with { WindowSource = windowSource, WindowHook = hook };
         windowSource.AddHook(hook);
         _state = _state with { ListenedWindow = window };

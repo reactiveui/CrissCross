@@ -70,7 +70,8 @@ public readonly struct Coordinates3d(double x, double y, double z) : IEquatable<
     /// <summary>Determines whether this coordinate equals another coordinate.</summary>
     /// <param name="other">The coordinate to compare.</param>
     /// <returns><see langword="true"/> when all coordinates are equal.</returns>
-    public bool Equals(Coordinates3d other) => Equals(X, other.X) && Equals(Y, other.Y) && Equals(Z, other.Z);
+    public bool Equals(Coordinates3d other) =>
+        ExactComparison.AreSameValue(X, other.X) && ExactComparison.AreSameValue(Y, other.Y) && ExactComparison.AreSameValue(Z, other.Z);
 
     /// <summary>Determines whether this coordinate equals the specified object.</summary>
     /// <param name="obj">The object to compare.</param>

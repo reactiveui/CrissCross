@@ -63,7 +63,7 @@ public sealed partial class NavigationFormPropertyTests
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public async Task Load_RegistersTheFrameAndTracksHistory() => await Assert.That(static () =>
+    public async Task OnLoad_RegistersTheFrameAndTracksHistory() => await Assert.That(static () =>
         Gen.Select(Gen.Int[0, 2], Gen.Int[1, 5], Drawn.Of).Sample(
             static (naming, pages) =>
             {
@@ -119,7 +119,7 @@ public sealed partial class NavigationFormPropertyTests
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public async Task Load_RegistersOnlyOutsideDesignMode() => await Assert.That(static () =>
+    public async Task OnLoad_RegistersOnlyOutsideDesignMode() => await Assert.That(static () =>
         Gen.Select(Gen.Bool, Gen.Bool, Drawn.Of).Sample(
             static (design, rename) =>
             {

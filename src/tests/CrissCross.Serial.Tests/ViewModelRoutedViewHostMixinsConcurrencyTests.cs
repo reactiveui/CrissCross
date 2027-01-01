@@ -23,7 +23,7 @@ public partial class ViewModelRoutedViewHostMixinsTests
     [Test]
     public async Task Hosts_CanBeUsedByManyThreads()
     {
-        var before = ViewModelRoutedViewHostMixins.GetNavigationHosts().Length;
+        var before = ViewModelRoutedViewHostMixins.GetNavigationHosts(null).Length;
         var missing = 0;
         _ = Parallel.For(0, NavigationThreads, new ParallelOptions { MaxDegreeOfParallelism = NavigationThreads }, unused =>
         {
@@ -35,7 +35,7 @@ public partial class ViewModelRoutedViewHostMixinsTests
                 owner.SetMainNavigationHost(host);
                 var isFound = ViewModelRoutedViewHostMixins.TryGetNavigationHost(name, out var found) && ReferenceEquals(found, host);
                 var hasRequests = ViewModelRoutedViewHostMixins.TryGetResultNavigating(name, out _);
-                var isListed = Array.IndexOf(ViewModelRoutedViewHostMixins.GetNavigationHosts(), host) >= 0;
+                var isListed = Array.IndexOf(ViewModelRoutedViewHostMixins.GetNavigationHosts(null), host) >= 0;
                 ViewModelRoutedViewHostMixins.UnregisterNavigationHost(host);
                 if (!isFound || !hasRequests || !isListed || ViewModelRoutedViewHostMixins.TryGetNavigationHost(name, out _))
                 {
@@ -45,7 +45,7 @@ public partial class ViewModelRoutedViewHostMixinsTests
         });
 
         await Assert.That(missing).IsEqualTo(0);
-        await Assert.That(ViewModelRoutedViewHostMixins.GetNavigationHosts().Length).IsEqualTo(before);
+        await Assert.That(ViewModelRoutedViewHostMixins.GetNavigationHosts(null).Length).IsEqualTo(before);
     }
 
     /// <summary>Checks a view that waits for another thread while it is cleaned up does not block that thread from navigating.</summary>
@@ -108,7 +108,7 @@ public partial class ViewModelRoutedViewHostMixinsTests
         using ManualResetEventSlim finished = new();
         Thread other = new(() =>
         {
-            _ = ViewModelRoutedViewHostMixins.GetNavigationHosts();
+            _ = ViewModelRoutedViewHostMixins.GetNavigationHosts(null);
             finished.Set();
         })
         { IsBackground = true };

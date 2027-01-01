@@ -23,4 +23,11 @@ internal readonly record struct ColorPickerState(
     global::Avalonia.Controls.Slider? AlphaSlider,
     global::Avalonia.Controls.Border? ColorPreview,
     global::Avalonia.Controls.TextBox? HexTextBox,
-    bool IsUpdating);
+    bool IsUpdating)
+{
+    /// <summary>Gets the hex text last made, kept because a drag often rounds to the same color.</summary>
+    public ColorHexText Hex { get; init; }
+
+    /// <summary>Gets the brush last given to the preview.</summary>
+    public global::Avalonia.Media.SolidColorBrush? PreviewBrush { get; init; }
+}

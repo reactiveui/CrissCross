@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using CsCheck;
+using SkiaSharp;
 using PlotModel = CrissCross.Plot.Plot;
 
 namespace CrissCross.WPF.Plot.Tests;
@@ -126,6 +127,82 @@ public sealed class WpfPlotGLPropertyTests
             });
 
         await Assert.That(done).IsTrue();
+    }
+
+    /// <summary>Checks each key pressed and released on the control reaches the chart, in the order given.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task OnKeyDownAndOnKeyUp_ReportEachKeyToTheChartInOrder()
+    {
+        var done = await ChartGen.Holds(
+            Gen.Bool.Array[1, ChartGen.Longest],
+            static presses =>
+            {
+                // Showing the default template would create an OpenGL element, which no test can have.
+                var control = new WpfPlotGL { Template = new(typeof(WpfPlotGL)) };
+                Window window = new() { Content = control };
+                window.Show();
+                WpfPlotInputPropertyTests.Recorder recorder = new();
+                control.UserInputProcessor.ClearResponses();
+                control.UserInputProcessor.AddResponse(recorder);
+                var source = PresentationSource.FromVisual(window)!;
+                var isInOrder = true;
+                foreach (var isPress in presses)
+                {
+                    var before = recorder.Actions.Count;
+                    control.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.A) { RoutedEvent = isPress ? Keyboard.KeyDownEvent : Keyboard.KeyUpEvent });
+                    var action = isPress ? typeof(CrissCross.Plot.Interactivity.UserActions.KeyDown) : typeof(CrissCross.Plot.Interactivity.UserActions.KeyUp);
+                    isInOrder = isInOrder && recorder.Actions.Count == before + 1 && recorder.Actions[^1] == action;
+                }
+
+                window.Close();
+                return isInOrder;
+            });
+
+        await Assert.That(done).IsTrue();
+    }
+
+    /// <summary>Checks the drawing element is refused, however many templates were applied, while none of them holds an OpenGL element.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task PlotFrameworkElement_IsRefusedWhileNoTemplateHoldsAnOpenGlElement()
+    {
+        var done = await ChartGen.Holds(
+            Gen.Int[0, ChartGen.Longest],
+            static templates =>
+            {
+                var control = new WpfPlotGL { Template = new(typeof(WpfPlotGL)) };
+                var isRefused = IsRefused(() => _ = ((IWpfPlot)control).Surface);
+                for (var i = 0; i < templates; i++)
+                {
+                    control.Template = new(typeof(WpfPlotGL)) { VisualTree = new(typeof(Border), RenderPartName) };
+                    _ = control.ApplyTemplate();
+                    isRefused = isRefused && IsRefused(() => _ = ((IWpfPlot)control).Surface);
+                }
+
+                return isRefused && ReferenceEquals(((IWpfPlot)control).Host, control);
+            });
+
+        await Assert.That(done).IsTrue();
+    }
+
+    /// <summary>Checks a paint request draws the plot onto the surface it gives.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task OnPaintSurface_DrawsThePlotOnTheSurface()
+    {
+        const int side = 64;
+        const uint rgba8 = 0x8058;
+        const int stencilBits = 8;
+        using var surface = SKSurface.Create(new SKImageInfo(side, side));
+        using GRBackendRenderTarget target = new(side, side, 0, stencilBits, new GRGlFramebufferInfo(0, rgba8));
+        var control = new WpfPlotGL();
+
+        control.OnPaintSurface(null, new(surface, target));
+        using var image = surface.Snapshot();
+        using var pixels = SKBitmap.FromImage(image);
+
+        await Assert.That(pixels.GetPixel(0, 0).Alpha).IsEqualTo(byte.MaxValue);
     }
 
     /// <summary>Says whether a read is refused for want of a drawing element.</summary>

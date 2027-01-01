@@ -37,14 +37,16 @@ public partial class Pie(IList<PieSlice> slices) : IPie
         var minY = Math.Abs(Axes.GetPixelY(Radius) - origin.Y);
         var outerRadius = Math.Min(minX, minY);
         double totalValue = 0;
-        foreach (var slice in Slices)
+        for (var index = 0; index < Slices.Count; index++)
         {
+            var slice = Slices[index];
             totalValue += slice.Value;
         }
 
         var totalAngle = Rotation;
-        foreach (var slice in Slices)
+        for (var index = 0; index < Slices.Count; index++)
         {
+            var slice = Slices[index];
             using SKAutoCanvasRestore _ = new(rp.Canvas);
             var sliceAngle = Angle.FromFraction(slice.Value / totalValue);
             var centerAngle = totalAngle + (sliceAngle / PieConstants.HalfCircleDivisor);

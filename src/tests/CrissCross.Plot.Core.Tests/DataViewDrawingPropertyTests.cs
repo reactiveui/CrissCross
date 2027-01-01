@@ -20,7 +20,7 @@ public sealed class DataViewDrawingPropertyTests
     /// <summary>The rows kept clear of the edges.</summary>
     private const int Margin = 4;
 
-    /// <summary>Checks every segment is drawn on its own row.</summary>
+    /// <summary>Checks every segment is drawn on its own row, and a single pixel is not drawn.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
     public async Task Draw_InksEverySegment()
@@ -36,10 +36,14 @@ public sealed class DataViewDrawingPropertyTests
             using (SKCanvas canvas = new(bitmap))
             {
                 using var pack = new RenderPack(plot, new(0, Side, Side, 0), canvas);
-                DataViewDrawing.Draw(pack, [[new(0, row), new(Side, row)], [new(0, 1), new(Side, 1)]], streamer);
+                DataViewDrawing.Draw(pack, [new(0, row), new(Side, row)], streamer);
+                DataViewDrawing.Draw(pack, [new(0, 1), new(Side, 1)], streamer);
+                streamer.MarkerStyle = new(MarkerShape.FilledCircle, Wide, Colors.Black);
+                DataViewDrawing.Draw(pack, [new(Side - Margin, Side - 1)], streamer);
             }
 
-            return bitmap.GetPixel(Side / Wide, row) != SKColors.White && bitmap.GetPixel(Side / Wide, 1) != SKColors.White;
+            return bitmap.GetPixel(Side / Wide, row) != SKColors.White && bitmap.GetPixel(Side / Wide, 1) != SKColors.White
+                && bitmap.GetPixel(Side - Margin, Side - 1) == SKColors.White;
         });
 
         await Assert.That(checks).IsGreaterThan(0);

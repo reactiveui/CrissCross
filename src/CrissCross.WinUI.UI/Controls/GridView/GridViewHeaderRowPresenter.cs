@@ -52,7 +52,7 @@ public partial class GridViewHeaderRowPresenter : Panel, IGridViewRowHost
     private GridViewCellsState _cells;
 
     /// <summary>The values that change.</summary>
-    private GridViewHeaderRowPresenterState _state;
+    private GridViewHeaderRowPresenterState _state = new() { Widths = [] };
 
     /// <summary>Initializes a new instance of the <see cref="GridViewHeaderRowPresenter"/> class.</summary>
     public GridViewHeaderRowPresenter()
@@ -90,6 +90,26 @@ public partial class GridViewHeaderRowPresenter : Panel, IGridViewRowHost
 
     /// <inheritdoc/>
     ref GridViewCellsState IGridViewRowHost.CellsState => ref _cells;
+
+    /// <summary>Copies the current column widths.</summary>
+    /// <param name="columns">The columns, or <see langword="null"/> when there are none.</param>
+    /// <param name="buffer">The array of the last copy, which is filled again when the number of columns is the same.</param>
+    /// <returns>The widths in display order.</returns>
+    internal static double[] CopyWidths(IList<GridViewColumn>? columns, double[] buffer)
+    {
+        if (columns is not { Count: > 0 })
+        {
+            return [];
+        }
+
+        var widths = buffer.Length == columns.Count ? buffer : new double[columns.Count];
+        for (var i = 0; i < widths.Length; i++)
+        {
+            widths[i] = columns[i].ActualWidth;
+        }
+
+        return widths;
+    }
 
     /// <summary>Lifts a header to drag it.</summary>
     /// <param name="presenter">The header row.</param>
@@ -171,7 +191,12 @@ public partial class GridViewHeaderRowPresenter : Panel, IGridViewRowHost
 
         var gapOffset = GridViewLayout.GetGapOffset(GetWidths(), _state.GapIndex) - HorizontalOffset;
         _indicator.Arrange(new(gapOffset, 0D, IndicatorWidth, finalSize.Height));
-        Clip = new RectangleGeometry { Rect = new(0D, 0D, finalSize.Width, finalSize.Height) };
+        var bounds = new Rect(0D, 0D, finalSize.Width, finalSize.Height);
+        if (Clip?.Rect != bounds)
+        {
+            Clip = new RectangleGeometry { Rect = bounds };
+        }
+
         return finalSize;
     }
 
@@ -273,21 +298,12 @@ public partial class GridViewHeaderRowPresenter : Panel, IGridViewRowHost
         header.Content = null;
     }
 
-    /// <summary>Copies the current column widths.</summary>
-    /// <returns>The widths in display order.</returns>
+    /// <summary>Copies the current column widths into the buffer of this row.</summary>
+    /// <returns>The widths in display order, valid until the next call.</returns>
     private double[] GetWidths()
     {
-        if (Columns is not { Count: > 0 } columns)
-        {
-            return [];
-        }
-
-        var widths = new double[columns.Count];
-        for (var i = 0; i < widths.Length; i++)
-        {
-            widths[i] = columns[i].ActualWidth;
-        }
-
+        var widths = CopyWidths(Columns, _state.Widths);
+        _state = _state with { Widths = widths };
         return widths;
     }
 

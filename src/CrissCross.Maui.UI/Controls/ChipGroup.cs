@@ -103,7 +103,12 @@ public class ChipGroup : FlexLayout
     /// <param name="state">The chip group state, or <see langword="null"/> to remove all buttons.</param>
     private void ApplyState(ChipGroupState? state)
     {
-        SelectionMode = state?.SelectionMode ?? ChipGroupSelectionMode.None;
+        // Writing the mode boxes it, and a new state seldom changes it.
+        var mode = state?.SelectionMode ?? ChipGroupSelectionMode.None;
+        if (SelectionMode != mode)
+        {
+            SelectionMode = mode;
+        }
 
         var chips = state?.Chips;
         var count = chips?.Count ?? 0;

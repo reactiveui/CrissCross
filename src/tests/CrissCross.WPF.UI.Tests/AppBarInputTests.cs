@@ -38,13 +38,12 @@ public sealed class AppBarInputTests
     [Test]
     public async Task Input_AsksToShowOrHide()
     {
-        var shown = 0;
-        var hidden = 0;
+        var calls = new List<string>();
 
-        AppBarInput.Apply(true, () => shown++, () => hidden++);
-        AppBarInput.Apply(null, () => shown++, () => hidden++);
+        AppBarInput.Apply(true, calls, static log => log.Add("show"), static log => log.Add("hide"));
+        AppBarInput.Apply(null, calls, static log => log.Add("show"), static log => log.Add("hide"));
 
-        await Assert.That(Drawn.Of(shown, hidden)).IsEqualTo(Drawn.Of(1, 0));
+        await Assert.That(string.Join(",", calls)).IsEqualTo("show");
         await Assert.That(AppBarInput.IsWindowsKeyDown(static key => key == Key.RWin)).IsTrue();
         await Assert.That(AppBarInput.IsWindowsKeyDown(static key => key == Key.A)).IsFalse();
     }

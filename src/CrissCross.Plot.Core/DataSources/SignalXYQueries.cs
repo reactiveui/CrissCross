@@ -83,7 +83,7 @@ internal static class SignalXYQueries
         bool rotated)
         where TPoints : struct, ISortedPoints
     {
-        Span<Pixel> pixels = new Pixel[PixelsPerLine];
+        Span<Pixel> pixels = stackalloc Pixel[PixelsPerLine];
         var count = Signal(points, view).AddLine(pixels, line, indexes, dataRect, axes, rotated);
         return pixels[..count].ToArray();
     }

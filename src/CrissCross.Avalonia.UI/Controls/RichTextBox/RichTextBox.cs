@@ -200,29 +200,8 @@ public partial class RichTextBox : TemplatedControl
     private readonly IRichTextClipboardAdapter _defaultClipboardAdapter =
         new RichTextMemoryClipboardAdapter();
 
-    /// <summary>The text box from the control template that accepts typed input.</summary>
-    private global::Avalonia.Controls.TextBox? _editingTextBox;
-
-    /// <summary>The view from the control template that shows formatted content.</summary>
-    private FormattedTextPresenter? _formattedPresenter;
-
-    /// <summary>Whether the document changed while the formatted view was hidden, so that it must be built before it is shown.</summary>
-    private bool _isFormattedViewStale;
-
-    /// <summary>Scroll host for formatted display and image overlays.</summary>
-    private global::Avalonia.Controls.ScrollViewer? _displayScrollViewer;
-
-    /// <summary>Composed image layer used because text inlines do not render child visuals reliably.</summary>
-    private Canvas? _imageOverlay;
-
-    /// <summary>The editor context menu, or <see langword="null"/> before it is created.</summary>
-    private ContextMenu? _contextMenu;
-
-    /// <summary>Set to 1 while the control updates its own content, so that change handlers ignore the update.</summary>
-    private int _isUpdating;
-
-    /// <summary>Whether the selection is being copied to or from the editing text box, so that the copy is not sent back.</summary>
-    private bool _isCopyingSelection;
+    /// <summary>The values that change while the object is in use.</summary>
+    private RichTextBoxState _state = new() { TypingStylePosition = -1 };
 
     /// <summary>Initializes a new instance of the <see cref="RichTextBox"/> class.</summary>
     public RichTextBox()
@@ -287,5 +266,60 @@ public partial class RichTextBox : TemplatedControl
 
         Text = string.Empty;
         Document.SetText(Text);
+    }
+
+    /// <summary>The values that change while the object is in use.</summary>
+    private readonly record struct RichTextBoxState
+    {
+        /// <summary>Gets the text box from the control template that accepts typed input.</summary>
+        public global::Avalonia.Controls.TextBox? EditingTextBox { get; init; }
+
+        /// <summary>Gets the view from the control template that shows formatted content.</summary>
+        public FormattedTextPresenter? FormattedPresenter { get; init; }
+
+        /// <summary>Gets a value indicating whether the document changed while the formatted view was hidden, so that it must be built before it is shown.</summary>
+        public bool IsFormattedViewStale { get; init; }
+
+        /// <summary>Gets the scroll host for formatted display and image overlays.</summary>
+        public global::Avalonia.Controls.ScrollViewer? DisplayScrollViewer { get; init; }
+
+        /// <summary>Gets the composed image layer, used because text inlines do not render child visuals reliably.</summary>
+        public Canvas? ImageOverlay { get; init; }
+
+        /// <summary>Gets the editor context menu, or <see langword="null"/> before it is created.</summary>
+        public ContextMenu? ContextMenu { get; init; }
+
+        /// <summary>Gets a value indicating whether the selection is being copied to or from the editing text box, so that the copy is not sent back.</summary>
+        public bool IsCopyingSelection { get; init; }
+
+        /// <summary>Gets the paged template surface.</summary>
+        public PagedDocumentPresenter? PagedPresenter { get; init; }
+
+        /// <summary>Gets the scroll container for paper sheets.</summary>
+        public global::Avalonia.Controls.ScrollViewer? PageScrollViewer { get; init; }
+
+        /// <summary>Gets the pointer selection anchor.</summary>
+        public int PageSelectionAnchor { get; init; }
+
+        /// <summary>Gets a value indicating whether pointer selection is active.</summary>
+        public bool IsSelectingPage { get; init; }
+
+        /// <summary>Gets the insertion position associated with the pending styles.</summary>
+        public int TypingStylePosition { get; init; }
+
+        /// <summary>Gets a value indicating whether the control is updating its own content, so that change handlers ignore the update.</summary>
+        public bool IsUpdating { get; init; }
+
+        /// <summary>Gets the hyperlink pressed before an editing surface captures the pointer.</summary>
+        public TextSegment? PressedHyperlink { get; init; }
+
+        /// <summary>Gets the original pointer position.</summary>
+        public Point HyperlinkPressPoint { get; init; }
+
+        /// <summary>Gets the context menu address input.</summary>
+        public global::Avalonia.Controls.TextBox? HyperlinkAddress { get; init; }
+
+        /// <summary>Gets the context menu validation message.</summary>
+        public global::Avalonia.Controls.TextBlock? HyperlinkStatus { get; init; }
     }
 }

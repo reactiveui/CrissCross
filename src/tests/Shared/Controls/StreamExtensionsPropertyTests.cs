@@ -69,4 +69,24 @@ public sealed class StreamExtensionsPropertyTests
 
             return await stream.ReadByteAsync(CancellationToken.None) == -1;
         });
+
+    /// <summary>Verifies bytes read into one kept array match the source until the end is reported.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Task ReadByteAsync_IntoAKeptArray_ReturnsEachByteThenTheEnd() =>
+        Gen.Byte.Array[0, LongestData].SampleAsync(static async data =>
+        {
+            await using var stream = new MemoryStream(data);
+            var kept = new byte[1];
+            foreach (var expected in data)
+            {
+                if (await stream.ReadByteAsync(kept, CancellationToken.None) != expected || kept[0] != expected)
+                {
+                    return false;
+                }
+            }
+
+            return await stream.ReadByteAsync(kept, CancellationToken.None) == -1;
+        });
 }

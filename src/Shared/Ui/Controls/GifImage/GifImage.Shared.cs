@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
+
 #if CRISSCROSS_WINUI && REACTIVELIST_REACTIVE
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml.Controls;
@@ -85,7 +87,7 @@ public partial class GifImage
     public bool AnimateInDesignMode
     {
         get => (bool)GetValue(AnimateInDesignModeProperty);
-        set => SetValue(AnimateInDesignModeProperty, value);
+        set => SetValue(AnimateInDesignModeProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether playback starts when the animation loads.</summary>
@@ -93,6 +95,6 @@ public partial class GifImage
     public bool AutoStart
     {
         get => (bool)GetValue(AutoStartProperty);
-        set => SetValue(AutoStartProperty, value);
+        set => SetValue(AutoStartProperty, BooleanBoxes.Of(value));
     }
 }

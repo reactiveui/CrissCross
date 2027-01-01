@@ -25,7 +25,7 @@ namespace CrissCross.Avalonia.UI.Tests;
 /// <summary>Tests for <c>RichTextBox</c>.</summary>
 public sealed partial class RichTextBoxPropertyTests
 {
-    /// <summary>Checks a part of a package is copied only when it is as long as it declares.</summary>
+    /// <summary>Checks a part of a package is read only when it is as long as it declares.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [TUnit.Core.Executors.TestExecutor<AvaloniaUiTestExecutor>]
     [Test]
@@ -35,21 +35,20 @@ public sealed partial class RichTextBoxPropertyTests
             static (content, declared) =>
             {
                 using var source = new MemoryStream(content);
-                using var destination = new MemoryStream();
                 try
                 {
-                    DocxDocumentConverter.CopyPackagePart(source, destination, declared);
+                    var read = DocxDocumentConverter.ReadPackagePart(source, declared);
+                    return content.Length == declared && read.AsSpan().SequenceEqual(content);
                 }
                 catch (InvalidDataException)
                 {
                     return content.Length != declared;
                 }
-
-                return content.Length == declared && destination.ToArray().AsSpan().SequenceEqual(content);
             },
             iter: RichTextBoxSeldomPathPropertyFixtures.Samples);
 
         await Assert.That(static () => DocxDocumentConverter.ToHtml([])).Throws<InvalidDataException>();
+        await Assert.That(static () => DocxDocumentConverter.ReadPackagePart(Stream.Null, long.MaxValue)).Throws<InvalidDataException>();
     }
 
     /// <summary>Checks the anchor found is the last one that starts before the place, and none is refused.</summary>

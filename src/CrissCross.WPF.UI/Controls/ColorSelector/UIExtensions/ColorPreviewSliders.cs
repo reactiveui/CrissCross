@@ -90,14 +90,53 @@ internal static class ColorPreviewSliders
         }
     }
 
+    /// <summary>Makes the gradient hold the given stops, reusing the stop objects it already has.</summary>
+    /// <param name="target">The collection.</param>
+    /// <param name="stops">The stops in order.</param>
+    /// <remarks>A preview is redrawn on every pointer move while a color is dragged.</remarks>
+    internal static void UpdateStops(GradientStopCollection target, ReadOnlySpan<PreviewStop> stops)
+    {
+        for (var index = 0; index < stops.Length; index++)
+        {
+            var (color, offset) = stops[index];
+            if (index == target.Count)
+            {
+                target.Add(new(color, offset));
+                continue;
+            }
+
+            var stop = target[index];
+            if (stop.IsFrozen)
+            {
+                target[index] = new(color, offset);
+                continue;
+            }
+
+            if (stop.Color != color)
+            {
+                stop.Color = color;
+            }
+
+            if (!DoubleComparison.AreClose(stop.Offset, offset))
+            {
+                stop.Offset = offset;
+            }
+        }
+
+        while (target.Count > stops.Length)
+        {
+            target.RemoveAt(target.Count - 1);
+        }
+    }
+
     /// <summary>Colors the two ends of a slider.</summary>
     /// <param name="slider">The slider.</param>
     /// <param name="start">The low end.</param>
     /// <param name="end">The high end.</param>
     internal static void SetCaps(IPreviewColorSlider slider, Color start, Color end)
     {
-        slider.LeftCapColor.Color = start;
-        slider.RightCapColor.Color = end;
+        SetColor(slider.LeftCapColor, start);
+        SetColor(slider.RightCapColor, end);
     }
 
     /// <summary>Draws the whole hue circle.</summary>
@@ -110,16 +149,16 @@ internal static class ColorPreviewSliders
         var start = colorOfHue(slider, MinimumHueDegrees);
         var end = colorOfHue(slider, FullHueDegrees);
         SetCaps(slider, start, end);
-        SetGradient(
+        UpdateStops(
             slider.BackgroundGradient,
             [
-                new GradientStop(start, 0),
-                new GradientStop(colorOfHue(slider, YellowHueDegrees), YellowGradientOffset),
-                new GradientStop(colorOfHue(slider, GreenHueDegrees), GreenGradientOffset),
-                new GradientStop(colorOfHue(slider, CyanHueDegrees), CyanGradientOffset),
-                new GradientStop(colorOfHue(slider, BlueHueDegrees), BlueGradientOffset),
-                new GradientStop(colorOfHue(slider, MagentaHueDegrees), MagentaGradientOffset),
-                new GradientStop(end, 1),
+                new(start, 0),
+                new(colorOfHue(slider, YellowHueDegrees), YellowGradientOffset),
+                new(colorOfHue(slider, GreenHueDegrees), GreenGradientOffset),
+                new(colorOfHue(slider, CyanHueDegrees), CyanGradientOffset),
+                new(colorOfHue(slider, BlueHueDegrees), BlueGradientOffset),
+                new(colorOfHue(slider, MagentaHueDegrees), MagentaGradientOffset),
+                new(end, 1),
             ]);
     }
 
@@ -145,4 +184,17 @@ internal static class ColorPreviewSliders
     /// <param name="e">The property change data that supplies the new step.</param>
     private static void OnSmallChangeBindableChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
         ((Slider)d).SmallChange = (double)e.NewValue;
+
+    /// <summary>Colors a brush, leaving it alone when it already has the color.</summary>
+    /// <param name="brush">The brush.</param>
+    /// <param name="color">The color.</param>
+    private static void SetColor(SolidColorBrush brush, Color color)
+    {
+        if (brush.Color == color)
+        {
+            return;
+        }
+
+        brush.Color = color;
+    }
 }

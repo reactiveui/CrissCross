@@ -26,16 +26,9 @@ public class Population
         SortedValues = sortedValues;
         Count = values.Length;
 
-        var min = values[0];
-        var max = values[0];
-        for (int i = 1; i < values.Length; i++)
-        {
-            min = Math.Min(min, values[i]);
-            max = Math.Max(max, values[i]);
-        }
-
-        Min = min;
-        Max = max;
+        var range = DataSources.NumberRanges.Of(values.AsSpan());
+        Min = range.Min;
+        Max = range.Max;
         Mean = Statistics.Descriptive.Mean(values);
         Variance = Statistics.Descriptive.Variance(values);
         StandardDeviation = Statistics.Descriptive.StandardDeviation(values);

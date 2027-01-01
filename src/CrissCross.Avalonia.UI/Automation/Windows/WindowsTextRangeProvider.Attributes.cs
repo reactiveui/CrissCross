@@ -61,8 +61,9 @@ internal sealed partial class WindowsTextRangeProvider
     /// <returns>The innermost segment at the position, or <see langword="null"/> when no segment covers it.</returns>
     private static TextSegment? FindSegment(IReadOnlyList<TextSegment> segments, int position)
     {
-        foreach (var segment in segments)
+        for (var index = 0; index < segments.Count; index++)
         {
+            var segment = segments[index];
             if (position < segment.StartIndex || position >= segment.EndIndex)
             {
                 continue;
@@ -70,8 +71,10 @@ internal sealed partial class WindowsTextRangeProvider
 
             if (segment.Table is { } table)
             {
-                foreach (var cell in table.Cells)
+                var cells = table.Cells;
+                for (var i = 0; i < cells.Count; i++)
                 {
+                    var cell = cells[i];
                     var start = segment.StartIndex + cell.StartIndex;
                     if (position >= start && position < start + cell.Length)
                     {

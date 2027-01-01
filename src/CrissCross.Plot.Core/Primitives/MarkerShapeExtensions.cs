@@ -30,6 +30,37 @@ public static class MarkerShapeExtensions
         MarkerShape.OpenCircleWithEks,
     };
 
+    /// <summary>A marker for each shape, at the place of its value. Markers hold nothing, so every drawing shares them.</summary>
+    private static readonly IMarker[] SharedMarkers =
+    [
+        new None(),
+        new FilledCircle(),
+        new OpenCircle(),
+        new FilledSquare(),
+        new OpenSquare(),
+        new FilledTriangleUp(),
+        new OpenTriangleUp(),
+        new FilledTriangleDown(),
+        new OpenTriangleDown(),
+        new FilledDiamond(),
+        new OpenDiamond(),
+        new Eks(),
+        new Cross(),
+        new VerticalBar(),
+        new HorizontalBar(),
+        new TriUp(),
+        new TriDown(),
+        new Asterisk(),
+        new HashTag(),
+        new OpenCircleWithDot(),
+        new OpenCircleWithCross(),
+        new OpenCircleWithEks(),
+        new CircleWithLineLeft(),
+        new CircleWithLineRight(),
+        new TriangleWithLineLeft(),
+        new TriangleWithLineRight(),
+    ];
+
     /// <summary>Extension members for <c>MarkerShape</c>.</summary>
     /// <param name="shape">The marker shape used by the extension members.</param>
     extension(MarkerShape shape)
@@ -37,36 +68,9 @@ public static class MarkerShapeExtensions
         /// <summary>Gets the marker object for a standard marker shape.</summary>
         /// <returns>The marker corresponding to this shape.</returns>
         /// <exception cref="ArgumentOutOfRangeException">An argument is outside its allowed range.</exception>
-        public IMarker CreateMarker() => shape switch
-        {
-            MarkerShape.FilledCircle => new FilledCircle(),
-            MarkerShape.OpenCircle => new OpenCircle(),
-            MarkerShape.FilledSquare => new FilledSquare(),
-            MarkerShape.OpenSquare => new OpenSquare(),
-            MarkerShape.FilledTriangleUp => new FilledTriangleUp(),
-            MarkerShape.OpenTriangleUp => new OpenTriangleUp(),
-            MarkerShape.FilledTriangleDown => new FilledTriangleDown(),
-            MarkerShape.OpenTriangleDown => new OpenTriangleDown(),
-            MarkerShape.FilledDiamond => new FilledDiamond(),
-            MarkerShape.OpenDiamond => new OpenDiamond(),
-            MarkerShape.Eks => new Eks(),
-            MarkerShape.Cross => new Cross(),
-            MarkerShape.VerticalBar => new VerticalBar(),
-            MarkerShape.HorizontalBar => new HorizontalBar(),
-            MarkerShape.TriUp => new TriUp(),
-            MarkerShape.TriDown => new TriDown(),
-            MarkerShape.Asterisk => new Asterisk(),
-            MarkerShape.HashTag => new HashTag(),
-            MarkerShape.OpenCircleWithDot => new OpenCircleWithDot(),
-            MarkerShape.OpenCircleWithCross => new OpenCircleWithCross(),
-            MarkerShape.OpenCircleWithEks => new OpenCircleWithEks(),
-            MarkerShape.CircleWithLineLeft => new CircleWithLineLeft(),
-            MarkerShape.CircleWithLineRight => new CircleWithLineRight(),
-            MarkerShape.TriangleWithLineLeft => new TriangleWithLineLeft(),
-            MarkerShape.TriangleWithLineRight => new TriangleWithLineRight(),
-            MarkerShape.None => new None(),
-            _ => throw new ArgumentOutOfRangeException(nameof(shape), shape, "The marker shape is not supported."),
-        };
+        public IMarker CreateMarker() => (uint)shape < (uint)SharedMarkers.Length
+            ? SharedMarkers[(int)shape]
+            : throw new ArgumentOutOfRangeException(nameof(shape), shape, "The marker shape is not supported.");
 
         /// <summary>Determines whether this marker uses only a line.</summary>
         /// <returns><see langword="true"/> when the marker uses only a line.</returns>

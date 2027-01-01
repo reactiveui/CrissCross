@@ -37,36 +37,9 @@ public sealed class PropertyGridState
         Descriptors = descriptors ?? [];
         SearchText = searchText;
         IsCommitting = isCommitting;
-        var visibleDescriptors = new List<PropertyDescriptorModel>();
-        var descriptorsByCategory = new Dictionary<string, List<PropertyDescriptorModel>>();
-        var categoryOrder = new List<string>();
-        for (var index = 0; index < Descriptors.Count; index++)
-        {
-            var descriptor = Descriptors[index];
-            if (!MatchesSearch(descriptor))
-            {
-                continue;
-            }
-
-            visibleDescriptors.Add(descriptor);
-            if (!descriptorsByCategory.TryGetValue(descriptor.Category, out var categoryDescriptors))
-            {
-                categoryDescriptors = new();
-                descriptorsByCategory.Add(descriptor.Category, categoryDescriptors);
-                categoryOrder.Add(descriptor.Category);
-            }
-
-            categoryDescriptors.Add(descriptor);
-        }
-
-        var categories = new List<PropertyDescriptorGroup>(categoryOrder.Count);
-        foreach (var category in categoryOrder)
-        {
-            categories.Add(new(category, descriptorsByCategory[category]));
-        }
-
+        var visibleDescriptors = FindVisible(Descriptors, searchText);
         VisibleDescriptors = visibleDescriptors;
-        Categories = categories;
+        Categories = GroupByCategory(visibleDescriptors);
     }
 
     /// <summary>Gets the property descriptors.</summary>
@@ -124,13 +97,15 @@ public sealed class PropertyGridState
                 return "No properties";
             }
 
-            if (HasValidationErrors)
+            var invalid = InvalidDescriptorCount;
+            if (invalid > 0)
             {
-                return string.Create(CultureInfo.InvariantCulture, $"{DescriptorCount} properties, {InvalidDescriptorCount} invalid");
+                return string.Create(CultureInfo.InvariantCulture, $"{DescriptorCount} properties, {invalid} invalid");
             }
 
-            return HasModifications
-                ? string.Create(CultureInfo.InvariantCulture, $"{DescriptorCount} properties, {ModifiedDescriptorCount} modified")
+            var modified = ModifiedDescriptorCount;
+            return modified > 0
+                ? string.Create(CultureInfo.InvariantCulture, $"{DescriptorCount} properties, {modified} modified")
                 : string.Create(CultureInfo.InvariantCulture, $"{DescriptorCount} properties");
         }
     }
@@ -149,22 +124,93 @@ public sealed class PropertyGridState
     private static bool Contains(string source, string value) =>
         source.Contains(value, System.StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Determines whether a descriptor matches the current search text.</summary>
-    /// <param name="descriptor">The descriptor.</param>
-    /// <returns><c>true</c> when the descriptor matches; otherwise, <c>false</c>.</returns>
-    private bool MatchesSearch(PropertyDescriptorModel descriptor)
+    /// <summary>Finds the descriptors that match a search.</summary>
+    /// <param name="descriptors">The descriptors.</param>
+    /// <param name="searchText">The search text. Blank text matches everything.</param>
+    /// <returns>The matching descriptors, in order.</returns>
+    private static PropertyDescriptorModel[] FindVisible(IReadOnlyList<PropertyDescriptorModel> descriptors, string? searchText)
     {
-        if (string.IsNullOrWhiteSpace(SearchText))
+        PropertyDescriptorModel[] visible = [.. descriptors];
+        if (string.IsNullOrWhiteSpace(searchText))
         {
-            return true;
+            return visible;
         }
 
-        var searchText = SearchText!.Trim();
-        return Contains(descriptor.Key, searchText)
-            || Contains(descriptor.DisplayName, searchText)
-            || Contains(descriptor.Category, searchText)
-            || Contains(descriptor.ValueDisplayText, searchText);
+        var text = searchText!.Trim();
+        var count = 0;
+        foreach (var descriptor in visible)
+        {
+            if (!MatchesSearch(descriptor, text))
+            {
+                continue;
+            }
+
+            visible[count] = descriptor;
+            count++;
+        }
+
+        System.Array.Resize(ref visible, count);
+        return visible;
     }
+
+    /// <summary>Groups descriptors by category. The categories and their descriptors keep their order.</summary>
+    /// <param name="descriptors">The descriptors.</param>
+    /// <returns>One group for each category.</returns>
+    private static PropertyDescriptorGroup[] GroupByCategory(PropertyDescriptorModel[] descriptors)
+    {
+        List<List<PropertyDescriptorModel>> members = [];
+        foreach (var descriptor in descriptors)
+        {
+            var group = FindGroup(members, descriptor.Category);
+            if (group is null)
+            {
+                group = [];
+                members.Add(group);
+            }
+
+            group.Add(descriptor);
+        }
+
+        if (members.Count == 0)
+        {
+            return [];
+        }
+
+        var groups = new PropertyDescriptorGroup[members.Count];
+        for (var index = 0; index < groups.Length; index++)
+        {
+            groups[index] = new(members[index][0].Category, members[index]);
+        }
+
+        return groups;
+    }
+
+    /// <summary>Finds the group of a category. Descriptors of one category usually stand together, so the newest group is tried first.</summary>
+    /// <param name="groups">The groups. Each one has at least one descriptor.</param>
+    /// <param name="category">The category.</param>
+    /// <returns>The group, or <c>null</c> when the category has none yet.</returns>
+    private static List<PropertyDescriptorModel>? FindGroup(List<List<PropertyDescriptorModel>> groups, string category)
+    {
+        for (var index = groups.Count - 1; index >= 0; index--)
+        {
+            if (string.Equals(groups[index][0].Category, category, System.StringComparison.Ordinal))
+            {
+                return groups[index];
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Determines whether a descriptor matches a search.</summary>
+    /// <param name="descriptor">The descriptor.</param>
+    /// <param name="searchText">The search text without space around it.</param>
+    /// <returns><c>true</c> when the descriptor matches; otherwise, <c>false</c>.</returns>
+    private static bool MatchesSearch(PropertyDescriptorModel descriptor, string searchText) =>
+        Contains(descriptor.Key, searchText)
+        || Contains(descriptor.DisplayName, searchText)
+        || Contains(descriptor.Category, searchText)
+        || Contains(descriptor.ValueDisplayText, searchText);
 
     /// <summary>Counts editable descriptors.</summary>
     /// <returns>The editable descriptor count.</returns>

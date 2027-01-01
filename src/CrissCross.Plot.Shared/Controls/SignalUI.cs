@@ -174,7 +174,7 @@ public partial class SignalUI : ReactiveObject, IRxObject, IPlottableUI
         options.FixedPoints?.ObserveOn(RxSchedulers.MainThreadScheduler).Subscribe(x => UseFixedNumberOfPoints = x).DisposeWith(Disposables);
         options.NumberPointsPlotted?.ObserveOn(RxSchedulers.MainThreadScheduler).Subscribe(x => NumberPointsPlotted = x).DisposeWith(Disposables);
 
-        _ticks = options.Ticks;
+        Ticks = options.Ticks;
         Plot = plot;
         _syncedPlot = plot.Plot;
         CreateDataLogger(color);
@@ -338,12 +338,13 @@ public partial class SignalUI : ReactiveObject, IRxObject, IPlottableUI
     /// <param name="keepsOldest">Whether the limit keeps the oldest points rather than the newest.</param>
     internal void ShowBound(IReadOnlyList<double> values, IReadOnlyList<double> positions, int? limit, bool keepsOldest)
     {
-        if (values.Count != positions.Count)
+        if (values.Count != positions.Count || ChartSettings.IsPaused)
         {
             return;
         }
 
-        AppendSignalData([.. values], CreateTimeValues([.. positions], _ticks), limit, keepsOldest);
+        SeriesSamples.CollectNew(values, positions, _ticks, GetNewestPosition(), _uniqueTimeBuffer, _uniqueDataBuffer);
+        ShowCollected(limit, keepsOldest);
     }
 
     /// <summary>Releases unmanaged and - optionally - managed resources.</summary>
@@ -394,15 +395,30 @@ public partial class SignalUI : ReactiveObject, IRxObject, IPlottableUI
             return;
         }
 
+        SeriesSamples.CollectNew(values, timeValues, GetNewestPosition(), _uniqueTimeBuffer, _uniqueDataBuffer);
+        ShowCollected(limit, keepsOldest);
+    }
+
+    /// <summary>Finds the place of the newest plotted point.</summary>
+    /// <returns>The X value, or <see langword="null"/> when nothing is plotted.</returns>
+    private double? GetNewestPosition()
+    {
         var plotted = PlotLine!.Data.Coordinates;
-        SeriesSamples.CollectNew(values, timeValues, plotted.Count == 0 ? null : plotted[^1].X, _uniqueTimeBuffer, _uniqueDataBuffer);
-        if (_uniqueTimeBuffer.Count != 0)
+        return plotted.Count == 0 ? null : plotted[^1].X;
+    }
+
+    /// <summary>Draws the points in the buffers, applies the point limits and redraws the chart.</summary>
+    /// <param name="limit">The point limit of the series, or <see langword="null"/> or zero for none.</param>
+    /// <param name="keepsOldest">Whether the limit keeps the oldest points rather than the newest.</param>
+    private void ShowCollected(int? limit, bool keepsOldest)
+    {
+        for (var i = 0; i < _uniqueTimeBuffer.Count; i++)
         {
-            PlotLine.Add([.. _uniqueTimeBuffer], [.. _uniqueDataBuffer]);
+            PlotLine!.Add(_uniqueTimeBuffer[i], _uniqueDataBuffer[i]);
         }
 
         // The limit applies even when every point was drawn before, because it can be new or smaller.
-        SeriesSamples.TrimSeries(plotted, limit, keepsOldest);
+        SeriesSamples.TrimSeries(PlotLine!.Data.Coordinates, limit, keepsOldest);
         TrimDisplayedPoints();
         PlotLine.ManageAxisLimits = false;
 

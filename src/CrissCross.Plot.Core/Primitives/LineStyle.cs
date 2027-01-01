@@ -210,7 +210,7 @@ public class LineStyle
             rect = rect.Contract(Width / HalfWidthDivisor);
         }
 
-        Pixel[] pixels =
+        ReadOnlySpan<Pixel> pixels =
         [
             rect.BottomLeft,
             rect.TopLeft,
@@ -219,7 +219,7 @@ public class LineStyle
             rect.BottomLeft,
         ];
 
-        Drawing.DrawLines(canvas, paint, pixels, this);
+        PixelDrawing.DrawLines(canvas, paint, pixels, this);
     }
 
     /// <summary>Renders a path.</summary>
@@ -244,7 +244,7 @@ public class LineStyle
         paint.IsStroke = true;
         paint.Color = Color;
         paint.StrokeWidth = Hairline ? 1 : Width;
-        paint.SKPathEffect = Pattern.GetPathEffect();
+        paint.SKPathEffect = LinePatternEffects.Of(Pattern);
         paint.IsAntialias = AntiAlias;
         paint.SKStrokeCap = StrokeCap;
         paint.SKStrokeJoin = StrokeJoin;

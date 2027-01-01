@@ -25,10 +25,7 @@ public class LabelStyle
     /// <summary>The divisor used to calculate half a distance.</summary>
     private const int HalfDivisor = 2;
 
-    /// <summary>The path effect used when rendering text.</summary>
-    private readonly SKPathEffect _solidPathEffect = LinePattern.Solid.GetPathEffect();
-
-    /// <summary>Where the label was last drawn.</summary>
+    /// <summary>What is known from the last drawing.</summary>
     private LabelStyleState _state;
 
     /// <summary>Gets or sets a value indicating whether right-to-left language support is enabled globally.</summary>
@@ -193,37 +190,13 @@ public class LabelStyle
     /// <returns>The measured dimensions and metrics.</returns>
     public MeasuredText Measure(string text, Paint paint)
     {
-        if (Image is not null)
+        if (Image is null && !string.IsNullOrEmpty(text) && text.Contains('\n'))
         {
-            return new() { Size = Image.Size, LineHeight = Image.Height, LineWidths = [Image.Width], VerticalOffset = 0, Bottom = 0, };
+            return MeasureLines(text.Split('\n'), paint);
         }
 
-        var lines = string.IsNullOrEmpty(text) ? [] : text.Split('\n');
-        ApplyToPaint(paint);
-        var font = paint.GetFontMetrics();
-        var lineHeight = font.LineHeight;
-        var metrics = font.Metrics;
-        var lineWidths = new float[lines.Length];
-        for (int i = 0; i < lines.Length; i++)
-        {
-            lineWidths[i] = paint.MeasureText(lines[i]).Width;
-        }
-
-        float maxWidth = 0;
-        foreach (var lineWidth in lineWidths)
-        {
-            if (lineWidth > maxWidth)
-            {
-                maxWidth = lineWidth;
-            }
-        }
-
-        var height = lines.Length is 0 ? 0 : lineHeight + ((LineSpacing ?? lineHeight) * (lines.Length - 1));
-        PixelSize size = new(maxWidth, height);
-
-        var verticalOffset = metrics.Top + metrics.CapHeight - (metrics.Bottom / HalfDivisor);
-
-        return new() { Size = size, LineHeight = lineHeight, LineWidths = lineWidths, VerticalOffset = verticalOffset, Bottom = metrics.Descent, };
+        var measured = MeasureLine(text, paint);
+        return Image is null && string.IsNullOrEmpty(text) ? measured : measured with { LineWidths = [measured.Width] };
     }
 
     /// <summary>
@@ -239,7 +212,7 @@ public class LabelStyle
     /// <exception cref="NotSupportedException">Thrown when <c>Alignment != Alignment.UpperLeft</c>.</exception>
     public Pixel GetRenderLocation(PixelRect rect, Alignment rectAlignment, float offsetX, float offsetY, Paint paint)
     {
-        var textSize = Measure(Text, paint).Size;
+        var textSize = MeasureSize(Text, paint);
         if (Alignment != Alignment.UpperLeft)
         {
             throw new NotSupportedException("This method only works for labels with upper-left aligned text.");
@@ -314,20 +287,18 @@ public class LabelStyle
             return;
         }
 
-        ApplyToPaint(paint);
-        var measured = Measure(Text, paint);
+        var lines = Image is null && Text.Contains('\n') ? Text.Split('\n') : [];
+        var measured = lines.Length == 0 ? MeasureLine(Text, paint) : MeasureLines(lines, paint);
         var textRect = measured.Rect(Alignment);
 
-        CanvasState canvasState = new(canvas);
-        canvasState.Save();
-
+        var saved = canvas.Save();
         canvas.Translate(px.X + OffsetX, px.Y + OffsetY);
         canvas.RotateDegrees(Rotation);
 
         if (Image is null)
         {
             DrawBackground(canvas, px, paint, textRect);
-            DrawText(canvas, measured, paint, textRect, bottom);
+            DrawText(canvas, lines, measured, paint, textRect, bottom);
             DrawBorder(canvas, paint, textRect);
         }
         else
@@ -335,7 +306,7 @@ public class LabelStyle
             Image.Render(canvas, textRect, paint, false);
         }
 
-        canvasState.Restore();
+        canvas.RestoreToCount(saved);
         if (Image is null)
         {
             DrawPoint(canvas, px, paint);
@@ -375,8 +346,7 @@ public class LabelStyle
 
         for (int i = 0; i < strings.Length; i++)
         {
-            var size = style.MeasureSize(strings[i], paint);
-            var extent = byHeight ? size.Height : size.Width;
+            var extent = byHeight ? style.MeasureHeight(strings[i], paint) : style.MeasureSize(strings[i], paint).Width;
             if (!(extent > largest))
             {
                 continue;
@@ -395,13 +365,48 @@ public class LabelStyle
     /// <returns>The same size as <see cref="Measure(string, Paint)"/>.</returns>
     internal PixelSize MeasureSize(string text, Paint paint)
     {
-        if (Image is not null || string.IsNullOrEmpty(text) || text.AsSpan().IndexOf('\n') >= 0)
+        if (Image is null && string.IsNullOrEmpty(text))
+        {
+            return new(0, 0);
+        }
+
+        if (Image is not null || text.AsSpan().IndexOf('\n') >= 0)
         {
             return Measure(text, paint).Size;
         }
 
         ApplyToPaint(paint);
         return new(Math.Max(0, paint.MeasureText(text).Width), paint.GetFontMetrics().LineHeight);
+    }
+
+    /// <summary>Measures only the height of the text, which does not depend on the width of any line.</summary>
+    /// <param name="text">The text to measure.</param>
+    /// <param name="paint">The paint used to measure the text.</param>
+    /// <returns>The same height as <see cref="Measure(string, Paint)"/>.</returns>
+    internal float MeasureHeight(string text, Paint paint)
+    {
+        if (Image is not null)
+        {
+            return Image.Size.Height;
+        }
+
+        if (string.IsNullOrEmpty(text))
+        {
+            return 0;
+        }
+
+        var furtherLines = 0;
+        foreach (var character in text)
+        {
+            if (character == '\n')
+            {
+                furtherLines++;
+            }
+        }
+
+        ApplyToPaint(paint);
+        var lineHeight = paint.GetFontMetrics().LineHeight;
+        return lineHeight + ((LineSpacing ?? lineHeight) * furtherLines);
     }
 
     /// <summary>Configures paint for the border.</summary>
@@ -447,7 +452,7 @@ public class LabelStyle
         paint.IsAntialias = AntiAliasText;
         paint.SubpixelText = SubpixelText;
         paint.SKShader = null;
-        paint.SKPathEffect = _solidPathEffect;
+        paint.SKPathEffect = LinePatternEffects.None;
     }
 
     /// <summary>Draws the label border.</summary>
@@ -466,20 +471,72 @@ public class LabelStyle
         Drawing.DrawRoundRectangle(canvas, backgroundRect, paint, BorderRadiusX, BorderRadiusY);
     }
 
+    /// <summary>Measures an image, or text that has one line, without making an array for the width.</summary>
+    /// <param name="text">The text to measure.</param>
+    /// <param name="paint">The paint used to measure the text.</param>
+    /// <returns>The measured dimensions and metrics, with no line widths.</returns>
+    private MeasuredText MeasureLine(string? text, Paint paint)
+    {
+        if (Image is not null)
+        {
+            return new() { Size = Image.Size, LineHeight = Image.Height, LineWidths = [], VerticalOffset = 0, Bottom = 0, };
+        }
+
+        ApplyToPaint(paint);
+        return string.IsNullOrEmpty(text)
+            ? CreateMeasurement(paint, 0, 0, [])
+            : CreateMeasurement(paint, Math.Max(0, paint.MeasureText(text!).Width), 1, []);
+    }
+
+    /// <summary>Measures text that has several lines.</summary>
+    /// <param name="lines">The lines.</param>
+    /// <param name="paint">The paint used to measure the text.</param>
+    /// <returns>The measured dimensions and metrics.</returns>
+    private MeasuredText MeasureLines(string[] lines, Paint paint)
+    {
+        ApplyToPaint(paint);
+        var lineWidths = new float[lines.Length];
+        float widest = 0;
+        for (var i = 0; i < lines.Length; i++)
+        {
+            lineWidths[i] = paint.MeasureText(lines[i]).Width;
+            widest = Math.Max(widest, lineWidths[i]);
+        }
+
+        return CreateMeasurement(paint, widest, lines.Length, lineWidths);
+    }
+
+    /// <summary>Puts together the measurement of some lines.</summary>
+    /// <param name="paint">The paint, which is ready for the text.</param>
+    /// <param name="width">The width of the widest line.</param>
+    /// <param name="lineCount">The number of lines.</param>
+    /// <param name="lineWidths">The width of each line.</param>
+    /// <returns>The measured dimensions and metrics.</returns>
+    private MeasuredText CreateMeasurement(Paint paint, float width, int lineCount, float[] lineWidths)
+    {
+        var font = paint.GetFontMetrics();
+        var lineHeight = font.LineHeight;
+        var metrics = font.Metrics;
+        var height = lineCount == 0 ? 0 : lineHeight + ((LineSpacing ?? lineHeight) * (lineCount - 1));
+        var verticalOffset = metrics.Top + metrics.CapHeight - (metrics.Bottom / HalfDivisor);
+        return new() { Size = new(width, height), LineHeight = lineHeight, LineWidths = lineWidths, VerticalOffset = verticalOffset, Bottom = metrics.Descent, };
+    }
+
     /// <summary>Draws the label text and any underline.</summary>
     /// <param name="canvas">The destination canvas.</param>
+    /// <param name="lines">The lines when the text has several, or none.</param>
     /// <param name="measured">The measured text dimensions and metrics.</param>
     /// <param name="paint">The paint used for drawing.</param>
     /// <param name="textRect">The measured text rectangle.</param>
     /// <param name="bottom">Whether to use the bottom text metric for vertical positioning.</param>
-    private void DrawText(SKCanvas canvas, in MeasuredText measured, Paint paint, PixelRect textRect, bool bottom)
+    private void DrawText(SKCanvas canvas, string[] lines, in MeasuredText measured, Paint paint, PixelRect textRect, bool bottom)
     {
         ApplyTextPaint(paint);
         var verticalOffset = bottom ? -measured.Bottom : measured.VerticalOffset;
 
-        if (Text.Contains('\n'))
+        if (lines.Length > 0)
         {
-            DrawMultilineText(canvas, Text.Split('\n'), measured, paint, textRect, verticalOffset);
+            DrawMultilineText(canvas, lines, measured, paint, textRect, verticalOffset);
             return;
         }
 
@@ -528,8 +585,8 @@ public class LabelStyle
         }
         else
         {
-            Drawing.DrawText(canvas, text, location, paint);
-            textWidth = paint.MeasureText(text).Width;
+            DrawGlyphs(canvas, text, location, paint);
+            textWidth = RenderUnderline ? paint.MeasureText(text).Width : 0;
         }
 
         if (!RenderUnderline)
@@ -538,6 +595,28 @@ public class LabelStyle
         }
 
         DrawUnderline(canvas, paint, location, textWidth);
+    }
+
+    /// <summary>Draws a line of text, with the glyphs of the last time when it was drawn before.</summary>
+    /// <param name="canvas">The destination canvas.</param>
+    /// <param name="text">The text line to draw.</param>
+    /// <param name="location">The text baseline location.</param>
+    /// <param name="paint">The paint used for drawing.</param>
+    private void DrawGlyphs(SKCanvas canvas, string text, Pixel location, Paint paint)
+    {
+        var face = TextFace.Of(paint.SKFont);
+        if (DrawnTexts.Find(_state.Texts, face, text) is not { } drawn)
+        {
+            drawn = new(text, SKTextBlob.Create(text, paint.SKFont));
+            _state = _state with { Texts = DrawnTexts.Add(_state.Texts, face, drawn) };
+        }
+
+        if (drawn.Glyphs is null)
+        {
+            return;
+        }
+
+        canvas.DrawText(drawn.Glyphs, location.X, location.Y, paint.SKPaint);
     }
 
     /// <summary>Draws an underline beneath a text line.</summary>
@@ -583,7 +662,7 @@ public class LabelStyle
 
         // The canvas is turned about the label position, so the box reported is the upright one around the turned shape.
         var turned = SKMatrix.CreateRotationDegrees(Rotation).MapRect(renderedRect.ToSKRect()).ToPixelRect();
-        _state = new(turned.WithDelta(px.X + OffsetX, px.Y + OffsetY));
+        _state = _state with { LastRenderPixelRect = turned.WithDelta(px.X + OffsetX, px.Y + OffsetY) };
     }
 
     /// <summary>Draws the point marker when enabled.</summary>

@@ -4,6 +4,7 @@
 
 using System.Runtime.CompilerServices;
 using System.Windows.Controls;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
@@ -49,7 +50,7 @@ public partial class DropDownButton : System.Windows.Controls.Button, IStyledBut
     public bool IsDropDownOpen
     {
         get => (bool)GetValue(IsDropDownOpenProperty);
-        set => SetValue(IsDropDownOpenProperty, value);
+        set => SetValue(IsDropDownOpenProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Tracks the open and closed events of a context menu assigned as the flyout.</summary>
@@ -76,13 +77,13 @@ public partial class DropDownButton : System.Windows.Controls.Button, IStyledBut
     /// <param name="sender">The context menu that closed.</param>
     /// <param name="e">The data for the close event.</param>
     protected virtual void OnContextMenuClosed(object sender, RoutedEventArgs e) =>
-        SetCurrentValue(IsDropDownOpenProperty, false);
+        SetCurrentValue(IsDropDownOpenProperty, BooleanBoxes.Of(false));
 
     /// <summary>Marks the drop-down as open when the context menu opens.</summary>
     /// <param name="sender">The context menu that opened.</param>
     /// <param name="e">The data for the open event.</param>
     protected virtual void OnContextMenuOpened(object sender, RoutedEventArgs e) =>
-        SetCurrentValue(IsDropDownOpenProperty, true);
+        SetCurrentValue(IsDropDownOpenProperty, BooleanBoxes.Of(true));
 
     /// <summary>Provides an extension point for handling the drop-down state. The base method takes no action.</summary>
     /// <param name="currentValue">The open state supplied by the caller.</param>
@@ -103,7 +104,7 @@ public partial class DropDownButton : System.Windows.Controls.Button, IStyledBut
         _state.ContextMenu.SetCurrentValue(
             ContextMenu.PlacementProperty,
             System.Windows.Controls.Primitives.PlacementMode.Bottom);
-        _state.ContextMenu.SetCurrentValue(ContextMenu.IsOpenProperty, true);
+        _state.ContextMenu.SetCurrentValue(ContextMenu.IsOpenProperty, BooleanBoxes.Of(true));
     }
 
     /// <summary>Passes a changed flyout value to the button's menu setup method.</summary>

@@ -14,6 +14,9 @@ internal readonly record struct AnimatorState
     /// <summary>Gets the last requested drawing step. Each step waits for the one before it.</summary>
     internal Task LastRender { get; init; }
 
+    /// <summary>Gets the zero-based number of the frame that the running drawing step draws.</summary>
+    internal int PendingFrame { get; init; }
+
     /// <summary>Gets the source that stops the active playback loop, or null if none runs.</summary>
     internal CancellationTokenSource? Playback { get; init; }
 

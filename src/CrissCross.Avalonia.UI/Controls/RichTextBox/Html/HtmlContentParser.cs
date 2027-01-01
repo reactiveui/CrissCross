@@ -90,9 +90,8 @@ internal static class HtmlContentParser
     internal static bool HasPageBreakBefore(string? style)
     {
         var rest = style.AsSpan();
-        while (CssDeclaration.TryRead(ref rest, out var declaration))
+        while (CssDeclaration.TryRead(ref rest, out var name, out var value))
         {
-            var (name, value) = declaration;
             if ((name.Equals("break-before", StringComparison.OrdinalIgnoreCase) && value.Equals("page", StringComparison.OrdinalIgnoreCase))
                 || (name.Equals("page-break-before", StringComparison.OrdinalIgnoreCase) && value.Equals("always", StringComparison.OrdinalIgnoreCase)))
             {
@@ -277,12 +276,12 @@ internal static class HtmlContentParser
             }
         }
 
-        var state = new TableWriterState(writer.Document);
+        var state = new TableWriterState(writer.Document, [], [], new(), 0, 0);
         foreach (var row in element.FindAll(new HtmlMatch("tr")))
         {
             if (row.Closest(new("table")) == element)
             {
-                AppendTableRow(row, context, state);
+                state = AppendTableRow(row, context, state);
             }
         }
 
@@ -316,8 +315,10 @@ internal static class HtmlContentParser
     /// <param name="row">The row element.</param>
     /// <param name="context">The inherited formatting.</param>
     /// <param name="state">The table writer state.</param>
-    private static void AppendTableRow(HtmlNode row, in FormattingContext context, TableWriterState state)
+    /// <returns>The state with the row counted.</returns>
+    private static TableWriterState AppendTableRow(HtmlNode row, in FormattingContext context, in TableWriterState state)
     {
+        var columnCount = state.ColumnCount;
         var columnIndex = 0;
         var firstCell = true;
         foreach (var cell in row.Children)
@@ -343,11 +344,11 @@ internal static class HtmlContentParser
             state.Document.Reserve(model);
             ReserveCell(model, state.Occupied);
             columnIndex += model.ColumnSpan;
-            state.ColumnCount = Math.Max(state.ColumnCount, columnIndex);
+            columnCount = Math.Max(columnCount, columnIndex);
         }
 
         _ = state.Text.Append(Environment.NewLine);
-        state.RowCount++;
+        return state with { RowCount = state.RowCount + 1, ColumnCount = columnCount };
     }
 
     /// <summary>Creates one positioned rich table cell.</summary>
@@ -356,7 +357,7 @@ internal static class HtmlContentParser
     /// <param name="state">The table state.</param>
     /// <param name="column">The grid column.</param>
     /// <returns>The positioned cell.</returns>
-    private static RichTextTableCell CreateTableCell(HtmlNode cell, in FormattingContext context, TableWriterState state, int column)
+    private static RichTextTableCell CreateTableCell(HtmlNode cell, in FormattingContext context, in TableWriterState state, int column)
     {
         var cellContext = context.WithElement(cell);
         if (cell.TagName == "TH")
@@ -439,10 +440,10 @@ internal static class HtmlContentParser
     private static bool HasPageBreakAfter(HtmlNode element)
     {
         var rest = element.GetAttribute(StyleAttributeName).AsSpan();
-        while (CssDeclaration.TryRead(ref rest, out var style))
+        while (CssDeclaration.TryRead(ref rest, out var name, out var value))
         {
-            if ((style.Name.Equals("break-after", StringComparison.OrdinalIgnoreCase) && style.Value.Equals("page", StringComparison.OrdinalIgnoreCase))
-                || (style.Name.Equals("page-break-after", StringComparison.OrdinalIgnoreCase) && style.Value.Equals("always", StringComparison.OrdinalIgnoreCase)))
+            if ((name.Equals("break-after", StringComparison.OrdinalIgnoreCase) && value.Equals("page", StringComparison.OrdinalIgnoreCase))
+                || (name.Equals("page-break-after", StringComparison.OrdinalIgnoreCase) && value.Equals("always", StringComparison.OrdinalIgnoreCase)))
             {
                 return true;
             }
@@ -462,11 +463,9 @@ internal static class HtmlContentParser
         }
 
         var rest = element.GetAttribute(StyleAttributeName).AsSpan();
-        while (CssDeclaration.TryRead(ref rest, out var declaration))
+        while (CssDeclaration.TryRead(ref rest, out var name, out var value))
         {
-            if (
-                declaration.Name.Equals("text-align", StringComparison.OrdinalIgnoreCase)
-                && TryParseName(declaration.Value, out AvaloniaHorizontalAlignment styleAlignment))
+            if (name.Equals("text-align", StringComparison.OrdinalIgnoreCase) && TryParseName(value, out AvaloniaHorizontalAlignment styleAlignment))
             {
                 return styleAlignment;
             }
@@ -480,9 +479,9 @@ internal static class HtmlContentParser
     /// <param name="value">The text to read.</param>
     /// <param name="result">The value with the name.</param>
     /// <returns><see langword="true"/> when the text is a name.</returns>
-    private static bool TryParseName<T>(string? value, out T result)
+    private static bool TryParseName<T>(ReadOnlySpan<char> value, out T result)
         where T : struct, Enum =>
-        Enum.TryParse(value, true, out result) && !value.AsSpan().ContainsAny(NotInNames);
+        Enum.TryParse(value, true, out result) && !value.ContainsAny(NotInNames);
 
     /// <summary>Reads a length from an attribute or the style property of the same name. The style property takes priority.</summary>
     /// <param name="element">The element to read.</param>
@@ -490,19 +489,18 @@ internal static class HtmlContentParser
     /// <returns>The length, or <see langword="null"/> when it is missing, a percentage or cannot be read.</returns>
     private static double? ParseLengthAttribute(HtmlNode element, string attributeName)
     {
-        var attributeValue = element.GetAttribute(attributeName);
+        var length = element.GetAttribute(attributeName).AsSpan();
         var rest = element.GetAttribute(StyleAttributeName).AsSpan();
-        while (CssDeclaration.TryRead(ref rest, out var declaration))
+        while (CssDeclaration.TryRead(ref rest, out var name, out var value))
         {
-            if (declaration.Name.Equals(attributeName, StringComparison.OrdinalIgnoreCase))
+            if (name.Equals(attributeName, StringComparison.OrdinalIgnoreCase))
             {
-                attributeValue = declaration.Value;
+                length = value;
             }
         }
 
-        return string.IsNullOrWhiteSpace(attributeValue) || attributeValue.Trim().EndsWith('%')
-            ? null
-            : CssDocumentValues.ParseLength(attributeValue, null);
+        length = length.Trim();
+        return length is [] or [.., '%'] ? null : CssDocumentValues.ParseLength(length, null);
     }
 
     /// <summary>Determines whether an element ends with a paragraph break.</summary>
@@ -544,6 +542,9 @@ internal static class HtmlContentParser
         /// <summary>Numeric CSS font weight considered bold.</summary>
         private const int BoldFontWeight = 600;
 
+        /// <summary>The number of characters in the longest style property that is read, which is text-decoration-line.</summary>
+        private const int LongestStyleName = 20;
+
         /// <summary>Default font size used for percentage calculations.</summary>
         private const double DefaultFontSize = 14D;
 
@@ -579,9 +580,9 @@ internal static class HtmlContentParser
             result = ApplyHeading(in result, tagName);
 
             var rest = element.GetAttribute(StyleAttributeName).AsSpan();
-            while (CssDeclaration.TryRead(ref rest, out var style))
+            while (CssDeclaration.TryRead(ref rest, out var name, out var value))
             {
-                result = ApplyStyle(in result, style);
+                result = ApplyStyle(in result, name, value);
             }
 
             return result;
@@ -626,7 +627,7 @@ internal static class HtmlContentParser
         /// <returns>The updated formatting.</returns>
         private static FormattingContext ApplyFontTag(in FormattingContext context, HtmlNode element) => context with
         {
-            FontFamily = ParseFontFamily(element.GetAttribute("face")) ?? context.FontFamily,
+            FontFamily = ReadFontFamily(element.GetAttribute("face"), context.FontFamily),
             Foreground = TryParseColor(element.GetAttribute("color"), out var color) ? color : context.Foreground,
         };
 
@@ -639,39 +640,49 @@ internal static class HtmlContentParser
 
         /// <summary>Applies one style declaration.</summary>
         /// <param name="context">The current context.</param>
-        /// <param name="style">The style declaration.</param>
+        /// <param name="name">The property name, in any case.</param>
+        /// <param name="value">The value.</param>
         /// <returns>The updated context.</returns>
-        private static FormattingContext ApplyStyle(in FormattingContext context, CssDeclaration style) =>
-            style.Name.ToLowerInvariant() switch
+        private static FormattingContext ApplyStyle(in FormattingContext context, ReadOnlySpan<char> name, ReadOnlySpan<char> value)
+        {
+            if (name.Length > LongestStyleName)
+            {
+                return context;
+            }
+
+            Span<char> lower = stackalloc char[LongestStyleName];
+            _ = name.ToLowerInvariant(lower);
+            return lower[..name.Length] switch
             {
                 "font-weight" => context with
                 {
-                    Bold = style.Value.Equals("bold", StringComparison.OrdinalIgnoreCase)
-                        || (int.TryParse(style.Value, out var weight) && weight >= BoldFontWeight),
+                    Bold = value.Equals("bold", StringComparison.OrdinalIgnoreCase)
+                        || (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var weight) && weight >= BoldFontWeight),
                 },
                 "font-style" => context with
                 {
-                    Italic = style.Value.Equals("italic", StringComparison.OrdinalIgnoreCase) || style.Value.Equals("oblique", StringComparison.OrdinalIgnoreCase),
+                    Italic = value.Equals("italic", StringComparison.OrdinalIgnoreCase) || value.Equals("oblique", StringComparison.OrdinalIgnoreCase),
                 },
                 "text-decoration" or "text-decoration-line" =>
                     context with
                     {
-                        Underline = style.Value.Contains("underline", StringComparison.OrdinalIgnoreCase),
-                        Strikethrough = style.Value.Contains("line-through", StringComparison.OrdinalIgnoreCase),
+                        Underline = value.Contains("underline", StringComparison.OrdinalIgnoreCase),
+                        Strikethrough = value.Contains("line-through", StringComparison.OrdinalIgnoreCase),
                     },
-                "color" when TryParseColor(style.Value, out var foreground) => context with { Foreground = foreground },
-                "background-color" or "background" or "mso-highlight" when TryParseColor(style.Value, out var background) => context with
+                "color" when TryParseColor(value, out var foreground) => context with { Foreground = foreground },
+                "background-color" or "background" or "mso-highlight" when TryParseColor(value, out var background) => context with
                 {
                     Background = background,
                 },
-                "font-size" => context with { FontSize = ParseFontSize(style.Value, context.FontSize) },
-                "font-family" => context with { FontFamily = ParseFontFamily(style.Value) ?? context.FontFamily },
-                "text-align" when TryParseName<TextAlignment>(style.Value, out var alignment) => context with
+                "font-size" => context with { FontSize = ParseFontSize(value, context.FontSize) },
+                "font-family" => context with { FontFamily = ReadFontFamily(value, context.FontFamily) },
+                "text-align" when TryParseName<TextAlignment>(value, out var alignment) => context with
                 {
                     ParagraphAlignment = alignment,
                 },
                 _ => context,
             };
+        }
 
         /// <summary>Reads the paragraph alignment of an element from its align attribute. Its style is applied later, and wins.</summary>
         /// <param name="element">The element to read.</param>
@@ -679,17 +690,24 @@ internal static class HtmlContentParser
         private static TextAlignment? ParseParagraphAlignment(HtmlNode element) =>
             TryParseName<TextAlignment>(element.GetAttribute("align"), out var alignment) ? alignment : null;
 
+        /// <summary>Reads a font family, keeping the inherited one when the text names it again, as most nested elements do.</summary>
+        /// <param name="value">The names of the fonts, which may be quoted.</param>
+        /// <param name="inherited">The font of the element around this one.</param>
+        /// <returns>The named font, or the inherited one when there is no name.</returns>
+        private static FontFamily? ReadFontFamily(ReadOnlySpan<char> value, FontFamily? inherited) =>
+            inherited is { Key: null, FamilyNames.Count: 1 } && value.Trim().SequenceEqual(inherited.Name) ? inherited : ParseFontFamily(value) ?? inherited;
+
         /// <summary>Reads a font family.</summary>
         /// <param name="value">The names of the fonts, which may be quoted.</param>
         /// <returns>The font family, or <see langword="null"/> when there is no name.</returns>
-        private static FontFamily? ParseFontFamily(string? value)
+        private static FontFamily? ParseFontFamily(ReadOnlySpan<char> value)
         {
-            if (string.IsNullOrWhiteSpace(value))
+            if (value.IsWhiteSpace())
             {
                 return null;
             }
 
-            var names = value.Replace("\"", string.Empty, StringComparison.Ordinal)
+            var names = value.ToString().Replace("\"", string.Empty, StringComparison.Ordinal)
                 .Replace("'", string.Empty, StringComparison.Ordinal)
                 .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             if (names.Length == 0)
@@ -713,7 +731,7 @@ internal static class HtmlContentParser
         /// <param name="value">The CSS font size text.</param>
         /// <param name="current">The inherited font size. Relative sizes use it, or 14 when it is <see langword="null"/>.</param>
         /// <returns>The new font size, or <paramref name="current"/> when the text cannot be read.</returns>
-        private static double? ParseFontSize(string value, double? current) =>
+        private static double? ParseFontSize(ReadOnlySpan<char> value, double? current) =>
             CssDocumentValues.ParseLength(value, current ?? DefaultFontSize) ?? current;
 
         /// <summary>Gets the font size for a heading tag.</summary>
@@ -732,19 +750,13 @@ internal static class HtmlContentParser
             };
 
         /// <summary>Tries to create a solid brush from a CSS color.</summary>
-        /// <param name="input">The CSS color text. May be <see langword="null"/>.</param>
+        /// <param name="value">The CSS color text, which may be empty.</param>
         /// <param name="brush">The new brush, or <see langword="null"/> when the method returns <see langword="false"/>.</param>
         /// <returns><see langword="true"/> when the color was read; otherwise, <see langword="false"/>.</returns>
-        private static bool TryParseColor(string? input, out IBrush? brush)
+        private static bool TryParseColor(ReadOnlySpan<char> value, out IBrush? brush)
         {
             brush = null;
-            if (string.IsNullOrWhiteSpace(input))
-            {
-                return false;
-            }
-
-            var value = input.Trim();
-            if (!CssDocumentValues.TryParseColor(value, out var color))
+            if (value.IsWhiteSpace() || !CssDocumentValues.TryParseColor(value.Trim(), out var color))
             {
                 return false;
             }
@@ -753,6 +765,21 @@ internal static class HtmlContentParser
             return true;
         }
     }
+
+    /// <summary>Collects a table's positioned cells and text projection.</summary>
+    /// <param name="Document">What is counted over the whole document.</param>
+    /// <param name="Cells">The source ordered cells.</param>
+    /// <param name="Occupied">The occupied grid positions.</param>
+    /// <param name="Text">The document text destination.</param>
+    /// <param name="RowCount">The row count.</param>
+    /// <param name="ColumnCount">The column count.</param>
+    private readonly record struct TableWriterState(
+        DocumentState Document,
+        List<RichTextTableCell> Cells,
+        HashSet<TableGridPosition> Occupied,
+        StringBuilder Text,
+        int RowCount,
+        int ColumnCount);
 
     /// <summary>What is counted and remembered over a whole document.</summary>
     /// <param name="limits">The limits of this operation.</param>
@@ -777,29 +804,6 @@ internal static class HtmlContentParser
         }
     }
 
-    /// <summary>Collects a table's positioned cells and text projection.</summary>
-    /// <param name="document">What is counted over the whole document.</param>
-    private sealed class TableWriterState(DocumentState document)
-    {
-        /// <summary>Gets what is counted over the whole document.</summary>
-        internal DocumentState Document => document;
-
-        /// <summary>Gets the source ordered cells.</summary>
-        internal List<RichTextTableCell> Cells { get; } = [];
-
-        /// <summary>Gets the occupied grid positions.</summary>
-        internal HashSet<TableGridPosition> Occupied { get; } = [];
-
-        /// <summary>Gets the document text destination.</summary>
-        internal StringBuilder Text { get; } = new();
-
-        /// <summary>Gets or sets the row count.</summary>
-        internal int RowCount { get; set; }
-
-        /// <summary>Gets or sets the column count.</summary>
-        internal int ColumnCount { get; set; }
-    }
-
     /// <summary>Builds the list of segments and tracks the position of each one in the document.</summary>
     /// <param name="document">What is counted over the whole document.</param>
     private sealed class SegmentWriter(DocumentState document)
@@ -819,21 +823,16 @@ internal static class HtmlContentParser
         internal void AppendText(string text, in FormattingContext context)
         {
             // A parser makes no empty text node.
-            var segment = new TextSegment(text, _offset)
-            {
-                IsBold = context.Bold,
-                IsItalic = context.Italic,
-                IsUnderline = context.Underline,
-                IsStrikethrough = context.Strikethrough,
-                Foreground = context.Foreground,
-                Background = context.Background,
-                FontSize = context.FontSize,
-                FontFamily = context.FontFamily,
-                ParagraphAlignment = context.ParagraphAlignment,
-                HyperlinkNavigationUri = context.HyperlinkNavigationUri,
-                HyperlinkTarget = context.HyperlinkTarget,
-            };
-
+            var segment = TextSegment.CreateText(text, _offset, context.HyperlinkNavigationUri, context.HyperlinkTarget);
+            segment.IsBold = context.Bold;
+            segment.IsItalic = context.Italic;
+            segment.IsUnderline = context.Underline;
+            segment.IsStrikethrough = context.Strikethrough;
+            segment.Foreground = context.Foreground;
+            segment.Background = context.Background;
+            segment.FontSize = context.FontSize;
+            segment.FontFamily = context.FontFamily;
+            segment.ParagraphAlignment = context.ParagraphAlignment;
             _segments.Add(segment);
             _offset += text.Length;
         }
@@ -882,9 +881,8 @@ internal static class HtmlContentParser
                 return;
             }
 
-            var image = TextSegment.CreateImage(_offset, source, alignment, width, height);
-            image.ImageAlternativeText = alternativeText;
-            _segments.Add(image);
+            var details = new TextSegmentDetails(ImageSource: source, ImageAlternativeText: alternativeText, ImageWidth: width, ImageHeight: height);
+            _segments.Add(TextSegment.CreateImage(_offset, alignment, details));
             _offset++;
         }
 

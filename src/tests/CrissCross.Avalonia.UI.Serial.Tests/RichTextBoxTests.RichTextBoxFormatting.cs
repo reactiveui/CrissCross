@@ -116,4 +116,48 @@ public sealed partial class RichTextBoxTests
         await Assert.That(editor.PlainText).IsEqualTo($"{Words} <b>!");
         await Assert.That(editor.Html).EndsWith("&lt;b&gt;<b>!</b>");
     }
+
+    /// <summary>Checks a formatting change builds the shown text once.</summary>
+    /// <param name="clear">Whether the formatting is cleared rather than made bold.</param>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [TUnit.Core.Executors.TestExecutor<AvaloniaUiTestExecutor>]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task FormattingChange_BuildsTheShownTextOnce(bool clear)
+    {
+        var editor = new Editor();
+        editor.SetHtml("<b>one</b> two");
+        var window = new global::Avalonia.Controls.Window { Content = editor };
+        window.Show();
+        try
+        {
+            window.UpdateLayout();
+            editor.Select(0, WordLength);
+            var shown = RichTextBoxSeldomViewPropertyFixtures.FindFormattedView(editor);
+            var builds = 0;
+            shown.Inlines!.CollectionChanged += (_, change) =>
+            {
+                if (change.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add)
+                {
+                    builds++;
+                }
+            };
+
+            if (clear)
+            {
+                editor.ClearFormatting();
+            }
+            else
+            {
+                editor.ToggleBold();
+            }
+
+            await Assert.That(builds).IsEqualTo(1);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
 }

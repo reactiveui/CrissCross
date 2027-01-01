@@ -301,8 +301,10 @@ public partial class RichTextBox
     private static HtmlNode CopyParagraph(HtmlNode document, HtmlNode paragraph, string markupElementName)
     {
         var replacement = document.CreateElement(markupElementName);
-        foreach (var attribute in paragraph.Attributes)
+        var attributes = paragraph.Attributes;
+        for (var index = 0; index < attributes.Count; index++)
         {
+            var attribute = attributes[index];
             replacement.SetAttribute(attribute.Name, attribute.Value);
         }
 

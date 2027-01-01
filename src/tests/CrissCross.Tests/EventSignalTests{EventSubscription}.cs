@@ -13,11 +13,51 @@ public partial class EventSignalTests
     public async Task EventSubscription_RemovesItsHandlerOnce()
     {
         var removals = 0;
-        var subscription = new EventSignal.EventSubscription<EventHandler>(_ => removals++, static (_, _) => { });
+        var subscription = new EventSignal.EventSubscription<EventHandler<EventArgs>, EventArgs>(new ListObserver(), _ => removals++);
 
         subscription.Dispose();
         subscription.Dispose();
 
         await Assert.That(removals).IsEqualTo(1);
+    }
+
+    /// <summary>Checks an event subscription passes the arguments on, and removes the handler it was given.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task EventSubscription_ForwardsArgumentsAndRemovesTheAddedHandler()
+    {
+        var observer = new ListObserver();
+        EventHandler<EventArgs>? removed = null;
+        var subscription = new EventSignal.EventSubscription<EventHandler<EventArgs>, EventArgs>(observer, handler => removed = handler);
+        EventHandler<EventArgs> added = subscription.OnEvent;
+        subscription.Handler = added;
+
+        added(null, EventArgs.Empty);
+        subscription.Dispose();
+
+        await Assert.That(observer.Seen).Count().IsEqualTo(1);
+        await Assert.That(ReferenceEquals(observer.Seen[0], EventArgs.Empty)).IsTrue();
+        await Assert.That(ReferenceEquals(removed, added)).IsTrue();
+    }
+
+    /// <summary>Keeps every value it is sent.</summary>
+    private sealed class ListObserver : IObserver<EventArgs>
+    {
+        /// <summary>Gets the values sent, in order.</summary>
+        internal List<EventArgs> Seen { get; } = [];
+
+        /// <inheritdoc/>
+        public void OnCompleted()
+        {
+        }
+
+        /// <inheritdoc/>
+        public void OnError(Exception error)
+        {
+        }
+
+        /// <inheritdoc/>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+        public void OnNext(EventArgs value) => Seen.Add(value);
     }
 }

@@ -106,7 +106,7 @@ internal sealed partial class HtmlTreeBuilder
             return true;
         }
 
-        _mode = HtmlInsertionMode.AfterBody;
+        _state = _state with { Mode = HtmlInsertionMode.AfterBody };
         return tag == HtmlTag.Body;
     }
 
@@ -138,7 +138,7 @@ internal sealed partial class HtmlTreeBuilder
         ReconstructFormatting();
         _ = InsertElement(token.Name, null, -1);
         Pop();
-        _framesetAllowed = false;
+        _state = _state with { FramesetAllowed = false };
     }
 
     /// <summary>Closes an element that is in scope, and what it holds.</summary>
@@ -178,8 +178,8 @@ internal sealed partial class HtmlTreeBuilder
             return;
         }
 
-        var form = _form;
-        _form = null;
+        var form = _nodes.Form;
+        _nodes = _nodes with { Form = null };
         if (form is null || !InScope(form))
         {
             return;

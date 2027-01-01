@@ -19,4 +19,14 @@ public sealed class WindowsAutomationNativeTests
     [Test]
     public async Task NativeBoundary_CanBeLoadedOnAnySystem() =>
         await Assert.That(static () => RuntimeHelpers.RunClassConstructor(typeof(WindowsAutomationNative).TypeHandle)).ThrowsNothing();
+
+    /// <summary>Checks an array Windows could not make is reported, and one it made is passed on.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public async Task RequireArray_RefusesNoArray()
+    {
+        await Assert.That(NativeMethods.RequireArray(1)).IsEqualTo(1);
+        await Assert.That(static () => NativeMethods.RequireArray(0)).Throws<InvalidOperationException>();
+    }
 }

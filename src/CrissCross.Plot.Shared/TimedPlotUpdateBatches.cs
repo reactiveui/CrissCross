@@ -73,20 +73,11 @@ internal sealed class TimedPlotUpdateBatches(IObservable<ReactivePlotUpdate> sou
         /// <summary>Closed batches that have not been delivered yet, oldest first.</summary>
         private readonly Queue<List<ReactivePlotUpdate>> _closed = new();
 
-        /// <summary>The updates of the open batch.</summary>
-        private List<ReactivePlotUpdate> _pending = [];
-
-        /// <summary>The number of batches closed so far. A window only ends the batch that it was opened for.</summary>
-        private long _batch;
-
-        /// <summary>Tells the observer how the source ended, until it has been told.</summary>
-        private Action? _end;
+        /// <summary>The values that change while the object is in use.</summary>
+        private CollectorState _state = new() { Pending = [] };
 
         /// <summary>One while a delivery is in progress. The observer can send another update while it receives a batch.</summary>
         private int _delivering;
-
-        /// <summary>Whether the source has ended or the subscription was disposed.</summary>
-        private bool _stopped;
 
         /// <summary>Keeps the subscription to the source, so that it can be disposed.</summary>
         /// <param name="subscription">The subscription.</param>
@@ -97,20 +88,20 @@ internal sealed class TimedPlotUpdateBatches(IObservable<ReactivePlotUpdate> sou
         {
             lock (_gate)
             {
-                if (_stopped)
+                if (_state.Stopped)
                 {
                     return;
                 }
 
-                _pending.Add(value);
-                if (_pending.Count >= fullSize)
+                _state.Pending.Add(value);
+                if (_state.Pending.Count >= fullSize)
                 {
                     CloseBatch();
                     Deliver();
                 }
-                else if (_pending.Count == 1)
+                else if (_state.Pending.Count == 1)
                 {
-                    _timer.Disposable = scheduler.Schedule(window, new BatchWindow(this, _batch).Close);
+                    _timer.Disposable = scheduler.Schedule(window, new BatchWindow(this, _state.Batch).Close);
                 }
             }
         }
@@ -128,9 +119,8 @@ internal sealed class TimedPlotUpdateBatches(IObservable<ReactivePlotUpdate> sou
         {
             lock (_gate)
             {
-                _stopped = true;
+                _state = _state with { Stopped = true, End = null };
                 _closed.Clear();
-                _end = null;
             }
 
             _timer.Dispose();
@@ -143,15 +133,14 @@ internal sealed class TimedPlotUpdateBatches(IObservable<ReactivePlotUpdate> sou
         {
             lock (_gate)
             {
-                if (_stopped)
+                if (_state.Stopped)
                 {
                     return;
                 }
 
                 // Updates that arrived before the end are still the source's data.
                 CloseBatch();
-                _stopped = true;
-                _end = end;
+                _state = _state with { Stopped = true, End = end };
                 Deliver();
             }
 
@@ -164,7 +153,7 @@ internal sealed class TimedPlotUpdateBatches(IObservable<ReactivePlotUpdate> sou
         {
             lock (_gate)
             {
-                if (_stopped || opened != _batch)
+                if (_state.Stopped || opened != _state.Batch)
                 {
                     return;
                 }
@@ -177,14 +166,13 @@ internal sealed class TimedPlotUpdateBatches(IObservable<ReactivePlotUpdate> sou
         /// <summary>Closes the open batch, if it has updates. The caller holds the lock.</summary>
         private void CloseBatch()
         {
-            if (_pending.Count == 0)
+            if (_state.Pending.Count == 0)
             {
                 return;
             }
 
-            _closed.Enqueue(_pending);
-            _pending = [];
-            _batch++;
+            _closed.Enqueue(_state.Pending);
+            _state = _state with { Pending = [], Batch = _state.Batch + 1 };
         }
 
         /// <summary>Delivers the closed batches in order, and then the end. The caller holds the lock.
@@ -203,14 +191,30 @@ internal sealed class TimedPlotUpdateBatches(IObservable<ReactivePlotUpdate> sou
                     observer.OnNext(_closed.Dequeue());
                 }
 
-                var end = _end;
-                _end = null;
+                var end = _state.End;
+                _state = _state with { End = null };
                 end?.Invoke();
             }
             finally
             {
                 _ = Interlocked.Exchange(ref _delivering, 0);
             }
+        }
+
+        /// <summary>The values that change while the object is in use.</summary>
+        private readonly record struct CollectorState
+        {
+            /// <summary>Gets the updates of the open batch.</summary>
+            public List<ReactivePlotUpdate> Pending { get; init; }
+
+            /// <summary>Gets the number of batches closed so far. A window only ends the batch that it was opened for.</summary>
+            public long Batch { get; init; }
+
+            /// <summary>Gets the action that tells the observer how the source ended, until it has been told.</summary>
+            public Action? End { get; init; }
+
+            /// <summary>Gets a value indicating whether the source has ended or the subscription was disposed.</summary>
+            public bool Stopped { get; init; }
         }
 
         /// <summary>The window of one batch.</summary>

@@ -64,6 +64,9 @@ public sealed class RectangularGrid<T>
     /// <summary>Gets the total number of cells.</summary>
     public int Length => _values.Length;
 
+    /// <summary>Gets every cell, row by row.</summary>
+    internal ReadOnlySpan<T> Cells => _values;
+
     /// <summary>Gets or sets a cell by its zero-based row and column.</summary>
     /// <param name="row">The row index.</param>
     /// <param name="column">The column index.</param>

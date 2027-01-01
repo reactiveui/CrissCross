@@ -32,11 +32,8 @@ public sealed class FlowDocument
     /// <summary>The document that holds the content.</summary>
     private readonly RichTextDocument _coreDocument;
 
-    /// <summary>The segments the content was last refreshed from.</summary>
-    private IReadOnlyList<TextSegment>? _builtFrom;
-
-    /// <summary>Whether <see cref="Blocks"/> has been read. Until then no blocks are built, and afterwards every change builds them.</summary>
-    private bool _hasBlocks;
+    /// <summary>The values that change while the object is in use.</summary>
+    private FlowDocumentState _state;
 
     /// <summary>Initializes a new instance of the <see cref="FlowDocument"/> class. It wraps a new, empty rich text document.</summary>
     public FlowDocument()
@@ -61,9 +58,9 @@ public sealed class FlowDocument
         get
         {
             // The editor never reads the blocks, so a document nothing else reads them from does not build them.
-            if (!_hasBlocks)
+            if (!_state.HasBlocks)
             {
-                _hasBlocks = true;
+                _state = _state with { HasBlocks = true };
                 BuildBlocks();
             }
 
@@ -269,7 +266,7 @@ public sealed class FlowDocument
     /// <summary>Rebuilds the blocks and raises <see cref="TextChanged"/>, unless the blocks already show the content.</summary>
     internal void RefreshIfChanged()
     {
-        if (ReferenceEquals(_builtFrom, _coreDocument.ParsedSegments))
+        if (ReferenceEquals(_state.BuiltFrom, _coreDocument.ParsedSegments))
         {
             return;
         }
@@ -378,8 +375,8 @@ public sealed class FlowDocument
     /// <summary>Notes the content that is now shown, and builds the blocks again when they are in use.</summary>
     private void SyncBlocks()
     {
-        _builtFrom = _coreDocument.ParsedSegments;
-        if (!_hasBlocks)
+        _state = _state with { BuiltFrom = _coreDocument.ParsedSegments };
+        if (!_state.HasBlocks)
         {
             return;
         }
@@ -392,8 +389,9 @@ public sealed class FlowDocument
     {
         _blocks.Clear();
         Paragraph? paragraph = null;
-        foreach (var segment in Segments)
+        for (var index = 0; index < Segments.Count; index++)
         {
+            var segment = Segments[index];
             if (segment.IsParagraphBreak)
             {
                 // A break comes after its paragraph and holds the alignment of that paragraph.
@@ -430,6 +428,16 @@ public sealed class FlowDocument
     /// <summary>Raises <see cref="TextChanged"/>.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void OnTextChanged() => TextChanged?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>The values that change while the object is in use.</summary>
+    private readonly record struct FlowDocumentState
+    {
+        /// <summary>Gets the segments the content was last refreshed from.</summary>
+        public IReadOnlyList<TextSegment>? BuiltFrom { get; init; }
+
+        /// <summary>Gets a value indicating whether <see cref="Blocks"/> has been read. Until then no blocks are built, and afterwards every change builds them.</summary>
+        public bool HasBlocks { get; init; }
+    }
 
     /// <summary>Base block element.</summary>
     [System.Diagnostics.DebuggerDisplay("Block: {Margin}")]

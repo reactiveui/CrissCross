@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
+
 #if CRISSCROSS_WINUI && REACTIVELIST_REACTIVE
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.UI.Xaml.Controls;
@@ -116,7 +118,7 @@ public partial class NumberBox
     public bool AcceptsExpression
     {
         get => (bool)GetValue(AcceptsExpressionProperty);
-        set => SetValue(AcceptsExpressionProperty, value);
+        set => SetValue(AcceptsExpressionProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the formatter that converts numbers to text. It must also implement <see cref="INumberParser"/>.</summary>

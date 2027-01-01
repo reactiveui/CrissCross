@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using CrissCross.Plot;
+using CrissCross.Plot.DataViews;
 #if PLOT_MAUI && REACTIVELIST_REACTIVE
 using PlatformControl = CrissCross.Reactive.Maui.Plot.MauiPlot;
 #elif PLOT_MAUI
@@ -50,6 +51,18 @@ internal readonly record struct ReactivePlotAdapterState
 
     /// <summary>Gets the drawn item of a chart type that is redrawn in full on each update, such as a line or bar series.</summary>
     public IPlottable? SnapshotPlottable { get; init; }
+
+    /// <summary>Gets the arrays that a scatter or signal XY series is drawn from, or <see langword="null"/> before its first points.</summary>
+    public ReactivePlotArrays? Arrays { get; init; }
+
+    /// <summary>Gets the view that the adapter gave the streamer, or <see langword="null"/> before it gave one.</summary>
+    public IDataStreamerView? StreamerView { get; init; }
+
+    /// <summary>Gets the view mode that <see cref="StreamerView"/> was made for.</summary>
+    public StreamerViewMode StreamerViewMode { get; init; }
+
+    /// <summary>Gets a value indicating whether the points of a line were last placed as tick values.</summary>
+    public bool ShownAsTicks { get; init; }
 
     /// <summary>Gets the X-axis kind that the signal UI element was created for.</summary>
     public PlotXAxisKind? SignalXAxisKind { get; init; }

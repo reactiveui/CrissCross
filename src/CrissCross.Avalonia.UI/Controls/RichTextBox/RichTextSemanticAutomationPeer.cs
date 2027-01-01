@@ -130,8 +130,9 @@ internal sealed class RichTextSemanticAutomationPeer : ControlAutomationPeer, II
     {
         var rectangles = _editor.GetAutomationRangeRectangles(GetStart(), GetLength());
         var result = default(Rect);
-        foreach (var rectangle in rectangles)
+        for (var index = 0; index < rectangles.Count; index++)
         {
+            var rectangle = rectangles[index];
             result = result == default ? rectangle : result.Union(rectangle);
         }
 
@@ -160,8 +161,9 @@ internal sealed class RichTextSemanticAutomationPeer : ControlAutomationPeer, II
     private static List<AutomationPeer> CreateSegmentChildren(RichTextBox editor, IReadOnlyList<TextSegment> segments, int offset)
     {
         var children = new List<AutomationPeer>();
-        foreach (var source in segments)
+        for (var index = 0; index < segments.Count; index++)
         {
+            var source = segments[index];
             var segment = source.Clone();
             segment.StartIndex += offset;
             if (segment.Table is { } table)
@@ -192,12 +194,15 @@ internal sealed class RichTextSemanticAutomationPeer : ControlAutomationPeer, II
     private List<AutomationPeer> CreateTableChildren(RichTextTable table)
     {
         var children = new List<AutomationPeer>(table.Cells.Count);
-        foreach (var cell in table.Cells)
+        var cells = table.Cells;
+        for (var index = 0; index < cells.Count; index++)
         {
+            var cell = cells[index];
             var text = new StringBuilder();
-            foreach (var part in cell.Segments)
+            var segments = cell.Segments;
+            for (var i = 0; i < segments.Count; i++)
             {
-                _ = text.Append(part.Text);
+                _ = text.Append(segments[i].Text);
             }
 
             children.Add(new RichTextSemanticAutomationPeer(_editor, _segment, $"Row {cell.Row + 1}, column {cell.Column + 1}: {text}", AutomationControlType.DataItem, cell));

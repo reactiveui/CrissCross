@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -119,8 +120,10 @@ public sealed partial class SquareSlider : UserControl, INotifyPropertyChanged
     {
         var w = GradientBitmap!.PixelWidth;
         var h = GradientBitmap.PixelHeight;
-        var pixels = SquareGradient.CreateRgbPixels(w, h, Hue, PickerType);
+        var pixels = ArrayPool<byte>.Shared.Rent(w * h * SquareGradient.RgbBytesPerPixel);
+        SquareGradient.DrawRgbPixels(pixels, w, h, Hue, PickerType);
         GradientBitmap.WritePixels(new(0, 0, w, h), pixels, w * SquareGradient.RgbBytesPerPixel, 0);
+        ArrayPool<byte>.Shared.Return(pixels);
     }
 
     /// <summary>Captures the mouse and selects the color at the pointer.</summary>

@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 
@@ -22,7 +23,7 @@ public partial class PassiveScrollViewer
     public bool IsScrollSpillEnabled
     {
         get => (bool)GetValue(IsScrollSpillEnabledProperty);
-        set => SetValue(IsScrollSpillEnabledProperty, value);
+        set => SetValue(IsScrollSpillEnabledProperty, BooleanBoxes.Of(value));
     }
 
     /// <inheritdoc/>

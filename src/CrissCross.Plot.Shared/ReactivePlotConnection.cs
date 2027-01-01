@@ -37,11 +37,8 @@ internal sealed class ReactivePlotConnection : IReactivePlotConnection
     /// <summary>Publishes errors and replays the newest ones to later subscribers.</summary>
     private readonly ExceptionReplaySignal _errors;
 
-    /// <summary>The source subscriptions, or <see langword="null"/> before they are attached.</summary>
-    private CompositeDisposable? _subscriptions;
-
-    /// <summary>The series adapters that the connection disposes.</summary>
-    private IReadOnlyCollection<IReactivePlotAdapter> _adapters = [];
+    /// <summary>What the connection disposes. Nothing is attached at first.</summary>
+    private Attachment _attached = new(null, []);
 
     /// <summary>Set to 1 once the connection is disposed; otherwise 0.</summary>
     private int _disposed;
@@ -84,8 +81,7 @@ internal sealed class ReactivePlotConnection : IReactivePlotConnection
         ArgumentExceptionHelper.ThrowIfNull(subscriptions);
         ArgumentExceptionHelper.ThrowIfNull(adapters);
 
-        _subscriptions = subscriptions;
-        _adapters = adapters;
+        _attached = new(subscriptions, adapters);
     }
 
     /// <summary>Sets and publishes the connection state. After disposal, only the disposed state is accepted.</summary>
@@ -125,8 +121,9 @@ internal sealed class ReactivePlotConnection : IReactivePlotConnection
             return;
         }
 
-        _subscriptions?.Dispose();
-        foreach (var adapter in _adapters)
+        var (subscriptions, adapters) = _attached;
+        subscriptions?.Dispose();
+        foreach (var adapter in adapters)
         {
             adapter.Dispose();
         }
@@ -142,4 +139,9 @@ internal sealed class ReactivePlotConnection : IReactivePlotConnection
     /// <inheritdoc />
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     void IDisposable.Dispose() => Dispose();
+
+    /// <summary>What the connection disposes.</summary>
+    /// <param name="Subscriptions">The source subscriptions, or <see langword="null"/> before they are attached.</param>
+    /// <param name="Adapters">The series adapters.</param>
+    private readonly record struct Attachment(CompositeDisposable? Subscriptions, IReadOnlyCollection<IReactivePlotAdapter> Adapters);
 }

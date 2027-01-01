@@ -16,9 +16,6 @@ internal static class UiThread
     /// <summary>The queue of the UI thread, which starts on first use.</summary>
     private static readonly Lazy<Task<DispatcherQueue>> Queue = new(Start);
 
-    /// <summary>Keeps the application open.</summary>
-    private static Window? _lifetimeWindow;
-
     /// <summary>Runs work on the UI thread.</summary>
     /// <param name="work">The work.</param>
     /// <returns>A task that completes after the work.</returns>
@@ -29,15 +26,22 @@ internal static class UiThread
         var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         if (!queue.TryEnqueue(() =>
         {
-            work();
-            completed.SetResult();
+            // An error that leaves a dispatcher callback ends the process, so it goes to the caller instead.
+            try
+            {
+                work();
+                completed.SetResult();
+            }
+            catch (Exception error)
+            {
+                completed.SetException(error);
+            }
         }))
         {
             throw new InvalidOperationException("The WinUI dispatcher rejected the work.");
         }
 
         await completed.Task.WaitAsync(Limit);
-        GC.KeepAlive(_lifetimeWindow);
     }
 
     /// <summary>Starts the application on its own thread.</summary>
@@ -50,13 +54,30 @@ internal static class UiThread
             WinRT.ComWrappersSupport.InitializeComWrappers();
             Application.Start(arguments =>
             {
-                var queue = DispatcherQueue.GetForCurrentThread();
-                SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(queue));
-                _ = new BenchmarkApplication(() =>
+                // An error that leaves this callback ends the process without a message.
+                try
                 {
-                    _lifetimeWindow = new();
-                    ready.SetResult(queue);
-                });
+                    var queue = DispatcherQueue.GetForCurrentThread();
+                    SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(queue));
+                    _ = new BenchmarkApplication(error =>
+                    {
+                        if (error is not null)
+                        {
+                            _ = ready.TrySetException(error);
+                            return;
+                        }
+
+                        _ = ready.TrySetResult(queue);
+                    })
+                    {
+                        // The application stays open with no window, so it also runs where windows cannot be shown.
+                        DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown,
+                    };
+                }
+                catch (Exception error)
+                {
+                    _ = ready.TrySetException(error);
+                }
             });
         }) { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);

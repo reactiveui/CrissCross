@@ -148,6 +148,17 @@ public class RatingControl : TemplatedControl
     internal static double CoerceRating(double value, int largest) =>
         RatingScale.Limit(value, largest);
 
+    /// <summary>Gets the clip that shows the left part of a star.</summary>
+    /// <param name="current">The clip the star has, or <see langword="null"/>.</param>
+    /// <param name="width">The width to show.</param>
+    /// <param name="height">The height of the star.</param>
+    /// <returns>The current clip when it already shows that part; otherwise a new one.</returns>
+    internal static Geometry ClipFor(Geometry? current, double width, double height)
+    {
+        var shown = new Rect(0, 0, width, height);
+        return current is RectangleGeometry clip && clip.Rect == shown ? clip : new RectangleGeometry(shown);
+    }
+
     /// <inheritdoc/>
     protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
     {
@@ -273,7 +284,9 @@ public class RatingControl : TemplatedControl
             var filled = ((global::Avalonia.Controls.Grid)panel.Children[i]).Children[^1];
             var fraction = Math.Clamp(Value - i, 0, 1);
             filled.IsVisible = fraction > 0;
-            filled.Clip = fraction < 1 ? new RectangleGeometry(new(0, 0, StarSize * fraction, StarSize)) : null;
+
+            // Every change of rating passes here, so a star keeps the clip it has when the part shown is the same.
+            filled.Clip = fraction < 1 ? ClipFor(filled.Clip, StarSize * fraction, StarSize) : null;
         }
     }
 

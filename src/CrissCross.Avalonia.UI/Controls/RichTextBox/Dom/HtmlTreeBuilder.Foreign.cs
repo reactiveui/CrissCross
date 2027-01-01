@@ -147,7 +147,7 @@ internal sealed partial class HtmlTreeBuilder
         }
 
         AdjustAttributes(token.Attributes, space);
-        var element = _document.CreateElement(name, space, token.TakeAttributes());
+        var element = _nodes.Document.CreateElement(name, space, token.TakeAttributes());
         element.SourceIndex = token.SourceIndex;
         InsertNode(element);
         if (token.IsSelfClosing)
@@ -170,7 +170,7 @@ internal sealed partial class HtmlTreeBuilder
             }
 
             // A fragment read inside a drawing has nothing to close, and the tag is read by the usual rules.
-            while (!ProcessByMode(token, _mode))
+            while (!ProcessByMode(token, _state.Mode))
             {
                 // The token is handled again in the mode the last rule moved to.
             }
@@ -212,7 +212,7 @@ internal sealed partial class HtmlTreeBuilder
             }
         }
 
-        while (!ProcessByMode(token, _mode))
+        while (!ProcessByMode(token, _state.Mode))
         {
             // The token is handled again in the mode the last rule moved to.
         }

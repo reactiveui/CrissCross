@@ -59,7 +59,7 @@ internal sealed class HtmlForeignContent
             return;
         }
 
-        var element = name.ToString().ToLowerInvariant();
+        var element = HtmlName.GetLower(name).Text;
         if (isEnd)
         {
             Close(element);

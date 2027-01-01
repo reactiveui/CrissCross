@@ -13,6 +13,7 @@
     <ProjectReference Include="..\..\CrissCross\CrissCross.csproj" />
     <ProjectReference Include="..\..\CrissCross.WPF.WebView2\CrissCross.WPF.WebView2.csproj" />
     <ProjectReference Include="..\..\CrissCross.WPF.UI\CrissCross.WPF.UI.csproj" />
+    <ProjectReference Include="..\..\CrissCross.WPF.Plot\CrissCross.WPF.Plot.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The shared test helpers rely on the implicit usings of their own project. -->

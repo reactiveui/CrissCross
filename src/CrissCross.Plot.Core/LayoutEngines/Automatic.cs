@@ -19,7 +19,7 @@ public class Automatic : ILayoutEngine
     public Layout GetLayout(PixelRect figureRect, Plot plot, Paint paint)
     {
         // Regenerate ticks using the figure area to estimate the space required by axis panels.
-        List<IPanel> panels = [.. plot.Axes.GetPanels()];
+        var panels = plot.Axes.CurrentPanels();
 
         foreach (var panel in panels)
         {
@@ -34,28 +34,7 @@ public class Automatic : ILayoutEngine
             }
         }
 
-        var panelSizes = LayoutPanels.Measure(panels, paint);
-        var panelOffsets = LayoutPanels.GetOffsets(panels, panelSizes);
-        PixelPadding paddingNeededForPanels = new(0, 0, 0, 0);
-
-        foreach (var panel in panels)
-        {
-            var left = paddingNeededForPanels.Left;
-            var right = paddingNeededForPanels.Right;
-            var bottom = paddingNeededForPanels.Bottom;
-            var top = paddingNeededForPanels.Top;
-            var size = panelSizes[panel];
-            paddingNeededForPanels = panel.Edge switch
-            {
-                Edge.Left => new(left + size, right, bottom, top),
-                Edge.Right => new(left, right + size, bottom, top),
-                Edge.Bottom => new(left, right, bottom + size, top),
-
-                // The top, or an edge that is none of the four, which placing the panels refuses.
-                _ => new(left, right, bottom, top + size),
-            };
-        }
-
+        var (panelSizes, panelOffsets, paddingNeededForPanels) = LayoutPanels.Arrange(panels, paint, plot.LastRender.Layout);
         var dataRectWidth = Math.Max(0, figureRect.Width - paddingNeededForPanels.Horizontal);
         var dataRectHeight = Math.Max(0, figureRect.Height - paddingNeededForPanels.Vertical);
         PixelSize dataRectSize = new(dataRectWidth, dataRectHeight);

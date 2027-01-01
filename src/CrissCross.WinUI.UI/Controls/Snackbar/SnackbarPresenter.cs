@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WinUI.UI.Controls;
@@ -30,5 +31,5 @@ public partial class SnackbarPresenter : Microsoft.UI.Xaml.Controls.ContentContr
     /// <param name="snackbar">The snackbar.</param>
     /// <param name="isShown">Whether it is on screen.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void SetShown(Snackbar snackbar, bool isShown) => snackbar.SetValue(Snackbar.IsShownProperty, isShown);
+    private static void SetShown(Snackbar snackbar, bool isShown) => snackbar.SetValue(Snackbar.IsShownProperty, BooleanBoxes.Of(isShown));
 }

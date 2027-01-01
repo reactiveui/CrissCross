@@ -38,6 +38,29 @@ public sealed class VisibleRangesTests
         }
     }
 
+    /// <summary>Values that are not finite are left out, in an array and in a list, and none that are finite gives no limits.</summary>
+    /// <param name="skip">How many values come before the run.</param>
+    /// <param name="take">How many values the run has.</param>
+    /// <param name="low">The lowest value, or a value that is not finite when there is none.</param>
+    /// <param name="high">The highest value.</param>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [Arguments(0, 5, -3D, 8D)]
+    [Arguments(-1, 9, -3D, 8D)]
+    [Arguments(2, 2, 8D, 8D)]
+    [Arguments(1, 1, double.NaN, double.NaN)]
+    [Arguments(5, 1, double.NaN, double.NaN)]
+    [Arguments(0, -1, double.NaN, double.NaN)]
+    public async Task GetExtrema_LeavesOutWhatIsNotFinite(int skip, int take, double low, double high)
+    {
+        double[] values = [-3, double.NaN, 8, double.PositiveInfinity, double.NegativeInfinity];
+        List<double> list = [.. values];
+        var expected = double.IsNaN(low) ? CoordinateRange.NoLimits : new(low, high);
+
+        await Assert.That(VisibleRanges.GetExtrema(values, skip, take)).IsEqualTo(expected);
+        await Assert.That(VisibleRanges.GetExtrema(list, skip, take)).IsEqualTo(expected);
+    }
+
     /// <summary>The points are those of the run, paired from the two columns.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
@@ -65,6 +88,7 @@ public sealed class VisibleRangesTests
         AxisLimits expected = new(Left, Right, Bottom, Top);
 
         await Assert.That(VisibleRanges.GetLimits(_all, 1, _middle.Length)).IsEqualTo(expected);
+        await Assert.That(VisibleRanges.GetLimits(new ArraySegment<Coordinates>(_all), 1, _middle.Length)).IsEqualTo(expected);
     }
 
     /// <summary>A run that takes nothing has no points.</summary>

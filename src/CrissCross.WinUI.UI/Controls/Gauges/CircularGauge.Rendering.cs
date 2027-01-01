@@ -25,6 +25,9 @@ public sealed partial class CircularGauge
     /// <summary>The gradient position that holds the full range color toward the end.</summary>
     private const double RangeGradientEndOffset = 0.8;
 
+    /// <summary>The number of stops in the range light's gradient.</summary>
+    private const int RangeGradientStopCount = 3;
+
     /// <summary>The midpoint on each axis for centered render transforms.</summary>
     private const double CenterOrigin = 0.5;
 
@@ -57,6 +60,21 @@ public sealed partial class CircularGauge
         DrawRangeIndicator();
     }
 
+    /// <summary>Gets whether a fill already is what <see cref="CreateLightBrush"/> makes from a range brush.</summary>
+    /// <param name="fill">The fill of the light.</param>
+    /// <param name="rangeBrush">The brush of the range.</param>
+    /// <returns><see langword="true"/> when a new brush would look the same.</returns>
+    internal static bool IsLitWith(Brush? fill, Brush? rangeBrush)
+    {
+        if (fill is not LinearGradientBrush { GradientStops: { Count: RangeGradientStopCount } stops })
+        {
+            return false;
+        }
+
+        var color = GetLightColor(rangeBrush);
+        return stops[0].Color == GetHighlight(color) && stops[1].Color == color;
+    }
+
     /// <summary>Checks whether a brush draws nothing.</summary>
     /// <param name="brush">The brush, or null for none.</param>
     /// <returns>True for no brush and for a fully transparent color.</returns>
@@ -67,14 +85,23 @@ public sealed partial class CircularGauge
     /// <returns>A gradient with a light gray highlight, or a transparent gradient for a transparent brush.</returns>
     private static LinearGradientBrush CreateLightBrush(Brush? rangeBrush)
     {
-        var color = rangeBrush is SolidColorBrush solid ? solid.Color : Colors.Transparent;
+        var color = GetLightColor(rangeBrush);
         var gradient = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(1, 1) };
-        gradient.GradientStops.Add(
-            new() { Offset = RangeGradientStartOffset, Color = color.A == 0 ? Colors.Transparent : Colors.LightGray });
+        gradient.GradientStops.Add(new() { Offset = RangeGradientStartOffset, Color = GetHighlight(color) });
         gradient.GradientStops.Add(new() { Offset = RangeGradientMiddleOffset, Color = color });
         gradient.GradientStops.Add(new() { Offset = RangeGradientEndOffset, Color = color });
         return gradient;
     }
+
+    /// <summary>Gets the color that the range light takes from a range brush.</summary>
+    /// <param name="rangeBrush">The brush of the range.</param>
+    /// <returns>The color of a solid brush, or transparent for any other.</returns>
+    private static Color GetLightColor(Brush? rangeBrush) => rangeBrush is SolidColorBrush solid ? solid.Color : Colors.Transparent;
+
+    /// <summary>Gets the color of the highlight at the start of the range light.</summary>
+    /// <param name="color">The color of the range.</param>
+    /// <returns>Light gray, or transparent for a range that shows nothing.</returns>
+    private static Color GetHighlight(Color color) => color.A == 0 ? Colors.Transparent : Colors.LightGray;
 
     /// <summary>Creates an arc between two points on the same circle.</summary>
     /// <param name="center">The position of the dial center.</param>

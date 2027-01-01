@@ -19,6 +19,8 @@ public sealed class SuggestionFilterTests
     [Arguments("APPLE red", "Red apple")]
     [Arguments("  red  ", "Red apple|Red cherry")]
     [Arguments("an", "Banana")]
+    [Arguments("apple    green", "Green apple")]
+    [Arguments("Banana", "Banana")]
     [Arguments("red banana", "")]
     public async Task Filter_FindsAllWords(string text, string expected)
     {

@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Collections.ObjectModel;
+using CrissCross.ControlRules;
 
 #if CRISSCROSS_WINUI && REACTIVELIST_REACTIVE
 using Microsoft.UI.Xaml.Controls;
@@ -46,7 +47,7 @@ public partial class AppBar
     public bool AppBarIsSticky
     {
         get => (bool)GetValue(AppBarIsStickyProperty);
-        private set => SetValue(AppBarIsStickyProperty, value);
+        private set => SetValue(AppBarIsStickyProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the elements shown on the left side of the bar.</summary>

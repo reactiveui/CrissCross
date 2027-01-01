@@ -196,7 +196,7 @@ public partial class NumberBox : System.Windows.Controls.TextBox, ITextInputHost
                 SetCurrentValue(ValueProperty, limited);
             }
 
-            if (!Equals(newValue, oldValue))
+            if (!Nullable.Equals(newValue, oldValue))
             {
                 RaiseEvent(new(ValueChangedEvent));
             }
@@ -355,7 +355,7 @@ public partial class NumberBox : System.Windows.Controls.TextBox, ITextInputHost
         var value = numberParser!.ParseDouble(text);
 
         // "NaN" parses, but no bound can hold it, so it is treated as text that is not a number.
-        if (value is null || double.IsNaN(value.Value) || Equals(Value, value))
+        if (value is null || double.IsNaN(value.Value) || Nullable.Equals(Value, value))
         {
             UpdateTextToValue();
 

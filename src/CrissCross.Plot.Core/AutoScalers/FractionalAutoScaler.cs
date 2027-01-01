@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 
@@ -125,41 +126,20 @@ public class FractionalAutoScaler : IAutoScaler
     /// <param name="plottables">The plottables whose visible data sets the axis ranges.</param>
     public void AutoScaleAll(IEnumerable<IPlottable> plottables)
     {
-        List<IPlottable> plotItems = new(plottables);
-        TakeDefaultAxes(plotItems);
+        var items = plottables as IReadOnlyList<IPlottable> ?? [.. plottables];
+        TakeDefaultAxes(items);
 
-        List<IXAxis> horizontalAxes = [];
-        HashSet<IXAxis> seenHorizontalAxes = [];
-        List<IYAxis> verticalAxes = [];
-        HashSet<IYAxis> seenVerticalAxes = [];
-
-        foreach (var plottable in plotItems)
+        // There are at most as many axes as items.
+        var horizontalAxes = ArrayPool<IXAxis>.Shared.Rent(items.Count);
+        var verticalAxes = ArrayPool<IYAxis>.Shared.Rent(items.Count);
+        try
         {
-            var horizontalAxis = plottable.Axes.XAxis;
-            if (seenHorizontalAxes.Add(horizontalAxis))
-            {
-                horizontalAxes.Add(horizontalAxis);
-            }
-
-            var verticalAxis = plottable.Axes.YAxis;
-            if (seenVerticalAxes.Add(verticalAxis))
-            {
-                verticalAxes.Add(verticalAxis);
-            }
+            ScaleAxes(items, horizontalAxes, verticalAxes);
         }
-
-        ResetAxes(horizontalAxes);
-        ResetAxes(verticalAxes);
-        ExpandRanges(plotItems);
-
-        foreach (var horizontalAxis in horizontalAxes)
+        finally
         {
-            horizontalAxis.Range = ApplyMargins(horizontalAxis.Range, LeftFraction, RightFraction, InvertedX);
-        }
-
-        foreach (var verticalAxis in verticalAxes)
-        {
-            verticalAxis.Range = ApplyMargins(verticalAxis.Range, BottomFraction, TopFraction, InvertedY);
+            ArrayPool<IXAxis>.Shared.Return(horizontalAxes, clearArray: true);
+            ArrayPool<IYAxis>.Shared.Return(verticalAxes, clearArray: true);
         }
     }
 
@@ -293,25 +273,42 @@ public class FractionalAutoScaler : IAutoScaler
     /// <returns><see langword="true"/> when the values are equal.</returns>
     private static bool AreEqual(double left, double right) => left.CompareTo(right) is 0;
 
-    /// <summary>Resets each axis to its default range.</summary>
+    /// <summary>Resets an axis the first time an item uses it.</summary>
     /// <typeparam name="TAxis">The axis type.</typeparam>
-    /// <param name="axes">The axes to reset.</param>
-    private static void ResetAxes<TAxis>(List<TAxis> axes)
-        where TAxis : IAxis
+    /// <param name="axis">The axis of an item.</param>
+    /// <param name="axes">The axes met so far, with room for one more.</param>
+    /// <param name="count">The number of axes met so far.</param>
+    /// <returns>The number of axes met, this one included.</returns>
+    private static int ResetOnce<TAxis>(TAxis axis, TAxis[] axes, int count)
+        where TAxis : class, IAxis
     {
-        foreach (var axis in axes)
+        // A plot has a few axes that many items share, so looking through them costs less than hashing.
+        for (var index = 0; index < count; index++)
         {
-            axis.Range = CoordinateRange.NotSet;
+            if (ReferenceEquals(axes[index], axis))
+            {
+                return count;
+            }
         }
+
+        axes[count] = axis;
+        axis.Range = CoordinateRange.NotSet;
+        return count + 1;
     }
+
+    /// <summary>Checks whether an item has both of its axes. One without them belongs to no plot and is left out.</summary>
+    /// <param name="plottable">The item.</param>
+    /// <returns>Whether it has both axes.</returns>
+    private static bool HasAxes(IPlottable plottable) => plottable.Axes.XAxis is not null && plottable.Axes.YAxis is not null;
 
     /// <summary>Expands axis ranges to include each visible plottable.</summary>
     /// <param name="plotItems">The plottables to include.</param>
-    private static void ExpandRanges(List<IPlottable> plotItems)
+    private static void ExpandRanges(IReadOnlyList<IPlottable> plotItems)
     {
-        foreach (var plottable in plotItems)
+        for (var index = 0; index < plotItems.Count; index++)
         {
-            if (!plottable.IsVisible)
+            var plottable = plotItems[index];
+            if (!plottable.IsVisible || !HasAxes(plottable))
             {
                 continue;
             }
@@ -322,26 +319,56 @@ public class FractionalAutoScaler : IAutoScaler
         }
     }
 
-    /// <summary>
-    /// Gives items with unset axes the default axes of this scaler's plot, as drawing does.
-    /// A scaler that belongs to no plot has no defaults, so such items are removed from the list.
-    /// </summary>
+    /// <summary>Resets the axes of the items, fits them to the data and adds the margins.</summary>
     /// <param name="plotItems">The items being scaled.</param>
-    private void TakeDefaultAxes(List<IPlottable> plotItems)
+    /// <param name="horizontalAxes">Room for the horizontal axes.</param>
+    /// <param name="verticalAxes">Room for the vertical axes.</param>
+    private void ScaleAxes(IReadOnlyList<IPlottable> plotItems, IXAxis[] horizontalAxes, IYAxis[] verticalAxes)
     {
-        for (var index = plotItems.Count - 1; index >= 0; index--)
+        var horizontalCount = 0;
+        var verticalCount = 0;
+        for (var index = 0; index < plotItems.Count; index++)
         {
-            var axes = plotItems[index].Axes;
-            if (DefaultAxes is { } defaults)
+            if (!HasAxes(plotItems[index]))
             {
-                axes.XAxis ??= defaults.Bottom;
-                axes.YAxis ??= defaults.Left;
+                continue;
             }
 
-            if (axes.XAxis is null || axes.YAxis is null)
-            {
-                plotItems.RemoveAt(index);
-            }
+            var axes = plotItems[index].Axes;
+            horizontalCount = ResetOnce(axes.XAxis, horizontalAxes, horizontalCount);
+            verticalCount = ResetOnce(axes.YAxis, verticalAxes, verticalCount);
+        }
+
+        ExpandRanges(plotItems);
+
+        for (var index = 0; index < horizontalCount; index++)
+        {
+            horizontalAxes[index].Range = ApplyMargins(horizontalAxes[index].Range, LeftFraction, RightFraction, InvertedX);
+        }
+
+        for (var index = 0; index < verticalCount; index++)
+        {
+            verticalAxes[index].Range = ApplyMargins(verticalAxes[index].Range, BottomFraction, TopFraction, InvertedY);
+        }
+    }
+
+    /// <summary>
+    /// Gives items with unset axes the default axes of this scaler's plot, as drawing does.
+    /// A scaler that belongs to no plot has no defaults, so such items are left as they are.
+    /// </summary>
+    /// <param name="plotItems">The items being scaled.</param>
+    private void TakeDefaultAxes(IReadOnlyList<IPlottable> plotItems)
+    {
+        if (DefaultAxes is not { } defaults)
+        {
+            return;
+        }
+
+        for (var index = 0; index < plotItems.Count; index++)
+        {
+            var axes = plotItems[index].Axes;
+            axes.XAxis ??= defaults.Bottom;
+            axes.YAxis ??= defaults.Left;
         }
     }
 }

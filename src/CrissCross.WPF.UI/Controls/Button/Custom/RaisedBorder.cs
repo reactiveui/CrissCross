@@ -4,6 +4,7 @@
 
 using System.Runtime.CompilerServices;
 using System.Windows.Controls;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
@@ -54,6 +55,9 @@ public partial class RaisedBorder : ContentControl
     /// <summary>The pen thickness used to draw raised border outlines.</summary>
     private const double BorderPenThickness = 0.5D;
 
+    /// <summary>The outlines and pens kept between renders.</summary>
+    private RaisedBorderState _state;
+
     /// <summary>Initializes a new instance of the <see cref="RaisedBorder"/> class.</summary>
     public RaisedBorder()
     {
@@ -76,37 +80,28 @@ public partial class RaisedBorder : ContentControl
     {
         ArgumentExceptionHelper.ThrowIfNull(drawingContext);
 
-        var borderThickness = new Thickness(
-            Math.Max(0, BorderThickness.Left + MinorBorderThickness1.Left),
-            Math.Max(0, BorderThickness.Top + MinorBorderThickness1.Top),
-            Math.Max(0, BorderThickness.Right + MinorBorderThickness1.Right),
-            Math.Max(0, BorderThickness.Bottom + MinorBorderThickness1.Bottom));
+        var shape = new RaisedBorderShape(
+            ActualWidth,
+            ActualHeight,
+            CornerRadius1,
+            CornerRadius2,
+            BorderThickness,
+            MinorBorderThickness1,
+            Padding);
+        var drawing = _state.Drawing is { } cached && cached.Shape == shape ? cached : CreateDrawing(shape);
+        var borderBrush = BorderBrush;
+        var minorBrush = MinorBorderBrush1;
+        var outerPen = CachedPens.Reuse(_state.OuterPen, borderBrush, BorderPenThickness, PenLineCap.Flat);
+        var innerPen = CachedPens.Reuse(_state.InnerPen, minorBrush, BorderPenThickness, PenLineCap.Flat);
+        _state = new(drawing, outerPen, innerPen);
 
-        var geometry = RaisedBorder.CreateGeometryForPath(ActualWidth, ActualHeight, CornerRadius1);
-        var geometry2 = RaisedBorder.CreateGeometryForPath(ActualWidth, ActualHeight, CornerRadius2, BorderThickness);
-        var geometry3 = RaisedBorder.CreateGeometryForPath(ActualWidth, ActualHeight, CornerRadius2, borderThickness);
+        drawingContext.DrawGeometry(borderBrush, outerPen, drawing.OuterRing);
+        drawingContext.DrawGeometry(minorBrush, innerPen, drawing.InnerRing);
 
-        var pen = new Pen(BorderBrush, BorderPenThickness);
-        var group = new GeometryGroup();
-        group.Children.Add(geometry);
-        group.Children.Add(geometry2);
-        drawingContext.DrawGeometry(BorderBrush, pen, group);
-
-        var pen2 = new Pen(MinorBorderBrush1, BorderPenThickness);
-        group = new();
-        group.Children.Add(geometry2);
-        group.Children.Add(geometry3);
-        drawingContext.DrawGeometry(MinorBorderBrush1, pen2, group);
-
-        var border = Template.FindName("PART_MainBorder", this) as System.Windows.Controls.Border;
-        if (border is not null)
+        if (Template.FindName("PART_MainBorder", this) is System.Windows.Controls.Border border)
         {
-            border.Padding = new(
-                borderThickness.Left + Padding.Left,
-                borderThickness.Top + Padding.Top,
-                borderThickness.Right + Padding.Right,
-                borderThickness.Bottom + Padding.Bottom);
-            border.Clip = geometry3;
+            border.SetValue(System.Windows.Controls.Border.PaddingProperty, drawing.ContentPadding);
+            border.Clip = drawing.Clip;
         }
 
         base.OnRender(drawingContext);
@@ -116,6 +111,41 @@ public partial class RaisedBorder : ContentControl
     /// <param name="dp">The dependency property to check.</param>
     /// <returns>False for the style property. For other properties, the base class decides.</returns>
     protected override bool ShouldSerializeProperty(DependencyProperty dp) => dp != StyleProperty && base.ShouldSerializeProperty(dp);
+
+    /// <summary>Builds the frozen outlines and content padding for one shape.</summary>
+    /// <param name="shape">The size, radii, thicknesses and padding.</param>
+    /// <returns>The outlines.</returns>
+    private static RaisedBorderDrawing CreateDrawing(in RaisedBorderShape shape)
+    {
+        var thickness = new Thickness(
+            Math.Max(0, shape.Border.Left + shape.MinorBorder.Left),
+            Math.Max(0, shape.Border.Top + shape.MinorBorder.Top),
+            Math.Max(0, shape.Border.Right + shape.MinorBorder.Right),
+            Math.Max(0, shape.Border.Bottom + shape.MinorBorder.Bottom));
+
+        var edge = CreateGeometryForPath(shape.Width, shape.Height, shape.OuterRadius);
+        var border = CreateGeometryForPath(shape.Width, shape.Height, shape.InnerRadius, shape.Border);
+        var clip = CreateGeometryForPath(shape.Width, shape.Height, shape.InnerRadius, thickness);
+
+        var outerRing = new GeometryGroup();
+        outerRing.Children.Add(edge);
+        outerRing.Children.Add(border);
+        outerRing.Freeze();
+
+        var innerRing = new GeometryGroup();
+        innerRing.Children.Add(border);
+        innerRing.Children.Add(clip);
+        innerRing.Freeze();
+        clip.Freeze();
+
+        var padding = new Thickness(
+            thickness.Left + shape.Padding.Left,
+            thickness.Top + shape.Padding.Top,
+            thickness.Right + shape.Padding.Right,
+            thickness.Bottom + shape.Padding.Bottom);
+
+        return new(shape, outerRing, innerRing, clip, padding);
+    }
 
     /// <summary>Creates a closed outline without an inset.</summary>
     /// <param name="width">The full width in device-independent pixels.</param>
@@ -190,11 +220,11 @@ public partial class RaisedBorder : ContentControl
         factory.SetValue(Border.BackgroundProperty, extension);
         factory.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Stretch);
         factory.SetValue(VerticalAlignmentProperty, VerticalAlignment.Stretch);
-        factory.SetValue(IsHitTestVisibleProperty, true);
+        factory.SetValue(IsHitTestVisibleProperty, BooleanBoxes.Of(true));
 
         var child = new FrameworkElementFactory(typeof(Grid));
         child.SetValue(MarginProperty, new Thickness(-1));
-        child.SetValue(IsHitTestVisibleProperty, true);
+        child.SetValue(IsHitTestVisibleProperty, BooleanBoxes.Of(true));
         factory.AppendChild(child);
 
         var factory3 = new FrameworkElementFactory(typeof(ContentPresenter));
@@ -211,7 +241,7 @@ public partial class RaisedBorder : ContentControl
         factory4.SetValue(Border.BackgroundProperty, extension);
         extension = new(GlareOpacityMaskProperty);
         factory4.SetValue(OpacityMaskProperty, extension);
-        factory4.SetValue(IsHitTestVisibleProperty, false);
+        factory4.SetValue(IsHitTestVisibleProperty, BooleanBoxes.Of(false));
         child.AppendChild(factory4);
 
         template.VisualTree = factory;

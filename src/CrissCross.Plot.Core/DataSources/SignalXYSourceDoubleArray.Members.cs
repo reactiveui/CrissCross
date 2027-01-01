@@ -83,6 +83,11 @@ public partial class SignalXYSourceDoubleArray
     public Pixel[] GetPixelsToDrawVertically(RenderPack rp, IAxes axes, ConnectStyle connectStyle) =>
         SignalXYQueries.Signal(Points, _view).GetPixels(rp.DataRect, axes, connectStyle, rotated: true);
 
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    RentedPixels IRentsPixels.RentPixels(RenderPack rp, IAxes axes, ConnectStyle connectStyle) =>
+        SignalXYQueries.Signal(Points, _view).RentPixels(rp.DataRect, axes, connectStyle, Rotated);
+
     /// <summary>Gets the lowest and highest Y values between two points.</summary>
     /// <param name="index1">The index of one end.</param>
     /// <param name="index2">The index of the other end. Both ends are included.</param>

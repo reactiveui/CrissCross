@@ -5,6 +5,7 @@
 using System.Drawing;
 using System.Runtime.CompilerServices;
 using System.Windows.Shell;
+using CrissCross.ControlRules;
 #if REACTIVELIST_REACTIVE
 using ApplicationTheme = CrissCross.Reactive.WPF.UI.Appearance.ApplicationTheme;
 #else
@@ -71,7 +72,7 @@ public class FluentWindow : System.Windows.Window, IFluentWindowHost
     public bool ExtendsContentIntoTitleBar
     {
         get => (bool)GetValue(ExtendsContentIntoTitleBarProperty);
-        set => SetValue(ExtendsContentIntoTitleBarProperty, value);
+        set => SetValue(ExtendsContentIntoTitleBarProperty, BooleanBoxes.Of(value));
     }
 
     /// <inheritdoc />

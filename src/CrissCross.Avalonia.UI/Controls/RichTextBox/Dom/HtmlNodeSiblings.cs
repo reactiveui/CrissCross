@@ -18,7 +18,7 @@ namespace CrissCross.Avalonia.UI.Controls;
 /// </summary>
 /// <param name="First">The first node.</param>
 /// <param name="ElementsOnly">Whether to give only elements.</param>
-internal readonly record struct HtmlNodeSiblings(HtmlNode? First, bool ElementsOnly) : IReadOnlyCollection<HtmlNode>
+internal readonly record struct HtmlNodeSiblings(HtmlNode? First, bool ElementsOnly) : IReadOnlyCollection<HtmlNode>, IHtmlNodeRun
 {
     /// <summary>Gets the number of nodes. Counting walks them.</summary>
     public int Count
@@ -37,54 +37,72 @@ internal readonly record struct HtmlNodeSiblings(HtmlNode? First, bool ElementsO
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public IEnumerator<HtmlNode> GetEnumerator() => new Enumerator(First, ElementsOnly);
+    public Enumerator GetEnumerator() => new(First, ElementsOnly);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    IEnumerator<HtmlNode> IEnumerable<HtmlNode>.GetEnumerator() => GetEnumerator();
 
-    /// <summary>Walks the nodes.</summary>
-    /// <param name="first">The first node.</param>
-    /// <param name="elementsOnly">Whether to give only elements.</param>
-    private sealed class Enumerator(HtmlNode? first, bool elementsOnly) : IEnumerator<HtmlNode>
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    IEnumerator IEnumerable.GetEnumerator() => new Enumerator(First, ElementsOnly);
+
+    /// <summary>Walks the nodes. It is a struct, so that a <see langword="foreach"/> over the nodes allocates nothing.</summary>
+    internal record struct Enumerator : IEnumerator<HtmlNode>
     {
-        /// <summary>The node that is given next.</summary>
-        private HtmlNode? _next = first;
+        /// <summary>Whether to give only elements.</summary>
+        private readonly bool _elementsOnly;
 
-        /// <summary>The node that was given.</summary>
-        private HtmlNode? _current;
+        /// <summary>Where the walk is.</summary>
+        private Walk _walk;
+
+        /// <summary>Initializes a new instance of the <see cref="Enumerator"/> struct.</summary>
+        /// <param name="first">The first node.</param>
+        /// <param name="elementsOnly">Whether to give only elements.</param>
+        internal Enumerator(HtmlNode? first, bool elementsOnly)
+        {
+            _elementsOnly = elementsOnly;
+            _walk = new(first, null);
+        }
 
         /// <inheritdoc/>
-        public HtmlNode Current => _current!;
+        public readonly HtmlNode Current => _walk.Current!;
 
         /// <inheritdoc/>
-        object IEnumerator.Current => Current;
+        readonly object IEnumerator.Current => Current;
 
         /// <inheritdoc/>
         public bool MoveNext()
         {
-            while (_next is { } node)
+            // The node after is read before a node is given, so the walk goes on when the node it gave is taken out.
+            var next = _walk.Next;
+            while (next is { } node)
             {
-                _next = node.NextSibling;
-                if (elementsOnly && !node.IsElement)
+                next = node.NextSibling;
+                if (_elementsOnly && !node.IsElement)
                 {
                     continue;
                 }
 
-                _current = node;
+                _walk = new(next, node);
                 return true;
             }
 
-            _current = null;
+            _walk = default;
             return false;
         }
 
         /// <inheritdoc/>
-        public void Reset() => throw new NotSupportedException();
+        public readonly void Reset() => throw new NotSupportedException();
 
         /// <inheritdoc/>
-        public void Dispose()
+        public readonly void Dispose()
         {
         }
+
+        /// <summary>The place of a walk.</summary>
+        /// <param name="Next">The node that is given next.</param>
+        /// <param name="Current">The node that was given.</param>
+        private readonly record struct Walk(HtmlNode? Next, HtmlNode? Current);
     }
 }

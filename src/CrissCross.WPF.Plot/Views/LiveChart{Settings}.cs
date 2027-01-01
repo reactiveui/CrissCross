@@ -211,9 +211,9 @@ public partial class LiveChart
     /// <summary>Opens an editor for plot-wide and attached-series settings.</summary>
     private void OpenPlotSettings()
     {
-        if (_settingsPopup is { IsOpen: true })
+        if (_state.SettingsPopup is { IsOpen: true })
         {
-            _settingsPopup.IsOpen = false;
+            _state.SettingsPopup.IsOpen = false;
             return;
         }
 
@@ -224,7 +224,7 @@ public partial class LiveChart
         AddPlotEditors(panel);
         AddSeriesEditors(panel);
 
-        _settingsPopup = new Popup
+        var nextSettingsPopup = new Popup
         {
             PlacementTarget = PlotSettings,
             Placement = PlacementMode.Bottom,
@@ -238,9 +238,10 @@ public partial class LiveChart
                 Child = new ScrollViewer { MaxHeight = Math.Max(MinimumPopupHeight, ActualHeight - PopupHeightInset), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = panel },
             },
         };
-        _settingsPopup.Opened += SettingsPopup_Opened;
-        _settingsPopup.Closed += SettingsPopup_Closed;
-        _settingsPopup.IsOpen = true;
+        _state = _state with { SettingsPopup = nextSettingsPopup };
+        _state.SettingsPopup.Opened += SettingsPopup_Opened;
+        _state.SettingsPopup.Closed += SettingsPopup_Closed;
+        _state.SettingsPopup.IsOpen = true;
     }
 
     /// <summary>Observes input before automatic popup dismissal.</summary>
@@ -260,12 +261,12 @@ public partial class LiveChart
     private void SettingsPopup_PreProcessInput(object sender, PreProcessInputEventArgs e)
     {
         if (e.StagingItem.Input is not MouseButtonEventArgs mouse
-            || !ClosesSettings(_settingsPopup is { IsOpen: true }, mouse.ChangedButton, mouse.ButtonState, mouse.RoutedEvent, PlotSettings.RenderSize, mouse.GetPosition(PlotSettings)))
+            || !ClosesSettings(_state.SettingsPopup is { IsOpen: true }, mouse.ChangedButton, mouse.ButtonState, mouse.RoutedEvent, PlotSettings.RenderSize, mouse.GetPosition(PlotSettings)))
         {
             return;
         }
 
-        _settingsPopup!.IsOpen = false;
+        _state.SettingsPopup!.IsOpen = false;
         e.Cancel();
     }
 

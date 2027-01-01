@@ -50,12 +50,16 @@ internal static partial class DocxDocumentConverter
     /// <param name="sequence">The schema sequence.</param>
     private static void OrderWordPropertyChildren(XElement element, string[] sequence)
     {
+        if (IsOrdered(element, sequence))
+        {
+            return;
+        }
+
         var properties = new List<DocxOrderedProperty>();
         var index = 0;
         foreach (var child in element.Elements())
         {
-            var rank = child.Name.Namespace == Word ? Array.IndexOf(sequence, child.Name.LocalName) : -1;
-            properties.Add(new(child, rank < 0 ? int.MaxValue : rank, index));
+            properties.Add(new(child, GetRank(child, sequence), index));
             index++;
         }
 
@@ -65,5 +69,41 @@ internal static partial class DocxDocumentConverter
         {
             element.Add(property.Element);
         }
+    }
+
+    /// <summary>Determines whether properties are in the order of the schema already, as nearly all of them are.</summary>
+    /// <param name="element">The properties container.</param>
+    /// <param name="sequence">The schema sequence.</param>
+    /// <returns><see langword="true"/> when nothing has to move.</returns>
+    private static bool IsOrdered(XElement element, string[] sequence)
+    {
+        var last = 0;
+        for (var node = element.FirstNode; node is not null; node = node.NextNode)
+        {
+            if (node is not XElement child)
+            {
+                continue;
+            }
+
+            var rank = GetRank(child, sequence);
+            if (rank < last)
+            {
+                return false;
+            }
+
+            last = rank;
+        }
+
+        return true;
+    }
+
+    /// <summary>Gets the position of a property in the schema.</summary>
+    /// <param name="property">The property.</param>
+    /// <param name="sequence">The schema sequence.</param>
+    /// <returns>The position, or the greatest number for a property that the schema does not name.</returns>
+    private static int GetRank(XElement property, string[] sequence)
+    {
+        var rank = property.Name.Namespace == Word ? Array.IndexOf(sequence, property.Name.LocalName) : -1;
+        return rank < 0 ? int.MaxValue : rank;
     }
 }

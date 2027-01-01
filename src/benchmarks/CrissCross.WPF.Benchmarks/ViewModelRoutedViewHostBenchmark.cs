@@ -6,24 +6,21 @@ using System;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Threading;
+using System.Threading.Tasks;
 using BenchmarkDotNet.Attributes;
 using ReactiveUI;
 using Splat;
 
 namespace CrissCross.WPF.Benchmarks;
 
-/// <summary>Measures the speed and memory use of navigation in <see cref="ViewModelRoutedViewHost"/>. It runs only when you select it.</summary>
-/// <remarks>
-/// These benchmarks need a user interface host that runs on a single-threaded apartment (STA) thread.
-/// STA is a Windows threading mode that user interface controls require.
-/// The standard runners that BenchmarkDotNet generates use a multithreaded apartment (MTA) instead.
-/// Select this type only in a benchmark setup that supports STA.
-/// If you run this project without arguments, it selects <see cref="NavigationRegistryBenchmark"/> instead.
-/// </remarks>
+/// <summary>Measures the speed and memory use of navigation in <see cref="ViewModelRoutedViewHost"/>.</summary>
 [System.Diagnostics.DebuggerDisplay("ViewModelRoutedViewHostBenchmark: {_host}")]
 [MemoryDiagnoser]
 public class ViewModelRoutedViewHostBenchmark : IDisposable
 {
+    /// <summary>The thread that owns the host, or null before setup and after cleanup.</summary>
+    private UiStaThread? _thread;
+
     /// <summary>The navigation host under test, or null before setup and after cleanup.</summary>
     private ViewModelRoutedViewHost? _host;
 
@@ -33,20 +30,25 @@ public class ViewModelRoutedViewHostBenchmark : IDisposable
     /// <summary>Records disposal: 0 while the object is in use, and 1 after disposal.</summary>
     private int _disposedValue;
 
-    /// <summary>Initializes the benchmark host and dummy view model.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    /// <summary>Starts the user interface thread, then makes the host and the dummy view model on it.</summary>
+    /// <returns>A task that completes when they are made.</returns>
     [GlobalSetup]
-    public void Setup() => ResetState();
+    public async Task Setup()
+    {
+        // A WPF control must be made and used on a single-threaded apartment thread, which the benchmark runner's is not.
+        _thread = await UiStaThread.StartAsync();
+        ResetBeforeIteration();
+    }
 
     /// <summary>Restores the host to the same empty navigation state before each measured iteration.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     [IterationSetup]
-    public void ResetBeforeIteration() => Setup();
+    public void ResetBeforeIteration() => _thread!.Run(ResetState);
 
     /// <summary>Seeds one history entry before measuring navigation back.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     [IterationSetup(Target = nameof(NavigateBack))]
-    public void SeedHistoryForNavigateBack() => SeedNavigationHistory();
+    public void SeedHistoryForNavigateBack() => _thread!.Run(SeedNavigationHistory);
 
     /// <summary>Seeds one history entry before measuring history clearing.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -54,34 +56,43 @@ public class ViewModelRoutedViewHostBenchmark : IDisposable
     public void SeedHistoryForClearHistory() => SeedHistoryForNavigateBack();
 
     /// <summary>Releases benchmark resources after all iterations complete.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     [GlobalCleanup]
-    public void Cleanup() => DisposeState();
+    public void Cleanup()
+    {
+        if (_thread is not { } thread)
+        {
+            return;
+        }
+
+        _thread = null;
+        thread.Run(DisposeState);
+        thread.Dispose();
+    }
 
     /// <summary>Benchmarks navigation to a new view model type.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     [Benchmark]
-    public void Navigate() => _host?.Navigate(new NavigationKeyRequest<DummyRxObject>());
+    public void Navigate() => _thread!.Run(() => _host!.Navigate(new NavigationKeyRequest<DummyRxObject>()));
 
     /// <summary>Benchmarks navigation with a view model instance.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     [Benchmark]
-    public void NavigateWithInstance() => _host?.Navigate(_dummyViewModel!);
+    public void NavigateWithInstance() => _thread!.Run(() => _host!.Navigate(_dummyViewModel!));
 
     /// <summary>Benchmarks navigation and reset to a new view model type.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     [Benchmark]
-    public void NavigateAndReset() => _host?.NavigateAndReset(new NavigationKeyRequest<DummyRxObject>());
+    public void NavigateAndReset() => _thread!.Run(() => _host!.NavigateAndReset(new NavigationKeyRequest<DummyRxObject>()));
 
     /// <summary>Benchmarks navigating back in the navigation stack.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     [Benchmark]
-    public void NavigateBack() => _host?.NavigateBack();
+    public void NavigateBack() => _thread!.Run(() => _host!.NavigateBack());
 
     /// <summary>Benchmarks clearing the navigation history.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     [Benchmark]
-    public void ClearHistory() => _host?.ClearHistory();
+    public void ClearHistory() => _thread!.Run(() => _host!.ClearHistory());
 
     /// <summary>Disposes the navigation host and view model, and removes the view model registration.</summary>
     public void Dispose()
@@ -101,10 +112,19 @@ public class ViewModelRoutedViewHostBenchmark : IDisposable
             return;
         }
 
-        if (disposing)
+        if (!disposing)
+        {
+            return;
+        }
+
+        // With no thread there was no setup, or the cleanup has already run.
+        if (_thread is null)
         {
             DisposeState();
+            return;
         }
+
+        Cleanup();
     }
 
     /// <summary>Creates a fresh host and a fresh navigation view model.</summary>

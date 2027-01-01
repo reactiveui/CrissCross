@@ -44,6 +44,38 @@ public sealed partial class AlphaSliderPropertyTests
         }
     }
 
+    /// <summary>The edited colour is made by the first initialisation and kept by every later one, and it still follows a new state.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task OnInitialized_MakesTheEditedColourOnceHoweverOftenItIsRaised()
+    {
+        await Assert.That(Holds()).IsTrue();
+
+        static bool Holds()
+        {
+            const int MostRaises = 4;
+            const int Runs = 20;
+            Gen.Select(Gen.Int[1, MostRaises], PickerContract.Colours, Drawn.Of).Sample(
+                static (raises, colour) =>
+                {
+                    AlphaSlider picker = new();
+                    Initialise(picker, EventArgs.Empty);
+                    var made = ((IColorPickerHost)picker).Color;
+                    for (var i = 1; i < raises; i++)
+                    {
+                        Initialise(picker, EventArgs.Empty);
+                    }
+
+                    return made is not null
+                        && ReferenceEquals(((IColorPickerHost)picker).Color, made)
+                        && PickerContract.FollowsState(picker, AlphaSlider.ColorStateProperty, AlphaSlider.ColorProperty, AlphaSlider.ColorChangedEvent, colour);
+                },
+                threads: 1,
+                iter: Runs);
+            return true;
+        }
+    }
+
     /// <summary>Raises the initialisation; a subclass in this assembly cannot load the XAML.</summary>
     /// <param name="picker">The picker.</param>
     /// <param name="e">The event.</param>

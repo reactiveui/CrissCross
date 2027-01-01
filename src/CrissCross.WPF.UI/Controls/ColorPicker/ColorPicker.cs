@@ -100,7 +100,7 @@ public class ColorPicker : Control
     public bool ShowAlpha
     {
         get => (bool)GetValue(ShowAlphaProperty);
-        set => SetValue(ShowAlphaProperty, value);
+        set => SetValue(ShowAlphaProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets opacity from 0 (transparent) to 255 (opaque). The default is 255.</summary>

@@ -48,6 +48,6 @@ public class TickMarkStyle
         paint.IsStroke = true;
         paint.Color = Color;
         paint.StrokeWidth = Hairline ? 1 : Width;
-        paint.SKPathEffect = Pattern.GetPathEffect();
+        paint.SKPathEffect = LinePatternEffects.Of(Pattern);
     }
 }

@@ -42,9 +42,10 @@ public sealed class SquareGradientTests
     [Arguments(PickerType.HSL, 0D, 2, 1, "0000FFFF")]
     [Arguments(PickerType.HSL, 240D, 2, 1, "FF0000FF")]
     [Arguments(PickerType.HSL, 0D, 2, 2, "000000FF")]
-    public async Task CreatePixels_DrawsTheAxes(PickerType type, double hue, int column, int row, string expected)
+    public async Task DrawPixels_DrawsTheAxes(PickerType type, double hue, int column, int row, string expected)
     {
-        var pixels = SquareGradient.CreatePixels(PictureSize, PictureSize, hue, type);
+        var pixels = new byte[PictureSize * PictureSize * SquareGradient.BytesPerPixel];
+        SquareGradient.DrawPixels(pixels, PictureSize, PictureSize, hue, type);
 
         var pixel = pixels.AsSpan(((row * PictureSize) + column) * SquareGradient.BytesPerPixel, SquareGradient.BytesPerPixel);
 
@@ -64,16 +65,17 @@ public sealed class SquareGradientTests
     [Arguments(PickerType.HSV, 240D, 2, 0, "0000FF")]
     [Arguments(PickerType.HSV, 0D, 0, 2, "000000")]
     [Arguments(PickerType.HSL, 0D, 2, 1, "FF0000")]
-    public async Task CreateRgbPixels_DrawsTheAxes(PickerType type, double hue, int column, int row, string expected)
+    public async Task DrawRgbPixels_DrawsTheAxes(PickerType type, double hue, int column, int row, string expected)
     {
-        var pixels = SquareGradient.CreateRgbPixels(PictureSize, PictureSize, hue, type);
+        var pixels = new byte[PictureSize * PictureSize * SquareGradient.RgbBytesPerPixel];
+        SquareGradient.DrawRgbPixels(pixels, PictureSize, PictureSize, hue, type);
 
         var pixel = pixels.AsSpan(((row * PictureSize) + column) * SquareGradient.RgbBytesPerPixel, SquareGradient.RgbBytesPerPixel);
 
         await Assert.That(Convert.ToHexString(pixel)).IsEqualTo(expected);
     }
 
-    /// <summary>The picture has the requested size, also when an axis has one pixel or none.</summary>
+    /// <summary>The picture fills its own part of a longer buffer, also when an axis has one pixel or none.</summary>
     /// <param name="width">The width.</param>
     /// <param name="height">The height.</param>
     /// <returns>The completion of the test.</returns>
@@ -81,10 +83,16 @@ public sealed class SquareGradientTests
     [Arguments(4, 2)]
     [Arguments(1, 1)]
     [Arguments(0, 5)]
-    public async Task CreatePixels_HasTheRequestedSize(int width, int height) =>
-        await Assert
-            .That(SquareGradient.CreatePixels(width, height, 0D, PickerType.HSV).Length)
-            .IsEqualTo(width * height * SquareGradient.BytesPerPixel);
+    public async Task DrawPixels_LeavesTheRestOfTheBuffer(int width, int height)
+    {
+        var length = width * height * SquareGradient.BytesPerPixel;
+        var pixels = new byte[length + SquareGradient.BytesPerPixel];
+
+        SquareGradient.DrawPixels(pixels, width, height, 0D, PickerType.HSV);
+
+        await Assert.That(pixels.AsSpan(0, length).LastIndexOf(byte.MaxValue)).IsEqualTo(length - 1);
+        await Assert.That(pixels.AsSpan(length).IndexOfAnyExcept((byte)0)).IsEqualTo(-1);
+    }
 
     /// <summary>A coordinate has a proportional position.</summary>
     /// <param name="value">The coordinate.</param>

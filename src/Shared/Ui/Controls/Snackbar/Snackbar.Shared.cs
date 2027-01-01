@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
 using ReactiveUI;
 
 #if CRISSCROSS_WINUI
@@ -60,7 +61,7 @@ public partial class Snackbar
     public bool IsCloseButtonEnabled
     {
         get => (bool)GetValue(IsCloseButtonEnabledProperty);
-        set => SetValue(IsCloseButtonEnabledProperty, value);
+        set => SetValue(IsCloseButtonEnabledProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the transform the template uses for the slide animation.</summary>

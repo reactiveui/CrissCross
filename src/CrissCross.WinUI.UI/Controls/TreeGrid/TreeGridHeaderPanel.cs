@@ -15,15 +15,19 @@ namespace CrissCross.WinUI.UI.Controls;
 [DebuggerDisplay("{Children.Count} headers")]
 public sealed partial class TreeGridHeaderPanel : Panel
 {
+    /// <summary>The widest width of each group, emptied and filled again by each measure pass.</summary>
+    private readonly Dictionary<string, double> _widest = [with(StringComparer.Ordinal)];
+
     /// <summary>The values that change.</summary>
-    private TreeGridHeaderPanelState _state = new() { Widths = [] };
+    private TreeGridHeaderPanelState _state = new() { Children = [], Widths = [], Groups = [] };
 
     /// <summary>Raises the width of each header to the widest one of its group.</summary>
     /// <param name="groups">The group of each header. Headers without a group keep their own width.</param>
     /// <param name="widths">The width that each header needs. It receives the shared widths.</param>
-    internal static void ShareWidths(ReadOnlySpan<string?> groups, Span<double> widths)
+    /// <param name="widest">A dictionary with an ordinal comparer to work in. It is emptied first.</param>
+    internal static void ShareWidths(ReadOnlySpan<string?> groups, Span<double> widths, Dictionary<string, double> widest)
     {
-        var widest = new Dictionary<string, double>(StringComparer.Ordinal);
+        widest.Clear();
         for (var i = 0; i < groups.Length; i++)
         {
             if (string.IsNullOrEmpty(groups[i]))
@@ -51,27 +55,32 @@ public sealed partial class TreeGridHeaderPanel : Panel
     /// <returns>The size of all headers together.</returns>
     protected override Size MeasureOverride(Size availableSize)
     {
-        var count = Children.Count;
+        var children = PanelChildren.Read(Children, _state.Children);
+        var count = children.Length;
         if (count == 0)
         {
-            _state = _state with { Widths = [] };
+            _state = _state with { Children = children, Widths = [] };
             return default;
         }
 
-        var widths = new double[count];
-        var groups = new string?[count];
+        _state = _state.Widths.Length != count || _state.Groups.Length != count
+            ? new() { Children = children, Widths = new double[count], Groups = new string?[count] }
+            : _state with { Children = children };
+
+        var widths = _state.Widths;
+        var groups = _state.Groups;
         var height = 0D;
         for (var i = 0; i < count; i++)
         {
-            var child = Children[i];
+            var child = children[i];
             child.Measure(new(double.PositiveInfinity, availableSize.Height));
-            widths[i] = child.DesiredSize.Width;
+            var desired = child.DesiredSize;
+            widths[i] = desired.Width;
             groups[i] = GetHeader(child)?.Group;
-            height = Math.Max(height, child.DesiredSize.Height);
+            height = Math.Max(height, desired.Height);
         }
 
-        ShareWidths(groups, widths);
-        _state = _state with { Widths = widths };
+        ShareWidths(groups, widths, _widest);
         var total = 0D;
         foreach (var width in widths)
         {
@@ -87,10 +96,12 @@ public sealed partial class TreeGridHeaderPanel : Panel
     protected override Size ArrangeOverride(Size finalSize)
     {
         var left = 0D;
-        for (var i = 0; i < Children.Count && i < _state.Widths.Length; i++)
+        var widths = _state.Widths;
+        var children = PanelChildren.Current(Children, _state.Children);
+        for (var i = 0; i < children.Length && i < widths.Length; i++)
         {
-            Children[i].Arrange(new(left, 0D, _state.Widths[i], finalSize.Height));
-            left += _state.Widths[i];
+            children[i].Arrange(new(left, 0D, widths[i], finalSize.Height));
+            left += widths[i];
         }
 
         return finalSize;

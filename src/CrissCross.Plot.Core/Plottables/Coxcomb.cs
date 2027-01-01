@@ -125,8 +125,9 @@ public partial class Coxcomb(IList<PieSlice> slices) : IPie
     private float[] GetNormalizedSlices()
     {
         double total = 0;
-        foreach (var slice in Slices)
+        for (var index = 0; index < Slices.Count; index++)
         {
+            var slice = Slices[index];
             total += slice.Value;
         }
 

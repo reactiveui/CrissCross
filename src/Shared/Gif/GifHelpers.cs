@@ -94,7 +94,7 @@ internal static class GifHelpers
         int len;
 
         var buffer = new byte[MaxDataSubBlockByteCount];
-        while ((len = await sourceStream.ReadByteAsync(cancellationToken)) > 0)
+        while ((len = await sourceStream.ReadByteAsync(buffer, cancellationToken)) > 0)
         {
             await sourceStream.ReadAllAsync(buffer, 0, len, cancellationToken).ConfigureAwait(false);
             await targetStream.WriteBufferAsync(buffer, 0, len, cancellationToken);

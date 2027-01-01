@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 
 #if REACTIVE_SHIM
 namespace CrissCross.Reactive.Maui.UI.Controls;
@@ -109,7 +110,7 @@ public class ReactiveFormField : ContentView
     public bool IsRequired
     {
         get => (bool)GetValue(IsRequiredProperty);
-        set => SetValue(IsRequiredProperty, value);
+        set => SetValue(IsRequiredProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets the words a screen reader uses for a header.</summary>
@@ -164,7 +165,14 @@ public class ReactiveFormField : ContentView
     /// <returns>The root layout of the template.</returns>
     private VerticalStackLayout CreateTemplate()
     {
-        _state = new(new(), new() { Text = "Required" }, new(), new(), new() { WidthRequest = StateRailWidth }, new() { Spacing = RowSpacing });
+        _state = new(
+            new(),
+            new() { FontAttributes = FontAttributes.Bold },
+            new() { Text = "Required" },
+            new(),
+            new(),
+            new() { WidthRequest = StateRailWidth },
+            new() { Spacing = RowSpacing });
         _state.Required.SetDynamicResource(Label.TextColorProperty, MutedTextResource);
         _state.Helper.SetDynamicResource(Label.TextColorProperty, MutedTextResource);
         var presenter = new ContentPresenter();
@@ -187,8 +195,10 @@ public class ReactiveFormField : ContentView
     /// <remarks>The constructor applies the template, so the views exist before any property can change.</remarks>
     private void Refresh()
     {
-        _state.Header.Content = Header as View ?? new Label { Text = Header?.ToString(), FontAttributes = FontAttributes.Bold };
-        _state.Header.IsVisible = Header is not null;
+        var header = Header;
+        _state.HeaderText.Text = header is View ? null : header?.ToString();
+        _state.Header.Content = header as View ?? _state.HeaderText;
+        _state.Header.IsVisible = header is not null;
         _state.Required.IsVisible = IsRequired;
         _state.Helper.Text = HelperText;
         _state.Helper.IsVisible = !string.IsNullOrWhiteSpace(HelperText);
@@ -209,18 +219,30 @@ public class ReactiveFormField : ContentView
         rail.SetDynamicResource(BoxView.ColorProperty, stateResource);
     }
 
-    /// <summary>Rebuilds the validation message labels from <see cref="Messages"/>.</summary>
+    /// <summary>Shows <see cref="Messages"/>, one label for each.</summary>
     /// <param name="messages">The layout that holds the message labels.</param>
     private void RefreshMessages(VerticalStackLayout messages)
     {
-        messages.Children.Clear();
+        // The labels are kept, so new messages only change what they show.
+        var count = 0;
         foreach (var message in Messages ?? [])
         {
-            var label = new Label { Text = message.Message };
+            if (count == messages.Children.Count)
+            {
+                messages.Children.Add(new Label());
+            }
+
+            var label = (Label)messages.Children[count];
+            label.Text = message.Message;
             label.SetDynamicResource(Label.TextColorProperty, GetMessageResource(message.Severity));
-            messages.Children.Add(label);
+            count++;
         }
 
-        messages.IsVisible = messages.Children.Count > 0;
+        while (messages.Children.Count > count)
+        {
+            messages.Children.RemoveAt(messages.Children.Count - 1);
+        }
+
+        messages.IsVisible = count > 0;
     }
 }

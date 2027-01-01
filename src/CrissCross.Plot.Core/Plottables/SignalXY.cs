@@ -2,13 +2,14 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 using System.Runtime.CompilerServices;
+using CrissCross.Plot.DataSources;
 
 namespace CrissCross.Plot.Plottables;
 
 /// <summary>Plots paired signal data with configurable line and marker styles.</summary>
 /// <param name="dataSource">The source of the paired signal values.</param>
 [System.Diagnostics.DebuggerDisplay("SignalXY: {Data}")]
-public class SignalXY(ISignalXYSource dataSource) : IPlottable, IHasLine, IHasMarker, IHasLegendText, IGetNearest
+public class SignalXY(ISignalXYSource dataSource) : IPlottable, IHasLine, IHasMarker, IHasLegendText, IGetNearest, ISingleLegendItem
 {
     /// <summary>Gets or sets the paired signal data source.</summary>
     public ISignalXYSource Data { get; set; } = dataSource;
@@ -135,17 +136,14 @@ public class SignalXY(ISignalXYSource dataSource) : IPlottable, IHasLine, IHasMa
             return;
         }
 
-        var markerPixels = Data.GetPixelsToDraw(rp, Axes, ConnectStyle);
-
-        var linePixels = ConnectStyle switch
+        if (ConnectStyle is not (ConnectStyle.Straight or ConnectStyle.StepHorizontal or ConnectStyle.StepVertical))
         {
-            ConnectStyle.Straight => markerPixels,
-            ConnectStyle.StepHorizontal => Scatter.GetStepDisplayPixels(markerPixels, true),
-            ConnectStyle.StepVertical => Scatter.GetStepDisplayPixels(markerPixels, false),
-            _ => throw new ArgumentOutOfRangeException(nameof(ConnectStyle), ConnectStyle, "Unsupported connection style."),
-        };
+            throw new ArgumentOutOfRangeException(nameof(ConnectStyle), ConnectStyle, "Unsupported connection style.");
+        }
 
-        Drawing.DrawLines(rp.Canvas, rp.Paint, linePixels, LineStyle);
-        Drawing.DrawMarkers(rp.Canvas, rp.Paint, markerPixels, MarkerStyle);
+        using var pixels = Data is IRentsPixels source
+            ? source.RentPixels(rp, Axes, ConnectStyle)
+            : RentedPixels.CopyOf(Data.GetPixelsToDraw(rp, Axes, ConnectStyle));
+        PixelDrawing.DrawConnected(rp, pixels.Pixels, ConnectStyle, LineStyle, MarkerStyle);
     }
 }

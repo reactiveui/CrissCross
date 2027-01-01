@@ -20,5 +20,5 @@ internal static class ExactComparison
     /// <param name="second">The second number.</param>
     /// <returns>Whether the values match. Two values that are not numbers match.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static bool AreSameValue(double first, double second) => first.CompareTo(second) == 0;
+    internal static bool AreSameValue(double first, double second) => AreEqual(first, second) || (double.IsNaN(first) && double.IsNaN(second));
 }

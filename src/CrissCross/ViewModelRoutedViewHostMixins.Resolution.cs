@@ -62,12 +62,38 @@ public static partial class ViewModelRoutedViewHostMixins
     }
 
     /// <summary>Copies the registered hosts, so that they can be called without holding the lock.</summary>
-    /// <returns>The registered hosts. A host with several names appears once for each name.</returns>
-    internal static IViewModelRoutedViewHost[] GetNavigationHosts()
+    /// <param name="except">A host to leave out, or <see langword="null"/> for none.</param>
+    /// <returns>The other registered hosts. A host with several names appears once for each name.</returns>
+    internal static IViewModelRoutedViewHost[] GetNavigationHosts(IViewModelRoutedViewHost? except)
     {
         lock (_gate)
         {
-            return [.. NavigationHost.Values];
+            var count = 0;
+            foreach (var host in NavigationHost.Values)
+            {
+                count += ReferenceEquals(host, except) ? 0 : 1;
+            }
+
+            // Most apps have one host, which asks for the others and gets none.
+            if (count == 0)
+            {
+                return [];
+            }
+
+            var hosts = new IViewModelRoutedViewHost[count];
+            var next = 0;
+            foreach (var host in NavigationHost.Values)
+            {
+                if (ReferenceEquals(host, except))
+                {
+                    continue;
+                }
+
+                hosts[next] = host;
+                next++;
+            }
+
+            return hosts;
         }
     }
 
@@ -170,12 +196,30 @@ public static partial class ViewModelRoutedViewHostMixins
 
         ArgumentExceptionHelper.ThrowIfNull(navigationKey);
         var navigator = GetRequiredNavigator();
+        var options = new NavigationRequestOptions { Contract = contract, Parameter = parameter };
+        if (navigator is BidirectionalNavigator own)
+        {
+            resolvedViewHost.Navigate(own.ResolveEither(navigationKey, options));
+            return;
+        }
+
+        NavigateWith(navigator, resolvedViewHost, navigationKey, options);
+    }
+
+    /// <summary>Navigates to the pair that a navigator of the application resolves, first for a view model and then for a view.</summary>
+    /// <param name="navigator">The navigator.</param>
+    /// <param name="viewHost">The view host.</param>
+    /// <param name="navigationKey">The caller-facing view model or view lookup key.</param>
+    /// <param name="options">The contract and parameter.</param>
+    private static void NavigateWith(
+        IBidirectionalNavigator navigator,
+        IResolvedViewModelRoutedViewHost viewHost,
+        Type navigationKey,
+        NavigationRequestOptions options) =>
         _ = navigator
-            .NavigateViewModel(
-                navigationKey,
-                new NavigationRequestOptions { Contract = contract, Parameter = parameter })
+            .NavigateViewModel(navigationKey, options)
             .Subscribe(
-                resolvedViewHost.Navigate,
+                viewHost.Navigate,
                 error =>
                 {
                     if (error is not NavigationResolutionException)
@@ -184,12 +228,9 @@ public static partial class ViewModelRoutedViewHostMixins
                     }
 
                     _ = navigator
-                        .NavigateView(
-                            navigationKey,
-                            new NavigationRequestOptions { Contract = contract, Parameter = parameter })
-                        .Subscribe(resolvedViewHost.Navigate, static fallbackError => throw fallbackError);
+                        .NavigateView(navigationKey, options)
+                        .Subscribe(viewHost.Navigate, static fallbackError => throw fallbackError);
                 });
-    }
 
     /// <summary>Throws when no navigation hosts are registered.</summary>
     /// <exception cref="InvalidOperationException">The operation is not valid in the current state.</exception>

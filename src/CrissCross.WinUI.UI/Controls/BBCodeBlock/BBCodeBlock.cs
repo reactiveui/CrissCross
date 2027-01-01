@@ -225,7 +225,7 @@ public partial class BBCodeBlock : Control, ITypographyTextHost
     public bool OpenExternalLinks
     {
         get => (bool)GetValue(OpenExternalLinksProperty);
-        set => SetValue(OpenExternalLinksProperty, value);
+        set => SetValue(OpenExternalLinksProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the brush for the text of links.</summary>
@@ -242,7 +242,7 @@ public partial class BBCodeBlock : Control, ITypographyTextHost
     public bool AllowRemoteImages
     {
         get => (bool)GetValue(AllowRemoteImagesProperty);
-        set => SetValue(AllowRemoteImagesProperty, value);
+        set => SetValue(AllowRemoteImagesProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets how large the tags, their nesting and downloaded pictures may be.</summary>

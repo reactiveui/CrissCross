@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
@@ -102,7 +103,7 @@ public partial class AccessText
     public bool IsTextSelectionEnabled
     {
         get => (bool)GetValue(IsTextSelectionEnabledProperty);
-        set => SetValue(IsTextSelectionEnabledProperty, value);
+        set => SetValue(IsTextSelectionEnabledProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets the access key, or an empty string if the text has none.</summary>

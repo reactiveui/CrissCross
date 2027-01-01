@@ -5,6 +5,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using CrissCross.Compat;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive;

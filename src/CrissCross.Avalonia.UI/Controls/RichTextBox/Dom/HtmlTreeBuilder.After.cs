@@ -69,7 +69,7 @@ internal sealed partial class HtmlTreeBuilder
             _templateModes[^1] = mode;
         }
 
-        _mode = mode;
+        _state = _state with { Mode = mode };
         return false;
     }
 
@@ -85,7 +85,7 @@ internal sealed partial class HtmlTreeBuilder
 
         if (token.Tag != HtmlTag.Html)
         {
-            _mode = HtmlInsertionMode.InBody;
+            _state = _state with { Mode = HtmlInsertionMode.InBody };
             return false;
         }
 
@@ -94,9 +94,9 @@ internal sealed partial class HtmlTreeBuilder
             return InBody(token);
         }
 
-        if (_context is null)
+        if (_nodes.Context is null)
         {
-            _mode = HtmlInsertionMode.AfterAfterBody;
+            _state = _state with { Mode = HtmlInsertionMode.AfterAfterBody };
         }
 
         return true;
@@ -117,7 +117,7 @@ internal sealed partial class HtmlTreeBuilder
             return InBody(token);
         }
 
-        _mode = HtmlInsertionMode.InBody;
+        _state = _state with { Mode = HtmlInsertionMode.InBody };
         return false;
     }
 
@@ -131,9 +131,9 @@ internal sealed partial class HtmlTreeBuilder
             if (_open.Count > 1)
             {
                 Pop();
-                if (_context is null && !HtmlElementGroups.Is(CurrentNode, HtmlTag.Frameset))
+                if (_nodes.Context is null && !HtmlElementGroups.Is(CurrentNode, HtmlTag.Frameset))
                 {
-                    _mode = HtmlInsertionMode.AfterFrameset;
+                    _state = _state with { Mode = HtmlInsertionMode.AfterFrameset };
                 }
             }
 
@@ -175,7 +175,7 @@ internal sealed partial class HtmlTreeBuilder
     {
         if (token is { Kind: HtmlTokenKind.EndTag, Tag: HtmlTag.Html })
         {
-            _mode = HtmlInsertionMode.AfterAfterFrameset;
+            _state = _state with { Mode = HtmlInsertionMode.AfterAfterFrameset };
             return true;
         }
 

@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Xml.Linq;
 
@@ -49,7 +50,38 @@ internal static partial class DocxDocumentConverter
     /// <param name="css">The CSS destination.</param>
     private static void ReadParagraphNamedStyles(string? identifier, Dictionary<string, XElement> styles, StringBuilder css)
     {
-        ReadNamedStyle(DocumentDefaultsKey, styles, css, [with(StringComparer.Ordinal)]);
-        ReadNamedStyle(identifier ?? DefaultParagraphStyleKey, styles, css, [with(StringComparer.Ordinal)]);
+        var key = identifier ?? DefaultParagraphStyleKey;
+        ref var known = ref CollectionsMarshal.GetValueRefOrAddDefault(((DocxStyles)styles).ParagraphCss, key, out _);
+        if (known is null)
+        {
+            var style = new StringBuilder();
+            ReadNamedStyle(DocumentDefaultsKey, styles, style, [with(StringComparer.Ordinal)]);
+            ReadNamedStyle(key, styles, style, [with(StringComparer.Ordinal)]);
+            known = style.ToString();
+        }
+
+        _ = css.Append(known);
+    }
+
+    /// <summary>Adds the CSS of the selected run style.</summary>
+    /// <param name="identifier">The run style identifier, or <see langword="null"/> for no style.</param>
+    /// <param name="styles">The named styles.</param>
+    /// <param name="css">The CSS destination.</param>
+    private static void ReadRunNamedStyle(string? identifier, Dictionary<string, XElement> styles, StringBuilder css)
+    {
+        if (identifier is null)
+        {
+            return;
+        }
+
+        ref var known = ref CollectionsMarshal.GetValueRefOrAddDefault(((DocxStyles)styles).RunCss, identifier, out _);
+        if (known is null)
+        {
+            var style = new StringBuilder();
+            ReadNamedStyle(identifier, styles, style, [with(StringComparer.Ordinal)]);
+            known = style.ToString();
+        }
+
+        _ = css.Append(known);
     }
 }

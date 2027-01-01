@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using NativeToggleButton = Microsoft.UI.Xaml.Controls.Primitives.ToggleButton;
@@ -96,7 +97,7 @@ public partial class PortableColorPicker
     public bool UseHintColor
     {
         get => (bool)GetValue(UseHintColorProperty);
-        set => SetValue(UseHintColorProperty, value);
+        set => SetValue(UseHintColorProperty, BooleanBoxes.Of(value));
     }
 
     /// <inheritdoc/>

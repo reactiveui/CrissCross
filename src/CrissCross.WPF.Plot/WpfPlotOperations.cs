@@ -43,7 +43,7 @@ public static class WpfPlotOperations
                 var operation = dispatcher.BeginInvoke(redraw);
 
                 // A dropped redraw must not stop a later refresh from queuing again.
-                operation.Aborted += (_, _) => pending!.Abandon();
+                operation.Aborted += pending!.Aborted;
                 return operation.Status != DispatcherOperationStatus.Aborted;
             });
         return pending;

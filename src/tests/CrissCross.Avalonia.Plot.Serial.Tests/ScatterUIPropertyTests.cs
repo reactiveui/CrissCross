@@ -20,6 +20,9 @@ public sealed class ScatterUIPropertyTests
     /// <summary>A line color.</summary>
     private const string Red = "#FF0000";
 
+    /// <summary>The name of a series.</summary>
+    private const string SeriesName = "Series";
+
     /// <summary>The number of random runs, each of which builds a chart.</summary>
     private const int Iterations = 60;
 
@@ -101,7 +104,7 @@ public sealed class ScatterUIPropertyTests
             static sizes =>
             {
                 double[] one = [1];
-                using var line = new ScatterUI(new(), new PlotSeriesPoints("Series", one, one, 0), Red);
+                using var line = new ScatterUI(new(), new PlotSeriesPoints(SeriesName, one, one, 0), Red);
                 foreach (var size in sizes)
                 {
                     var values = new double[size];
@@ -117,12 +120,28 @@ public sealed class ScatterUIPropertyTests
             iter: Iterations,
             threads: 1)).ThrowsNothing();
 
+    /// <summary>Verifies arrays that are shown without a copy are drawn, unless the series is paused.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task ShowOwned_DrawsUnlessPaused() =>
+        await Assert.That(static () => Gen.Select(Gen.Int[1, Iterations], Gen.Bool, Drawn.Of).Sample(
+            static (count, paused) =>
+            {
+                using var line = new ScatterUI(new(), new PlotSeriesPoints(SeriesName, [], [], 0), Red);
+                var before = line.PlotLine!.Data.GetScatterPoints().Count;
+                line.ChartSettings.IsPaused = paused;
+                line.ShowOwned(new double[count], new double[count]);
+                return QueuedWork.Run(line.PlotLine!.Data.GetScatterPoints().Count == (paused ? before : count));
+            },
+            iter: Iterations,
+            threads: 1)).ThrowsNothing();
+
     /// <summary>Verifies releasing unmanaged resources alone keeps the settings, and disposal releases them.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
     public async Task Dispose_ReleasesTheSettings()
     {
-        var line = new ScatterUI(new(), new PlotSeriesPoints("Series", [], [], 0), Red);
+        var line = new ScatterUI(new(), new PlotSeriesPoints(SeriesName, [], [], 0), Red);
         line.ChartSettings.IsCheckedCmd = ReactiveCommand.Create(static () => { });
         var kept = !line.ChartSettings.IsDisposed;
         line.Dispose();

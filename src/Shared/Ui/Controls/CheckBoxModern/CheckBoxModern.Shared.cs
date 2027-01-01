@@ -5,6 +5,7 @@
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Windows.Input;
+using CrissCross.ControlRules;
 
 #if CRISSCROSS_WINUI && REACTIVELIST_REACTIVE
 using Microsoft.UI.Xaml.Controls;
@@ -115,7 +116,7 @@ public partial class CheckBoxModern
     public bool AutoTextFontSize
     {
         get => (bool)GetValue(AutoTextFontSizeProperty);
-        set => SetValue(AutoTextFontSizeProperty, value);
+        set => SetValue(AutoTextFontSizeProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the width and height of the check indicator.</summary>
@@ -164,7 +165,7 @@ public partial class CheckBoxModern
     public bool Checked
     {
         get => (bool)GetValue(CheckedProperty);
-        set => SetValue(CheckedProperty, value);
+        set => SetValue(CheckedProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the symbol displayed when the box is checked. The default is a tick.</summary>
@@ -210,7 +211,7 @@ public partial class CheckBoxModern
     public bool RadioButtonStyle
     {
         get => (bool)GetValue(RadioButtonStyleProperty);
-        set => SetValue(RadioButtonStyleProperty, value);
+        set => SetValue(RadioButtonStyleProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the outline brush for the round check indicator. The default is black.</summary>

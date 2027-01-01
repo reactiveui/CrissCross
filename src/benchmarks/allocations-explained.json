@@ -1,0 +1,822 @@
+[
+  {
+    "type": "CrissCross.Plot.TimedAction[]",
+    "frame": "CrissCross.Plot.Rendering.RenderManager.RenderOnce",
+    "reason": "The time each drawing step took, which is part of LastRender. One array for each drawing. The caller may keep the details of an earlier drawing, so the array cannot be used again."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.Rendering.RenderManager.RenderOnce",
+    "reason": "The context handed to every drawing step: the render pack, its canvas state, and its SkiaSharp paint and font with the wrappers and weak references SkiaSharp makes for them. One set for each drawing. Custom steps and plottables may change the paint, so each drawing starts from a new one. The step names are the runtime's own cached type names, made again only after the runtime drops them."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.GridStyle.RenderGridLines",
+    "reason": "The SkiaSharp path that draws all grid lines of one axis in one call, the builder it comes from, and the lock object inside SkiaSharp's wrapper. One path for each visible axis grid in each drawing, however many lines it has."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.Grids.DefaultGrid.Render",
+    "reason": "The same grid line paths, when the compiler has put GridStyle.RenderGridLines inside its caller."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.PathStrategies.Straight.CreatePath",
+    "reason": "The SkiaSharp path of a line through many points, its builder, and the lock object inside SkiaSharp's wrapper. SkiaSharp draws a joined line only from a path. One path for each line in each drawing, and the points themselves are not copied."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.Plottables.Signal.RenderLowDensity",
+    "reason": "The SkiaSharp path of the signal's line and its builder, once for each drawing. When a chart is saved as SVG, the byte array is SkiaSharp's own buffer for the text it writes."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.Plottables.Signal.RenderHighDensity",
+    "reason": "The column list grows to the width of the chart once and is then kept by the signal. The path is SkiaSharp's own, one for each drawing."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.Plottables.Signal.Render",
+    "reason": "One enumerator over the visible values. ISignalSource gives its values as an IEnumerable, so that any source of the user can be drawn, and reading that makes one object for each drawing, not one for each value."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.Plottables.Polygon.Render",
+    "reason": "The corners in pixels, and the SkiaSharp path and point array that draw them. SkiaSharp takes a polygon only as an array of exactly its length. Made for each drawing, because the pixels change with every pan and zoom."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.Plottables.ContourLines.Render",
+    "reason": "The SkiaSharp path and builder of the contour lines. Lines of one color share one path, so there is one for each color in each drawing."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.Plottables.RadialGauge",
+    "reason": "The SkiaSharp paths of the gauge arcs and of the text that follows them. SkiaSharp measures the arc and makes a path for each different letter to bend text along it, with its own cache for those letters. The levels of the gauges are an array for the public drawing settings. Made for each gauge in each drawing."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.Plottables.Arrow.Render",
+    "reason": "The SkiaSharp path and builder of the arrow's outline, one for each arrow in each drawing."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.ArrowShapes.ArrowOutline.DrawAtTip",
+    "reason": "The SkiaSharp path and builder of an arrow's outline, one for each arrow in each drawing."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.ArrowStyle.Render",
+    "reason": "The SkiaSharp path and builder of the arrow shown beside a legend entry, one for each arrow entry in each drawing."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.Plottables.Markers.Render",
+    "reason": "The line and fill style given to a marker shape that has no style of its own. Styles are public objects that the user may keep and change, so each drawing gets its own pair, not each marker."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.PixelDrawing.DrawRecorded",
+    "reason": "The SkiaSharp picture of one marker, its recorder and canvas, and SkiaSharp's own tables of the objects they own. Recording one marker and stamping it many times replaces drawing each of them from its parts. One recording for each series in each drawing, however many markers it has."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.Rendering.RenderActions.ExecutePlottableAxisManagers.Render",
+    "reason": "The items that move the axis limits themselves, such as a data logger. They are listed before any of them runs, because running one may change the items of the plot. Nothing is made when there are none."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.Legend.",
+    "reason": "The entries a legend shows, the array of them that the public GetItems returns, their places, and the default styles of its frame. Made for each drawing that shows a legend, because the text, the font and the items may have changed. A legend with nothing to show makes one empty list."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.LegendItem.",
+    "reason": "The default styles of a legend entry. They are made when they are first read, once for each entry shown."
+  },
+  {
+    "type": "CrissCross.Plot.LegendItem",
+    "frame": "CrissCross.Plot.Plottables.",
+    "reason": "A legend entry of an item that has legend text, made when the legend asks for it. It is a public object that the user may keep and change."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.LegendLayouts.Wrapping.CreateItemRectangles",
+    "reason": "The place of each legend entry, which is part of the public LegendLayout. One array for each layout."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.DrawnTexts.Add",
+    "reason": "Keeps the shaped text of a label so that later drawings do not shape it again. Made when a text is first drawn or changes."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.LabelStyle.DrawTextLine",
+    "reason": "The shaped text of a label, made by SkiaSharp when a text is first drawn or changes, and then kept."
+  },
+  {
+    "type": "System.Threading.Lock",
+    "frame": "CrissCross.Plot.Multiplot.Render",
+    "reason": "The lock inside the new subplots, when rows are added to a multiplot. Not made while drawing the same subplots again."
+  },
+  {
+    "type": "CrissCross.Plot.Tick[]",
+    "frame": "CrissCross.Plot.TickGenerators.",
+    "reason": "The ticks of an axis, which are the public result of a tick generator. A new array only when the view or the settings of the axis change."
+  },
+  {
+    "type": "System.String",
+    "frame": "CrissCross.Plot.TickGenerators.",
+    "reason": "The text of a tick label. Each different number or date needs a string of its own, and labels for positions that stay in view are used again."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.TickGenerators.NumericTickLabels.Create",
+    "reason": "The labels of an axis and their widths, held until the tick positions change."
+  },
+  {
+    "type": "System.Double[]",
+    "frame": "CrissCross.Plot.TickGenerators.DecimalTickSpacingCalculator.GenerateTickPositions",
+    "reason": "The positions of the ticks. Made when the view changes, with exactly one place for each tick."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.RenderDetails.ReadRanges",
+    "reason": "The range of every axis at the time of a drawing, which is part of LastRender. Made only when a range changed; otherwise the details share the last one."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.MultiAxisLimits.CreateInitialAxisRanges",
+    "reason": "The axis limits at the start of a drag, one entry for each axis. Made once when the button goes down, not for each move."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.Testing.MockPlotControl.Refresh",
+    "reason": "The canvas without pixels that the test control draws on. Real controls draw on the canvas of their framework."
+  },
+  {
+    "type": "System.Byte[]",
+    "frame": "CrissCross.Plot.SvgImage.GetXml",
+    "reason": "The bytes of the finished SVG file, read once from SkiaSharp to make the string that is returned."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.Triangulation.",
+    "reason": "The result of a triangulation: the triangles, their neighbors, the outer edge and the points. The arrays are public and have exactly the length of the result. The working arrays are rented."
+  },
+  {
+    "type": "CrissCross.Plot.Coordinates[]",
+    "frame": "CrissCross.Plot.Plottables.DataLogger.Add",
+    "reason": "The logger keeps every point it is given. The list doubles when it is full, so adding a point seldom makes an array."
+  },
+  {
+    "type": "CrissCross.Plot.Coordinates[]",
+    "frame": "CrissCross.Plot.Collections.CircularBuffer",
+    "reason": "The buffer grows until it has its full number of points. After that a new point takes the place of the oldest one and nothing is made."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.PlottableAdder.",
+    "reason": "The new item a caller adds to a plot, with its styles and its own copy of the points where the item keeps them. Made once for each call."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.Generate.",
+    "reason": "The sample data a caller asked for."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.DataSources.",
+    "reason": "The sequence or list view that a public method of a data source returns. One small object for each call that reads the caller's own values in place."
+  },
+  {
+    "type": "System.DateTime[]",
+    "frame": "CrissCross.Plot.DateInteropExtensions.",
+    "reason": "The converted dates, which are the result the caller asked for."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.NamedColors.",
+    "reason": "The table of named colors a caller asked for. Each call returns a list of its own, and the full names are joined from the group and the color. Not used while drawing."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.Colors.AddNamedColors",
+    "reason": "The table of named colors a caller asked for. Each call returns a list of its own, and the full names are joined from the group and the color. Not used while drawing."
+  },
+  {
+    "type": "System.String",
+    "frame": "CrissCross.SearchQueryState.",
+    "reason": "The summary text for a control to show. Made when the control reads it."
+  },
+  {
+    "type": "System.String",
+    "frame": "CrissCross.PaginationState.",
+    "reason": "The summary text for a control to show. Made when the control reads it."
+  },
+  {
+    "type": "System.String",
+    "frame": "CrissCross.DateTimeRange.",
+    "reason": "The text of the range for a control to show. Made when the control reads it."
+  },
+  {
+    "type": "System.String",
+    "frame": "CrissCross.StepperState.",
+    "reason": "The progress text for a control to show. Made when the control reads it."
+  },
+  {
+    "type": "System.String",
+    "frame": "CrissCross.ValidationSummaryState.",
+    "reason": "The summary text for a control to show. Made when the control reads it."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.PropertyGridState.",
+    "reason": "The summary text and the groups of properties that a property grid shows. The groups are the result the caller asked for, with one array for each category."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.FilterExpression.ToToken",
+    "reason": "The token of a filter and its text, which are the result the caller asked for."
+  },
+  {
+    "type": "System.String",
+    "frame": "CrissCross.FilterSnapshotKeys.",
+    "reason": "The key a set of filters is stored under. Made once for each set that is saved or looked up."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.NavigationRegistry.",
+    "reason": "The registered pairs of view and view model, and the tables that find them. Made at start-up, once for each registration."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.NavigationResolutionSignal.",
+    "reason": "The answer to one lookup: the view, its view model and how to release them. The caller keeps it for as long as the view is shown."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.BidirectionalNavigator.",
+    "reason": "The answer to one lookup, with the view and view model the app's own factories make for it."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.RoutedNavigationEngine.",
+    "reason": "The event arguments of a navigation, which listeners may keep, and the change notice of the history, which .NET makes for each change of an observable collection. One set for each navigation."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.ViewModelRoutedViewHostMixins",
+    "reason": "The subscriptions of a view or host to its navigation, the disposables that end them, and the navigator an app gets when it has registered none. Made when a view subscribes or a host is registered, and one list of disposables for each new view that is shown. The other hosts are copied before they are told of a back navigation, because their code must not run inside the lock."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.RxObjectMixins",
+    "reason": "The subscriptions to the items of a watched list. Made when the list is replaced, one for each item. A change of an item makes nothing."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.WPF.UI.SymbolGenerator.",
+    "reason": "The source text of the symbol enums and the names in it. The generator runs in the compiler while a project builds, never in an app."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.SourceGenerators.",
+    "reason": "The generated source text and the compiler's own pipeline objects. The generators run in the compiler while a project builds, never in an app."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Avalonia.NavigationUserControl.OnInitialized",
+    "reason": "The view host that a navigation control holds, made once for each control."
+  },
+  {
+    "type": "Avalonia.",
+    "frame": "CrissCross.Avalonia.NavigationWindow.set_HostName",
+    "reason": "The change report Avalonia makes when a property gets a new value."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Avalonia.ReactiveTransitioningContentControl.OnPropertyChanged",
+    "reason": "The visuals, text block, property values and change reports Avalonia makes to show new content. A changed content is always shown by new visuals."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Avalonia.ViewModelRoutedViewHost.Setup",
+    "reason": "The subscriptions of a view host to its navigation events and the UI thread, made once for each host."
+  },
+  {
+    "type": "Avalonia.Threading.DispatcherOperation",
+    "frame": "CrissCross.Avalonia.Plot.AvaloniaReactivePlotAdapter.ApplyCore",
+    "reason": "The work item Avalonia makes for the one redraw that is queued after an update."
+  },
+  {
+    "type": "System.EventHandler",
+    "frame": "CrissCross.Avalonia.Plot.AvaPlot.Follow",
+    "reason": "The list Avalonia keeps of the handlers of one queued redraw. The handler itself is made once for each control."
+  },
+  {
+    "type": "CrissCross.Plot.Coordinates[]",
+    "frame": "CrissCross.Avalonia.Plot.AvaloniaReactivePlotAdapter.Apply",
+    "reason": "The points that a line keeps and draws. The drawing may still read the earlier points, so an update gets an array of its own."
+  },
+  {
+    "type": "System.Double[]",
+    "frame": "CrissCross.Avalonia.Plot.AvaloniaReactivePlotAdapter.ApplySnapshot",
+    "reason": "The values that a signal keeps and draws after the source replaces all of them."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Avalonia.Plot.AvaloniaReactivePlotAdapter.Create",
+    "reason": "The plot item of a series with its styles and lazy parts, made once when the series first gets data."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Avalonia.Plot.AvaloniaReactivePlotAdapter.DisposeCore",
+    "reason": "The last report to the subscribers of a series that ends, and the shorter handler list left after it stops listening."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Avalonia.Plot.ChartObjects.Follow",
+    "reason": "The subscriptions of a plot item to the settings the user can change, made once for each item."
+  },
+  {
+    "type": "CrissCross.Avalonia.Plot.ReactivePlotUpdate[]",
+    "frame": "CrissCross.Avalonia.Plot.CountedPlotUpdateBatches+Collector.Deliver",
+    "reason": "The batch given to the next step, which may read it after the next batch has started."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Avalonia.Plot.LiveChartViewModel",
+    "reason": "The lists, axes, styles and plot that a chart owns, made once for each chart."
+  },
+  {
+    "type": "System.Double[]",
+    "frame": "CrissCross.Avalonia.Plot.ReactivePlotBinder+RetainedSeries.Append",
+    "reason": "The stored points of a series growing to the largest number it holds."
+  },
+  {
+    "type": "System.Double[]",
+    "frame": "CrissCross.Avalonia.Plot.ReactivePlotBinder.ApplyRetention",
+    "reason": "The copy of the stored points for a chart adapter from outside this library, which may keep what it is given. The adapters of this library read the stored points in place and get no copy."
+  },
+  {
+    "type": "CrissCross.Avalonia.Plot.ReactivePlotUpdate",
+    "frame": "CrissCross.Avalonia.Plot.ReactivePlotBinder.ApplyRetention",
+    "reason": "The update with the point limit filled in. Updates cannot change, and the caller may keep the first one."
+  },
+  {
+    "type": "System.Double[]",
+    "frame": "CrissCross.Avalonia.Plot.ReactivePlotBinder.JoinAppends",
+    "reason": "The joined points of a run of updates, copied once so that the chart gets one update and not many."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Avalonia.Plot.ReactivePlotSource.",
+    "reason": "The update made from each value of a source, and its own copy of the points, because the source may change its list later."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Avalonia.UI.Controls.ColorSelector.UpdateFromColor",
+    "reason": "The change reports Avalonia makes for the colour parts that moved."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Avalonia.UI.Controls.DateTimePicker",
+    "reason": "The two inner pickers of the control, and the text of a newly chosen date with Avalonia's change reports for it."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Avalonia.UI.Controls.IconElement.set_Foreground",
+    "reason": "The stored value and change report Avalonia makes when an icon gets a brush."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Avalonia.UI.Controls.NavigationView",
+    "reason": "The parts, lookup tables and pages of a navigation view, made once for each view or page, and the handler lists Avalonia rebuilds when the shown page changes."
+  },
+  {
+    "type": "Avalonia.Threading.DispatcherOperation",
+    "frame": "CrissCross.Avalonia.UI.Controls.RatingControl.UpdateFill",
+    "reason": "The work item Avalonia makes to lay out the stars after a new rating."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Avalonia.UI.Controls.DocxDocumentConverter",
+    "reason": "The XML elements, attributes and text of a Word file that is being read or written, its package parts, and the open comments and bookmarks of a paragraph. Each becomes part of the result, or belongs to one paragraph that can hold others."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Avalonia.UI.Controls.DocxXml",
+    "reason": "The XML tree of a Word file that is being read, and the bytes of one that is being written."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Avalonia.UI.Controls.FormattedTextPresenter",
+    "reason": "The text runs, shaped glyphs, lines and property values Avalonia makes to lay text out. A changed text is always laid out again."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Avalonia.UI.Controls.HtmlBuffer.Grow",
+    "reason": "The text buffer of the HTML reader growing to the longest run of text."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Avalonia.UI.Controls.HtmlContentParser",
+    "reason": "The text segments, table cells and fonts of the document that is being read. They are the result."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Avalonia.UI.Controls.HtmlDocumentParser.Run",
+    "reason": "The one token that the HTML reader fills again for each part of a document."
+  },
+  {
+    "type": "System.String",
+    "frame": "CrissCross.Avalonia.UI.Controls.HtmlDrawnTextMap.GetText",
+    "reason": "The text of the document as it is drawn, which is the result."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Avalonia.UI.Controls.HtmlName.GetLower",
+    "reason": "The name of a tag or attribute that is not a known one, in lower case."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Avalonia.UI.Controls.HtmlNode",
+    "reason": "The nodes of an HTML tree and their text, which are the result."
+  },
+  {
+    "type": "System.String",
+    "frame": "CrissCross.Avalonia.UI.Controls.HtmlSelectionFragment.Replace",
+    "reason": "The new HTML of the document after an edit, which is the result."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Avalonia.UI.Controls.HtmlTextEncoder",
+    "reason": "The output text growing as HTML is written to it."
+  },
+  {
+    "type": "CrissCross.Avalonia.UI.Controls.SourceRange[]",
+    "frame": "CrissCross.Avalonia.UI.Controls.HtmlTextProjection.GetSourceRange",
+    "reason": "The place of every character in the HTML source, worked out once for each version of the document."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Avalonia.UI.Controls.HtmlToken",
+    "reason": "The attributes and text of an HTML tag, which the tree keeps."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Avalonia.UI.Controls.HtmlTreeBuilder",
+    "reason": "The nodes and text of the HTML tree, which are the result."
+  },
+  {
+    "type": "System.String",
+    "frame": "CrissCross.Avalonia.UI.Controls.HtmlWriter.WriteString",
+    "reason": "The HTML text that is asked for."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Avalonia.UI.Controls.RichTextBox",
+    "reason": "The text or bytes that a load or save returns, and what Avalonia makes when the text or selection changes: the text layout, the change reports and the queued work item."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Avalonia.UI.Controls.Rtf",
+    "reason": "The HTML or RTF text of a document that is being converted, with the tokens and table cells read from it. The text buffers are shared by the whole document and only grow."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Avalonia.UI.Controls.TextSegment",
+    "reason": "A piece of formatted text and its details, which are part of the document."
+  },
+  {
+    "type": "System.IO.FileStream",
+    "frame": "CrissCross.Avalonia.UI.Storage.JsonFileStore.GetData",
+    "reason": "The open settings file, once for each load."
+  },
+  {
+    "type": "System.Uri",
+    "frame": "CrissCross.ControlRules.BbCodeTags.TryCreateAllowedUri",
+    "reason": "The address of a link or picture, which is the result."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.ControlRules.PagingRules.CreateRequest",
+    "reason": "The page request given to the command, which may keep it."
+  },
+  {
+    "type": "System.Text.Json.JsonDocument",
+    "frame": "CrissCross.SettingsStorage.SettingsFile.ReadEntries",
+    "reason": "The JSON document of a settings file, once for each load."
+  },
+  {
+    "type": "System.Byte[]",
+    "frame": "CrissCross.SettingsStorage.SettingsFile.WriteEntries",
+    "reason": "The buffer of a settings file that is being written, once for each save."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.PropertyDescriptorModel.WithValue",
+    "reason": "The description of a property with its new value. Descriptions cannot change, and the caller may keep the first one."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Maui.NavigationShell.GotoPageAsync",
+    "reason": "The route text and address that MAUI Shell asks for, and what Shell makes to show the page."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Maui.Plot.",
+    "reason": "The controls, bindings, lists, axes and styles that a chart owns, made once for each chart. Clearing a chart also makes the action that runs on the UI thread, and replacing its plot makes the list that holds the new one."
+  },
+  {
+    "type": "System.String",
+    "frame": "CrissCross.Maui.UI.Controls.",
+    "reason": "The text that a control shows or that a screen reader speaks, built when what it says has changed."
+  },
+  {
+    "type": "Microsoft.Maui.",
+    "frame": "CrissCross.Maui.UI.Controls.",
+    "reason": "The property values, change reports, layouts and child views MAUI makes when a control shows something new."
+  },
+  {
+    "type": "System.Collections.Generic.",
+    "frame": "CrissCross.Maui.UI.Controls.",
+    "reason": "The lists and queues MAUI keeps for its properties and events, and the list of edited properties given to the caller."
+  },
+  {
+    "type": "Entry[",
+    "frame": "CrissCross.Maui.UI.Controls.",
+    "reason": "The property tables MAUI fills for each view."
+  },
+  {
+    "type": "BindablePropertyContext",
+    "frame": "CrissCross.Maui.UI.Controls.",
+    "reason": "The entry MAUI keeps for each property of a view that has a value."
+  },
+  {
+    "type": "SetValueArgs",
+    "frame": "CrissCross.Maui.UI.Controls.",
+    "reason": "The queue entry MAUI makes when a property changes while another change is being reported."
+  },
+  {
+    "type": "Enumerator[",
+    "frame": "CrissCross.Maui.UI.Controls.",
+    "reason": "The enumerator MAUI makes when it walks the children of a view that changed."
+  },
+  {
+    "type": "System.ValueTuple",
+    "frame": "CrissCross.Maui.UI.Controls.",
+    "reason": "The list of event handlers MAUI collects each time it raises an event of a button."
+  },
+  {
+    "type": "System.Object[]",
+    "frame": "CrissCross.Maui.UI.Controls.",
+    "reason": "The arguments MAUI passes to an event handler of a button."
+  },
+  {
+    "type": "System.Action",
+    "frame": "CrissCross.Maui.UI.Controls.",
+    "reason": "The delegates MAUI makes when a property changes while another change is being reported."
+  },
+  {
+    "type": "System.RuntimeMethodInfoStub",
+    "frame": "CrissCross.Maui.UI.Controls.",
+    "reason": "The runtime's description of a handler, which MAUI asks for to hold the handler weakly."
+  },
+  {
+    "type": "System.WeakReference",
+    "frame": "CrissCross.Maui.UI.Controls.",
+    "reason": "The weak references MAUI holds to handlers, brushes and parent views, so that they can be freed."
+  },
+  {
+    "type": "System.Int32[]",
+    "frame": "CrissCross.Maui.UI.Controls.",
+    "reason": "The index of the property tables MAUI fills for each view."
+  },
+  {
+    "type": "System.ComponentModel.PropertyChangedEventHandler",
+    "frame": "CrissCross.Maui.UI.Controls.",
+    "reason": "The handler MAUI adds to a new brush to see it change."
+  },
+  {
+    "type": "System.Collections.ObjectModel.",
+    "frame": "CrissCross.Maui.UI.Controls.",
+    "reason": "The list of gestures MAUI makes for each new view."
+  },
+  {
+    "type": "CommandCanExecuteSubscription",
+    "frame": "CrissCross.Maui.UI.Controls.",
+    "reason": "The subscription MAUI makes when a button gets a command."
+  },
+  {
+    "type": "BindingPropertyChangedDelegate",
+    "frame": "CrissCross.Maui.UI.Controls.",
+    "reason": "The delegate MAUI makes for a property of a new view."
+  },
+  {
+    "type": "<GetStyleSheets>",
+    "frame": "CrissCross.Maui.UI.Controls.",
+    "reason": "The enumerator MAUI makes to look for style sheets when a view is added."
+  },
+  {
+    "type": "<Descendants>",
+    "frame": "CrissCross.Maui.UI.Controls.",
+    "reason": "The enumerator MAUI makes to walk the views below one that is added."
+  },
+  {
+    "type": "System.EventHandler",
+    "frame": "CrissCross.Maui.UI.Controls.",
+    "reason": "The handlers of the editors that a panel makes for a new filter or date range."
+  },
+  {
+    "type": "<>c__DisplayClass",
+    "frame": "CrissCross.Maui.UI.Controls.",
+    "reason": "The panel and editor that a handler of a new editor works on."
+  },
+  {
+    "type": "CrissCross.",
+    "frame": "CrissCross.Maui.UI.Controls.",
+    "reason": "The state records a control reports after a change. They cannot change, and the caller may keep them."
+  },
+  {
+    "type": "System.Boolean",
+    "frame": "CrissCross.Maui.UI.Controls.",
+    "reason": "The object MAUI makes when it works out whether a view is enabled after that has changed. Setting the same value again makes nothing."
+  },
+  {
+    "type": "System.LazyHelper",
+    "frame": "CrissCross.Maui.UI.Controls.",
+    "reason": "The lazy parts MAUI makes for each new view."
+  },
+  {
+    "type": "System.Func",
+    "frame": "CrissCross.Maui.UI.Controls.",
+    "reason": "The delegate MAUI makes for the lazy parts of each new view."
+  },
+  {
+    "type": "System.Double",
+    "frame": "CrissCross.Maui.UI.Controls.ProcessValueIndicator.Refresh",
+    "reason": "A new reading, boxed because MAUI stores property values as objects."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.Axis",
+    "reason": "The axes of a new plot with their labels, tick marks and tick generators, made once for each plot."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.GridStyle..ctor",
+    "reason": "The line styles of a new grid, made once for each grid."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.MarkerStyle..ctor",
+    "reason": "The outline of a new marker style, made once for each style."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.Plottables.Benchmark..ctor",
+    "reason": "The label of the drawing time shown on a plot, made once for each plot."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.Plottables.VerticalLine..ctor",
+    "reason": "The label of a new line, made once for each line."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.Plot.SubplotCollection.Add",
+    "reason": "The list of the plots in a control, made once for each control."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.WPF.UI.NotifyableColor.UpdateEverything",
+    "reason": "WPF's own work when the parts of a color picker follow a new color. Each text box replaces its text, which makes WPF's text pointers, change records and undo records, and each slider reports its new value. Parts whose value stays the same are not told."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.WPF.UI.NotifyableColor.SetArgb",
+    "reason": "The new color state in WPF's property store, and the lists WPF makes to tell the bindings about it. One write for each new color."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.WPF.UI.ColorPickers.OnColorStateChanged",
+    "reason": "The same text box work as NotifyableColor.UpdateEverything, when the compiler has put that method inside its caller."
+  },
+  {
+    "type": "System.Windows.Media.Color",
+    "frame": "CrissCross.WPF.UI.UIExtensions.",
+    "reason": "The box WPF's property store needs for each color that changes in a slider's preview. The brushes and gradient stops are kept, and one that already has its color is left alone."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.WPF.UI.Controls.NumberBox.UpdateTextToValue",
+    "reason": "WPF's own work when a text box gets new text: text pointers, change records and undo records. Once for each new number."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.WPF.UI.Controls.CircularGauge.OnValuePropertyChanged",
+    "reason": "The animation that moves the pointer, with the clock and event lists WPF makes for it. One for each new reading, because each starts from where the pointer is and ends at another angle."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.WPF.UI.Controls.CircularGauge.DrawMinorTick",
+    "reason": "The rectangle of one tick, its place, and WPF's property store for it. Made when the dial is drawn."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.WPF.UI.Controls.CircularGauge.DrawMajorTick",
+    "reason": "The rectangle and the label of one numbered tick, their places, and WPF's property stores for them. Made when the dial is drawn."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.WPF.UI.Controls.FontIcons.CreateGlyphs",
+    "reason": "The text block that shows the symbol of an icon, with WPF's property store for it. One for each icon."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.WPF.UI.Controls.SymbolIcon.EnsureLayoutRoot",
+    "reason": "The grid that holds the symbol of an icon, with WPF's property store for it. One for each icon."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.WPF.UI.ColorSliders.InitializeComponent",
+    "reason": "The parts, styles and bindings that WPF reads from the control's markup. Once for each picker."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.WPF.UI.UIExtensions.RgbColorSlider.EndInit",
+    "reason": "The slider's style, which WPF reads from markup when the slider is first used."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.WPF.UI.Controls.Snackbar..ctor",
+    "reason": "The close command of a message and the subscriptions ReactiveUI makes for it, with WPF's property store. Once for each message."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.WPF.UI.Controls.BBCode.BbCodeParser.Parse",
+    "reason": "The tree that the parser returns: a node for each tag and text, its own text, and a list for the children of a tag. Text nodes share one empty list."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.WinUI.NavigationShell..ctor",
+    "reason": "The objects the Windows Runtime needs to connect a new control and its event handlers to .NET. Once for each shell."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.WinUI.NavigationWebView..ctor",
+    "reason": "The objects the Windows Runtime needs to connect a new control and its event handlers to .NET. Once for each web view."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.WinUI.ViewModelRoutedViewHost..ctor",
+    "reason": "The objects the Windows Runtime needs to connect a new control and its event handlers to .NET. Once for each host."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.WinUI.UI.Controls.ColorPicker.OnSelectedColorChanged",
+    "reason": "The wrappers the Windows Runtime needs to store the four channels of the new color in WinUI properties, which take objects. Once for each new color."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.WinUI.UI.Controls.CircularGauge.OnValuePropertyChanged",
+    "reason": "The wrappers the Windows Runtime needs to show the new reading in WinUI: its text and the move of the pointer. Once for each new reading."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.WinUI.UI.Controls.NumberBox.OnValueChanged",
+    "reason": "The text of the new number, and the wrappers the Windows Runtime needs to pass it to WinUI. Once for each new number."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.WinUI.UI.Controls.NavigationView.ReplaceNavigationStackRoot",
+    "reason": "The objects the Windows Runtime needs to put the new root item in a list that WinUI watches. Once for each navigation to a root item."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.WinUI.UI.Controls.NavigationViewItem.UpdateVisualStates",
+    "reason": "The names of the visual states, passed to WinUI through the Windows Runtime. Once when an item becomes active or stops being active."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.WinUI.UI.Controls.NavigationView.GetNavigationItemInstance",
+    "reason": "The page that the navigation shows, made by the app's own registration."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.WinUI.UI.Controls.PanelChildren.Read",
+    "reason": "The objects the Windows Runtime needs to list the children of a panel. Once for each measure pass, and the arrange pass uses the same array."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.WinUI.UI.Controls.Decoding.GifFrameRenderer.",
+    "reason": "The canvas and the buffers of an image, made once and kept while it plays, and one small reader for each decoded frame."
+  },
+  {
+    "type": "",
+    "frame": "CrissCross.WinUI.Plot.WinUiPlot..ctor",
+    "reason": "The objects the Windows Runtime needs to connect a new chart control and its event handlers to .NET. Once for each chart."
+  }
+]

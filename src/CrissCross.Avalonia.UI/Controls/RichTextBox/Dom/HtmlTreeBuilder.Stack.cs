@@ -183,10 +183,10 @@ internal sealed partial class HtmlTreeBuilder
         for (var index = _open.Count - 1; index >= 0; index--)
         {
             var isLast = index == 0;
-            var node = isLast && _context is not null ? _context : _open[index];
+            var node = isLast && _nodes.Context is not null ? _nodes.Context : _open[index];
             if (node.Namespace == HtmlNamespaceKind.Html && ModeFor(node.Tag, isLast) is { } mode)
             {
-                _mode = mode;
+                _state = _state with { Mode = mode };
                 return;
             }
 
@@ -196,7 +196,7 @@ internal sealed partial class HtmlTreeBuilder
             }
         }
 
-        _mode = HtmlInsertionMode.InBody;
+        _state = _state with { Mode = HtmlInsertionMode.InBody };
     }
 
     /// <summary>Gets the mode that an open element calls for.</summary>
@@ -215,7 +215,7 @@ internal sealed partial class HtmlTreeBuilder
         HtmlTag.Head when !isLast => HtmlInsertionMode.InHead,
         HtmlTag.Body => HtmlInsertionMode.InBody,
         HtmlTag.Frameset => HtmlInsertionMode.InFrameset,
-        HtmlTag.Html => _head is null ? HtmlInsertionMode.BeforeHead : HtmlInsertionMode.AfterHead,
+        HtmlTag.Html => _nodes.Head is null ? HtmlInsertionMode.BeforeHead : HtmlInsertionMode.AfterHead,
         _ => null,
     };
 
@@ -225,7 +225,7 @@ internal sealed partial class HtmlTreeBuilder
     private HtmlInsertionPlace GetPlace(HtmlNode? target)
     {
         target ??= CurrentNode;
-        return _fosterParenting && target.Namespace == HtmlNamespaceKind.Html && target.Tag is HtmlTag.Table or HtmlTag.Tbody or HtmlTag.Tfoot or HtmlTag.Thead or HtmlTag.Tr
+        return _state.FosterParenting && target.Namespace == HtmlNamespaceKind.Html && target.Tag is HtmlTag.Table or HtmlTag.Tbody or HtmlTag.Tfoot or HtmlTag.Thead or HtmlTag.Tr
             ? GetFosterPlace()
             : new(target.TemplateContent ?? target, null);
     }
@@ -269,7 +269,7 @@ internal sealed partial class HtmlTreeBuilder
             return;
         }
 
-        place.Parent.Link(_document.CreateText(text), place.Reference);
+        place.Parent.Link(_nodes.Document.CreateText(text), place.Reference);
     }
 
     /// <summary>Makes room on the stack. An element past the limit goes beside the innermost one, not inside it.</summary>
@@ -307,7 +307,7 @@ internal sealed partial class HtmlTreeBuilder
     private HtmlNode InsertElement(HtmlName name, HtmlAttribute[]? attributes, int sourceIndex)
     {
         LimitDepth();
-        var element = _document.CreateElement(name, HtmlNamespaceKind.Html, attributes);
+        var element = _nodes.Document.CreateElement(name, HtmlNamespaceKind.Html, attributes);
         element.SourceIndex = sourceIndex;
         InsertNode(element);
         return element;
@@ -332,11 +332,11 @@ internal sealed partial class HtmlTreeBuilder
     /// <param name="sourceIndex">The position of its tag, or -1.</param>
     private void InsertRoot(HtmlAttribute[]? attributes, int sourceIndex)
     {
-        var root = _document.CreateElement(HtmlName.Get("html"), HtmlNamespaceKind.Html, attributes);
+        var root = _nodes.Document.CreateElement(HtmlName.Get("html"), HtmlNamespaceKind.Html, attributes);
         root.SourceIndex = sourceIndex;
-        _document.Link(root, null);
+        _nodes.Document.Link(root, null);
         _open.Add(root);
-        _mode = HtmlInsertionMode.BeforeHead;
+        _state = _state with { Mode = HtmlInsertionMode.BeforeHead };
     }
 
     /// <summary>Makes the head element.</summary>
@@ -344,8 +344,10 @@ internal sealed partial class HtmlTreeBuilder
     /// <param name="sourceIndex">The position of its tag, or -1.</param>
     private void InsertHead(HtmlAttribute[]? attributes, int sourceIndex)
     {
-        _head = InsertElement(HtmlName.Get("head"), attributes, sourceIndex);
-        _mode = HtmlInsertionMode.InHead;
+        // The element is made first, because making it reads the nodes that the next line copies.
+        var head = InsertElement(HtmlName.Get("head"), attributes, sourceIndex);
+        _nodes = _nodes with { Head = head };
+        _state = _state with { Mode = HtmlInsertionMode.InHead };
     }
 
     /// <summary>Opens an element whose content is text.</summary>
@@ -355,7 +357,6 @@ internal sealed partial class HtmlTreeBuilder
     {
         _ = InsertElement(token);
         RequestedContentModel = content;
-        _originalMode = _mode;
-        _mode = HtmlInsertionMode.Text;
+        _state = _state with { OriginalMode = _state.Mode, Mode = HtmlInsertionMode.Text };
     }
 }

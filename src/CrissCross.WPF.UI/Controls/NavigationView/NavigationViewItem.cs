@@ -8,6 +8,7 @@ using System.Collections.Specialized;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Windows.Input;
+using CrissCross.ControlRules;
 #if REACTIVELIST_REACTIVE
 using CrissCross.Reactive.WPF.UI.Converters;
 #else
@@ -141,8 +142,9 @@ public partial class NavigationViewItem
     {
         // The collection property is read-only, so the children are added to it.
         ArgumentExceptionHelper.ThrowIfNull(menuItems);
-        foreach (var item in menuItems)
+        for (var index = 0; index < menuItems.Count; index++)
         {
+            var item = menuItems[index];
             _ = MenuItems.Add(item);
         }
     }
@@ -325,7 +327,7 @@ public partial class NavigationViewItem
     /// <param name="e">The change notification. The handler reads the current collection.</param>
     private void OnMenuItems_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        SetValue(HasMenuItemsPropertyKey, MenuItems.Count > 0);
+        SetValue(HasMenuItemsPropertyKey, BooleanBoxes.Of(MenuItems.Count > 0));
 
         foreach (var candidate in MenuItems)
         {

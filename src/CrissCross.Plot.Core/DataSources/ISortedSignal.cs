@@ -15,6 +15,14 @@ internal interface ISortedSignal
     /// <returns>The pixels.</returns>
     Pixel[] GetPixels(PixelRect dataRect, IAxes axes, ConnectStyle connectStyle, bool rotated);
 
+    /// <summary>Gets the same pixels as <see cref="GetPixels"/> in a shared buffer.</summary>
+    /// <param name="dataRect">The area to draw in.</param>
+    /// <param name="axes">The axes.</param>
+    /// <param name="connectStyle">How the points are joined.</param>
+    /// <param name="rotated">Whether X values run up the vertical axis.</param>
+    /// <returns>The pixels, which the caller gives back.</returns>
+    RentedPixels RentPixels(PixelRect dataRect, IAxes axes, ConnectStyle connectStyle, bool rotated);
+
     /// <summary>Adds the pixels that show the points behind one column, or one row when rotated.</summary>
     /// <param name="pixels">Receives up to four pixels: enter, the two extremes and exit.</param>
     /// <param name="line">The column counted from the left, or the row counted from the bottom.</param>

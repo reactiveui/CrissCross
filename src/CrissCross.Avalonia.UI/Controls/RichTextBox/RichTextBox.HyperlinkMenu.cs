@@ -16,12 +16,6 @@ public partial class RichTextBox
     /// <summary>The address entry width.</summary>
     private const double HyperlinkAddressWidth = 260;
 
-    /// <summary>The context menu address input.</summary>
-    private global::Avalonia.Controls.TextBox? _hyperlinkAddress;
-
-    /// <summary>The context menu validation message.</summary>
-    private global::Avalonia.Controls.TextBlock? _hyperlinkStatus;
-
     /// <summary>Gets the hyperlink containing the selection start.</summary>
     private TextSegment? SelectedHyperlink => FindHyperlink(Document.Segments, Math.Min(SelectionStart, SelectionEnd));
 
@@ -29,21 +23,21 @@ public partial class RichTextBox
     /// <returns>The hyperlink editing menu.</returns>
     private MenuItem CreateHyperlinkEditMenu()
     {
-        _hyperlinkAddress = new() { Width = HyperlinkAddressWidth, PlaceholderText = "Hyperlink address" };
-        _hyperlinkStatus = new();
+        global::Avalonia.Controls.TextBox? nextHyperlinkAddress = new() { Width = HyperlinkAddressWidth, PlaceholderText = "Hyperlink address" };
+        _state = _state with { HyperlinkAddress = nextHyperlinkAddress, HyperlinkStatus = new() };
         return new()
         {
             Header = "Edit Hyperlink",
             ItemsSource = new object[]
             {
-                new MenuItem { Header = _hyperlinkAddress, StaysOpenOnClick = true },
+                new MenuItem { Header = _state.HyperlinkAddress, StaysOpenOnClick = true },
                 new MenuItem
                 {
                     Header = "Apply",
                     StaysOpenOnClick = true,
                     Command = new RichTextCommand(_ => ApplyHyperlinkAddress(), _ => !IsReadOnlyInternal && IsFormattingEnabled && SelectedHyperlink is not null),
                 },
-                new MenuItem { Header = _hyperlinkStatus, StaysOpenOnClick = true, IsEnabled = false },
+                new MenuItem { Header = _state.HyperlinkStatus, StaysOpenOnClick = true, IsEnabled = false },
             },
         };
     }
@@ -52,20 +46,20 @@ public partial class RichTextBox
     private void ApplyHyperlinkAddress()
     {
         // This runs from the menu item beside the address box, so the menu and its controls exist.
-        if (!Uri.TryCreate(_hyperlinkAddress!.Text, UriKind.Absolute, out var address) || !IsSupportedHyperlink(address))
+        if (!Uri.TryCreate(_state.HyperlinkAddress!.Text, UriKind.Absolute, out var address) || !IsSupportedHyperlink(address))
         {
-            _hyperlinkStatus!.Text = "Enter an absolute HTTP, HTTPS, or mail address.";
+            _state.HyperlinkStatus!.Text = "Enter an absolute HTTP, HTTPS, or mail address.";
             return;
         }
 
         if (!TryEdit(() => EditHyperlink(address)))
         {
-            _hyperlinkStatus!.Text = "The document is too large for this change.";
+            _state.HyperlinkStatus!.Text = "The document is too large for this change.";
             return;
         }
 
-        _hyperlinkStatus!.Text = string.Empty;
-        _contextMenu!.Close();
+        _state.HyperlinkStatus!.Text = string.Empty;
+        _state.ContextMenu!.Close();
     }
 
     /// <summary>Opens the hyperlink at the current selection.</summary>
@@ -79,7 +73,7 @@ public partial class RichTextBox
     /// <summary>Refreshes the address displayed by the context menu.</summary>
     private void UpdateHyperlinkMenu()
     {
-        _hyperlinkAddress!.SetCurrentValue(global::Avalonia.Controls.TextBox.TextProperty, SelectedHyperlink?.HyperlinkNavigationUri);
-        _hyperlinkStatus!.SetCurrentValue(global::Avalonia.Controls.TextBlock.TextProperty, string.Empty);
+        _state.HyperlinkAddress!.SetCurrentValue(global::Avalonia.Controls.TextBox.TextProperty, SelectedHyperlink?.HyperlinkNavigationUri);
+        _state.HyperlinkStatus!.SetCurrentValue(global::Avalonia.Controls.TextBlock.TextProperty, string.Empty);
     }
 }

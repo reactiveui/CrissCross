@@ -52,9 +52,9 @@ public sealed class CssDeclarationPropertyTests
     {
         var read = new List<Drawn<string, string>>();
         var rest = style.AsSpan();
-        while (CssDeclaration.TryRead(ref rest, out var declaration))
+        while (CssDeclaration.TryRead(ref rest, out var name, out var value))
         {
-            read.Add(Drawn.Of(declaration.Name, declaration.Value));
+            read.Add(Drawn.Of(name.ToString(), value.ToString()));
         }
 
         return read;

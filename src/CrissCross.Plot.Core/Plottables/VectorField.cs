@@ -1,6 +1,7 @@
 // Copyright (c) ReactiveUI and Contributors. All rights reserved.
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
+using System.Buffers;
 using System.Runtime.CompilerServices;
 
 namespace CrissCross.Plot.Plottables;
@@ -8,8 +9,11 @@ namespace CrissCross.Plot.Plottables;
 /// <summary>Renders a field of rooted vectors as arrows.</summary>
 /// <param name="source">The vector field data source.</param>
 [System.Diagnostics.DebuggerDisplay("VectorField: {IsVisible}")]
-public class VectorField(IVectorFieldSource source) : IPlottable, IHasArrow, IHasLegendText
+public class VectorField(IVectorFieldSource source) : IPlottable, IHasArrow, IHasLegendText, ISingleLegendItem
 {
+    /// <summary>The vectors of each color, or <see langword="null"/> before a color map is used.</summary>
+    private VectorGroups? _groups;
+
     /// <summary>Gets or sets whether this vector field is visible.</summary>
     public bool IsVisible { get; set; } = true;
 
@@ -81,71 +85,68 @@ public class VectorField(IVectorFieldSource source) : IPlottable, IHasArrow, IHa
             return;
         }
 
-        var vectors = GetPixelVectors();
-        if (vectors.Count == 0)
+        var rooted = Source.GetRootedVectors();
+        var count = rooted.Count;
+        if (count == 0)
         {
             return;
         }
 
-        var magnitudeRange = Helpers.GetMagnitudeRange(vectors);
-        Helpers.ScaleVectors(vectors, magnitudeRange, MaximumArrowLength);
-        ArrowStyle.LineStyle.ApplyToPaint(rp.Paint);
-        rp.Paint.SKPaintStyle = SKPaintStyle.StrokeAndFill;
-
-        var colormap = Colormap;
-        if (colormap is null)
+        // The second half of the buffer is for the vectors in order of color.
+        var buffer = ArrayPool<RootedPixelVector>.Shared.Rent(count + count);
+        try
         {
-            Helpers.RenderVectors(rp.Paint, rp.Canvas, vectors, ArrowStyle);
-            return;
-        }
+            var vectors = buffer.AsSpan(0, count);
+            PlaceVectors(rooted, vectors);
+            Helpers.ScaleVectors(vectors, Helpers.GetMagnitudeRange(vectors), MaximumArrowLength);
+            ArrowStyle.LineStyle.ApplyToPaint(rp.Paint);
+            rp.Paint.SKPaintStyle = SKPaintStyle.StrokeAndFill;
 
-        RenderColoredVectors(rp, vectors, new(0, MaximumArrowLength), colormap);
+            if (Colormap is { } colormap)
+            {
+                RenderColoredVectors(rp, vectors, colormap, buffer.AsSpan(count, count));
+            }
+            else
+            {
+                Helpers.RenderVectors(rp.Paint, rp.Canvas, vectors, ArrowStyle);
+            }
+        }
+        finally
+        {
+            ArrayPool<RootedPixelVector>.Shared.Return(buffer);
+        }
     }
 
-    /// <summary>Converts source vectors to pixel-space vectors.</summary>
-    /// <returns>The vectors positioned in pixel coordinates, pointing the way that the axes run.</returns>
-    private List<RootedPixelVector> GetPixelVectors()
+    /// <summary>Converts source vectors to pixel-space vectors, pointing the way that the axes run.</summary>
+    /// <param name="rooted">The source vectors.</param>
+    /// <param name="vectors">Receives a vector for each of them.</param>
+    private void PlaceVectors(IReadOnlyList<RootedCoordinateVector> rooted, Span<RootedPixelVector> vectors)
     {
-        var source = Source.GetRootedVectors();
-        List<RootedPixelVector> vectors = [with(capacity: source.Count)];
         System.Numerics.Vector2 direction = new(Axes.XAxis.Min > Axes.XAxis.Max ? -1 : 1, Axes.YAxis.Min > Axes.YAxis.Max ? 1 : -1);
-        for (var i = 0; i < source.Count; i++)
+        for (var i = 0; i < vectors.Length; i++)
         {
-            vectors.Add(new(Axes.GetPixel(source[i].Point), source[i].Vector * direction));
+            var vector = rooted[i];
+            vectors[i] = new(Axes.GetPixel(vector.Point), vector.Vector * direction);
         }
-
-        return vectors;
     }
 
     /// <summary>Renders vectors grouped by their colormap color while preserving input order.</summary>
     /// <param name="rp">The render context.</param>
     /// <param name="vectors">The scaled vectors to render.</param>
-    /// <param name="pixelMagnitudeRange">The range of scaled vector magnitudes.</param>
     /// <param name="colormap">The colormap used to choose each vector color.</param>
-    private void RenderColoredVectors(RenderPack rp, List<RootedPixelVector> vectors, Range pixelMagnitudeRange, IColormap colormap)
+    /// <param name="arranged">A buffer as long as the vectors.</param>
+    private void RenderColoredVectors(RenderPack rp, ReadOnlySpan<RootedPixelVector> vectors, IColormap colormap, Span<RootedPixelVector> arranged)
     {
-        Dictionary<Color, List<RootedPixelVector>> groupedVectors = [];
-        List<KeyValuePair<Color, List<RootedPixelVector>>> orderedGroups = [];
-        foreach (var vector in vectors)
-        {
-            var color = colormap.GetColor(vector.Magnitude, pixelMagnitudeRange);
-            if (!groupedVectors.TryGetValue(color, out List<RootedPixelVector>? group))
-            {
-                group = [];
-                groupedVectors.Add(color, group);
-                orderedGroups.Add(new(color, group));
-            }
-
-            group.Add(vector);
-        }
+        _groups ??= new([], []);
+        VectorGroups.Arrange(_groups, vectors, new(0, MaximumArrowLength), colormap, arranged);
 
         var originalColor = ArrowStyle.LineColor;
         try
         {
-            foreach (var group in orderedGroups)
+            foreach (var group in _groups.Groups)
             {
-                ArrowStyle.LineColor = group.Key;
-                Helpers.RenderVectors(rp.Paint, rp.Canvas, group.Value, ArrowStyle);
+                ArrowStyle.LineColor = group.Color;
+                Helpers.RenderVectors(rp.Paint, rp.Canvas, arranged.Slice(group.Start, group.Count), ArrowStyle);
             }
         }
         finally
@@ -173,7 +174,7 @@ public class VectorField(IVectorFieldSource source) : IPlottable, IHasArrow, IHa
         /// <summary>Gets the magnitude range of the source vectors.</summary>
         /// <param name="vectors">The vectors to measure.</param>
         /// <returns>The range used to normalize vector magnitudes.</returns>
-        internal static Range GetMagnitudeRange(List<RootedPixelVector> vectors)
+        internal static Range GetMagnitudeRange(ReadOnlySpan<RootedPixelVector> vectors)
         {
             var minimumMagnitudeSquared = double.PositiveInfinity;
             var maximumMagnitudeSquared = double.NegativeInfinity;
@@ -195,18 +196,23 @@ public class VectorField(IVectorFieldSource source) : IPlottable, IHasArrow, IHa
             return new(minimumMagnitude, maximumMagnitude);
         }
 
-        /// <summary>Scales vector lengths to between 0 and the longest arrow.</summary>
+        /// <summary>Scales vector lengths to between 0 and the longest arrow. A vector without a length points right.</summary>
         /// <param name="vectors">The vectors to scale.</param>
         /// <param name="magnitudeRange">The original magnitude range.</param>
         /// <param name="maximumLength">The maximum rendered arrow length.</param>
-        internal static void ScaleVectors(List<RootedPixelVector> vectors, Range magnitudeRange, float maximumLength)
+        internal static void ScaleVectors(Span<RootedPixelVector> vectors, Range magnitudeRange, float maximumLength)
         {
-            for (int i = 0; i < vectors.Count; i++)
+            for (int i = 0; i < vectors.Length; i++)
             {
                 var vector = vectors[i];
-                var newMagnitude = magnitudeRange.Normalize(vector.Magnitude) * maximumLength;
-                double direction = vector.Angle;
-                vectors[i] = vector with { Vector = new((float)(Math.Cos(direction) * newMagnitude), (float)(Math.Sin(direction) * newMagnitude)) };
+                double magnitude = vector.Magnitude;
+                var newMagnitude = magnitudeRange.Normalize(magnitude) * maximumLength;
+                vectors[i] = vector with
+                {
+                    Vector = magnitude > 0
+                        ? new((float)(vector.Vector.X / magnitude * newMagnitude), (float)(vector.Vector.Y / magnitude * newMagnitude))
+                        : new((float)newMagnitude, 0),
+                };
             }
         }
 
@@ -215,9 +221,9 @@ public class VectorField(IVectorFieldSource source) : IPlottable, IHasArrow, IHa
         /// <param name="canvas">The canvas to draw on.</param>
         /// <param name="vectors">The vectors to render.</param>
         /// <param name="arrowStyle">The arrow appearance.</param>
-        internal static void RenderVectors(Paint paint, SKCanvas canvas, IEnumerable<RootedPixelVector> vectors, ArrowStyle arrowStyle)
+        internal static void RenderVectors(Paint paint, SKCanvas canvas, ReadOnlySpan<RootedPixelVector> vectors, ArrowStyle arrowStyle)
         {
-            using var path = PathStrategies.Arrows.GetPath(vectors, arrowStyle);
+            using var path = PathStrategies.Arrows.CreatePath(vectors, arrowStyle, float.PositiveInfinity);
             Drawing.DrawArrow(canvas, paint, path, arrowStyle);
         }
     }

@@ -159,6 +159,34 @@ public sealed class GeneratePropertyTests
         await Assert.That(Generate.ConsecutiveHours(1)[0].Hour).IsEqualTo(0);
     }
 
+    /// <summary>Checks times of day go up by the same step and carry on from midnight when they pass the end of the day.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task ConsecutiveTimes_GoUpEvenlyAroundTheClock()
+    {
+        var starts = Gen.Long[0, TimeSpan.TicksPerDay - 1];
+        var steps = Gen.Long[-TimeSpan.TicksPerDay, TimeSpan.TicksPerDay];
+        var checks = PropertyCheck.Holds(Gen.Select(Gen.Int[0, MaximumCount], starts, steps, Drawn.Of), static input =>
+        {
+            var start = new TimeOnly(input.Second);
+            var step = TimeSpan.FromTicks(input.Third);
+            var times = Generate.ConsecutiveTimes(input.First, start, step);
+            var isEven = times.Length == input.First;
+            for (var i = 0; isEven && i < times.Length; i++)
+            {
+                var passed = ((input.Second + (input.Third * i)) % TimeSpan.TicksPerDay) + TimeSpan.TicksPerDay;
+                isEven = times[i].Ticks == passed % TimeSpan.TicksPerDay;
+            }
+
+            return isEven
+                && Generate.ConsecutiveHours(input.First, start).AsSpan().SequenceEqual(Generate.ConsecutiveTimes(input.First, start, TimeSpan.FromHours(1)))
+                && Generate.ConsecutiveMinutes(input.First, start).AsSpan().SequenceEqual(Generate.ConsecutiveTimes(input.First, start, TimeSpan.FromMinutes(1)))
+                && Generate.ConsecutiveSeconds(input.First, start).AsSpan().SequenceEqual(Generate.ConsecutiveTimes(input.First, start, TimeSpan.FromSeconds(1)));
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
     /// <summary>Checks weekdays are every date from the start that is not on a weekend.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

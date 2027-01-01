@@ -216,6 +216,7 @@ internal static class NavigationTestDoubles
     }
 
     /// <summary>Exposes the protected parts of a typed navigation control.</summary>
+    [ExcludeFromViewRegistration]
     internal sealed class TestTypedNavigationUserControl : NavigationUserControl<PageViewModel>
     {
         /// <summary>Runs the control's initialization hook without attaching it to a window.</summary>

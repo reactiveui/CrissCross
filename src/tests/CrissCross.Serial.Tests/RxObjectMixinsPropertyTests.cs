@@ -24,7 +24,16 @@ public sealed partial class RxObjectMixinsPropertyTests
     {
         var checkedInputs = PropertyCheck.Holds(
             Gen.Int[0, 3].Array[0, MaximumItems],
-            static values => RxObjectMixins.HasMatch(values, static value => value == 1) == Array.IndexOf(values, 1) >= 0);
+            static values =>
+            {
+                var held = new Dictionary<int, int>(values.Length);
+                for (var index = 0; index < values.Length; index++)
+                {
+                    held.Add(index, values[index]);
+                }
+
+                return RxObjectMixins.HasMatch(held, static value => value == 1) == Array.IndexOf(values, 1) >= 0;
+            });
 
         await Assert.That(checkedInputs).IsGreaterThan(0);
     }

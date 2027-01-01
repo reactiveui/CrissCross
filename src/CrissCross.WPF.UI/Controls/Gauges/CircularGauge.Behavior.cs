@@ -128,31 +128,57 @@ public sealed partial class CircularGauge
     /// <summary>Turns a pointer whose transform is a group that begins with a rotation.</summary>
     /// <param name="pointer">The pointer to turn.</param>
     /// <param name="angle">The angle to set, in degrees.</param>
-    internal static void TurnPointer(UIElement pointer, double angle)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void TurnPointer(UIElement pointer, double angle) => GetPointerRotation(pointer)?.Angle = angle;
+
+    /// <summary>Gets the rotation that a pointer's transform group begins with, ready to be written to.</summary>
+    /// <param name="pointer">The pointer.</param>
+    /// <returns>The rotation, or <see langword="null"/> when the pointer has none.</returns>
+    internal static RotateTransform? GetPointerRotation(UIElement pointer)
     {
         if (
             pointer.RenderTransform is not TransformGroup transformGroup
             || transformGroup.Children[0] is not RotateTransform rotateTransform)
         {
-            return;
+            return null;
         }
 
         // A template can share a frozen transform between its gauges, which cannot be written to.
-        if (rotateTransform.IsFrozen)
+        if (!rotateTransform.IsFrozen)
         {
-            transformGroup = transformGroup.Clone();
-            pointer.RenderTransform = transformGroup;
-            rotateTransform = (RotateTransform)transformGroup.Children[0];
+            return rotateTransform;
         }
 
-        rotateTransform.Angle = angle;
+        transformGroup = transformGroup.Clone();
+        pointer.RenderTransform = transformGroup;
+        return (RotateTransform)transformGroup.Children[0];
     }
 
     /// <summary>Colors the range light, when the template has one.</summary>
     /// <param name="light">The light, or <see langword="null"/> for a template without one.</param>
     /// <param name="color">The brush for the active range.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static void PaintLight(Ellipse? light, Brush color) => light?.Fill = GetRangeIndicatorGradEffect(color);
+    internal static void PaintLight(Ellipse? light, Brush color)
+    {
+        // The light is repainted after every reading, and the range seldom changes between readings.
+        if (light is null || IsLitWith(light.Fill, color))
+        {
+            return;
+        }
+
+        light.Fill = GetRangeIndicatorGradEffect(color);
+    }
+
+    /// <summary>Gets whether a fill already is what <see cref="GetRangeIndicatorGradEffect"/> makes from a brush.</summary>
+    /// <param name="fill">The fill of the light.</param>
+    /// <param name="color">The brush for the active range.</param>
+    /// <returns><see langword="true"/> when painting again would change nothing.</returns>
+    internal static bool IsLitWith(Brush? fill, Brush color) =>
+        color is SolidColorBrush solid
+            ? fill is LinearGradientBrush { GradientStops: { Count: RangeGradientStopCount } stops }
+                && stops[0].Color == GetHighlight(color)
+                && stops[1].Color == solid.Color
+            : ReferenceEquals(fill, color);
 
     /// <summary>Creates the diagonal fill for the range indicator light.</summary>
     /// <param name="gradientColor">The brush for the active range.</param>
@@ -169,12 +195,18 @@ public sealed partial class CircularGauge
 
         var gradient = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(1, 1) };
 
-        var color1 = new GradientStop { Offset = RangeGradientStartOffset, Color = Equals(gradientColor, Brushes.Transparent) ? Colors.Transparent : Colors.LightGray, };
+        var color1 = new GradientStop { Offset = RangeGradientStartOffset, Color = GetHighlight(gradientColor), };
         gradient.GradientStops.Add(color1);
         gradient.GradientStops.Add(new GradientStop { Color = solid.Color, Offset = RangeGradientMiddleOffset });
         gradient.GradientStops.Add(new GradientStop { Color = solid.Color, Offset = RangeGradientEndOffset });
         return gradient;
     }
+
+    /// <summary>Gets the color of the highlight at the start of the range light.</summary>
+    /// <param name="gradientColor">The brush for the active range.</param>
+    /// <returns>Light gray, or transparent for the transparent brush.</returns>
+    private static Color GetHighlight(Brush gradientColor) =>
+        ReferenceEquals(gradientColor, Brushes.Transparent) ? Colors.Transparent : Colors.LightGray;
 
     /// <summary>Redraws the dial and updates the pointer when the scale limits or division counts change.</summary>
     /// <param name="d">The gauge whose scale setting changed.</param>
@@ -258,16 +290,14 @@ public sealed partial class CircularGauge
             return;
         }
 
-        var da = new DoubleAnimation { From = oldValueAngle, To = newValueAngle, Duration = new(TimeSpan.FromMilliseconds(Math.Abs(oldValueAngle - newValueAngle) * AnimatingSpeedFactor)), };
+        if (GetPointerRotation(_state.Pointer) is not { } rotation)
+        {
+            return;
+        }
 
-        var sb = new Storyboard();
-        sb.Completed += Sb_Completed;
-        sb.Children.Add(da);
-        Storyboard.SetTarget(da, _state.Pointer);
-        Storyboard.SetTargetProperty(
-            da,
-            new("(Path.RenderTransform).(TransformGroup.Children)[0].(RotateTransform.Angle)"));
-        sb.Begin();
+        var da = new DoubleAnimation { From = oldValueAngle, To = newValueAngle, Duration = new(TimeSpan.FromMilliseconds(Math.Abs(oldValueAngle - newValueAngle) * AnimatingSpeedFactor)), };
+        da.Completed += Sb_Completed;
+        rotation.BeginAnimation(RotateTransform.AngleProperty, da);
     }
 
     /// <summary>Starts checking for a reading that stops changing, unless a check is already running.</summary>

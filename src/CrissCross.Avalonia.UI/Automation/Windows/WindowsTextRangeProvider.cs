@@ -111,7 +111,7 @@ internal sealed partial class WindowsTextRangeProvider : IWindowsTextRangeProvid
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int MoveEndpointByUnit(WindowsTextPatternRangeEndpoint endpoint, WindowsTextUnit unit, int count) => Invoke(() =>
     {
-        var moved = WindowsTextUnits.MoveEndpoint(WindowsTextUnits.GetBoundaries(Editor, unit), GetEndpoint(endpoint), count);
+        var moved = WindowsTextUnits.MoveEndpoint(_node.GetTextBoundaries(Editor, unit), GetEndpoint(endpoint), count);
         SetEndpoint(endpoint, moved.Offset);
         return moved.Moved;
     });
@@ -194,7 +194,7 @@ internal sealed partial class WindowsTextRangeProvider : IWindowsTextRangeProvid
     /// <param name="unit">The kind of text unit.</param>
     private void ExpandCore(WindowsTextUnit unit)
     {
-        var boundaries = WindowsTextUnits.GetBoundaries(Editor, unit);
+        var boundaries = _node.GetTextBoundaries(Editor, unit);
         var index = WindowsTextUnits.GetUnitIndex(boundaries, Start);
         _range = new(boundaries[index], boundaries[Math.Min(index + 1, boundaries.Count - 1)]);
     }
@@ -210,7 +210,7 @@ internal sealed partial class WindowsTextRangeProvider : IWindowsTextRangeProvid
             return 0;
         }
 
-        var boundaries = WindowsTextUnits.GetBoundaries(Editor, unit);
+        var boundaries = _node.GetTextBoundaries(Editor, unit);
         if (Start == End)
         {
             var moved = WindowsTextUnits.MoveEndpoint(boundaries, Start, count);
@@ -264,8 +264,10 @@ internal sealed partial class WindowsTextRangeProvider : IWindowsTextRangeProvid
     private IWindowsRawElementProviderSimple[] GetChildrenCore()
     {
         var result = new List<IWindowsRawElementProviderSimple>();
-        foreach (var child in _node.Peer.GetChildren())
+        var children = _node.Peer.GetChildren();
+        for (var index = 0; index < children.Count; index++)
         {
+            var child = children[index];
             if (child is RichTextSemanticAutomationPeer peer && peer.DocumentStart >= Start && peer.DocumentEnd <= End
                 && peer.GetAutomationControlType() != AutomationControlType.Text)
             {
@@ -289,8 +291,10 @@ internal sealed partial class WindowsTextRangeProvider : IWindowsTextRangeProvid
     /// <returns>The innermost automation peer that contains the range, or <paramref name="parent"/> when no child does.</returns>
     private AutomationPeer FindEnclosingPeer(AutomationPeer parent)
     {
-        foreach (var child in parent.GetChildren())
+        var children = parent.GetChildren();
+        for (var index = 0; index < children.Count; index++)
         {
+            var child = children[index];
             if (child is RichTextSemanticAutomationPeer peer && peer.DocumentStart <= Start && peer.DocumentEnd >= End
                 && peer.GetAutomationControlType() != AutomationControlType.Text)
             {

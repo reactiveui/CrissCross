@@ -20,6 +20,9 @@ public static class LayeredButtonOutline
     /// <summary>The opacity of the shade over a disabled button.</summary>
     private const byte DisabledShadeAlpha = 0x55;
 
+    /// <summary>The shade over a disabled button.</summary>
+    private static readonly SolidColorBrush _disabledShade = CreateDisabledShade();
+
     /// <summary>Gets the outline for a button that the pointer has left.</summary>
     /// <param name="isFocused">Whether the button has focus.</param>
     /// <returns>The focus outline or no outline.</returns>
@@ -91,7 +94,16 @@ public static class LayeredButtonOutline
     {
         var border = FindBorder(button);
 
-        border?.Background = button.IsEnabled ? null : new SolidColorBrush(Color.FromArgb(DisabledShadeAlpha, 0, 0, 0));
+        border?.Background = button.IsEnabled ? null : _disabledShade;
+    }
+
+    /// <summary>Creates the brush that shades a disabled button.</summary>
+    /// <returns>The brush, frozen so every button shares it.</returns>
+    private static SolidColorBrush CreateDisabledShade()
+    {
+        var brush = new SolidColorBrush(Color.FromArgb(DisabledShadeAlpha, 0, 0, 0));
+        brush.Freeze();
+        return brush;
     }
 
     /// <summary>Finds the template border of a button.</summary>

@@ -86,7 +86,9 @@ internal sealed class CountedPlotUpdateBatches(IObservable<ReactivePlotUpdate> s
             }
 
             var batch = _pending;
-            _pending = [];
+
+            // The next batch is usually as long as this one.
+            _pending = [with(capacity: batch.Count)];
             observer.OnNext(batch);
         }
     }

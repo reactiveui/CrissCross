@@ -2,7 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using Buffer = System.Buffer;
+using System.Buffers;
 
 #if CRISSCROSS_WINUI && REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WinUI.UI.Controls.Decompression;
@@ -28,9 +28,6 @@ public sealed partial class LzwDecompressStream : Stream
     /// <summary>The frame's starting code size.</summary>
     private readonly int _minimumCodeLength;
 
-    /// <summary>The decoded byte sequences and control markers in code order.</summary>
-    private readonly Sequence[] _table;
-
     /// <summary>Where decoding has got to.</summary>
     private LzwDecompressState _state;
 
@@ -49,8 +46,11 @@ public sealed partial class LzwDecompressStream : Stream
         _compressed = compressedBuffer;
         _length = length;
         _minimumCodeLength = minimumCodeLength;
-        _table = CodeTable.CreateEntries(minimumCodeLength);
-        _state = new(null, BitReader.Start, CodeTable.Reset(minimumCodeLength), -1, false);
+        LzwRules.RequireCodeSize(minimumCodeLength);
+
+        var entries = ArrayPool<LzwEntry>.Shared.Rent(CodeTable.Size);
+        CodeTable.Fill(entries, minimumCodeLength);
+        _state = new(entries, 0, BitReader.Start, CodeTable.Reset(minimumCodeLength), -1, false);
     }
 
     /// <summary>Decodes GIF palette indices into a buffer.</summary>
@@ -61,31 +61,19 @@ public sealed partial class LzwDecompressStream : Stream
     public override int Read(byte[] buffer, int offset, int count)
     {
         ValidateReadArgs(buffer, offset, count);
+        return Decode(buffer.AsSpan(offset, count));
+    }
 
-        if (_state.EndOfStream)
+    /// <inheritdoc/>
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && _state.Entries is { } entries)
         {
-            return 0;
+            _state = _state with { Entries = null };
+            ArrayPool<LzwEntry>.Shared.Return(entries);
         }
 
-        var read = 0;
-
-        FlushRemainingBytes(buffer, offset, count, ref read);
-
-        while (read < count)
-        {
-            var code = BitReader.ReadBits(_state.Reader, _compressed.AsSpan(0, Math.Min(_length, _compressed.Length)), _state.Table.CodeLength, out var reader);
-            _state = _state with { Reader = reader };
-
-            if (code >= 0 && ProcessCode(code, buffer, offset, count, ref read))
-            {
-                continue;
-            }
-
-            _state = _state with { EndOfStream = true };
-            break;
-        }
-
-        return read;
+        base.Dispose(disposing);
     }
 
     /// <summary>Checks that the requested output range fits in the buffer.</summary>
@@ -111,102 +99,143 @@ public sealed partial class LzwDecompressStream : Stream
         throw new ArgumentException("Buffer is too small to receive the requested data", nameof(count));
     }
 
-    /// <summary>Copies pending decoded bytes before reading another code.</summary>
-    /// <param name="buffer">The array that receives the decoded bytes.</param>
-    /// <param name="offset">The zero-based start of the requested range in the array.</param>
-    /// <param name="count">The maximum number of bytes the range can receive.</param>
-    /// <param name="read">The count written so far. The method adds the copied byte count to it.</param>
-    private void FlushRemainingBytes(byte[] buffer, int offset, int count, ref int read)
+    /// <summary>Decodes GIF palette indices.</summary>
+    /// <param name="output">Receives them.</param>
+    /// <returns>The number of bytes written.</returns>
+    /// <exception cref="ObjectDisposedException">The stream is disposed.</exception>
+    private int Decode(Span<byte> output)
     {
-        // If we read too many bytes last time, copy them first.
-        if (_state.RemainingBytes is null)
+        var entries = _state.Entries ?? throw new ObjectDisposedException(nameof(LzwDecompressStream));
+        if (_state.EndOfStream)
         {
-            return;
+            return 0;
         }
 
-        _state = _state with { RemainingBytes = CopySequenceToBuffer(_state.RemainingBytes, buffer, offset, count, ref read) };
+        // The end of the last code's bytes may not have fitted in the output before this one.
+        var read = _state.Given > 0 ? Give(entries, _state.PreviousCode, _state.Given, output) : 0;
+        var compressed = _compressed.AsSpan(0, Math.Min(_length, _compressed.Length));
+        while (read < output.Length)
+        {
+            var code = BitReader.ReadBits(_state.Reader, compressed, _state.Table.CodeLength, out var reader);
+            _state = _state with { Reader = reader };
+
+            if (code >= 0 && ProcessCode(entries, code, output, ref read))
+            {
+                continue;
+            }
+
+            _state = _state with { EndOfStream = true };
+            break;
+        }
+
+        return read;
     }
 
     /// <summary>Handles a control code or decodes a data code and updates the table.</summary>
+    /// <param name="entries">The bytes each code stands for.</param>
     /// <param name="code">The next packed code read from the frame.</param>
-    /// <param name="buffer">The array that receives decoded bytes.</param>
-    /// <param name="offset">The zero-based start of the requested range in the array.</param>
-    /// <param name="count">The maximum number of bytes the range can receive.</param>
+    /// <param name="output">Receives the decoded bytes.</param>
     /// <param name="read">The count written so far. The method adds the copied byte count to it.</param>
     /// <returns>True for a data or clear code; false for the stop code, or for damaged data a library stops at.</returns>
     /// <exception cref="InvalidDataException">The code is not defined yet, in a library that refuses damaged data.</exception>
-    private bool ProcessCode(int code, byte[] buffer, int offset, int count, ref int read)
+    private bool ProcessCode(LzwEntry[] entries, int code, Span<byte> output, ref int read)
     {
+        var clearCode = 1 << _minimumCodeLength;
+        if (code == clearCode)
+        {
+            // A clear marker drops the learned entries and forgets the previous code.
+            _state = _state with { Table = CodeTable.Reset(_minimumCodeLength), PreviousCode = -1 };
+            return true;
+        }
+
+        if (code == clearCode + 1)
+        {
+            return false;
+        }
+
+        // Only the next unused code may be named before it exists, and only after another data code.
         var table = _state.Table;
         var previous = _state.PreviousCode;
-        byte[]? remaining;
-        if (code < table.Count)
+        if (code > table.Count || (code == table.Count && previous < 0))
         {
-            var sequence = _table[code];
-            if (sequence.IsStopCode)
-            {
-                return false;
-            }
-
-            if (sequence.IsClearCode)
-            {
-                // A clear marker drops the learned entries and forgets the previous code.
-                _state = _state with { Table = CodeTable.Reset(_minimumCodeLength), PreviousCode = -1 };
-                return true;
-            }
-
-            remaining = CopySequenceToBuffer(sequence.Bytes, buffer, offset, count, ref read);
-
-            // The first code after a clear adds no entry. With a starting size of one the next free code already
-            // needs another bit at that point.
-            table = previous >= 0
-                ? CodeTable.Add(_table, table, _table[previous].Append(sequence.Bytes![0]))
-                : CodeTable.Widen(table);
-        }
-        else
-        {
-            // Only the next unused code may be named before it exists, and only after another data code.
-            if (code > table.Count || previous < 0)
-            {
-                return LzwRules.ContinueAfterUndefinedCode(code);
-            }
-
-            var prev = _table[previous];
-            var newSequence = prev.Append(prev.Bytes![0]);
-            table = CodeTable.Add(_table, table, newSequence);
-            remaining = CopySequenceToBuffer(newSequence.Bytes, buffer, offset, count, ref read);
+            return LzwRules.ContinueAfterUndefinedCode(code);
         }
 
-        _state = _state with { RemainingBytes = remaining, Table = table, PreviousCode = code };
+        // The first code after a clear adds no entry. With a starting size of one the next free code already
+        // needs another bit at that point.
+        table = previous >= 0
+            ? CodeTable.Add(entries, table, previous, entries[code == table.Count ? previous : code].First)
+            : CodeTable.Widen(table);
+        _state = _state with { Table = table, PreviousCode = code };
+        read += Give(entries, code, 0, output[read..]);
         return true;
     }
 
-    /// <summary>Fills the table of decoded sequences and tracks how many bits the next code takes.</summary>
+    /// <summary>Writes the bytes of a code that the caller does not have yet, and keeps how many it has when some do not fit.</summary>
+    /// <param name="entries">The bytes each code stands for.</param>
+    /// <param name="code">The code.</param>
+    /// <param name="given">The number of its bytes the caller has.</param>
+    /// <param name="output">Receives the bytes.</param>
+    /// <returns>The number of bytes written.</returns>
+    private int Give(LzwEntry[] entries, int code, int given, Span<byte> output)
+    {
+        var written = CodeTable.Copy(entries, code, given, output);
+        given += written;
+        _state = _state with { Given = given < entries[code].Length ? given : 0 };
+        return written;
+    }
+
+    /// <summary>Fills the table of decoded bytes and tracks how many bits the next code takes.</summary>
     internal static class CodeTable
     {
+        /// <summary>The number of codes a table has room for.</summary>
+        internal const int Size = 1 << MaxCodeLength;
+
         /// <summary>The largest GIF code width in bits.</summary>
         private const int MaxCodeLength = 12;
 
         /// <summary>The number of reserved clear and stop codes in the GIF LZW table.</summary>
         private const int ReservedCodeCount = 2;
 
-        /// <summary>Makes a table holding the single-byte entries and the control codes.</summary>
+        /// <summary>Writes the entries of the codes that stand for one byte. No entry after them is read before it is added.</summary>
+        /// <param name="entries">The table to write to.</param>
         /// <param name="minimumCodeLength">The code size from the GIF frame, in bits.</param>
-        /// <returns>The table, with room for every code.</returns>
-        internal static Sequence[] CreateEntries(int minimumCodeLength)
+        internal static void Fill(LzwEntry[] entries, int minimumCodeLength)
         {
-            LzwRules.RequireCodeSize(minimumCodeLength);
-
-            var initialEntries = 1 << minimumCodeLength;
-            var table = new Sequence[1 << MaxCodeLength];
-            for (var i = 0; i < initialEntries; i++)
+            for (var code = 0; code < 1 << minimumCodeLength; code++)
             {
-                table[i] = new([(byte)i], false, false);
+                entries[code] = new(0, 1, (byte)code, (byte)code);
+            }
+        }
+
+        /// <summary>Copies the bytes a code stands for.</summary>
+        /// <param name="entries">The table.</param>
+        /// <param name="code">The code.</param>
+        /// <param name="skipped">The number of its bytes to leave out at the start.</param>
+        /// <param name="output">Receives the bytes, as many as fit.</param>
+        /// <returns>The number of bytes copied.</returns>
+        internal static int Copy(LzwEntry[] entries, int code, int skipped, Span<byte> output)
+        {
+            var entry = entries[code];
+            var copied = Math.Min(entry.Length - skipped, output.Length);
+            if (copied <= 0)
+            {
+                return 0;
             }
 
-            table[initialEntries] = Sequence.ClearCode;
-            table[initialEntries + 1] = Sequence.StopCode;
-            return table;
+            // An entry leads only to the bytes before its last one, so they are found from the end.
+            while (entry.Length > skipped + copied)
+            {
+                entry = entries[entry.Previous];
+            }
+
+            for (var place = copied - 1; place >= 0; place--)
+            {
+                output[place] = entry.Last;
+                entry = entries[entry.Previous];
+            }
+
+            return copied;
         }
 
         /// <summary>Gets how full the table is with only its single-byte entries and control codes.</summary>
@@ -217,19 +246,21 @@ public sealed partial class LzwDecompressStream : Stream
             new((1 << minimumCodeLength) + ReservedCodeCount, minimumCodeLength + 1);
 
         /// <summary>Adds an entry if there is room and increases the code width when needed.</summary>
-        /// <param name="table">The table to add to.</param>
+        /// <param name="entries">The table to add to.</param>
         /// <param name="state">How full the table is.</param>
-        /// <param name="sequence">The decoded byte sequence or control marker for the next free code.</param>
+        /// <param name="previous">The code whose bytes the next free code starts with.</param>
+        /// <param name="last">The byte that follows them.</param>
         /// <returns>How full the table is afterwards.</returns>
-        internal static CodeTableState Add(Sequence[] table, CodeTableState state, Sequence sequence)
+        internal static CodeTableState Add(LzwEntry[] entries, CodeTableState state, int previous, byte last)
         {
             // Code table is full, stop adding new codes
-            if (state.Count >= table.Length)
+            if (state.Count >= Size)
             {
                 return state;
             }
 
-            table[state.Count] = sequence;
+            var start = entries[previous];
+            entries[state.Count] = new((ushort)previous, (ushort)(start.Length + 1), start.First, last);
             return Widen(state with { Count = state.Count + 1 });
         }
 

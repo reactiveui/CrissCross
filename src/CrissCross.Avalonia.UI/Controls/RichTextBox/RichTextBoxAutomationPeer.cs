@@ -18,14 +18,8 @@ namespace CrissCross.Avalonia.UI.Controls;
 [System.Diagnostics.DebuggerDisplay("RichTextBoxAutomationPeer: {IsReadOnly}")]
 public sealed class RichTextBoxAutomationPeer : ControlAutomationPeer, IValueProvider
 {
-    /// <summary>The associated rich editor.</summary>
-    private readonly RichTextBox _editor;
-
-    /// <summary>The last rendered value announced to accessibility clients.</summary>
-    private string _value;
-
-    /// <summary>The last effective read-only state.</summary>
-    private bool _isReadOnly;
+    /// <summary>The values that change while the object is in use.</summary>
+    private RichTextBoxAutomationPeerState _state;
 
     /// <summary>Initializes a new instance of the <see cref="RichTextBoxAutomationPeer"/> class.</summary>
     /// <param name="owner">The associated editor.</param>
@@ -33,9 +27,7 @@ public sealed class RichTextBoxAutomationPeer : ControlAutomationPeer, IValuePro
         : base(owner)
     {
         ArgumentExceptionHelper.ThrowIfNull(owner);
-        _editor = owner;
-        _value = owner.Document.PlainText;
-        _isReadOnly = owner.IsAutomationReadOnly;
+        _state = _state with { Value = owner.Document.PlainText, IsReadOnly = owner.IsAutomationReadOnly };
         owner.Document.TextChanged += OnTextChanged;
         owner.SelectionChanged += OnSelectionChanged;
         owner.PropertyChanged += OnEditorPropertyChanged;
@@ -45,19 +37,19 @@ public sealed class RichTextBoxAutomationPeer : ControlAutomationPeer, IValuePro
     public event EventHandler? TextSelectionChanged;
 
     /// <summary>Gets the effective read-only state, including display modes.</summary>
-    public bool IsReadOnly => _editor.IsAutomationReadOnly;
+    public bool IsReadOnly => Editor.IsAutomationReadOnly;
 
     /// <summary>Gets rendered text rather than HTML source.</summary>
-    public string Value => _editor.Document.PlainText;
+    public string Value => Editor.Document.PlainText;
 
     /// <summary>Gets the current whole-document range.</summary>
-    public RichTextAutomationRange DocumentRange => new(_editor, 0, _editor.Document.Length);
+    public RichTextAutomationRange DocumentRange => new(Editor, 0, Editor.Document.Length);
 
     /// <summary>Gets the current selection, including a collapsed caret range.</summary>
-    public RichTextAutomationRange SelectionRange => new(_editor, _editor.SelectionStart, _editor.SelectionEnd);
+    public RichTextAutomationRange SelectionRange => new(Editor, Editor.SelectionStart, Editor.SelectionEnd);
 
-    /// <summary>Gets the associated document editor.</summary>
-    internal RichTextBox Editor => _editor;
+    /// <summary>Gets the associated document editor, which the peer's owner already holds.</summary>
+    internal RichTextBox Editor => (RichTextBox)Owner;
 
     /// <summary>Replaces the entire document with literal text.</summary>
     /// <param name="value">The literal replacement text.</param>
@@ -70,8 +62,8 @@ public sealed class RichTextBoxAutomationPeer : ControlAutomationPeer, IValuePro
             throw new InvalidOperationException("The rich text document is read-only.");
         }
 
-        _editor.Select(0, _editor.Document.Length);
-        _editor.ReplaceSelection(value ?? string.Empty);
+        Editor.Select(0, Editor.Document.Length);
+        Editor.ReplaceSelection(value ?? string.Empty);
     }
 
     /// <summary>Gets a validated document-position range.</summary>
@@ -82,9 +74,9 @@ public sealed class RichTextBoxAutomationPeer : ControlAutomationPeer, IValuePro
     {
         ArgumentOutOfRangeExceptionHelper.ThrowIfNegative(start);
         ArgumentOutOfRangeExceptionHelper.ThrowIfNegative(length);
-        ArgumentOutOfRangeExceptionHelper.ThrowIfGreaterThan(start, _editor.Document.Length);
-        ArgumentOutOfRangeExceptionHelper.ThrowIfGreaterThan(length, _editor.Document.Length - start);
-        return new(_editor, start, start + length);
+        ArgumentOutOfRangeExceptionHelper.ThrowIfGreaterThan(start, Editor.Document.Length);
+        ArgumentOutOfRangeExceptionHelper.ThrowIfGreaterThan(length, Editor.Document.Length - start);
+        return new(Editor, start, start + length);
     }
 
     /// <summary>Gets the insertion range nearest a top-level point.</summary>
@@ -92,8 +84,8 @@ public sealed class RichTextBoxAutomationPeer : ControlAutomationPeer, IValuePro
     /// <returns>A collapsed insertion range.</returns>
     public RichTextAutomationRange RangeFromPoint(Point point)
     {
-        var offset = _editor.GetAutomationDocumentPosition(point);
-        return new(_editor, offset, offset);
+        var offset = Editor.GetAutomationDocumentPosition(point);
+        return new(Editor, offset, offset);
     }
 
     /// <inheritdoc/>
@@ -103,13 +95,13 @@ public sealed class RichTextBoxAutomationPeer : ControlAutomationPeer, IValuePro
     protected override string GetClassNameCore() => nameof(RichTextBox);
 
     /// <inheritdoc/>
-    protected override string? GetPlaceholderTextCore() => _editor.Watermark;
+    protected override string? GetPlaceholderTextCore() => Editor.Watermark;
 
     /// <inheritdoc/>
     protected override IReadOnlyList<AutomationPeer> GetChildrenCore()
     {
-        var children = new List<AutomationPeer>(RichTextSemanticAutomationPeer.CreateChildren(_editor));
-        children.AddRange(_editor.GetAutomationStories());
+        var children = new List<AutomationPeer>(RichTextSemanticAutomationPeer.CreateChildren(Editor));
+        children.AddRange(Editor.GetAutomationStories());
         return children;
     }
 
@@ -119,10 +111,10 @@ public sealed class RichTextBoxAutomationPeer : ControlAutomationPeer, IValuePro
     private void OnTextChanged(object? sender, EventArgs args)
     {
         var value = Value;
-        if (_value != value)
+        if (_state.Value != value)
         {
-            RaisePropertyChangedEvent(ValuePatternIdentifiers.ValueProperty, _value, value);
-            _value = value;
+            RaisePropertyChangedEvent(ValuePatternIdentifiers.ValueProperty, _state.Value, value);
+            _state = _state with { Value = value };
         }
 
         InvalidateChildren();
@@ -139,13 +131,13 @@ public sealed class RichTextBoxAutomationPeer : ControlAutomationPeer, IValuePro
         }
 
         var readOnly = IsReadOnly;
-        if (_isReadOnly == readOnly)
+        if (_state.IsReadOnly == readOnly)
         {
             return;
         }
 
-        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, _isReadOnly, readOnly);
-        _isReadOnly = readOnly;
+        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, _state.IsReadOnly, readOnly);
+        _state = _state with { IsReadOnly = readOnly };
     }
 
     /// <summary>Announces document selection changes to application accessibility integrations.</summary>
@@ -153,4 +145,14 @@ public sealed class RichTextBoxAutomationPeer : ControlAutomationPeer, IValuePro
     /// <param name="args">The routed event.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void OnSelectionChanged(object? sender, global::Avalonia.Interactivity.RoutedEventArgs args) => TextSelectionChanged?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>The values that change while the object is in use.</summary>
+    private readonly record struct RichTextBoxAutomationPeerState
+    {
+        /// <summary>Gets the last rendered value announced to accessibility clients.</summary>
+        public string Value { get; init; }
+
+        /// <summary>Gets the last effective read-only state.</summary>
+        public bool IsReadOnly { get; init; }
+    }
 }

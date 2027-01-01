@@ -5,7 +5,7 @@ namespace CrissCross.Plot.Plottables;
 
 /// <summary>Fills the area between two scatter series.</summary>
 [System.Diagnostics.DebuggerDisplay("FillY: {LegendText}")]
-public class FillY : IPlottable, IHasLine, IHasFill, IHasMarker, IHasLegendText
+public class FillY : IPlottable, IHasLine, IHasFill, IHasMarker, IHasLegendText, ISingleLegendItem
 {
     /// <summary>Initializes a new instance of the <see cref="FillY"/> class.</summary>
     public FillY()

@@ -81,10 +81,10 @@ internal static partial class DocxDocumentConverter
             }
 
             var settings = _parts.TryGetValue(path, out var bytes)
-                ? ReadXml(bytes, _parts).Root!
+                ? ReadXml(bytes, _parts)
                 : new XElement(Word + "settings");
             EnableEvenPageSetting(settings);
-            _parts[path] = XmlBytes(settings);
+            _parts[path] = XmlBytes(settings, _parts);
             AddContentType(path, "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml");
         }
     }

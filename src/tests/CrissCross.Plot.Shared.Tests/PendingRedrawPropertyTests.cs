@@ -76,6 +76,24 @@ public sealed class PendingRedrawPropertyTests
         }
     }
 
+    /// <summary>Verifies a redraw that the dispatcher drops is asked for again, and that the handler for it is made once.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Aborted_LetsTheNextRequestQueue()
+    {
+        Screen screen = new();
+        screen.Change(1);
+        var handler = screen.Redraw.Aborted;
+        handler(null, EventArgs.Empty);
+        screen.Change(1);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(screen.Queued).IsEqualTo(Twice);
+            await Assert.That(ReferenceEquals(handler, screen.Redraw.Aborted)).IsTrue();
+        }
+    }
+
     /// <summary>Verifies a queued redraw that is abandoned is asked for again.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

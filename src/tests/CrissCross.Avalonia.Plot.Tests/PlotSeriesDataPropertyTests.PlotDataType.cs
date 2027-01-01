@@ -20,6 +20,9 @@ public sealed class PlotSeriesDataPropertyTests
     /// <summary>The series name.</summary>
     private const string Name = "Series";
 
+    /// <summary>The color of the styled series.</summary>
+    private const string SeriesColor = "#010203";
+
     /// <summary>The length of # and six digits.</summary>
     private const int OpaqueLength = 7;
 
@@ -243,7 +246,7 @@ public sealed class PlotSeriesDataPropertyTests
             Gen.String[0, 5],
             Drawn.Of).Sample(static (type, line, baseline, view, visible, flag, label) =>
         {
-            using var settings = new ReactivePlotSeriesSettings(new(Name, Axis), type, "#010203");
+            using var settings = new ReactivePlotSeriesSettings(new(Name, Axis), type, SeriesColor);
             var startsAsPoints = settings.LineMode == (type == PlotType.Points ? PlotLineMode.MarkersOnly : PlotLineMode.LineOnly);
             settings.LineMode = line;
             settings.BaselineMode = baseline;
@@ -258,7 +261,7 @@ public sealed class PlotSeriesDataPropertyTests
                 && style.LineMode == (visible ? line : PlotLineMode.Hidden)
                 && style.BaselineMode == baseline
                 && style.ShowInLegend == flag
-                && style.Color == "#010203"
+                && style.Color == SeriesColor
                 && new SeriesSettingsMakeTheStyleTheyHoldObservation(
                     settings.StreamerViewMode,
                     settings.IsPaused,
@@ -275,6 +278,50 @@ public sealed class PlotSeriesDataPropertyTests
         await Assert.That(() => checkedSettings.Color = null!).Throws<ArgumentNullException>();
         await Assert.That(() => checkedSettings.SeriesLabel = null!).Throws<ArgumentNullException>();
         await Assert.That(static () => new ReactivePlotSeriesSettings(new(Name, 0), PlotType.Line, null!)).Throws<ArgumentNullException>();
+    }
+
+    /// <summary>Verifies the style stays the same one until a setting that it holds changes, and then holds the new value.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task SeriesSettings_KeepTheStyleUntilASettingChanges()
+    {
+        Action<ReactivePlotSeriesSettings>[] changes =
+        [
+            static settings => settings.Color = "Red",
+            static settings => settings.LineWidth++,
+            static settings => settings.MarkerSize++,
+            static settings => settings.LineMode = PlotLineMode.LineAndMarkers,
+            static settings => settings.IsVisible = false,
+            static settings => settings.BaselineMode = PlotBaselineMode.Custom,
+            static settings => settings.Baseline++,
+            static settings => settings.ShowInLegend = false,
+        ];
+        Gen.Int[0, changes.Length - 1].Array[1, changes.Length].Sample(picks =>
+        {
+            using var settings = new ReactivePlotSeriesSettings(new(Name, Axis), PlotType.Line, SeriesColor);
+            foreach (var pick in picks)
+            {
+                var before = settings.CreateStyle();
+                var isKept = ReferenceEquals(settings.CreateStyle(), before);
+                changes[pick](settings);
+                var after = settings.CreateStyle();
+                if (!isKept || ReferenceEquals(after, before) != (after == before))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        });
+        using var changed = new ReactivePlotSeriesSettings(new(Name, Axis), PlotType.Line, SeriesColor);
+        var first = changed.CreateStyle();
+        foreach (var change in changes)
+        {
+            change(changed);
+        }
+
+        await Assert.That(changed.CreateStyle()).IsNotEqualTo(first);
+        await Assert.That(changed.CreateStyle().Color).IsEqualTo("Red");
     }
 
     /// <summary>Verifies positions that are dates read as dates, and all others as numbers.</summary>

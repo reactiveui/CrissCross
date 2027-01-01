@@ -100,7 +100,7 @@ public readonly struct Pixel : IEquatable<Pixel>
     /// <summary>Determines whether this pixel equals another pixel.</summary>
     /// <param name="other">The pixel to compare.</param>
     /// <returns><see langword="true"/> when both components are equal.</returns>
-    public bool Equals(Pixel other) => Equals(X, other.X) && Equals(Y, other.Y);
+    public bool Equals(Pixel other) => ExactComparison.AreSameValue(X, other.X) && ExactComparison.AreSameValue(Y, other.Y);
 
     /// <summary>Determines whether this pixel equals the specified object.</summary>
     /// <param name="obj">The object to compare.</param>

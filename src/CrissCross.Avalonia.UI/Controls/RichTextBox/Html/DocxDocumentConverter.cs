@@ -6,7 +6,6 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Runtime.CompilerServices;
 using System.Text;
-using System.Xml;
 using System.Xml.Linq;
 
 #if REACTIVELIST_REACTIVE
@@ -29,6 +28,9 @@ internal static partial class DocxDocumentConverter
 
     /// <summary>The default page margin in twips.</summary>
     private const int DefaultPageMarginTwips = 1_440;
+
+    /// <summary>The message for a package that is over its limit.</summary>
+    private const string OversizedPackage = "The DOCX package exceeds the import limit.";
 
     /// <summary>The relationship type attribute in the package protocol.</summary>
     private const string RelationshipTypeAttribute = "Type";
@@ -75,6 +77,14 @@ internal static partial class DocxDocumentConverter
     internal static string ToHtml(Stream source, ControlResourceLimits limits)
     {
         ArgumentExceptionHelper.ThrowIfNull(source);
+        if (source.CanSeek)
+        {
+            var length = Math.Max(0, source.Length - source.Position);
+            return length > limits.MaximumPackageBytes
+                ? throw new InvalidDataException(OversizedPackage)
+                : ToHtml(ReadPackagePart(source, length), limits);
+        }
+
         using var package = new MemoryStream();
         var buffer = new byte[PackageCopyBufferBytes];
         var read = source.Read(buffer);
@@ -82,7 +92,7 @@ internal static partial class DocxDocumentConverter
         {
             if (package.Length + read > limits.MaximumPackageBytes)
             {
-                throw new InvalidDataException("The DOCX package exceeds the import limit.");
+                throw new InvalidDataException(OversizedPackage);
             }
 
             package.Write(buffer.AsSpan(0, read));
@@ -106,10 +116,10 @@ internal static partial class DocxDocumentConverter
     internal static string ToHtml(byte[] data, ControlResourceLimits limits)
     {
         ArgumentExceptionHelper.ThrowIfNull(data);
-        var parts = ReadPackage(data, limits);
+        using var parts = ReadPackage(data, limits);
         var path = MainPart(parts);
         var document = ReadXml(parts[path], parts);
-        var body = document.Root!.Element(Word + "body") ?? throw new InvalidDataException("The DOCX document has no WordprocessingML body.");
+        var body = document.Element(Word + "body") ?? throw new InvalidDataException("The DOCX document has no WordprocessingML body.");
         var rels = ReadRelationships(parts, path);
         var styles = ReadStyleDefinitions(parts, path, rels);
         var output = new StringBuilder();
@@ -117,8 +127,9 @@ internal static partial class DocxDocumentConverter
         ReadDocumentNotes(output, parts, path, rels, styles);
         CheckOutput(output.Length, parts);
 
-        _ = output.Append("<template data-docx-package=\"").Append(Convert.ToBase64String(data)).Append("\"></template>");
-        return output.ToString();
+        _ = output.Append("<template data-docx-package=\"");
+        HtmlTextEncoder.AppendBase64(output, data);
+        return output.Append("\"></template>").ToString();
     }
 
     /// <summary>Exports editable HTML with the default limits.</summary>
@@ -134,12 +145,23 @@ internal static partial class DocxDocumentConverter
     /// <exception cref="InvalidDataException">The document is over a limit or cannot be written.</exception>
     internal static byte[] ToDocx(string html, ControlResourceLimits limits)
     {
+        using var package = WriteDocx(html, limits);
+        return package.ToArray();
+    }
+
+    /// <summary>Exports editable HTML as an Office Open XML Word document, for a caller that copies it to another stream.</summary>
+    /// <param name="html">The HTML fragment.</param>
+    /// <param name="limits">The limits.</param>
+    /// <returns>The DOCX ZIP package, which the caller disposes.</returns>
+    /// <exception cref="InvalidDataException">The document is over a limit or cannot be written.</exception>
+    internal static MemoryStream WriteDocx(string html, ControlResourceLimits limits)
+    {
         ArgumentExceptionHelper.ThrowIfNull(html);
 
         // A parser puts a template that starts the markup in the head, so the markup is read as a body.
         var source = HtmlDocumentNormalizer.ParseBody(html, limits);
         var metadata = source.Owner!.FindFirst(new HtmlMatch("template", "data-docx-package"))?.GetAttribute("data-docx-package");
-        var parts = metadata is null ? new DocxPackage(limits) : ReadPackage(Convert.FromBase64String(metadata), limits);
+        using var parts = metadata is null ? new DocxPackage(limits) : ReadPackage(Convert.FromBase64String(metadata), limits);
         var path = parts.Count == 0 ? "word/document.xml" : MainPart(parts);
         var writer = new PackageWriter(parts, path);
         writer.PrepareAnnotations(source);
@@ -155,49 +177,43 @@ internal static partial class DocxDocumentConverter
 
         FinalizeBodySections(body);
         var root = parts.TryGetValue(path, out var original)
-            ? ReadXml(original, parts).Root!
+            ? ReadXml(original, parts)
             : new XElement(Word + "document", new XAttribute(XNamespace.Xmlns + "w", Word), new XAttribute(XNamespace.Xmlns + "r", Office));
         root.ReplaceNodes(body);
-        parts[path] = XmlBytes(root);
-        using var stream = new MemoryStream();
+        OrderWordProperties(root);
+
+        // The document is the largest part, so it goes from the XML buffer to the package with no copy of its own.
+        parts[path] = [];
+        var stream = new MemoryStream();
         using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, true))
         {
             foreach (var part in parts)
             {
                 using var destination = zip.CreateEntry(part.Key, CompressionLevel.Optimal).Open();
-                destination.Write(part.Value);
+                destination.Write(part.Key == path ? parts.Xml.Write(root) : part.Value);
             }
         }
 
-        return stream.ToArray();
+        return stream;
     }
 
-    /// <summary>Enforces actual ZIP expansion limits rather than trusting declared entry sizes.</summary>
-    /// <param name="source">The compressed entry stream.</param>
-    /// <param name="destination">The expanded entry destination.</param>
-    /// <param name="expectedLength">The declared uncompressed size.</param>
-    /// <exception cref="InvalidDataException">The entry is not as long as it declares.</exception>
-    internal static void CopyPackagePart(Stream source, MemoryStream destination, long expectedLength)
+    /// <summary>Reads exactly the declared bytes of a package or one of its parts, and refuses one that has fewer or more.</summary>
+    /// <param name="source">The uncompressed bytes.</param>
+    /// <param name="length">The declared size, which the caller has checked against its limit.</param>
+    /// <returns>The bytes.</returns>
+    /// <exception cref="InvalidDataException">The source is not as long as it declares.</exception>
+    internal static byte[] ReadPackagePart(Stream source, long length)
     {
-        var buffer = new byte[PackageCopyBufferBytes];
-        var read = source.Read(buffer);
-        while (read != 0)
+        if (length > Array.MaxLength)
         {
-            if (destination.Length + read > expectedLength)
-            {
-                throw new InvalidDataException("The DOCX entry expands beyond its declared or allowed size.");
-            }
-
-            destination.Write(buffer.AsSpan(0, read));
-            read = source.Read(buffer);
+            throw new InvalidDataException("The DOCX entry is larger than one part can be.");
         }
 
-        if (destination.Length == expectedLength)
-        {
-            return;
-        }
-
-        throw new InvalidDataException("The DOCX entry length does not match its package metadata.");
+        var data = length == 0 ? [] : new byte[length];
+        Span<byte> extra = stackalloc byte[1];
+        return source.ReadAtLeast(data, data.Length, throwOnEndOfStream: false) == data.Length && source.Read(extra) == 0
+            ? data
+            : throw new InvalidDataException("The DOCX entry length does not match its package metadata.");
     }
 
     /// <summary>Places the final section properties at the end of the story.</summary>
@@ -237,7 +253,7 @@ internal static partial class DocxDocumentConverter
     {
         if (data.LongLength > limits.MaximumPackageBytes)
         {
-            throw new InvalidDataException("The DOCX package exceeds the import limit.");
+            throw new InvalidDataException(OversizedPackage);
         }
 
         using var stream = new MemoryStream(data, false);
@@ -259,9 +275,7 @@ internal static partial class DocxDocumentConverter
 
             total += entry.Length;
             using var source = entry.Open();
-            using var destination = new MemoryStream();
-            CopyPackagePart(source, destination, entry.Length);
-            parts.Add(entry.FullName, destination.ToArray());
+            parts.Add(entry.FullName, ReadPackagePart(source, entry.Length));
         }
 
         if (!parts.ContainsKey("[Content_Types].xml"))
@@ -302,12 +316,12 @@ internal static partial class DocxDocumentConverter
     private static void ValidatePackage(Dictionary<string, byte[]> parts)
     {
         var types = ReadXml(parts["[Content_Types].xml"], parts);
-        if (types.Root!.Name != ContentTypes + "Types")
+        if (types.Name != ContentTypes + "Types")
         {
             throw new InvalidDataException("The package content types namespace is invalid.");
         }
 
-        foreach (var type in types.Root.Elements())
+        foreach (var type in types.Elements())
         {
             var mime = ((string?)type.Attribute("ContentType") ?? string.Empty).ToLowerInvariant();
             if (IsActiveContentType(mime))
@@ -342,12 +356,12 @@ internal static partial class DocxDocumentConverter
     private static void ValidateRelationships(byte[] bytes, Dictionary<string, byte[]> parts)
     {
         var relationships = ReadXml(bytes, parts);
-        if (relationships.Root!.Name != Relationships + "Relationships")
+        if (relationships.Name != Relationships + "Relationships")
         {
             throw new InvalidDataException("The package relationships namespace is invalid.");
         }
 
-        foreach (var relationship in relationships.Root.Elements())
+        foreach (var relationship in relationships.Elements())
         {
             var type = (string?)relationship.Attribute(RelationshipTypeAttribute) ?? string.Empty;
             if (IsActiveRelationship(type))
@@ -369,26 +383,6 @@ internal static partial class DocxDocumentConverter
         type.EndsWith("/oleObject", StringComparison.Ordinal) || type.EndsWith("/package", StringComparison.Ordinal)
         || type.EndsWith("/control", StringComparison.Ordinal) || type.EndsWith("/attachedTemplate", StringComparison.Ordinal)
         || type.EndsWith("/aFChunk", StringComparison.Ordinal);
-
-    /// <summary>Loads XML whose shape has been checked, with DTD processing disabled.</summary>
-    /// <param name="data">The XML bytes.</param>
-    /// <returns>The parsed XML.</returns>
-    private static XDocument ReadXml(byte[] data)
-    {
-        // Both callers have already read the whole of the XML while checking its shape, which is where bad XML is refused.
-        using var stream = new MemoryStream(data, false);
-        using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
-        return XDocument.Load(reader, LoadOptions.PreserveWhitespace);
-    }
-
-    /// <summary>Encodes XML as UTF-8.</summary>
-    /// <param name="element">The XML root.</param>
-    /// <returns>The XML bytes.</returns>
-    private static byte[] XmlBytes(XElement element)
-    {
-        OrderWordProperties(element);
-        return Encoding.UTF8.GetBytes(new XDocument(new XDeclaration("1.0", "utf-8", "yes"), element).ToString(SaveOptions.DisableFormatting));
-    }
 
     /// <summary>Locates the main story through the package root relationships.</summary>
     /// <param name="parts">The package parts.</param>
@@ -458,7 +452,7 @@ internal static partial class DocxDocumentConverter
         var result = new Dictionary<string, PackageRelationship>(StringComparer.Ordinal);
         if (parts.TryGetValue(RelationshipPath(path), out var bytes))
         {
-            foreach (var element in ReadXml(bytes, parts).Root!.Elements(Relationships + "Relationship"))
+            foreach (var element in ReadXml(bytes, parts).Elements(Relationships + "Relationship"))
             {
                 var id = (string?)element.Attribute("Id") ?? throw new InvalidDataException("A DOCX relationship has no identifier.");
                 var relationship = new PackageRelationship(
@@ -480,24 +474,6 @@ internal static partial class DocxDocumentConverter
     /// <param name="name">The attribute name.</param>
     /// <returns>The attribute value.</returns>
     private static string? Value(XElement? element, string name = "val") => (string?)element?.Attribute(Word + name);
-
-    /// <summary>Serializes original XML into an inert HTML attribute.</summary>
-    /// <param name="element">The original XML.</param>
-    /// <returns>The encoded XML.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static string EncodeXml(XElement element) => Convert.ToBase64String(Encoding.UTF8.GetBytes(element.ToString(SaveOptions.DisableFormatting)));
-
-    /// <summary>Decodes preserved XML with the same import limits.</summary>
-    /// <param name="encoded">The encoded XML.</param>
-    /// <returns>The preserved element.</returns>
-    /// <exception cref="FormatException">The text is not base64.</exception>
-    /// <exception cref="InvalidDataException">The XML is damaged or over a limit.</exception>
-    private static XElement DecodeXml(string encoded)
-    {
-        var data = Convert.FromBase64String(encoded);
-        CheckXmlShape(data, EmbeddedXmlLimits);
-        return ReadXml(data).Root!;
-    }
 
     /// <summary>Represents one package relationship.</summary>
     /// <param name="Type">The relationship type.</param>

@@ -18,7 +18,7 @@ public class FixedPadding(PixelPadding padding) : ILayoutEngine
     /// <returns>The calculated layout.</returns>
     public Layout GetLayout(PixelRect figureRect, Plot plot, Paint paint)
     {
-        List<IPanel> panels = [.. plot.Axes.GetPanels()];
+        var panels = plot.Axes.CurrentPanels();
 
         // must recalculate ticks before measuring panels
         // NOTE: the actual ticks will be regenerated later, after the layout is determined
@@ -38,8 +38,7 @@ public class FixedPadding(PixelPadding padding) : ILayoutEngine
             }
         }
 
-        var panelSizes = LayoutPanels.Measure(panels, paint);
-        var panelOffsets = LayoutPanels.GetOffsets(panels, panelSizes);
+        var arranged = LayoutPanels.Arrange(panels, paint, plot.LastRender.Layout);
 
         PixelRect dataRect = new(
             left: figureRect.Left + Padding.Left,
@@ -47,6 +46,6 @@ public class FixedPadding(PixelPadding padding) : ILayoutEngine
             bottom: figureRect.Top + figureRect.Height - Padding.Bottom,
             top: figureRect.Top + Padding.Top);
 
-        return new(figureRect, dataRect, panelSizes, panelOffsets);
+        return new(figureRect, dataRect, arranged.Sizes, arranged.Offsets);
     }
 }

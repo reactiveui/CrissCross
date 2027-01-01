@@ -62,7 +62,7 @@ public sealed class NavigationWindowPropertyTests
     /// <summary>Checks any mix of naming and closing leaves the host name and the frame as documented.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
-    public async Task HostName_FollowsTheNamesGiven() =>
+    public async Task OnPropertyChanged_MakesTheHostNameFollowTheNamesGiven() =>
         await Assert.That(static () => Gen.Select(Gen.Enum<Step>(), Names, Gen.Bool.Nullable(), static (step, name, back) => new NamingStep(step, name, back))
             .Array[0, MostSteps]
             .Sample(MatchesModel, threads: 1)).ThrowsNothing();
@@ -113,7 +113,7 @@ public sealed class NavigationWindowPropertyTests
     /// <summary>Checks an opened typed window holds the given view model, else the registered one, else a new one.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
-    public async Task OpenedTypedWindow_HasAViewModel() =>
+    public async Task OnOpened_GivesATypedWindowAViewModel() =>
         await Assert.That(static () => Gen.Select(Gen.Bool, Gen.Bool, Drawn.Of).Sample(
             static (isGiven, isRegistered) =>
             {

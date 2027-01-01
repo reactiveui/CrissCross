@@ -75,7 +75,12 @@ public class PersonPicture : ContentView
     {
         _image.Source = Source;
         _image.IsVisible = Source is not null;
-        _initials.Text = CrissCross.ControlRules.PersonText.Initials(Initials, (DisplayName ?? string.Empty).InitialsFromDisplayName());
+
+        // Initials are only worked out of the name when none were given.
+        var given = Initials;
+        _initials.Text = CrissCross.ControlRules.PersonText.Initials(
+            given,
+            string.IsNullOrWhiteSpace(given) ? (DisplayName ?? string.Empty).InitialsFromDisplayName() : null);
         _initials.IsVisible = Source is null;
         SemanticProperties.SetDescription(this, string.IsNullOrEmpty(DisplayName) ? _initials.Text : DisplayName);
     }

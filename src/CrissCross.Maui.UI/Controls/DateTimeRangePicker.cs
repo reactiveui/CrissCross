@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using CrissCross.ControlRules;
 
 #if REACTIVE_SHIM
@@ -206,10 +207,11 @@ public class DateTimeRangePicker : ContentView
     /// <param name="range">The draft range.</param>
     private void UpdateValidation(DateTimeRange range)
     {
+        _state = _state with { Draft = range };
         _summaryLabel.Text = range.IsValid ? range.DisplayText : range.ValidationMessage;
         _applyButton.CommandParameter = range;
         _applyCommand.ChangeCanExecute();
-        _applyButton.IsEnabled = _applyCommand.CanExecute(range);
+        _applyButton.IsEnabled = CanApplyCurrentRange();
     }
 
     /// <summary>Shows a new range, unless it was just built from the inputs.</summary>
@@ -326,9 +328,6 @@ public class DateTimeRangePicker : ContentView
 
     /// <summary>Checks whether the current draft can be applied.</summary>
     /// <returns>Whether the external command accepts the valid draft.</returns>
-    private bool CanApplyCurrentRange()
-    {
-        var range = CreateRangeFromInputs();
-        return range.IsValid && ApplyRangeCommand?.CanExecute(range) == true;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool CanApplyCurrentRange() => _state.Draft is { IsValid: true } range && ApplyRangeCommand?.CanExecute(range) == true;
 }

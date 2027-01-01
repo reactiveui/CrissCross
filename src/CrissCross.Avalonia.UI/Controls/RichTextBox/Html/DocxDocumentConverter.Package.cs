@@ -4,9 +4,8 @@
 
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Xml;
+using System.Text;
 using System.Xml.Linq;
-using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -40,69 +39,27 @@ internal static partial class DocxDocumentConverter
     /// <summary>Reads one XML part of a package, within its limits.</summary>
     /// <param name="data">The XML.</param>
     /// <param name="parts">The package.</param>
-    /// <returns>The parsed XML.</returns>
-    private static XDocument ReadXml(byte[] data, Dictionary<string, byte[]> parts)
+    /// <returns>The root element.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static XElement ReadXml(byte[] data, Dictionary<string, byte[]> parts) => DocxXmlReader.Read(data, LimitsOf(parts));
+
+    /// <summary>Encodes XML as UTF-8, with its Word properties in the order of their schema.</summary>
+    /// <param name="element">The XML root.</param>
+    /// <param name="parts">The package.</param>
+    /// <returns>The XML bytes.</returns>
+    private static byte[] XmlBytes(XElement element, Dictionary<string, byte[]> parts)
     {
-        CheckXmlShape(data, LimitsOf(parts));
-        return ReadXml(data);
+        OrderWordProperties(element);
+        return ((DocxPackage)parts).Xml.Write(element).ToArray();
     }
 
-    /// <summary>Refuses XML with more elements, or deeper ones, than are accepted, before any of it is kept in memory.</summary>
-    /// <param name="data">The XML.</param>
-    /// <param name="limits">The limits.</param>
-    /// <exception cref="InvalidDataException">The XML is over a limit.</exception>
-    private static void CheckXmlShape(byte[] data, ControlResourceLimits limits)
-    {
-        if (data.LongLength > limits.MaximumXmlPartBytes)
-        {
-            throw new InvalidDataException("A DOCX part is larger than the editor accepts.");
-        }
-
-        using var stream = new MemoryStream(data, false);
-        using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
-        var elements = 0;
-        var deepest = 0;
-        while (ReadNext(reader))
-        {
-            if (reader.NodeType != XmlNodeType.Element)
-            {
-                continue;
-            }
-
-            elements++;
-            if (elements > limits.MaximumXmlElements || reader.Depth >= limits.MaximumXmlNestingDepth)
-            {
-                throw new InvalidDataException("A DOCX part has more, or more deeply nested, elements than the editor accepts.");
-            }
-
-            if (reader.Depth <= deepest)
-            {
-                continue;
-            }
-
-            deepest = reader.Depth;
-            if (DepthGuard.IsStep(deepest))
-            {
-                DepthGuard.Ensure(deepest);
-            }
-        }
-    }
-
-    /// <summary>Reads the next node of XML that may be damaged.</summary>
-    /// <param name="reader">The reader.</param>
-    /// <returns><see langword="false"/> at the end.</returns>
-    /// <exception cref="InvalidDataException">The XML is damaged or has a DTD.</exception>
-    private static bool ReadNext(XmlReader reader)
-    {
-        try
-        {
-            return reader.Read();
-        }
-        catch (XmlException exception)
-        {
-            throw new InvalidDataException("The DOCX package contains XML that cannot be read.", exception);
-        }
-    }
+    /// <summary>Decodes preserved XML with the same import limits.</summary>
+    /// <param name="encoded">The encoded XML.</param>
+    /// <returns>The preserved element.</returns>
+    /// <exception cref="FormatException">The text is not base64.</exception>
+    /// <exception cref="InvalidDataException">The XML is damaged or over a limit.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static XElement DecodeXml(string encoded) => DocxXmlReader.Read(Convert.FromBase64String(encoded), EmbeddedXmlLimits);
 
     /// <summary>Indexes the children of one name by their identifiers.</summary>
     /// <param name="parent">The parent.</param>
@@ -129,10 +86,16 @@ internal static partial class DocxDocumentConverter
     {
         /// <summary>Gets the limits of this operation.</summary>
         internal ControlResourceLimits Limits => limits;
+
+        /// <summary>Gets the CSS of each paragraph style that has been used, with the defaults of the document before it.</summary>
+        internal Dictionary<string, string> ParagraphCss { get; } = [with(StringComparer.Ordinal)];
+
+        /// <summary>Gets the CSS of each run style that has been used.</summary>
+        internal Dictionary<string, string> RunCss { get; } = [with(StringComparer.Ordinal)];
     }
 
     /// <summary>The parts of a package, with what has been read from them.</summary>
-    private sealed class DocxPackage : Dictionary<string, byte[]>
+    private sealed class DocxPackage : Dictionary<string, byte[]>, IDisposable
     {
         /// <summary>The parsed root of each part that was asked for.</summary>
         private readonly Dictionary<string, XElement?> _roots = [with(StringComparer.Ordinal)];
@@ -140,8 +103,14 @@ internal static partial class DocxDocumentConverter
         /// <summary>The first element of each name with each value of its identifier, for each parent.</summary>
         private readonly Dictionary<DocxChildKey, Dictionary<string, XElement>> _identified = [];
 
+        /// <summary>The preserved properties that have been decoded. Many elements of a document have the same ones.</summary>
+        private readonly Dictionary<string, XElement> _properties = [with(StringComparer.Ordinal)];
+
         /// <summary>The logical revision identifier for each native one.</summary>
         private Dictionary<string, string>? _revisionIdentities;
+
+        /// <summary>The writer, made when the first element is written.</summary>
+        private DocxXmlWriter? _xml;
 
         /// <summary>Initializes a new instance of the <see cref="DocxPackage"/> class.</summary>
         /// <param name="limits">The limits of this operation.</param>
@@ -151,6 +120,12 @@ internal static partial class DocxDocumentConverter
         /// <summary>Gets the limits of this operation.</summary>
         internal ControlResourceLimits Limits { get; }
 
+        /// <summary>Gets the writer that every element of the conversion is written with.</summary>
+        internal DocxXmlWriter Xml => _xml ??= new();
+
+        /// <summary>Gets a buffer for the CSS of one element, which is written out before the next element is read.</summary>
+        internal StringBuilder Css { get; } = new();
+
         /// <summary>Gets or sets the number of drawings that have been read as pictures.</summary>
         internal int Drawings { get; set; }
 
@@ -159,6 +134,21 @@ internal static partial class DocxDocumentConverter
 
         /// <summary>Gets the ranges of each story.</summary>
         internal Dictionary<XElement, AnnotationStory> Stories { get; } = [];
+
+        /// <inheritdoc/>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void Dispose() => _xml?.Dispose();
+
+        /// <summary>Gets preserved properties, decoding them the first time.</summary>
+        /// <param name="encoded">The encoded XML.</param>
+        /// <returns>The properties, which are shared and must be copied before they are changed or put in a document.</returns>
+        /// <exception cref="FormatException">The text is not base64.</exception>
+        /// <exception cref="InvalidDataException">The XML is damaged or over a limit.</exception>
+        internal XElement GetProperties(string encoded)
+        {
+            ref var properties = ref CollectionsMarshal.GetValueRefOrAddDefault(_properties, encoded, out _);
+            return properties ??= DecodeXml(encoded);
+        }
 
         /// <summary>Gets the logical revision identifier for each native one, indexing them the first time.</summary>
         /// <returns>The identities.</returns>
@@ -172,7 +162,7 @@ internal static partial class DocxDocumentConverter
             ref var root = ref CollectionsMarshal.GetValueRefOrAddDefault(_roots, path, out var isKnown);
             if (!isKnown)
             {
-                root = TryGetValue(path, out var bytes) ? ReadXml(bytes, this).Root : null;
+                root = TryGetValue(path, out var bytes) ? ReadXml(bytes, this) : null;
             }
 
             return root;

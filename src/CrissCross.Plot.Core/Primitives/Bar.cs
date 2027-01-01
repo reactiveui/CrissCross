@@ -218,7 +218,7 @@ public class Bar : IHasFill, IHasLine
         }
         else
         {
-            var measured = labelStyle.Measure(labelStyle.Text, paint);
+            var measured = labelStyle.MeasureSize(labelStyle.Text, paint);
 
             if (Value < 0)
             {

@@ -123,16 +123,16 @@ public sealed partial class RatingControlTests
         {
             _ = await TestWindow.WaitUntil(() => rating.ActualWidth > 0D);
             var star = TestWindow.Find<SymbolIcon>(rating, "PART_Star1")!;
-            static double End(Microsoft.UI.Xaml.UIElement area) => ((Microsoft.UI.Xaml.FrameworkElement)area).ActualWidth;
+            static double End(int inset, Microsoft.UI.Xaml.UIElement area) => ((Microsoft.UI.Xaml.FrameworkElement)area).ActualWidth - inset;
 
-            RatingControl.Hover(rating, true, End);
+            RatingControl.Hover(rating, true, 0, End);
             var held = star.Filled;
-            RatingControl.Hover(rating, false, End);
+            RatingControl.Hover(rating, false, 0, End);
             var previewed = $"{star.Filled} {rating.Value}";
             RatingControl.Leave(rating);
             var left = star.Filled;
-            var refused = RatingControl.Press(rating, false, End);
-            var pressed = RatingControl.Press(rating, true, End);
+            var refused = RatingControl.Press(rating, false, 0, End);
+            var pressed = RatingControl.Press(rating, true, 0, End);
             var committed = rating.Value;
             var stepped = RatingControl.HandleKey(rating, VirtualKey.Left);
             var ignored = RatingControl.HandleKey(rating, VirtualKey.Tab);

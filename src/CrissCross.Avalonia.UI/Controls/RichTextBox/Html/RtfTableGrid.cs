@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Globalization;
+using System.Runtime.InteropServices;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -17,8 +18,8 @@ internal sealed class RtfTableGrid(ControlResourceLimits limits)
     /// <summary>The largest span of one HTML cell.</summary>
     private const int MaximumSpan = 1_000;
 
-    /// <summary>Gets the rows indexed by physical column.</summary>
-    internal List<Dictionary<int, RtfTableCell>> Rows { get; } = [];
+    /// <summary>Gets the rows. Each has the cell at every physical column up to its last one, or <see langword="null"/> where there is none.</summary>
+    internal List<List<RtfTableCell?>> Rows { get; } = [];
 
     /// <summary>Gets the number of physical columns.</summary>
     internal int ColumnCount { get; private set; }
@@ -43,6 +44,12 @@ internal sealed class RtfTableGrid(ControlResourceLimits limits)
 
         return grid;
     }
+
+    /// <summary>Gets the cell that covers a place.</summary>
+    /// <param name="row">The physical row.</param>
+    /// <param name="column">The physical column.</param>
+    /// <returns>The cell, or <see langword="null"/> when no cell covers the place.</returns>
+    internal RtfTableCell? GetCell(int row, int column) => column < Rows[row].Count ? Rows[row][column] : null;
 
     /// <summary>Reads the rows belonging to this table.</summary>
     /// <param name="table">The source table.</param>
@@ -128,7 +135,7 @@ internal sealed class RtfTableGrid(ControlResourceLimits limits)
                 continue;
             }
 
-            while (Rows[row].ContainsKey(column))
+            while (GetCell(row, column) is not null)
             {
                 column++;
             }
@@ -156,13 +163,19 @@ internal sealed class RtfTableGrid(ControlResourceLimits limits)
         HtmlTableLimits.Check(Rows.Count, columns, limits);
         for (var row = cell.Row; row < cell.Row + cell.RowSpan; row++)
         {
-            for (var column = cell.Column; column < cell.Column + cell.ColumnSpan; column++)
+            var places = Rows[row];
+            if (places.Count < columns)
             {
-                if (!Rows[row].TryAdd(column, cell))
-                {
-                    throw new FormatException("HTML table cell spans overlap.");
-                }
+                CollectionsMarshal.SetCount(places, (int)columns);
             }
+
+            var taken = CollectionsMarshal.AsSpan(places).Slice(cell.Column, cell.ColumnSpan);
+            if (taken.ContainsAnyExcept((RtfTableCell?)null))
+            {
+                throw new FormatException("HTML table cell spans overlap.");
+            }
+
+            taken.Fill(cell);
         }
     }
 }

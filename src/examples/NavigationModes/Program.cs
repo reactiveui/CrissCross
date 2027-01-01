@@ -13,10 +13,10 @@ namespace CrissCross.NavigationModes.Example;
 public static class Program
 {
     /// <summary>Identifies the summary navigation contract.</summary>
-    private const string SummaryContract = "summary";
+    internal const string SummaryContract = "summary";
 
     /// <summary>Identifies the detail navigation contract.</summary>
-    private const string DetailContract = "detail";
+    internal const string DetailContract = "detail";
 
     /// <summary>Runs each supported registry and journal navigation mode.</summary>
     /// <returns>A task that represents the asynchronous sample execution.</returns>

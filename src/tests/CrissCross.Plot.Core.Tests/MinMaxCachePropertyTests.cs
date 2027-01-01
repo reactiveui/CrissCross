@@ -93,6 +93,23 @@ public sealed class MinMaxCachePropertyTests
         await Assert.That(checks).IsGreaterThan(0);
     }
 
+    /// <summary>Checks values that are read one by one give the same range as those of an array.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Measure_ReadsEveryKindOfListAlike()
+    {
+        var value = Gen.OneOf(Gen.Const(double.NaN), Gen.Int[-MaximumPeriod, MaximumPeriod].Select(static number => (double)number));
+
+        var checks = PropertyCheck.Holds(value.Array[1, MaximumLength], static values =>
+        {
+            var expected = MinMaxCache.Measure(values, 0, values.Length);
+            var actual = MinMaxCache.Measure(new ArraySegment<double>(values), 0, values.Length);
+            return Exactly.Same(actual.Min, expected.Min) && Exactly.Same(actual.Max, expected.Max);
+        });
+
+        await Assert.That(checks).IsGreaterThan(0);
+    }
+
     /// <summary>Checks no data and a period below one are refused.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

@@ -52,6 +52,22 @@ public sealed class MenuTreeTests
         await Assert.That(entries.MoveNext()).IsFalse();
     }
 
+    /// <summary>A menu that cannot tell its length is listed too.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Walk_AMenuWithoutACount_ListsItsEntries()
+    {
+        object[] menu = [new Entry("a", null), new Entry("b", [new Entry("c", null)])];
+        object[] footer = [];
+        var names = new List<string>();
+        foreach (var entry in MenuTree.Walk<Entry>(Uncounted(menu), Uncounted(footer), static entry => entry.Children))
+        {
+            names.Add(entry.Name);
+        }
+
+        await Assert.That(string.Concat(names)).IsEqualTo("abc");
+    }
+
     /// <summary>A chain of any length, below any number of siblings, is listed whole.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
@@ -82,6 +98,17 @@ public sealed class MenuTreeTests
         });
 
         await Task.CompletedTask;
+    }
+
+    /// <summary>Hides the count of a list of entries.</summary>
+    /// <param name="entries">The entries.</param>
+    /// <returns>The same entries, one at a time.</returns>
+    private static IEnumerable<object> Uncounted(IEnumerable<object> entries)
+    {
+        foreach (var entry in entries)
+        {
+            yield return entry;
+        }
     }
 
     /// <summary>One menu entry.</summary>

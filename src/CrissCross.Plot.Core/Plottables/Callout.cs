@@ -109,7 +109,7 @@ public partial class Callout : IHasLabel, IPlottable, IHasArrow
     /// <returns>The coordinates of the attachment point on the label.</returns>
     public Coordinates CalculateClosestAttachPoint(Paint paint)
     {
-        var labelSize = LabelStyle.Measure(LabelStyle.Text, paint).Size;
+        var labelSize = LabelStyle.MeasureSize(LabelStyle.Text, paint);
 
         Pixel[] attachPoints = [
             new(TextPixel.X - LabelStyle.PixelPadding.Left, TextPixel.Y + (labelSize.Height / HalfDivisor)), // west

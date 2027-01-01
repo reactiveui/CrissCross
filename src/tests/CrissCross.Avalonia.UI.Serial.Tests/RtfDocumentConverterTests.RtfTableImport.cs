@@ -26,7 +26,7 @@ public sealed partial class RtfDocumentConverterTests
         await Assert.That(cells.Count).IsEqualTo(MergedCellCount);
         await Assert.That(cells[0].GetAttribute(ColumnSpanAttribute)).IsEqualTo("2");
         await Assert.That(cells[0].TextContent).IsEqualTo("AB");
-        await Assert.That(cells[0].GetAttribute(StyleAttribute)!).Contains("width:200px");
+        await Assert.That(cells[0].GetAttribute(StyleAttribute)!).Contains(WideCell);
         await Assert.That(cells[1].TextContent).IsEqualTo("C");
     }
 
@@ -74,9 +74,40 @@ public sealed partial class RtfDocumentConverterTests
             + @"\pard\intbl\itap1 after\cell\row}";
         var document = HtmlDocumentParser.Parse(RtfDocumentConverter.ToHtml(Rtf));
         await Assert.That(document.QuerySelectorAll("table").Count).IsEqualTo(MergedCellCount);
-        await Assert.That(document.QuerySelector("td table td")!.TextContent).IsEqualTo("inside");
+        await Assert.That(document.QuerySelector(NestedCell)!.TextContent).IsEqualTo("inside");
         await Assert.That(document.QuerySelector("td")!.TextContent).IsEqualTo("beforeinsideafter");
-        await Assert.That(document.QuerySelector("td table td")!.GetAttribute(StyleAttribute)!).Contains("width:100px");
+        await Assert.That(document.QuerySelector(NestedCell)!.GetAttribute(StyleAttribute)!).Contains(NarrowCell);
+    }
+
+    /// <summary>Reads a nested table that follows a second definition of the open row, which belongs to the parent only.</summary>
+    /// <returns>The test execution task.</returns>
+    [TUnit.Core.Executors.TestExecutor<AvaloniaUiTestExecutor>]
+    [Test]
+    public async Task ToHtml_RowDefinedAgainBeforeANestedTable_KeepsTheTablesApart()
+    {
+        const string Rtf = @"{\rtf1\trowd\cellx4500\intbl\itap1 before\trowd\cellx3000"
+            + @"\itap2 inside\nestcell{\*\nesttableprops\trowd\cellx1500\nestrow}"
+            + @"\itap1 after\cell\row}";
+        var document = HtmlDocumentParser.Parse(RtfDocumentConverter.ToHtml(Rtf));
+        await Assert.That(document.QuerySelector("td")!.TextContent).IsEqualTo("beforeinsideafter");
+        await Assert.That(document.QuerySelector("td")!.GetAttribute(StyleAttribute)!).Contains(WideCell);
+        await Assert.That(document.QuerySelector(NestedCell)!.TextContent).IsEqualTo("inside");
+        await Assert.That(document.QuerySelector(NestedCell)!.GetAttribute(StyleAttribute)!).Contains(NarrowCell);
+    }
+
+    /// <summary>Keeps the left edge that a second definition gives an open row, for that row and for the rows after it.</summary>
+    /// <returns>The test execution task.</returns>
+    [TUnit.Core.Executors.TestExecutor<AvaloniaUiTestExecutor>]
+    [Test]
+    public async Task ToHtml_LeftEdgeOfAnOpenRow_CarriesOverToTheNextRow()
+    {
+        const string Rtf = @"{\rtf1\trowd\cellx4500\intbl a\trowd\trleft300\cellx1500\cell\row"
+            + @"\intbl b\trowd\cellx1500\cell\row}";
+        var document = HtmlDocumentParser.Parse(RtfDocumentConverter.ToHtml(Rtf));
+        var cells = document.QuerySelectorAll("td");
+        await Assert.That(cells.Count).IsEqualTo(MergedCellCount);
+        await Assert.That(cells[0].GetAttribute(StyleAttribute)!).Contains("width:80px");
+        await Assert.That(cells[1].GetAttribute(StyleAttribute)!).Contains("width:80px");
     }
 
     /// <summary>Converts native cell shading, border geometry, and explicit width.</summary>
@@ -136,7 +167,7 @@ public sealed partial class RtfDocumentConverterTests
         var document = HtmlDocumentParser.Parse(RtfDocumentConverter.ToHtml(Rtf));
         await Assert.That(document.QuerySelectorAll("td").Count).IsEqualTo(1);
         await Assert.That(document.QuerySelector("td")!.TextContent).IsEqualTo("A");
-        await Assert.That(document.QuerySelector("td")!.GetAttribute(StyleAttribute)!).Contains("width:200px");
+        await Assert.That(document.QuerySelector("td")!.GetAttribute(StyleAttribute)!).Contains(WideCell);
     }
 
     /// <summary>Keeps the outer edge border supplied by a horizontal continuation cell.</summary>
@@ -163,7 +194,7 @@ public sealed partial class RtfDocumentConverterTests
         var cells = (HtmlDocumentParser.Parse(RtfDocumentConverter.ToHtml(Rtf))).QuerySelectorAll("td");
         await Assert.That(cells.Count).IsEqualTo(MergedCellCount);
         await Assert.That(cells[1].TextContent).IsEqualTo("B");
-        await Assert.That(cells[1].GetAttribute(StyleAttribute)!).Contains("width:100px");
+        await Assert.That(cells[1].GetAttribute(StyleAttribute)!).Contains(NarrowCell);
     }
 
     /// <summary>Pastes a native merged RTF table when the clipboard has no HTML representation.</summary>

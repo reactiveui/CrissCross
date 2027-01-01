@@ -22,8 +22,9 @@ public sealed class FirstCommandConverter : IMultiValueConverter
     public object? Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture)
     {
         ArgumentExceptionHelper.ThrowIfNull(values);
-        foreach (var value in values)
+        for (var index = 0; index < values.Count; index++)
         {
+            var value = values[index];
             if (value is ICommand command)
             {
                 return command;

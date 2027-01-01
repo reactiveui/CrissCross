@@ -104,6 +104,102 @@ public sealed class SeriesSamplesPropertyTests
         await Assert.That(static () => SeriesSamples.CollectNew([], [1], null, [], [])).Throws<ArgumentOutOfRangeException>();
     }
 
+    /// <summary>Verifies a bound batch is collected as its converted copy would be, for numbers and for tick values.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task CollectNew_OfABoundBatch_MatchesItsConvertedCopy()
+    {
+        Gen.Select(Positions, Gen.Bool, Gen.Bool, Position, Drawn.Of).Sample(static (source, isTicks, plotted, last) =>
+        {
+            var first = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Local).Ticks;
+            var positions = Array.ConvertAll(source, position => isTicks ? first + (position * TimeSpan.TicksPerDay) : position);
+            var places = Array.ConvertAll(positions, position => isTicks ? ClockTicks.ToAxisPosition(position) : position);
+            double? newest = plotted && places.Length > 0 ? places[0] : last;
+
+            List<double> newPlaces = [-1];
+            List<double> newValues = [-1];
+            SeriesSamples.CollectNew(source, positions, isTicks, newest, newPlaces, newValues);
+            List<double> expectedPlaces = [];
+            List<double> expectedValues = [];
+            SeriesSamples.CollectNew(source, places, newest, expectedPlaces, expectedValues);
+
+            return Same(newPlaces, expectedPlaces) && Same(newValues, expectedValues);
+        });
+        List<double> left = [];
+        SeriesSamples.CollectNew([1], [double.NaN], isTicks: false, null, left, []);
+
+        await Assert.That(left.Count).IsEqualTo(0);
+    }
+
+    /// <summary>Verifies the list shows the newest kept points after any run of additions and limits, wherever it stood before.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task ShowNewest_FollowsTheKeptPoints()
+    {
+        Gen.Select(Gen.Int[0, Largest], Gen.Int[0, Largest], Drawn.Of).Array[1, PaletteSize].Sample(static steps =>
+        {
+            List<Coordinates> shown = [];
+            List<double> x = [];
+            List<double> y = [];
+            foreach (var (added, limit) in steps)
+            {
+                for (var i = 0; i < added; i++)
+                {
+                    x.Add(x.Count);
+                    y.Add(-x.Count);
+                }
+
+                var count = Math.Min(x.Count, limit);
+                SeriesSamples.ShowNewest(shown, x, y, count, added, isTicks: false);
+                if (!IsTail(shown, x, y, count))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        });
+        List<Coordinates> dates = [];
+        SeriesSamples.ShowNewest(dates, [double.NaN], [1], 1, 1, isTicks: true);
+
+        await Assert.That(double.IsNaN(dates[0].X)).IsTrue();
+    }
+
+    /// <summary>Verifies there is one bar for each point, at its place, and that bars are used again.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task PlaceBars_GivesEachPointOneBar()
+    {
+        Positions.Array[1, PaletteSize].Sample(static batches =>
+        {
+            List<Bar> bars = [];
+            foreach (var batch in batches)
+            {
+                var points = new List<Coordinates>(batch.Length);
+                foreach (var position in batch)
+                {
+                    points.Add(new(position, -position));
+                }
+
+                HashSet<Bar> earlier = [.. bars];
+                SeriesSamples.PlaceBars(bars, points);
+                var reused = bars.FindAll(earlier.Contains).Count;
+                if (bars.Count != points.Count
+                    || reused != Math.Min(earlier.Count, points.Count)
+                    || !points.TrueForAll(point => bars.Exists(bar => point == new Coordinates(bar.Position, bar.Value))))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        });
+        List<Bar> none = [new()];
+        SeriesSamples.PlaceBars(none, []);
+
+        await Assert.That(none.Count).IsEqualTo(0);
+    }
+
     /// <summary>Verifies sorting orders the positions, keeps each value with its position and keeps ties in order.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
@@ -242,4 +338,23 @@ public sealed class SeriesSamplesPropertyTests
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool Same(List<double> actual, List<double> expected) =>
         CollectionsMarshal.AsSpan(actual).SequenceEqual(CollectionsMarshal.AsSpan(expected));
+
+    /// <summary>Tells whether a list holds the newest points of a series.</summary>
+    /// <param name="shown">The list.</param>
+    /// <param name="x">The X values, oldest first.</param>
+    /// <param name="y">The Y values, oldest first.</param>
+    /// <param name="count">The number of points it must hold.</param>
+    /// <returns>Whether it holds those points in order.</returns>
+    private static bool IsTail(List<Coordinates> shown, List<double> x, List<double> y, int count)
+    {
+        for (var i = 0; i < shown.Count; i++)
+        {
+            if (shown[i] != new Coordinates(x[x.Count - count + i], y[y.Count - count + i]))
+            {
+                return false;
+            }
+        }
+
+        return shown.Count == count;
+    }
 }

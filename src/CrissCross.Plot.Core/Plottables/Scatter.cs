@@ -9,7 +9,7 @@ namespace CrissCross.Plot.Plottables;
 /// <summary>Plots a collection of points with optional lines, markers, and area fills.</summary>
 /// <param name="data">The source of the scatter plot data.</param>
 [System.Diagnostics.DebuggerDisplay("Scatter: {LegendText}")]
-public class Scatter(IScatterSource data) : IPlottable, IHasLine, IHasMarker, IHasLegendText, IDataSource, IGetNearest
+public class Scatter(IScatterSource data) : IPlottable, IHasLine, IHasMarker, IHasLegendText, IDataSource, IGetNearest, IPointColumns, ISingleLegendItem
 {
     /// <summary>The default marker size in pixels.</summary>
     private const float DefaultMarkerSize = 5;
@@ -207,10 +207,9 @@ public class Scatter(IScatterSource data) : IPlottable, IHasLine, IHasMarker, IH
     /// <param name="renderInfo">The render details used to map coordinates.</param>
     /// <param name="maxDistance">The maximum distance at which a point is considered.</param>
     /// <returns>The nearest data point, or the default point when none is within range.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public DataPoint GetNearest(Coordinates mouseLocation, RenderDetails renderInfo, float maxDistance = 15) =>
-        Data is IDataSource ds && ds.IsSorted()
-            ? DataSourceUtilities.GetNearest(this, mouseLocation, renderInfo, maxDistance, Axes.XAxis, Axes.YAxis)
-            : DataSourceUtilities.GetNearest(GetIDataSource(), mouseLocation, renderInfo, maxDistance, Axes.XAxis, Axes.YAxis);
+        DataSourceUtilities.GetNearest(GetIDataSource(), mouseLocation, renderInfo, maxDistance, Axes.XAxis, Axes.YAxis);
 
     /// <summary>Gets the data point with the nearest X coordinate to the specified location.</summary>
     /// <param name="mouseLocation">The location to search for, in plot coordinates.</param>
@@ -234,37 +233,104 @@ public class Scatter(IScatterSource data) : IPlottable, IHasLine, IHasMarker, IH
     public virtual void Render(RenderPack rp)
     {
         var coordinates = Data.GetScatterPoints();
-        var markerPixels = coordinates.SelectView(coordinate =>
-            Axes.GetPixel(new((coordinate.X * ScaleX) + OffsetX, (coordinate.Y * ScaleY) + OffsetY)));
-
-        if (markerPixels.Count == 0)
+        if (coordinates.Count == 0)
         {
             return;
         }
 
-        var linePixels = ConnectStyle switch
+        using var markers = RentedPixels.Rent(coordinates.Count);
+        var markerPixels = markers.Pixels;
+        for (var index = 0; index < markerPixels.Length; index++)
         {
-            ConnectStyle.Straight => markerPixels,
-            ConnectStyle.StepHorizontal => GetStepDisplayPixels(markerPixels, true),
-            ConnectStyle.StepVertical => GetStepDisplayPixels(markerPixels, false),
-            _ => throw new ArgumentOutOfRangeException(nameof(ConnectStyle), ConnectStyle, "Unsupported connection style."),
-        };
+            var coordinate = coordinates[index];
+            markerPixels[index] = Axes.GetPixel(new((coordinate.X * ScaleX) + OffsetX, (coordinate.Y * ScaleY) + OffsetY));
+        }
 
-        using var path = PathStrategy.GetPath(linePixels);
+        if (ConnectStyle == ConnectStyle.Straight)
+        {
+            RenderLine(rp, markerPixels);
+        }
+        else if (ConnectStyle is ConnectStyle.StepHorizontal or ConnectStyle.StepVertical)
+        {
+            using var steps = RentedPixels.Rent((markerPixels.Length * PointsPerStep) - 1);
+            PixelDrawing.WriteSteps(markerPixels, ConnectStyle == ConnectStyle.StepHorizontal, steps.Pixels);
+            RenderLine(rp, steps.Pixels);
+        }
+        else
+        {
+            throw new ArgumentOutOfRangeException(nameof(ConnectStyle), ConnectStyle, "Unsupported connection style.");
+        }
 
+        PixelDrawing.DrawMarkers(rp.Canvas, rp.Paint, markerPixels, MarkerStyle);
+    }
+
+    /// <summary>Makes the path through some pixels.</summary>
+    /// <param name="strategy">The way the pixels are connected.</param>
+    /// <param name="pixels">The pixels.</param>
+    /// <returns>The path.</returns>
+    internal static SKPath CreateLinePath(IPathStrategy strategy, ReadOnlySpan<Pixel> pixels) =>
+        strategy.GetType() == typeof(PathStrategies.Straight)
+            ? PathStrategies.Straight.CreatePath(pixels)
+            : strategy.GetPath(pixels.ToArray());
+
+    /// <summary>Closes each unbroken part of a line along the base of the fill.</summary>
+    /// <param name="strategy">The way the pixels are connected.</param>
+    /// <param name="linePixels">The line positions in pixels.</param>
+    /// <param name="baseline">The vertical position of the base.</param>
+    /// <returns>The area to fill.</returns>
+    internal static SKPath CreateFillPath(IPathStrategy strategy, ReadOnlySpan<Pixel> linePixels, float baseline)
+    {
+        using SKPathBuilder builder = new();
+        var start = 0;
+        for (var index = 0; index <= linePixels.Length; index++)
+        {
+            var pixel = index < linePixels.Length ? linePixels[index] : Pixel.NaN;
+            if (!float.IsNaN(pixel.X) && !float.IsNaN(pixel.Y))
+            {
+                continue;
+            }
+
+            var part = linePixels[start..index];
+            if (part.Length > 1)
+            {
+                using var line = CreateLinePath(strategy, part);
+                using SKPathBuilder area = new(line);
+                area.LineTo(part[^1].X, baseline);
+                area.LineTo(part[0].X, baseline);
+                area.Close();
+                using var closed = area.Detach();
+                builder.AddPath(closed);
+            }
+
+            start = index + 1;
+        }
+
+        return builder.Detach();
+    }
+
+    /// <summary>Draws the line, over its fill.</summary>
+    /// <param name="rp">The render context.</param>
+    /// <param name="linePixels">The line positions in pixels.</param>
+    private void RenderLine(RenderPack rp, ReadOnlySpan<Pixel> linePixels)
+    {
         if (FillY)
         {
             RenderFill(rp, linePixels);
         }
 
+        if (!LineStyle.CanBeRendered)
+        {
+            return;
+        }
+
+        using var path = CreateLinePath(PathStrategy, linePixels);
         Drawing.DrawLines(rp.Canvas, rp.Paint, path, LineStyle);
-        Drawing.DrawMarkers(rp.Canvas, rp.Paint, markerPixels, MarkerStyle);
     }
 
     /// <summary>Fills between the line and <see cref="FillYValue"/>, on the sides that are turned on.</summary>
     /// <param name="rp">The render context.</param>
     /// <param name="linePixels">The line positions in pixels.</param>
-    private void RenderFill(RenderPack rp, IReadOnlyList<Pixel> linePixels)
+    private void RenderFill(RenderPack rp, ReadOnlySpan<Pixel> linePixels)
     {
         FillStyle fillStyle = new() { IsVisible = true };
         var gradientRect = rp.DataRect;
@@ -283,7 +349,7 @@ public class Scatter(IScatterSource data) : IPlottable, IHasLine, IHasMarker, IH
         }
 
         var baseline = Axes.GetPixelY(FillYValue + OffsetY);
-        using var fillPath = CreateFillPath(linePixels, baseline);
+        using var fillPath = CreateFillPath(PathStrategy, linePixels, baseline);
         RenderSide(FillYAbove, aboveColor, Axes.YAxis.IsInverted());
         RenderSide(FillYBelow, belowColor, !Axes.YAxis.IsInverted());
 
@@ -302,40 +368,6 @@ public class Scatter(IScatterSource data) : IPlottable, IHasLine, IHasMarker, IH
             Drawing.FillPath(rp.Canvas, rp.Paint, fillPath, fillStyle, gradientRect);
             rp.CanvasState.Restore();
         }
-    }
-
-    /// <summary>Closes each unbroken part of the line along the base of the fill.</summary>
-    /// <param name="linePixels">The line positions in pixels.</param>
-    /// <param name="baseline">The vertical position of the base.</param>
-    /// <returns>The area to fill.</returns>
-    private SKPath CreateFillPath(IReadOnlyList<Pixel> linePixels, float baseline)
-    {
-        using SKPathBuilder builder = new();
-        List<Pixel> part = [];
-        for (var index = 0; index <= linePixels.Count; index++)
-        {
-            var pixel = index < linePixels.Count ? linePixels[index] : Pixel.NaN;
-            if (!float.IsNaN(pixel.X) && !float.IsNaN(pixel.Y))
-            {
-                part.Add(pixel);
-                continue;
-            }
-
-            if (part.Count > 1)
-            {
-                using var line = PathStrategy.GetPath(part);
-                using SKPathBuilder area = new(line);
-                area.LineTo(part[^1].X, baseline);
-                area.LineTo(part[0].X, baseline);
-                area.Close();
-                using var closed = area.Detach();
-                builder.AddPath(closed);
-            }
-
-            part.Clear();
-        }
-
-        return builder.Detach();
     }
 
     bool IDataSource.IsSorted() => _dataSource?.IsSorted() ?? false;
@@ -380,6 +412,20 @@ public class Scatter(IScatterSource data) : IPlottable, IHasLine, IHasMarker, IH
         }
 
         return closestIndex;
+    }
+
+    bool IPointColumns.TryGetColumns(out ReadOnlySpan<double> xs, out ReadOnlySpan<double> ys, out PointScale scale)
+    {
+        if (_dataSource is IPointColumns held && held.TryGetColumns(out xs, out ys, out _))
+        {
+            scale = new(ScaleX, OffsetX, ScaleY, OffsetY);
+            return true;
+        }
+
+        xs = default;
+        ys = default;
+        scale = default;
+        return false;
     }
 
     Coordinates IDataSource.GetCoordinate(int index) => _dataSource?.GetCoordinate(index) ?? Data.GetScatterPoints()[index];

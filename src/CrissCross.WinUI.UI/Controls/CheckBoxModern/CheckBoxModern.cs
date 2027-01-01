@@ -129,6 +129,18 @@ public partial class CheckBoxModern : Control, IDisposable
         set => SetValue(CommandParameterProperty, value);
     }
 
+    /// <summary>Gets the visual state of a docked side, without building the name on each pointer move in or out.</summary>
+    /// <param name="side">The side the text is docked to.</param>
+    /// <returns>The state name.</returns>
+    internal static string GetSideState(Dock side) => side switch
+    {
+        Dock.Left => "LeftSide",
+        Dock.Top => "TopSide",
+        Dock.Right => "RightSide",
+        Dock.Bottom => "BottomSide",
+        _ => $"{side}Side",
+    };
+
     /// <summary>Gets the state of the check indicator.</summary>
     /// <param name="isChecked">Whether the box is checked.</param>
     /// <param name="isEnabled">Whether the control and its command accept input.</param>
@@ -353,7 +365,7 @@ public partial class CheckBoxModern : Control, IDisposable
     {
         _ = VisualStateManager.GoToState(this, GetState(Checked, AcceptsInput(), _state.IsPointerOver), false);
         _ = VisualStateManager.GoToState(this, RadioButtonStyle ? "Round" : "Square", false);
-        _ = VisualStateManager.GoToState(this, $"{DockSide}Side", false);
+        _ = VisualStateManager.GoToState(this, GetSideState(DockSide), false);
     }
 
     /// <summary>Checks whether the control and its command accept input.</summary>

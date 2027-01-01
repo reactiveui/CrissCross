@@ -51,6 +51,17 @@ public sealed partial class NumberBoxTests
         await Assert.That(seen).IsEqualTo($"{Pasted} {Pasted} {Pasted}");
     }
 
+    /// <summary>Only a paste that nothing cancelled puts its text in the box.</summary>
+    /// <param name="isHandled">Whether the paste was cancelled, or null without event data.</param>
+    /// <param name="expected">Whether the text goes in.</param>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    [Arguments(null, false)]
+    public async Task PasteInserts_OnlyWhenNotCancelled(bool? isHandled, bool expected) =>
+        await Assert.That(NumberBox.PasteInserts(isHandled)).IsEqualTo(expected);
+
     /// <summary>A box that counts its text changes.</summary>
     private sealed partial class PasteBox : NumberBox
     {

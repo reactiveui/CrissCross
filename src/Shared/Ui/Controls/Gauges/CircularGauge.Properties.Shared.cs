@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
+
 #if CRISSCROSS_WINUI && REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WinUI.UI.Controls;
 #elif CRISSCROSS_WINUI
@@ -70,7 +72,7 @@ public sealed partial class CircularGauge
     public bool DetectValueOrError
     {
         get => (bool)GetValue(DetectValueOrErrorProperty);
-        set => SetValue(DetectValueOrErrorProperty, value);
+        set => SetValue(DetectValueOrErrorProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the label shown on the dial. The default is CrissCross.</summary>
@@ -135,7 +137,7 @@ public sealed partial class CircularGauge
     public bool Error
     {
         get => (bool)GetValue(ErrorProperty);
-        set => SetValue(ErrorProperty, value);
+        set => SetValue(ErrorProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the offset passed to the dial image's positioning transform.</summary>
@@ -326,7 +328,7 @@ public sealed partial class CircularGauge
     public bool ResetPointerOnStartUp
     {
         get => (bool)GetValue(ResetPointerOnStartUpProperty);
-        set => SetValue(ResetPointerOnStartUpProperty, value);
+        set => SetValue(ResetPointerOnStartUpProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the scale label font size in device-independent units.</summary>

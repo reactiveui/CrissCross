@@ -49,9 +49,25 @@ public sealed class HtmlTextProjectionPropertyTests
             ranges.Add(new(start, start + length));
         }
 
-        var moved = HtmlDrawnTextMap.TryShift(before, previous.Text, ranges, after, HtmlTextProjection.Create(after).Text);
+        var isMoved = HtmlDrawnTextMap.TryShift(before, previous.Text, ranges, after, HtmlTextProjection.Create(after).Text);
 
-        await Assert.That(moved).IsNotNull();
-        await Assert.That(moved!.Count).IsEqualTo(ranges.Count + 1);
+        await Assert.That(isMoved).IsTrue();
+        await Assert.That(ranges.Count).IsEqualTo(previous.Length + 1);
+    }
+
+    /// <summary>Checks an earlier projection still gives its own positions after a later one has taken them over.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [TUnit.Core.Executors.TestExecutor<AvaloniaUiTestExecutor>]
+    [Test]
+    public async Task EarlierProjection_KeepsItsPositions()
+    {
+        const string before = "<p>one two</p>";
+        const string after = "<p>oxne two</p>";
+        var previous = HtmlTextProjection.Create(before);
+        var end = previous.GetSourceInsertionOffset(previous.Length);
+        var next = HtmlTextProjection.Create(after, ControlResourceLimits.Default, previous);
+
+        await Assert.That(next.GetSourceInsertionOffset(next.Length)).IsEqualTo(end + 1);
+        await Assert.That(previous.GetSourceInsertionOffset(previous.Length)).IsEqualTo(end);
     }
 }

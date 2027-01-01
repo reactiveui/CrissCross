@@ -42,6 +42,21 @@ public sealed class WindowsTextUnitsTests
         await Assert.That(boundaries[^1]).IsEqualTo(editor.Document.Length);
     }
 
+    /// <summary>Only characters and words are found from the text alone.</summary>
+    /// <param name="unit">The unit.</param>
+    /// <param name="expected">Whether the text alone gives its boundaries.</param>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    [Arguments(WindowsTextUnit.Character, true)]
+    [Arguments(WindowsTextUnit.Format, false)]
+    [Arguments(WindowsTextUnit.Word, true)]
+    [Arguments(WindowsTextUnit.Line, false)]
+    [Arguments(WindowsTextUnit.Paragraph, false)]
+    [Arguments(WindowsTextUnit.Page, false)]
+    [Arguments(WindowsTextUnit.Document, false)]
+    public async Task CharactersAndWords_AreFoundInTheText(WindowsTextUnit unit, bool expected) =>
+        await Assert.That(WindowsTextUnits.IsFoundInText(unit)).IsEqualTo(expected);
+
     /// <summary>Positions count the drawn characters of a marked up document, not those of its markup.</summary>
     /// <returns>The assertion task.</returns>
     [Test]
@@ -91,6 +106,16 @@ public sealed class WindowsTextUnitsTests
         var boundaries = new List<int> { 0, FirstUnitEnd, DocumentEnd };
         await Assert.That(WindowsTextUnits.GetUnitIndex(boundaries, FirstUnitEnd)).IsEqualTo(1);
         await Assert.That(WindowsTextUnits.GetUnitIndex(boundaries, DocumentEnd)).IsEqualTo(1);
+    }
+
+    /// <summary>Letters, spaces and punctuation outside ASCII end and join words as those inside it do.</summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task Word_OutsideAscii_ExposesReadingUnits()
+    {
+        var editor = new RichTextBox { Text = "caf\u00E9\u2003na\u00EFve\u2019 a_b" }; // e acute, em space, i diaeresis, right quotation mark
+
+        await Assert.That(string.Join(',', WindowsTextUnits.GetBoundaries(editor, WindowsTextUnit.Word))).IsEqualTo("0,5,10,12,15");
     }
 
     /// <summary>Attaches whitespace to preceding words while retaining punctuation boundaries.</summary>

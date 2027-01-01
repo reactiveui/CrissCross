@@ -227,5 +227,5 @@ internal static class ModernWindows
     /// <param name="show">True to show, false to hide, <see langword="null"/> to do nothing.</param>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private static void Apply(IModernWindowHost window, bool? show) =>
-        AppBarInput.Apply(show, () => ShowAskedForAppBar(window), () => HideAppBar(window));
+        AppBarInput.Apply(show, window, ShowAskedForAppBar, HideAppBar);
 }

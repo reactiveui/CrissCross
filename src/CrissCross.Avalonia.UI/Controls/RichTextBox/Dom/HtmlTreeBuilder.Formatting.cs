@@ -36,8 +36,10 @@ internal sealed partial class HtmlTreeBuilder
             return false;
         }
 
-        foreach (var attribute in first.Attributes)
+        var attributes = first.Attributes;
+        for (var index = 0; index < attributes.Count; index++)
         {
+            var attribute = attributes[index];
             if (second.GetAttribute(attribute.Name) != attribute.Value)
             {
                 return false;
@@ -211,7 +213,7 @@ internal sealed partial class HtmlTreeBuilder
                 continue;
             }
 
-            var copy = _document.CreateElement(node.NameValue!, HtmlNamespaceKind.Html, node.CopyAttributes());
+            var copy = _nodes.Document.CreateElement(node.NameValue!, HtmlNamespaceKind.Html, node.CopyAttributes());
             _formatting[entry] = copy;
             _open[index] = copy;
             if (last == furthest)
@@ -226,7 +228,7 @@ internal sealed partial class HtmlTreeBuilder
         var place = GetPlace(ancestor);
         place.Parent.Link(last, place.Reference);
 
-        var replacement = _document.CreateElement(formatting.NameValue!, HtmlNamespaceKind.Html, formatting.CopyAttributes());
+        var replacement = _nodes.Document.CreateElement(formatting.NameValue!, HtmlNamespaceKind.Html, formatting.CopyAttributes());
         while (furthest.FirstChild is { } child)
         {
             replacement.Link(child, null);

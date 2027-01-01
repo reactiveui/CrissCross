@@ -39,6 +39,7 @@ dotnet run -c Release --project benchmarks/<benchmark project> -f net11.0 -- --f
 
 - Restore with `-p:Configuration=Release`: only Release leaves the iOS example out.
 - Test one project at a time, never the solution, never with `--no-build`. Runner flags go after `--`.
+- Every test project uses the `StalledTests.Mtp.Extensions` package. It reports each test that runs for over 60 seconds, with its source line and the other running tests. `--stalled-test-after <seconds>` changes the time, and 0 turns it off.
 - Windows targets build on every OS. Tests that load WPF, WinForms or WinUI run only on Windows. Apple targets need Windows or macOS.
 
 ## Hard rules
@@ -46,7 +47,7 @@ dotnet run -c Release --project benchmarks/<benchmark project> -f net11.0 -- --f
 - **Analyzers are the gate.** Only StyleSharp, PerformanceSharp, SecuritySharp and the .NET analyzers. No `NoWarn`, `#pragma warning disable`, `[SuppressMessage]`, `GlobalSuppressions` or weaker `.editorconfig` severity. Fix the code, and remove a suppression when you touch the code it covers.
 - **No production friend assemblies.** `InternalsVisibleTo` names test and benchmark assemblies only. Share code with `Compile Include` or a public contract in `CrissCross`.
 - **Guards and locks.** Use `ArgumentExceptionHelper`, `ArgumentOutOfRangeExceptionHelper` and `ObjectDisposedExceptionHelper`, and lock on a `private readonly Lock _gate = new();` field. Global aliases bind them per target; no `#if` at call sites.
-- **Target-specific code.** .NET Framework-only code lives in its own class and file, wrapped whole in `#if NETFRAMEWORK`. The modern path is a class with the same members under the opposite condition. Callers hold no `#if`.
+- **Target-specific code.** `#if`/`#else` between targets goes in a small static class in a `Compat` folder: `src/Shared/Compat` when several packages need it, otherwise the package's own. Each method does one basic step on every target, such as `ListSpans.TryGetSpan` or `NumberLanes.Measure`. The operations built on it live in another class, and neither they nor their callers hold an `#if`. When .NET Framework needs more than a few lines of its own, they go in a separate class in `<Class>.NetFramework.cs`, wrapped whole in `#if NETFRAMEWORK` and marked `[ExcludeFromCodeCoverage]`, with a class of the same members under the opposite condition.
 - **.NET Framework is built, never tested.** `net47` to `net481` must compile. No test targets them and their code never counts in coverage. Tests and coverage are `net10.0` and `net11.0` only.
 - **XAML namespaces are a public contract.** Never change the `https://github.com/reactivemarbles/CrissCross*` addresses.
 - **Cross-platform.** No platform-only packages or unguarded `[SupportedOSPlatform]` APIs outside the platform packages.
@@ -73,7 +74,9 @@ dotnet run -c Release --project benchmarks/<benchmark project> -f net11.0 -- --f
 - Skip work first: argument and disposal checks, then early exits, then the work. Never allocate before an early exit.
 - No LINQ, `yield return` or closures on hot paths. Lambdas are `static` where they can be.
 - One dictionary lookup per operation, `StringComparer.Ordinal` for string keys, no frozen collections.
+- Read runs of data as `ReadOnlySpan<T>` where the target can give one without a copy, and use vectors for long scans. Never vectorise a floating-point sum: its last digits would depend on the machine.
 - Every allocation-sensitive path has a `[MemoryDiagnoser]` benchmark. Look at allocations first, then time.
+- `src/benchmarks/allocations-explained.json` explains each allocation that must stay, by `type`, `frame` and `reason`. Remove an allocation if you can; add an entry only for what a trace shows. Update the file when you change what is allocated.
 - Never claim a speed-up from reading code. Only clean BenchmarkDotNet runs count as evidence.
 
 ## Tests

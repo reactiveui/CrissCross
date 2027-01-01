@@ -7,11 +7,13 @@ using Microsoft.UI.Xaml.Media;
 
 #if REACTIVE_SHIM
 using CrissCross.Reactive.WinUI.UI.Controls;
+using CrissCrossSymbolIcon = CrissCross.Reactive.WinUI.UI.Controls.SymbolIcon;
 using RatingControl = CrissCross.Reactive.WinUI.UI.Controls.RatingControl;
 
 namespace CrissCross.Reactive.WinUI.UI.Tests;
 #else
 using CrissCross.WinUI.UI.Controls;
+using CrissCrossSymbolIcon = CrissCross.WinUI.UI.Controls.SymbolIcon;
 using RatingControl = CrissCross.WinUI.UI.Controls.RatingControl;
 
 namespace CrissCross.WinUI.UI.Tests;
@@ -45,6 +47,27 @@ public sealed partial class RatingControlTests
         });
 
         await Assert.That(seen).IsEqualTo("5 8 3");
+    }
+
+    /// <summary>A rating between two whole stars shows a half star, and a whole rating shows none.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Value_BetweenStars_ShowsAHalfStar()
+    {
+        const double Between = 2.5D;
+        var control = new RatingControl();
+        var seen = string.Empty;
+
+        await TestWindow.Show(control, () =>
+        {
+            var star = TestWindow.Find<CrissCrossSymbolIcon>(control, "PART_Star3")!;
+            control.Value = Between;
+            var between = star.Symbol;
+            control.Value = Fewer;
+            seen = $"{between} {star.Symbol}";
+        });
+
+        await Assert.That(seen).IsEqualTo("StarHalf28 Star28");
     }
 
     /// <summary>Disabling the control takes the disabled state of the template, and enabling it the normal one.</summary>

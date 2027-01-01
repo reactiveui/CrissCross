@@ -74,7 +74,7 @@ public sealed partial class HsvColorSlider : System.Windows.Controls.Slider, IPr
         var fallbackColorStart = GetColorForSelectedArgb(ColorPreviewSliders.MinimumColorChannelValue);
         var fallbackColorEnd = GetColorForSelectedArgb(ColorPreviewSliders.MaximumColorChannelValue);
         ColorPreviewSliders.SetCaps(this, fallbackColorStart, fallbackColorEnd);
-        ColorPreviewSliders.SetGradient(BackgroundGradient, [new GradientStop(fallbackColorStart, 0.0), new GradientStop(fallbackColorEnd, 1)]);
+        ColorPreviewSliders.UpdateStops(BackgroundGradient, [new(fallbackColorStart, 0.0), new(fallbackColorEnd, 1)]);
     }
 
     /// <summary>Builds a preview color by replacing one HSV component.</summary>

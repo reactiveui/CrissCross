@@ -8,16 +8,17 @@ namespace CrissCross.Reactive.Avalonia.UI.Controls;
 namespace CrissCross.Avalonia.UI.Controls;
 #endif
 
-/// <summary>One declaration of a style attribute or stylesheet rule.</summary>
+/// <summary>One declaration of a stylesheet rule, which is kept after its text has been read.</summary>
 /// <param name="Name">The property name.</param>
 /// <param name="Value">The value.</param>
 internal readonly record struct CssDeclaration(string Name, string Value)
 {
-    /// <summary>Reads the next declaration of a style attribute, and makes only its two strings.</summary>
+    /// <summary>Reads the next declaration of a style attribute, as two parts of its text.</summary>
     /// <param name="rest">The text that has not been read, which moves past the declaration. An empty span has none.</param>
-    /// <param name="declaration">The declaration.</param>
+    /// <param name="name">The property name.</param>
+    /// <param name="value">The value.</param>
     /// <returns><see langword="true"/> when there is one. Parts without a colon are skipped.</returns>
-    internal static bool TryRead(ref ReadOnlySpan<char> rest, out CssDeclaration declaration)
+    internal static bool TryRead(scoped ref ReadOnlySpan<char> rest, out ReadOnlySpan<char> name, out ReadOnlySpan<char> value)
     {
         while (!rest.IsEmpty)
         {
@@ -30,11 +31,13 @@ internal readonly record struct CssDeclaration(string Name, string Value)
                 continue;
             }
 
-            declaration = new(part[..colon].Trim().ToString(), part[(colon + 1)..].Trim().ToString());
+            name = part[..colon].Trim();
+            value = part[(colon + 1)..].Trim();
             return true;
         }
 
-        declaration = default;
+        name = default;
+        value = default;
         return false;
     }
 }

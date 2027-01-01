@@ -39,12 +39,6 @@ internal static partial class DocxDocumentConverter
         /// <summary>The assigned numeric note identifiers.</summary>
         private readonly HashSet<string> _noteIdentifiers = [with(StringComparer.Ordinal)];
 
-        /// <summary>The comment definitions updated by the editor.</summary>
-        private XElement? _comments;
-
-        /// <summary>The comments package path.</summary>
-        private string? _commentsPath;
-
         /// <summary>Writes one supported dynamic page field.</summary>
         /// <param name="element">The HTML inline.</param>
         /// <param name="target">The Word parent.</param>
@@ -133,12 +127,12 @@ internal static partial class DocxDocumentConverter
                 WriteNotes(kind);
             }
 
-            if (_comments is null || _commentsPath is null)
+            if (_state.Comments is null || _state.CommentsPath is null)
             {
                 return;
             }
 
-            _parts[_commentsPath] = XmlBytes(_comments);
+            _parts[_state.CommentsPath] = XmlBytes(_state.Comments, _parts);
         }
 
         /// <summary>Rebuilds one note story from its editable definitions.</summary>
@@ -178,7 +172,7 @@ internal static partial class DocxDocumentConverter
             }
 
             writer.SaveRelationships();
-            _parts[path] = XmlBytes(root);
+            _parts[path] = XmlBytes(root, _parts);
         }
 
         /// <summary>Ensures an annotation story exists and has a relationship.</summary>
@@ -218,15 +212,15 @@ internal static partial class DocxDocumentConverter
             {
                 numeric = int.TryParse(identifier, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) && value >= 0
                     ? identifier
-                    : NextNumericId(_comments!, AnnotationComment, AnnotationIdentifier);
+                    : NextNumericId(_state.Comments!, AnnotationComment, AnnotationIdentifier);
             }
 
             var assignedNumeric = numeric!;
-            var comment = FindReaderElement(_comments, Word + AnnotationComment, AnnotationIdentifier, assignedNumeric);
+            var comment = FindReaderElement(_state.Comments, Word + AnnotationComment, AnnotationIdentifier, assignedNumeric);
             if (comment is null)
             {
                 comment = new(Word + AnnotationComment, new XAttribute(Word + AnnotationIdentifier, assignedNumeric));
-                _comments!.Add(comment);
+                _state.Comments!.Add(comment);
             }
 
             comment.SetAttributeValue(Word + "author", element.GetAttribute("data-author") ?? string.Empty);
@@ -252,15 +246,17 @@ internal static partial class DocxDocumentConverter
         /// <summary>Loads or creates the original comments story.</summary>
         private void EnsureComments()
         {
-            if (_comments is not null)
+            if (_state.Comments is not null)
             {
                 return;
             }
 
-            _commentsPath = EnsureAnnotationRelationship("comments", "comments.xml");
-            _comments = _parts.TryGetValue(_commentsPath, out var bytes)
-                ? ReadXml(bytes, _parts).Root!
+            var nextCommentsPath = EnsureAnnotationRelationship("comments", "comments.xml");
+            _state = _state with { CommentsPath = nextCommentsPath };
+            var nextComments = _parts.TryGetValue(_state.CommentsPath, out var bytes)
+                ? ReadXml(bytes, _parts)
                 : new XElement(Word + "comments");
+            _state = _state with { Comments = nextComments };
         }
 
         /// <summary>Checks whether an imported reference was regenerated from an editable comment range.</summary>

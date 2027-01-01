@@ -169,6 +169,12 @@ public class AvaPlotMenu : IPlotMenu
             TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
 
+    /// <summary>Gets what the save dialog offers.</summary>
+    /// <param name="suggestedName">The file name the dialog starts with.</param>
+    /// <returns>The options.</returns>
+    internal static FilePickerSaveOptions CreateSaveOptions(string suggestedName) =>
+        new() { SuggestedFileName = suggestedName, FileTypeChoices = FilePickerFileTypes };
+
     /// <summary>Writes the plot image at the size it was last drawn. A path that cannot be written is logged and ignored.</summary>
     /// <param name="plot">The plot to save.</param>
     /// <param name="path">The chosen file, or <see langword="null"/> when none was chosen.</param>
@@ -190,13 +196,7 @@ public class AvaPlotMenu : IPlotMenu
     /// <returns>A task that completes after the clipboard operation finishes.</returns>
     private async Task WriteToClipboardAsync(PlotModel plot)
     {
-        var topLevel = TopLevel.GetTopLevel(_control);
-        if (topLevel?.Clipboard is not { } clipboard)
-        {
-            return;
-        }
-
-        if (!DrawnPlotSize.TryGet(plot, out var width, out var height))
+        if (!DrawnPlotSize.TryGet(plot, out var width, out var height) || TopLevel.GetTopLevel(_control)?.Clipboard is not { } clipboard)
         {
             return;
         }
@@ -246,8 +246,7 @@ public class AvaPlotMenu : IPlotMenu
     [ExcludeFromCodeCoverage]
     private async Task<string?> PickSavePathAsync(TopLevel topLevel)
     {
-        FilePickerSaveOptions options = new() { SuggestedFileName = DefaultSaveImageFilename, FileTypeChoices = FilePickerFileTypes };
-        var destinationFile = await topLevel.StorageProvider.SaveFilePickerAsync(options);
+        var destinationFile = await topLevel.StorageProvider.SaveFilePickerAsync(CreateSaveOptions(DefaultSaveImageFilename));
         return destinationFile?.TryGetLocalPath();
     }
 }

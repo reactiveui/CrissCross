@@ -109,6 +109,20 @@ public sealed class DateTimePickerTests
         await Assert.That(time.SelectedTime).IsNull();
     }
 
+    /// <summary>Checks clearing the time of a day that is already at midnight reads back as midnight, like any other cleared time.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task SelectedTimeOfDay_ClearedOnADayAtMidnight_ReadsMidnight()
+    {
+        var picker = new DateTimePicker { TimeProvider = new FixedClock() };
+
+        picker.SelectedDay = DateOnly.FromDateTime(Moment.DateTime);
+        picker.SelectedTimeOfDay = null;
+
+        await Assert.That(picker.SelectedDate).IsEqualTo(FixedClock.At(Moment.Date));
+        await Assert.That(picker.SelectedTimeOfDay).IsEqualTo(TimeOnly.MinValue);
+    }
+
     /// <summary>Checks a time of day that is set moves the selection and keeps its day, and goes on today when no day is selected.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

@@ -1,0 +1,14 @@
+<linker>
+  <assembly fullname="ReactiveUI.Primitives.Avalonia">
+    <type fullname="ReactiveUI.Primitives.Concurrency.SequencerLookup">
+      <!-- This method gives the table a callback that creates each sequencer.
+           The table never needs the parameterless constructor of TSequencer. -->
+      <method name="For">
+        <attribute fullname="System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute" assembly="System.Private.CoreLib">
+          <argument>Trimming</argument>
+          <argument>IL2091</argument>
+        </attribute>
+      </method>
+    </type>
+  </assembly>
+</linker>

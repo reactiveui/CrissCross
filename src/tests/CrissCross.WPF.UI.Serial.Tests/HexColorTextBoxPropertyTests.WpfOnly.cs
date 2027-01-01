@@ -39,7 +39,7 @@ public sealed class HexColorTextBoxPropertyTests
     /// <summary>Verifies the handler of the alpha setting writes the text of any color again.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
-    public async Task ShowAlphaChange_WritesTheSelectedColorAgain()
+    public async Task ColorToHexConverter_OnShowAlphaChange_WritesTheSelectedColorAgain()
     {
         await Assert.That(Holds()).IsTrue();
 

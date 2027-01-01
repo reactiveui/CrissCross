@@ -98,7 +98,7 @@ public partial class RatingControl : ContentControl
     public bool HalfStarEnabled
     {
         get => (bool)GetValue(HalfStarEnabledProperty);
-        set => SetValue(HalfStarEnabledProperty, value);
+        set => SetValue(HalfStarEnabledProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets the number of stars to show.</summary>
@@ -158,10 +158,12 @@ public partial class RatingControl : ContentControl
     internal static void Leave(RatingControl control) => control.UpdateStarsFromValue();
 
     /// <summary>Previews the rating under a pointer whose left button is up.</summary>
+    /// <typeparam name="TPointer">The type of what the position is read from.</typeparam>
     /// <param name="control">The rating control.</param>
     /// <param name="isLeftButton">Whether the left button is pressed.</param>
+    /// <param name="pointer">What <paramref name="getPosition"/> reads, passed on so that it captures nothing.</param>
     /// <param name="getPosition">Gets the horizontal position of the pointer within an element.</param>
-    internal static void Hover(RatingControl control, bool isLeftButton, Func<UIElement, double> getPosition)
+    internal static void Hover<TPointer>(RatingControl control, bool isLeftButton, TPointer pointer, Func<TPointer, UIElement, double> getPosition)
     {
         if (isLeftButton)
         {
@@ -169,15 +171,17 @@ public partial class RatingControl : ContentControl
         }
 
         var area = control.PointerArea;
-        control.ShowUnits(GetUnitsAt(getPosition(area), area.ActualWidth, control.StarCount, control.HalfStarEnabled));
+        control.ShowUnits(GetUnitsAt(getPosition(pointer, area), area.ActualWidth, control.StarCount, control.HalfStarEnabled));
     }
 
     /// <summary>Commits the rating under a pointer whose left button is down.</summary>
+    /// <typeparam name="TPointer">The type of what the position is read from.</typeparam>
     /// <param name="control">The rating control.</param>
     /// <param name="isLeftButton">Whether the left button is pressed.</param>
+    /// <param name="pointer">What <paramref name="getPosition"/> reads, passed on so that it captures nothing.</param>
     /// <param name="getPosition">Gets the horizontal position of the pointer within an element.</param>
     /// <returns>Whether the press was used.</returns>
-    internal static bool Press(RatingControl control, bool isLeftButton, Func<UIElement, double> getPosition)
+    internal static bool Press<TPointer>(RatingControl control, bool isLeftButton, TPointer pointer, Func<TPointer, UIElement, double> getPosition)
     {
         if (!isLeftButton)
         {
@@ -186,7 +190,7 @@ public partial class RatingControl : ContentControl
 
         _ = control.Focus(FocusState.Pointer);
         var area = control.PointerArea;
-        control.Value = GetUnitsAt(getPosition(area), area.ActualWidth, control.StarCount, control.HalfStarEnabled) / (double)UnitsPerStar;
+        control.Value = GetUnitsAt(getPosition(pointer, area), area.ActualWidth, control.StarCount, control.HalfStarEnabled) / (double)UnitsPerStar;
         return true;
     }
 
@@ -270,7 +274,7 @@ public partial class RatingControl : ContentControl
     {
         ArgumentExceptionHelper.ThrowIfNull(e);
         base.OnPointerMoved(e);
-        Hover(this, e.GetCurrentPoint(this).Properties.IsLeftButtonPressed, area => e.GetCurrentPoint(area).Position.X);
+        Hover(this, e.GetCurrentPoint(this).Properties.IsLeftButtonPressed, e, static (args, area) => args.GetCurrentPoint(area).Position.X);
     }
 
     /// <summary>Commits the rating below the pointer when the primary button is pressed.</summary>
@@ -280,7 +284,7 @@ public partial class RatingControl : ContentControl
     {
         ArgumentExceptionHelper.ThrowIfNull(e);
         base.OnPointerPressed(e);
-        e.Handled |= Press(this, e.GetCurrentPoint(this).Properties.IsLeftButtonPressed, area => e.GetCurrentPoint(area).Position.X);
+        e.Handled |= Press(this, e.GetCurrentPoint(this).Properties.IsLeftButtonPressed, e, static (args, area) => args.GetCurrentPoint(area).Position.X);
     }
 
     /// <summary>Changes the rating by one step when an arrow key is released.</summary>
@@ -341,9 +345,18 @@ public partial class RatingControl : ContentControl
     {
         for (var index = 0; index < _stars.Count; index++)
         {
+            // Every pointer move comes through here, so a star that already looks right is not written to.
             var glyph = GetStar(index, units);
-            _stars[index].Symbol = glyph.Symbol;
-            _stars[index].Filled = glyph.IsFilled;
+            var star = _stars[index];
+            if (star.Symbol != glyph.Symbol)
+            {
+                star.Symbol = glyph.Symbol;
+            }
+
+            if (star.Filled != glyph.IsFilled)
+            {
+                star.Filled = glyph.IsFilled;
+            }
         }
     }
 

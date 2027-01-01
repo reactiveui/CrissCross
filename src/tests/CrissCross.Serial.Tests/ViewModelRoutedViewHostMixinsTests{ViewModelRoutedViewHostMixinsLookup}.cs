@@ -37,6 +37,35 @@ public sealed partial class ViewModelRoutedViewHostMixinsTests
         }
     }
 
+    /// <summary>Checks a host is left out under every name it has, and that a lone host makes no array.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task GetNavigationHosts_LeavesOutTheHostUnderAllItsNames()
+    {
+        var registered = new Dictionary<string, IViewModelRoutedViewHost>(ViewModelRoutedViewHostMixins.NavigationHost);
+        ViewModelRoutedViewHostMixins.NavigationHost.Clear();
+        try
+        {
+            using var host = EngineHost.Create();
+            ViewModelRoutedViewHostMixins.NavigationHost["another name"] = host;
+            await Assert.That(ViewModelRoutedViewHostMixins.GetNavigationHosts(host)).IsSameReferenceAs(Array.Empty<IViewModelRoutedViewHost>());
+
+            using var other = EngineHost.Create();
+            var others = ViewModelRoutedViewHostMixins.GetNavigationHosts(host);
+            await Assert.That(others).Contains(other);
+            await Assert.That(others).DoesNotContain(host);
+            await Assert.That(ViewModelRoutedViewHostMixins.GetNavigationHosts(null)).Contains(host);
+        }
+        finally
+        {
+            ViewModelRoutedViewHostMixins.NavigationHost.Clear();
+            foreach (var pair in registered)
+            {
+                ViewModelRoutedViewHostMixins.NavigationHost[pair.Key] = pair.Value;
+            }
+        }
+    }
+
     /// <summary>Checks a navigation that finds no host says why, with and without another host registered.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

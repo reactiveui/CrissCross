@@ -204,7 +204,10 @@ public sealed class RangePropertyTests
                 }
             }
 
+            // A list, a view of an array and a queue are each read in a different way.
             return range == Range.GetRange(cells)
+                && range == Range.GetRange(new ArraySegment<double>([.. cells]))
+                && range == Range.GetRange(new Queue<double>(cells))
                 && cells.Contains(range.Min) && cells.Contains(range.Max)
                 && IsClose(range.Normalize(range.Min), 0) && IsClose(range.Normalize(range.Max), 1)
                 && IsClose(range.Normalize(range.Max + 1, true), 1) && range.Normalize(range.Max + 1) > 1

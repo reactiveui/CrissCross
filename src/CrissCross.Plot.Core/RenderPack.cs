@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 using System.Threading;
+using CrissCross.Plot.Rendering;
+
 namespace CrissCross.Plot;
 
 /// <summary>Pairs a plot with pixel and canvas information used throughout the render system.</summary>
@@ -42,10 +44,10 @@ public class RenderPack(Plot plot, PixelRect figureRect, SKCanvas canvas) : IDis
     public Plot Plot { get; } = plot;
 
     /// <summary>Gets the elapsed time since rendering began.</summary>
-    public TimeSpan Elapsed => Stopwatch.Elapsed;
+    public TimeSpan Elapsed => ElapsedTime.Since(Started);
 
-    /// <summary>Gets the stopwatch used to measure render duration.</summary>
-    private Stopwatch Stopwatch { get; } = Stopwatch.StartNew();
+    /// <summary>Gets the timestamp of when rendering began.</summary>
+    private long Started { get; } = Stopwatch.GetTimestamp();
 
     /// <summary>Disposes the resources owned by this render pack.</summary>
     public void Dispose()

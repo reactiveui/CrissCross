@@ -482,13 +482,13 @@ Desktop.ini
 # The solution filter the shared test action writes when it runs a chosen set of test projects
 ci-test-projects.slnf
 
-# Empty files an AI assistant's command sandbox leaves at the repository root
+# Empty files an AI assistant's command sandbox leaves at the repository root, and .mcp.json in any folder
 /.bash_profile
 /.bashrc
 /.gitconfig
 /.gitmodules
 /.idea
-/.mcp.json
+.mcp.json
 /.profile
 /.ripgreprc
 /.vscode

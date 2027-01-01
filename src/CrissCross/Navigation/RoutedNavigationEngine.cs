@@ -527,12 +527,9 @@ public sealed class RoutedNavigationEngine : IDisposable
     /// <summary>Refreshes every other registered host after a back navigation.</summary>
     private void RefreshOtherHosts()
     {
-        foreach (var host in ViewModelRoutedViewHostMixins.GetNavigationHosts())
+        foreach (var host in ViewModelRoutedViewHostMixins.GetNavigationHosts(_host))
         {
-            if (!ReferenceEquals(host, _host))
-            {
-                host.Refresh();
-            }
+            host.Refresh();
         }
     }
 

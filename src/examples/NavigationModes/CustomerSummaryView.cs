@@ -6,6 +6,7 @@ namespace CrissCross.NavigationModes.Example;
 
 /// <summary>Provides the summary-contract customer page view.</summary>
 [System.Diagnostics.DebuggerDisplay("CustomerSummaryView: {ViewKind}")]
+[ViewContract(Program.SummaryContract)]
 public sealed class CustomerSummaryView : ICustomerPageView, IViewFor<CustomerPageViewModel>
 {
     /// <inheritdoc />

@@ -26,6 +26,12 @@ public sealed partial class VerticalLinePropertyTests
         await Assert.That(checks).IsGreaterThan(0);
     }
 
+    /// <summary>Checks a hidden line needs nothing to draw with.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Render_Hidden_DrawsNothing() =>
+        await Assert.That(static () => new VerticalLine { IsVisible = false }.Render(null!)).ThrowsNothing();
+
     /// <summary>A line's place, the pointer's distance from it and whether it drags.</summary>
     /// <param name="At">The place.</param>
     /// <param name="Off">The distance.</param>

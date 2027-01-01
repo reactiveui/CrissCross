@@ -96,6 +96,10 @@ public sealed class BbCodeTagsTests
     [Arguments("heading", "-4", 1)]
     [Arguments("heading", "x", 2)]
     [Arguments("xy", null, 2)]
+    [Arguments("H3", null, 2)]
+    [Arguments("h3", "1", 3)]
+    [Arguments("h9", null, 6)]
+    [Arguments("hx", "4", 2)]
     public async Task HeadingLevelIsBounded(string tag, string? value, int expected) =>
         await Assert.That(BbCodeTags.HeadingLevel(tag, value)).IsEqualTo(expected);
 

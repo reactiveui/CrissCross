@@ -13,4 +13,5 @@ namespace CrissCross.Maui.UI.Controls;
 /// <param name="IsUnloaded">Whether the control is unloaded.</param>
 /// <param name="IsApplyingState">Whether a range is being shown in the inputs.</param>
 /// <param name="IsStoringInputs">Whether the inputs are being stored as the range.</param>
-internal readonly record struct RangePickerState(EventHandler? ApplyHandler, bool IsUnloaded, bool IsApplyingState, bool IsStoringInputs);
+/// <param name="Draft">The range the control shows, built once for each change of the inputs.</param>
+internal readonly record struct RangePickerState(EventHandler? ApplyHandler, bool IsUnloaded, bool IsApplyingState, bool IsStoringInputs, DateTimeRange? Draft);

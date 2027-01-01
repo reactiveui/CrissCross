@@ -66,8 +66,10 @@ public class UserInputProcessor
     /// <param name="plotControl">The plot control whose input state is reset.</param>
     public static void ResetState(IPlotControl plotControl)
     {
-        foreach (var response in plotControl.UserInputProcessor.UserActionResponses)
+        var userActionResponses = plotControl.UserInputProcessor.UserActionResponses;
+        for (var index = 0; index < userActionResponses.Count; index++)
         {
+            var response = userActionResponses[index];
             response.ResetState(plotControl);
         }
 
@@ -246,7 +248,7 @@ public class UserInputProcessor
         using (PlotControl.Plot.EnterSync())
         {
             ForgetRemovedResponse();
-            foreach (var response in UserActionResponses)
+            foreach (var response in _responses)
             {
                 if (_state.Primary is not null && _state.Primary != response)
                 {

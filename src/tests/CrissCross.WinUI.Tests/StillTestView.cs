@@ -9,6 +9,7 @@ namespace CrissCross.WinUI.Tests;
 #endif
 
 /// <summary>A view that turns off the content transition.</summary>
+[ViewContract("still")]
 internal partial class StillTestView : TestView, INavigationAnimationPreference
 {
     /// <inheritdoc/>

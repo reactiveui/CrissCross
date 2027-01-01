@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 using System.Runtime.CompilerServices;
+using CrissCross.Compat;
 using CrissCross.Plot.Collections;
 
 namespace CrissCross.Plot;
@@ -46,6 +47,12 @@ public static class DataSourceExtensions
         /// <exception cref="ArgumentNullException">Thrown when <c>values?.GetEnumerator()</c> is <see langword="null"/>.</exception>
         public bool IsAscending(IComparer<T>? comparer)
         {
+            // A span is read without an enumerator, which would be an object.
+            if (values is IReadOnlyList<T> list && ListSpans.TryGetSpan(list, out var span))
+            {
+                return IsSpanAscending(span, comparer ?? GenericComparer<T>.Default);
+            }
+
             using var enu = values?.GetEnumerator() ?? throw new ArgumentNullException(nameof(values));
             if (!enu.MoveNext())
             {
@@ -194,5 +201,23 @@ public static class DataSourceExtensions
 
             return index > indexRange.Max ? indexRange.Max : index;
         }
+    }
+
+    /// <summary>Checks that items are in ascending order.</summary>
+    /// <typeparam name="T">The item type.</typeparam>
+    /// <param name="items">The items.</param>
+    /// <param name="comparer">The comparer.</param>
+    /// <returns>Whether no item is less than the one before it. No items are not in order.</returns>
+    internal static bool IsSpanAscending<T>(ReadOnlySpan<T> items, IComparer<T> comparer)
+    {
+        for (var index = 1; index < items.Length; index++)
+        {
+            if (comparer.Compare(items[index], items[index - 1]) < 0)
+            {
+                return false;
+            }
+        }
+
+        return !items.IsEmpty;
     }
 }

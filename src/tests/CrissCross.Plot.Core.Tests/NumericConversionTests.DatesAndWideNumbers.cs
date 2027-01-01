@@ -77,6 +77,20 @@ public sealed partial class NumericConversionTests
         await Assert.That(NumericConversion.ToTimeOnly(Math.BitDecrement(1D))).IsEqualTo(TimeOnly.MaxValue);
     }
 
+    /// <summary>Checks a negative number, which is a moment before 30 December 1899, gives the same day and time as the date axis shows.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task ToDateOnlyAndToTimeOnly_ReadANumberBeforeDayZero()
+    {
+        const double SixInTheMorningTheDayBeforeDayZero = -1.25;
+        var shown = DateTime.FromOADate(SixInTheMorningTheDayBeforeDayZero);
+        TimeOnly time = new(SixInTheMorning, 0);
+
+        await Assert.That(NumericConversion.ToDateOnly(SixInTheMorningTheDayBeforeDayZero)).IsEqualTo(DateOnly.FromDateTime(shown));
+        await Assert.That(NumericConversion.ToTimeOnly(SixInTheMorningTheDayBeforeDayZero)).IsEqualTo(time);
+        await Assert.That(TimeOnly.FromDateTime(shown)).IsEqualTo(time);
+    }
+
     /// <summary>Checks each of the modern types becomes a number, held as itself or as an object, and any other type is left alone.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

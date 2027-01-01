@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 using System.Runtime.CompilerServices;
+using CrissCross.Plot.DataSources;
 
 namespace CrissCross.Plot.Plottables;
 
@@ -72,10 +73,15 @@ public class TINPlot : IPlottable
     /// <param name="paint">The paint used for drawing.</param>
     private void DrawNetworkLines(RenderPack rp, Paint paint)
     {
-        foreach (var line in _state.Network.GetLines())
+        if (!LineStrokePaint.TryApply(rp.Canvas, paint, NetworkLineStyle))
         {
-            var pixelLine = Axes.GetPixelLine(line);
-            Drawing.DrawLine(rp.Canvas, paint, pixelLine, NetworkLineStyle);
+            return;
+        }
+
+        _state = TINPlotState.WithEdges(_state);
+        foreach (var line in _state.Edges!)
+        {
+            Drawing.DrawLine(rp.Canvas, paint, Axes.GetPixelLine(line));
         }
     }
 
@@ -84,16 +90,17 @@ public class TINPlot : IPlottable
     /// <param name="paint">The paint used for drawing.</param>
     private void DrawVoronoi(RenderPack rp, Paint paint)
     {
-        foreach (var cell in _state.Network.GetCells())
+        if (!VoronoiLineStyle.CanBeRendered && !PixelDrawing.IsDrawn(VoronoiMarkerStyle))
         {
-            List<Pixel> pixels = [];
-            foreach (var point in cell.Points)
-            {
-                pixels.Add(Axes.GetPixel(point));
-            }
+            return;
+        }
 
-            Drawing.DrawMarkers(rp.Canvas, paint, pixels, VoronoiMarkerStyle);
-            Drawing.DrawLines(rp.Canvas, paint, pixels, VoronoiLineStyle);
+        _state = TINPlotState.WithCells(_state);
+        foreach (var cell in _state.Cells!)
+        {
+            using var pixels = RentedPixels.Place(cell.Points, Axes);
+            PixelDrawing.DrawMarkers(rp.Canvas, paint, pixels.Pixels, VoronoiMarkerStyle);
+            PixelDrawing.DrawLines(rp.Canvas, paint, pixels.Pixels, VoronoiLineStyle);
         }
     }
 
@@ -102,13 +109,15 @@ public class TINPlot : IPlottable
     /// <param name="paint">The paint used for drawing.</param>
     private void DrawMarkers(RenderPack rp, Paint paint)
     {
-        List<Pixel> markerPixels = [];
-        foreach (var point in _state.Network.Points3D)
+        var points = _state.Network.Points3D;
+        using var markers = RentedPixels.Rent(points.Length);
+        var markerPixels = markers.Pixels;
+        for (var index = 0; index < points.Length; index++)
         {
-            markerPixels.Add(Axes.GetPixel(point.Coordinates2d()));
+            markerPixels[index] = Axes.GetPixel(points[index].Coordinates2d());
         }
 
-        Drawing.DrawMarkers(rp.Canvas, paint, markerPixels, MarkerStyle);
+        PixelDrawing.DrawMarkers(rp.Canvas, paint, markerPixels, MarkerStyle);
     }
 
     /// <summary>Renders the network's contour lines.</summary>
@@ -116,17 +125,21 @@ public class TINPlot : IPlottable
     /// <param name="paint">The paint used for drawing.</param>
     private void DrawContours(RenderPack rp, Paint paint)
     {
-        var contourLevels = _state.Network.GetZsByInterval(ContourLineInterval, rp.Plot.ResourceLimits);
-        foreach (var line in _state.Network.GetContourLines(contourLevels))
+        if (!LineStrokePaint.TryApply(rp.Canvas, paint, ContourLineStyle))
         {
-            List<Pixel> pixels = [];
-            foreach (var point in line.Path.Points)
-            {
-                pixels.Add(Axes.GetPixel(point));
-            }
-
-            Drawing.DrawLines(rp.Canvas, paint, pixels, ContourLineStyle);
+            return;
         }
+
+        _state = TINPlotState.WithContours(_state, _state.Network.GetZsByInterval(ContourLineInterval, rp.Plot.ResourceLimits));
+        using SKPathBuilder builder = new();
+        foreach (var line in _state.Contours!)
+        {
+            using var pixels = RentedPixels.Place(line.Path.Points, Axes);
+            PathStrategies.Straight.AddTo(builder, pixels.Pixels);
+        }
+
+        using var path = builder.Detach();
+        rp.Canvas.DrawPath(path, paint.SKPaint);
     }
 
     /// <summary>Contains constants used by triangulated network plots.</summary>

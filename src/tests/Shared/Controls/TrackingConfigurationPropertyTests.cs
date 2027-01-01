@@ -59,6 +59,16 @@ public sealed partial class TrackingConfigurationPropertyTests
         await Task.CompletedTask;
     }
 
+    /// <summary>Verifies an object without an identifier has an empty key when nothing else is part of it.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Id_WithoutAnIdentifier_IsEmpty()
+    {
+        var configuration = NewConfiguration(out _).Id(static target => ((TrackedModel)target).Title!, null, false);
+
+        await Assert.That(configuration.GetStoreId(new TrackedModel())).IsEqualTo(string.Empty);
+    }
+
     /// <summary>Verifies the save condition decides whether anything is written.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

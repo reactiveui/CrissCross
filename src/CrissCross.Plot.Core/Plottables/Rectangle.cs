@@ -5,7 +5,7 @@ namespace CrissCross.Plot.Plottables;
 
 /// <summary>Draws a rectangle with configurable fill, outline, and legend text.</summary>
 [System.Diagnostics.DebuggerDisplay("Rectangle: {IsVisible}")]
-public class Rectangle : IPlottable, IHasLine, IHasFill, IHasLegendText
+public class Rectangle : IPlottable, IHasLine, IHasFill, IHasLegendText, ISingleLegendItem
 {
     /// <summary>Gets or sets whether this rectangle is visible.</summary>
     public bool IsVisible { get; set; } = true;

@@ -118,11 +118,15 @@ internal static partial class NativeMethods
     /// <returns>The array.</returns>
     /// <exception cref="InvalidOperationException">Windows could not make the array.</exception>
     [ExcludeFromCodeCoverage]
-    internal static nint CreateArray(ushort variantType, int length)
-    {
-        var array = SafeArrayCreateVector(variantType, 0, (uint)length);
-        return array != 0 ? array : throw new InvalidOperationException("Windows could not make an automation array.");
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static nint CreateArray(ushort variantType, int length) => RequireArray(SafeArrayCreateVector(variantType, 0, (uint)length));
+
+    /// <summary>Checks Windows made an array.</summary>
+    /// <param name="array">The array Windows gave.</param>
+    /// <returns>The array.</returns>
+    /// <exception cref="InvalidOperationException">Windows gave no array.</exception>
+    internal static nint RequireArray(nint array) =>
+        array != 0 ? array : throw new InvalidOperationException("Windows could not make an automation array.");
 
     /// <summary>Locks an array.</summary>
     /// <param name="array">The array.</param>

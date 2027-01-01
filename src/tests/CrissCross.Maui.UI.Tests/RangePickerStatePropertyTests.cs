@@ -11,10 +11,13 @@ namespace CrissCross.Maui.UI.Tests;
 public sealed class RangePickerStatePropertyTests
 {
     /// <summary>The number of values a change can touch.</summary>
-    private const int Members = 4;
+    private const int Members = 5;
 
     /// <summary>The number that picks a change of the applying flag.</summary>
     private const int ApplyingMember = 2;
+
+    /// <summary>The number that picks a change of the range shown.</summary>
+    private const int DraftMember = 3;
 
     /// <summary>The longest sequence of changes.</summary>
     private const int MaximumSteps = 40;
@@ -32,6 +35,7 @@ public sealed class RangePickerStatePropertyTests
             var isUnloaded = false;
             var isApplying = false;
             var isStoring = false;
+            DateTimeRange? draft = null;
             foreach (var (member, set) in changes)
             {
                 switch (member)
@@ -57,6 +61,13 @@ public sealed class RangePickerStatePropertyTests
                         break;
                     }
 
+                    case DraftMember:
+                    {
+                        draft = set ? new(DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch) : null;
+                        state = state with { Draft = draft };
+                        break;
+                    }
+
                     default:
                     {
                         isStoring = set;
@@ -65,7 +76,7 @@ public sealed class RangePickerStatePropertyTests
                     }
                 }
 
-                if (state != new RangePickerState(handler, isUnloaded, isApplying, isStoring))
+                if (state != new RangePickerState(handler, isUnloaded, isApplying, isStoring, draft))
                 {
                     return false;
                 }

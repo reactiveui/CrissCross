@@ -32,11 +32,8 @@ public class AvaPlot : Controls.Control, IPlotControl
     /// <summary>Keeps at most one redraw queued on the UI thread.</summary>
     private readonly PendingRedraw _redraw;
 
-    /// <summary>The lazily initialized input processor.</summary>
-    private Interactivity.UserInputProcessor? _userInputProcessor;
-
-    /// <summary>Whether the menu was set to <see langword="null"/>, so that no default menu is made.</summary>
-    private bool _isMenuOff;
+    /// <summary>The values that change while the object is in use.</summary>
+    private AvaPlotState _state = new() { HandleMouseWheelEvent = true, DisplayScale = 1 };
 
     /// <summary>Initializes a new instance of the <see cref="AvaPlot"/> class.</summary>
     public AvaPlot()
@@ -59,25 +56,33 @@ public class AvaPlot : Controls.Control, IPlotControl
     /// <inheritdoc/>
     public IPlotMenu? Menu
     {
-        get => _isMenuOff ? null : field ??= new AvaPlotMenu(this);
+        get => _state.IsMenuOff ? null : field ??= new AvaPlotMenu(this);
         set
         {
             field = value;
-            _isMenuOff = value is null;
+            _state = _state with { IsMenuOff = value is null };
         }
     }
 
     /// <inheritdoc/>
-    public Interactivity.UserInputProcessor UserInputProcessor => _userInputProcessor ??= new(this);
+    public Interactivity.UserInputProcessor UserInputProcessor => _state.UserInputProcessor ?? CreateInputProcessor();
 
     /// <inheritdoc/>
     public GRContext? GRContext => null;
 
     /// <summary>Gets or sets whether mouse-wheel events are handled instead of bubbling to parent controls.</summary>
-    public bool HandleMouseWheelEvent { get; set; } = true;
+    public bool HandleMouseWheelEvent
+    {
+        get => _state.HandleMouseWheelEvent;
+        set => _state = _state with { HandleMouseWheelEvent = value };
+    }
 
     /// <inheritdoc/>
-    public float DisplayScale { get; set; } = 1;
+    public float DisplayScale
+    {
+        get => _state.DisplayScale;
+        set => _state = _state with { DisplayScale = value };
+    }
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -94,7 +99,7 @@ public class AvaPlot : Controls.Control, IPlotControl
     /// <inheritdoc/>
     public void ShowContextMenu(Pixel position)
     {
-        if (_isMenuOff)
+        if (_state.IsMenuOff)
         {
             return;
         }
@@ -123,7 +128,7 @@ public class AvaPlot : Controls.Control, IPlotControl
     /// <returns>False if the dispatcher will not run it.</returns>
     internal static bool Follow(DispatcherOperation operation, PendingRedraw redraw)
     {
-        operation.Aborted += (_, _) => redraw.Abandon();
+        operation.Aborted += redraw.Aborted;
         return operation.Status != DispatcherOperationStatus.Aborted;
     }
 
@@ -201,6 +206,31 @@ public class AvaPlot : Controls.Control, IPlotControl
     /// <returns>False if the dispatcher will not run it.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool PostRedraw(Action redraw) => Follow(Dispatcher.UIThread.InvokeAsync(redraw, DispatcherPriority.Background), _redraw);
+
+    /// <summary>Makes the input processor when it is first asked for.</summary>
+    /// <returns>The processor.</returns>
+    private Interactivity.UserInputProcessor CreateInputProcessor()
+    {
+        Interactivity.UserInputProcessor processor = new(this);
+        _state = _state with { UserInputProcessor = processor };
+        return processor;
+    }
+
+    /// <summary>The values that change while the object is in use.</summary>
+    private readonly record struct AvaPlotState
+    {
+        /// <summary>Gets the lazily initialized input processor.</summary>
+        public Interactivity.UserInputProcessor? UserInputProcessor { get; init; }
+
+        /// <summary>Gets a value indicating whether the menu was set to <see langword="null"/>, so that no default menu is made.</summary>
+        public bool IsMenuOff { get; init; }
+
+        /// <summary>Gets a value indicating whether mouse-wheel events are handled instead of bubbling to parent controls.</summary>
+        public bool HandleMouseWheelEvent { get; init; }
+
+        /// <summary>Gets the number of device pixels for each layout unit.</summary>
+        public float DisplayScale { get; init; }
+    }
 
     /// <summary>Draws the plot using Avalonia's Skia drawing context.</summary>
     internal sealed class CustomDrawOp : ICustomDrawOperation

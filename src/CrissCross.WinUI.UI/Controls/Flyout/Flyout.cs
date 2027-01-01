@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls.Primitives;
 
 #if REACTIVELIST_REACTIVE
@@ -53,7 +54,7 @@ public partial class Flyout : Microsoft.UI.Xaml.Controls.ContentControl
     public bool IsOpen
     {
         get => (bool)GetValue(IsOpenProperty);
-        set => SetValue(IsOpenProperty, value);
+        set => SetValue(IsOpenProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets where the popup opens. The default is above the flyout.</summary>

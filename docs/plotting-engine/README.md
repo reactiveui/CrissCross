@@ -47,7 +47,9 @@ _ = plot.Add.Heatmap(values);
 
 On .NET 10 and .NET 11 the engine also takes `DateOnly` and `TimeOnly`. The .NET Framework builds do not have these types, so they do not have these members.
 
-A `DateOnly` is drawn at midnight on that day. A `TimeOnly` is the part of a day that has passed, from 0 to just under 1, so a date plus a time lands on the same position as the matching `DateTime`.
+A `DateOnly` is drawn at midnight on that day. A `TimeOnly` is the part of a day that has passed, from 0 to just under 1.
+
+For a day from 30 December 1899 on, the position of a date plus the position of a time is the position of the matching `DateTime`. Earlier days have negative positions that count the other way, so take the position of the two together: `NumericConversion.ToNumber(day.ToDateTimeOffset(time))`.
 
 ```csharp
 DateOnly[] days = Generate.ConsecutiveDays(30, new DateOnly(2026, 1, 1));

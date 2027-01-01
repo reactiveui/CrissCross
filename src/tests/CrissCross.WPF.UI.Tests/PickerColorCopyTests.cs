@@ -29,10 +29,35 @@ public sealed class PickerColorCopyTests
         await Assert.That(PickerColorCopy.ToColor(picker)).IsEqualTo(Colors.Red);
     }
 
-    /// <summary>Holds a color state and nothing else.</summary>
+    /// <summary>A copy changes the stored state once, and a color that is already there changes nothing.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Copy_WritesTheStateOnce()
+    {
+        var storage = new Storage();
+        var picker = new NotifyableColor(storage);
+
+        PickerColorCopy.Copy(Colors.White, picker);
+        PickerColorCopy.Copy(Colors.White, picker);
+
+        await Assert.That(storage.Writes).IsEqualTo(1);
+    }
+
+    /// <summary>Holds a color state and counts its changes.</summary>
     private sealed class Storage : IColorStateStorage
     {
+        /// <summary>Gets the number of times the state was written.</summary>
+        public int Writes { get; private set; }
+
         /// <inheritdoc/>
-        public ColorState ColorState { get; set; }
+        public ColorState ColorState
+        {
+            get => field;
+            set
+            {
+                field = value;
+                Writes++;
+            }
+        }
     }
 }

@@ -22,6 +22,9 @@ internal sealed class BbCodeRenderer
     /// <summary>The marker style of items outside an ordered list.</summary>
     private const string BulletStyle = "disc";
 
+    /// <summary>The monospaced font, made once because every code tag uses it.</summary>
+    private static readonly FontFamily Monospace = new(MonospaceFontFamily);
+
     /// <summary>Configures spans for simple BBCode format tags.</summary>
     private static readonly Dictionary<string, Action<Span>> SimpleFormatters = new(comparer: StringComparer.Ordinal)
     {
@@ -34,20 +37,17 @@ internal sealed class BbCodeRenderer
         ["s"] = static span => span.TextDecorations = TextDecorations.Strikethrough,
         ["strike"] = static span => span.TextDecorations = TextDecorations.Strikethrough,
         ["del"] = static span => span.TextDecorations = TextDecorations.Strikethrough,
-        ["code"] = static span => span.FontFamily = new(MonospaceFontFamily),
-        ["c"] = static span => span.FontFamily = new(MonospaceFontFamily),
-        ["pre"] = static span => span.FontFamily = new(MonospaceFontFamily),
-        ["nfo"] = static span => span.FontFamily = new(MonospaceFontFamily),
+        ["code"] = static span => span.FontFamily = Monospace,
+        ["c"] = static span => span.FontFamily = Monospace,
+        ["pre"] = static span => span.FontFamily = Monospace,
+        ["nfo"] = static span => span.FontFamily = Monospace,
     };
 
     /// <summary>The control that owns the rendered content.</summary>
     private readonly BBCodeBlock _source;
 
-    /// <summary>The marker style of the list being drawn.</summary>
-    private string _markerStyle = BulletStyle;
-
-    /// <summary>The number of items drawn so far in the list.</summary>
-    private int _itemNumber;
+    /// <summary>The values that change while the object is in use.</summary>
+    private BbCodeRendererState _state = new() { MarkerStyle = BulletStyle };
 
     /// <summary>Initializes a new instance of the <see cref="BbCodeRenderer"/> class.</summary>
     /// <param name="source">The owning control.</param>
@@ -154,13 +154,12 @@ internal sealed class BbCodeRenderer
     /// <param name="node">The list node.</param>
     private void AddList(InlineCollection target, BbCodeNode node)
     {
-        var outerStyle = _markerStyle;
-        var outerNumber = _itemNumber;
-        _markerStyle = BbCodeTags.ListStyle(node.Name, node.Value);
-        _itemNumber = 0;
+        var outerStyle = _state.MarkerStyle;
+        var outerNumber = _state.ItemNumber;
+        var nextMarkerStyle = BbCodeTags.ListStyle(node.Name, node.Value);
+        _state = _state with { MarkerStyle = nextMarkerStyle, ItemNumber = 0 };
         AddChildren(target, node.Children);
-        _markerStyle = outerStyle;
-        _itemNumber = outerNumber;
+        _state = _state with { MarkerStyle = outerStyle, ItemNumber = outerNumber };
     }
 
     /// <summary>Renders a separator or literal text, or keeps unsupported markup visible.</summary>
@@ -244,8 +243,8 @@ internal sealed class BbCodeRenderer
             return false;
         }
 
-        _itemNumber++;
-        target.Add(new Run($"{BbCodeText.ListMarker(_markerStyle, _itemNumber)} "));
+        _state = _state with { ItemNumber = _state.ItemNumber + 1 };
+        target.Add(new Run($"{BbCodeText.ListMarker(_state.MarkerStyle, _state.ItemNumber)} "));
         if (node.Name == "*")
         {
             return true;
@@ -264,6 +263,15 @@ internal sealed class BbCodeRenderer
     {
         var span = new Span();
         configure(span);
+        AddSpan(target, node, span);
+    }
+
+    /// <summary>Fills a formatted span with the content of a node and adds it.</summary>
+    /// <param name="target">The output collection.</param>
+    /// <param name="node">The source node.</param>
+    /// <param name="span">The span, already formatted.</param>
+    private void AddSpan(InlineCollection target, BbCodeNode node, Span span)
+    {
         AddChildren(span.Inlines, node.Children);
         target.Add(span);
     }
@@ -275,7 +283,7 @@ internal sealed class BbCodeRenderer
     {
         if (Color.TryParse(node.Value, out var color))
         {
-            AddStyledSpan(target, node, span => span.Foreground = new SolidColorBrush(color));
+            AddSpan(target, node, new Span { Foreground = new SolidColorBrush(color) });
             return;
         }
 
@@ -289,7 +297,7 @@ internal sealed class BbCodeRenderer
     {
         if (BbCodeText.TryParseFontSize(node.Value, out var size))
         {
-            AddStyledSpan(target, node, span => span.FontSize = size);
+            AddSpan(target, node, new Span { FontSize = size });
             return;
         }
 
@@ -307,7 +315,7 @@ internal sealed class BbCodeRenderer
             return;
         }
 
-        AddStyledSpan(target, node, span => span.FontFamily = new(node.Value));
+        AddSpan(target, node, new Span { FontFamily = new(node.Value) });
     }
 
     /// <summary>Adds a safe interactive link.</summary>
@@ -344,5 +352,15 @@ internal sealed class BbCodeRenderer
         target.Add(new Run(node.RawOpeningTag));
         AddChildren(target, node.Children);
         target.Add(new Run($"[/{node.Name}]"));
+    }
+
+    /// <summary>The values that change while the object is in use.</summary>
+    private readonly record struct BbCodeRendererState
+    {
+        /// <summary>Gets the marker style of the list being drawn.</summary>
+        public string MarkerStyle { get; init; }
+
+        /// <summary>Gets the number of items drawn so far in the list.</summary>
+        public int ItemNumber { get; init; }
     }
 }

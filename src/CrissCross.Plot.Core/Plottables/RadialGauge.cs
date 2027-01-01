@@ -48,7 +48,7 @@ internal readonly record struct RadialGauge
     public bool CircularBackground { get; init; } = true;
 
     /// <summary>Gets or sets the font used to render the gauge label.</summary>
-    public FontStyle Font { get; init; } = new();
+    public required FontStyle Font { get; init; }
 
     /// <summary>Gets or sets the font size relative to the line thickness.</summary>
     public double FontSizeFraction { get; init; }
@@ -106,12 +106,14 @@ internal readonly record struct RadialGauge
 
     /// <summary>Renders the gauge background, foreground, and label.</summary>
     /// <param name="rp">The render context.</param>
+    /// <param name="stroke">A paint that strokes, whose width, cap and color are changed.</param>
     /// <param name="center">The center of the gauge.</param>
     /// <param name="radius">The gauge radius in pixels.</param>
-    internal void Render(RenderPack rp, Pixel center, float radius)
+    internal void Render(RenderPack rp, SKPaint stroke, Pixel center, float radius)
     {
-        RenderBackground(rp, center, radius);
-        RenderGaugeForeground(rp, center, radius);
+        stroke.StrokeWidth = (float)Width;
+        RenderBackground(rp, stroke, center, radius);
+        RenderGaugeForeground(rp, stroke, center, radius);
         RenderGaugeLabels(rp, center, radius);
     }
 
@@ -140,11 +142,13 @@ internal readonly record struct RadialGauge
 
     /// <summary>Renders the foreground arc of the gauge.</summary>
     /// <param name="rp">The render context.</param>
+    /// <param name="paint">The paint, with the width of the gauge.</param>
     /// <param name="center">The center of the gauge.</param>
     /// <param name="radius">The gauge radius in pixels.</param>
-    private void RenderGaugeForeground(RenderPack rp, Pixel center, float radius)
+    private void RenderGaugeForeground(RenderPack rp, SKPaint paint, Pixel center, float radius)
     {
-        using SKPaint paint = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = (float)Width, StrokeCap = StartCap, Color = new(Color.ARGB) };
+        paint.StrokeCap = StartCap;
+        paint.Color = new(Color.ARGB);
         using var path = CreateArc(center, radius, StartAngle, SweepAngle);
         if (StartCap == EndCap)
         {
@@ -170,16 +174,18 @@ internal readonly record struct RadialGauge
 
     /// <summary>Renders the background arc unless the gauge is standalone.</summary>
     /// <param name="rp">The render context.</param>
+    /// <param name="paint">The paint, with the width of the gauge.</param>
     /// <param name="center">The center of the gauge.</param>
     /// <param name="radius">The gauge radius in pixels.</param>
-    private void RenderBackground(RenderPack rp, Pixel center, float radius)
+    private void RenderBackground(RenderPack rp, SKPaint paint, Pixel center, float radius)
     {
         if (Mode == RadialGaugeMode.SingleGauge)
         {
             return;
         }
 
-        using SKPaint paint = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = (float)Width, StrokeCap = StartCap, Color = new(BackgroundColor.ARGB) };
+        paint.StrokeCap = StartCap;
+        paint.Color = new(BackgroundColor.ARGB);
         using var path = CreateArc(center, radius, BackStartAngle, BackAngleSweep);
         rp.Canvas.DrawPath(path, paint);
     }

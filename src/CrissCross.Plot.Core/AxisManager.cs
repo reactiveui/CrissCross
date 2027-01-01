@@ -179,7 +179,26 @@ public partial class AxisManager
 
     /// <summary>Gets everything that takes up space around the data area.</summary>
     /// <returns>A new array with all axes, then the added panels, then the title panel.</returns>
-    public IPanel[] GetPanels() => [.. GetAxes(), .. Panels, Title];
+    public IPanel[] GetPanels()
+    {
+        var panels = new IPanel[XAxes.Count + YAxes.Count + Panels.Count + 1];
+        var next = 0;
+        foreach (var axis in XAxes)
+        {
+            panels[next] = axis;
+            next++;
+        }
+
+        foreach (var axis in YAxes)
+        {
+            panels[next] = axis;
+            next++;
+        }
+
+        Panels.CopyTo(panels, next);
+        panels[^1] = Title;
+        return panels;
+    }
 
     /// <summary>Applies one color to the label, tick labels, tick marks and frame of all axes, and to the title text.</summary>
     /// <param name="color">The color to apply.</param>

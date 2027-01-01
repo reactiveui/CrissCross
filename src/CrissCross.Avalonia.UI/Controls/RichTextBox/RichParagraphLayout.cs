@@ -21,8 +21,9 @@ internal static class RichParagraphLayout
     {
         var paragraphs = new List<ParagraphContent>();
         var content = new List<TextSegment>();
-        foreach (var segment in segments)
+        for (var index = 0; index < segments.Count; index++)
         {
+            var segment = segments[index];
             if (segment.IsParagraphBreak)
             {
                 paragraphs.Add(new(content, segment));
@@ -93,8 +94,9 @@ internal static class RichParagraphLayout
         internal List<TextSegment> CreateLocalSegments()
         {
             var result = new List<TextSegment>(Segments.Count);
-            foreach (var segment in Segments)
+            for (var index = 0; index < Segments.Count; index++)
             {
+                var segment = Segments[index];
                 var clone = segment.Clone();
                 clone.StartIndex -= Start;
                 result.Add(clone);
@@ -108,8 +110,9 @@ internal static class RichParagraphLayout
         /// <returns>The specified alignment or the default left alignment.</returns>
         private static TextAlignment FindAlignment(IReadOnlyList<TextSegment> segments)
         {
-            foreach (var segment in segments)
+            for (var index = 0; index < segments.Count; index++)
             {
+                var segment = segments[index];
                 if (segment.ParagraphAlignment is { } alignment)
                 {
                     return alignment;

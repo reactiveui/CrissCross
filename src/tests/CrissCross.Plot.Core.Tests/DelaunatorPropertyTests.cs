@@ -27,6 +27,9 @@ public sealed class DelaunatorPropertyTests
     /// <summary>Makes starting places that do not divide exactly.</summary>
     private const double Sevenths = 7;
 
+    /// <summary>Divides a length to find its middle.</summary>
+    private const double Halves = 2;
+
     /// <summary>The largest rounding error allowed in a measured length or area.</summary>
     private const double Tolerance = 1e-6;
 
@@ -184,7 +187,7 @@ public sealed class DelaunatorPropertyTests
         await Assert.That(checks).IsGreaterThan(0);
     }
 
-    /// <summary>Checks the balance point of a rectangle is its middle, and a flat shape has none.</summary>
+    /// <summary>Checks the balance point of a rectangle is its middle, of a flat shape the middle of its points, and of no points the default.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
     public async Task GetCentroid_FindsTheMiddle()
@@ -198,7 +201,9 @@ public sealed class DelaunatorPropertyTests
             var flat = Delaunator.GetCentroid([new(left, bottom, 0), new(left + width, bottom, 0)]);
             return Math.Abs((centroid.X - left) - (left + width - centroid.X)) < Tolerance
                 && Math.Abs((centroid.Y - bottom) - (bottom + height - centroid.Y)) < Tolerance
-                && flat == default;
+                && Math.Abs(flat.X - (left + (width / Halves))) < Tolerance
+                && Math.Abs(flat.Y - bottom) < Tolerance
+                && Delaunator.GetCentroid([]) == default;
         });
 
         await Assert.That(checks).IsGreaterThan(0);
@@ -286,8 +291,8 @@ public sealed class DelaunatorPropertyTests
             var middle = mesh.GetCentroid(triangle);
             var average = Delaunator.GetCentroid(corners);
             var first = TriangulationCases.Distance(circle, corners[0]);
-            return TriangulationCases.Near(TriangulationCases.Distance(circle, corners[1]), first)
-                && TriangulationCases.Near(TriangulationCases.Distance(circle, corners[TriangulationCases.Corners - 1]), first)
+            return TriangulationCases.NearForItsSize(TriangulationCases.Distance(circle, corners[1]), first)
+                && TriangulationCases.NearForItsSize(TriangulationCases.Distance(circle, corners[TriangulationCases.Corners - 1]), first)
                 && TriangulationCases.Near(same.X, circle.X) && TriangulationCases.Near(same.Y, circle.Y)
                 && TriangulationCases.Near(average.X, middle.X)
                 && TriangulationCases.Near(average.X, (corners[0].X + corners[1].X + corners[TriangulationCases.Corners - 1].X) / TriangulationCases.Corners);

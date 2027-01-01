@@ -34,15 +34,15 @@ internal sealed partial class HtmlTreeBuilder
     /// <returns><see langword="false"/> to handle it again.</returns>
     private bool Initial(HtmlToken token)
     {
-        _mode = HtmlInsertionMode.BeforeHtml;
+        _state = _state with { Mode = HtmlInsertionMode.BeforeHtml };
         if (token.Kind == HtmlTokenKind.DocumentType)
         {
-            _document.Link(_document.CreateDocumentType(token.Name), null);
-            _isQuirks = token.IsQuirks;
+            _nodes.Document.Link(_nodes.Document.CreateDocumentType(token.Name), null);
+            _state = _state with { IsQuirks = token.IsQuirks };
             return true;
         }
 
-        _isQuirks = true;
+        _state = _state with { IsQuirks = true };
         return false;
     }
 
@@ -122,7 +122,7 @@ internal sealed partial class HtmlTreeBuilder
 
         // The end of the head ends it, and anything else ends it and is handled again after it.
         Pop();
-        _mode = HtmlInsertionMode.AfterHead;
+        _state = _state with { Mode = HtmlInsertionMode.AfterHead };
         return token is { Kind: HtmlTokenKind.EndTag, Tag: HtmlTag.Head };
     }
 
@@ -162,7 +162,7 @@ internal sealed partial class HtmlTreeBuilder
             case HtmlTag.Noscript:
             {
                 _ = InsertElement(token);
-                _mode = HtmlInsertionMode.InHeadNoScript;
+                _state = _state with { Mode = HtmlInsertionMode.InHeadNoScript };
                 return true;
             }
 
@@ -170,8 +170,7 @@ internal sealed partial class HtmlTreeBuilder
             {
                 _ = InsertElement(token);
                 _formatting.Add(null);
-                _framesetAllowed = false;
-                _mode = HtmlInsertionMode.InTemplate;
+                _state = _state with { FramesetAllowed = false, Mode = HtmlInsertionMode.InTemplate };
                 _templateModes.Add(HtmlInsertionMode.InTemplate);
                 return true;
             }
@@ -181,7 +180,7 @@ internal sealed partial class HtmlTreeBuilder
             default:
             {
                 Pop();
-                _mode = HtmlInsertionMode.AfterHead;
+                _state = _state with { Mode = HtmlInsertionMode.AfterHead };
                 return false;
             }
         }
@@ -227,7 +226,7 @@ internal sealed partial class HtmlTreeBuilder
         }
 
         Pop();
-        _mode = HtmlInsertionMode.InHead;
+        _state = _state with { Mode = HtmlInsertionMode.InHead };
         return token is { Kind: HtmlTokenKind.EndTag, Tag: HtmlTag.Noscript };
     }
 
@@ -257,7 +256,7 @@ internal sealed partial class HtmlTreeBuilder
         }
 
         _ = InsertElement(HtmlName.Get("body"), null, -1);
-        _mode = HtmlInsertionMode.InBody;
+        _state = _state with { Mode = HtmlInsertionMode.InBody };
         return false;
     }
 
@@ -268,7 +267,7 @@ internal sealed partial class HtmlTreeBuilder
     {
         if (HtmlElementGroups.IsHeadContent(token.Tag))
         {
-            var head = _head!;
+            var head = _nodes.Head!;
             _open.Add(head);
             _ = InHead(token);
             _ = _open.Remove(head);
@@ -282,15 +281,14 @@ internal sealed partial class HtmlTreeBuilder
             case HtmlTag.Body:
             {
                 _ = InsertElement(token);
-                _framesetAllowed = false;
-                _mode = HtmlInsertionMode.InBody;
+                _state = _state with { FramesetAllowed = false, Mode = HtmlInsertionMode.InBody };
                 return true;
             }
 
             case HtmlTag.Frameset:
             {
                 _ = InsertElement(token);
-                _mode = HtmlInsertionMode.InFrameset;
+                _state = _state with { Mode = HtmlInsertionMode.InFrameset };
                 return true;
             }
 
@@ -299,7 +297,7 @@ internal sealed partial class HtmlTreeBuilder
             default:
             {
                 _ = InsertElement(HtmlName.Get("body"), null, -1);
-                _mode = HtmlInsertionMode.InBody;
+                _state = _state with { Mode = HtmlInsertionMode.InBody };
                 return false;
             }
         }
@@ -311,7 +309,7 @@ internal sealed partial class HtmlTreeBuilder
     private bool InText(HtmlToken token)
     {
         Pop();
-        _mode = _originalMode;
+        _state = _state with { Mode = _state.OriginalMode };
         return token.Kind != HtmlTokenKind.EndOfFile;
     }
 }

@@ -25,6 +25,9 @@ public class PathIcon : Control, IIconElement
     public static readonly StyledProperty<Geometry?> DataProperty =
         AvaloniaProperty.Register<PathIcon, Geometry?>(nameof(Data));
 
+    /// <summary>The outline pen, kept while the brush stays the same.</summary>
+    private Pen? _pen;
+
     /// <summary>Initializes static members of the <see cref="PathIcon"/> class. It makes the icon resize and redraw when its data changes.</summary>
     static PathIcon()
     {
@@ -61,9 +64,17 @@ public class PathIcon : Control, IIconElement
             return;
         }
 
-        var pen = new Pen(Foreground);
-        context.DrawGeometry(Foreground, pen, Data);
+        var foreground = Foreground;
+        _pen = OutlineFor(_pen, foreground);
+        context.DrawGeometry(foreground, _pen, Data);
     }
+
+    /// <summary>Gets the outline pen of a brush.</summary>
+    /// <param name="current">The pen made before, or <see langword="null"/>.</param>
+    /// <param name="foreground">The brush.</param>
+    /// <returns>The same pen when it already uses the brush; otherwise a new one.</returns>
+    internal static Pen OutlineFor(Pen? current, IBrush? foreground) =>
+        current is not null && ReferenceEquals(current.Brush, foreground) ? current : new Pen(foreground);
 
     /// <inheritdoc/>
     protected override Size MeasureOverride(Size availableSize) => (Data?.Bounds.Size) ?? default;

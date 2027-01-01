@@ -110,8 +110,10 @@ public class SegmentedControl : global::Avalonia.Controls.ListBox
         }
 
         SegmentItem? selectedItem = null;
-        foreach (var item in state.Items)
+        var items = state.Items;
+        for (var index = 0; index < items.Count; index++)
         {
+            var item = items[index];
             if (!string.Equals(item.Key, selectedKey, StringComparison.Ordinal))
             {
                 continue;

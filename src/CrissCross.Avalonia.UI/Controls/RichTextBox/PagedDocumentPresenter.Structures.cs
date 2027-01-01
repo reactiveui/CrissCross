@@ -92,6 +92,7 @@ public sealed partial class PagedDocumentPresenter
         var lines = new List<DocumentPageLayout.MeasuredLine>();
         var baseTop = 0.0;
         var text = Document?.PlainText ?? string.Empty;
+        var breakStarts = FindPageBreakStarts(Document);
         foreach (var line in measured)
         {
             if (line.End <= section.Start && line.Start < section.Start)
@@ -113,7 +114,7 @@ public sealed partial class PagedDocumentPresenter
             }
 
             var breakAfter = text.AsSpan(Math.Clamp(start, 0, text.Length), Math.Max(0, Math.Min(end, text.Length) - Math.Clamp(start, 0, text.Length))).Contains('\f');
-            lines.Add(new(start, end, line.Height, BreakBefore: HasPageBreakBefore(start, end), BreakAfter: breakAfter));
+            lines.Add(new(start, end, line.Height, BreakBefore: HasPageBreakBefore(breakStarts, start, end), BreakAfter: breakAfter));
         }
 
         return new(lines, baseTop);
@@ -165,7 +166,7 @@ public sealed partial class PagedDocumentPresenter
             return;
         }
 
-        var document = new FlowDocument { ResourceLimits = _limits };
+        var document = new FlowDocument { ResourceLimits = _state.Limits };
         document.SetText(html);
         if (html.Contains("data-page-field", StringComparison.Ordinal))
         {
@@ -174,14 +175,16 @@ public sealed partial class PagedDocumentPresenter
 
         var presenter = new FormattedTextPresenter
         {
-            Document = document,
-            ResourceLimits = _limits,
+            ImageSourceLoader = LoadCachedImage,
+            ResourceLimits = _state.Limits,
             DefaultFontSize = DefaultFontSize,
             FontFamily = DefaultFontFamily,
             DefaultForeground = DefaultForeground,
             TextWrapping = TextWrapping.Wrap,
-            ImageSourceLoader = LoadCachedImage,
             IsHitTestVisible = false,
+
+            // The document is given last, because each of the properties above draws the content again when it is set.
+            Document = document,
         };
         var region = new Border { Width = width, Height = height, Child = presenter, ClipToBounds = true, IsHitTestVisible = false };
         Canvas.SetLeft(region, left);

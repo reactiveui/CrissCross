@@ -46,9 +46,6 @@ internal static partial class DocxDocumentConverter
     /// <summary>The Word property for two lines through the text.</summary>
     private const string DoubleStrikeElementName = "dstrike";
 
-    /// <summary>The CSS property that holds font names.</summary>
-    private const string FontFamilyProperty = "font-family";
-
     /// <summary>The number of half-points per CSS pixel.</summary>
     private const double HalfPointsPerPixel = 1.5;
 
@@ -69,43 +66,17 @@ internal static partial class DocxDocumentConverter
     /// <summary>Reads the original properties element saved on an HTML element, or creates an empty one.</summary>
     /// <param name="element">The source HTML element. Its <c>data-docx-properties</c> attribute holds the encoded original properties, if any.</param>
     /// <param name="name">The local name that the Word properties element must have.</param>
-    /// <returns>The decoded original properties element, or a new empty element when the attribute is missing.</returns>
+    /// <param name="parts">The package.</param>
+    /// <returns>A copy of the original properties element, or a new empty element when the attribute is missing.</returns>
     /// <exception cref="InvalidDataException">The saved properties element does not have the Word name given by <paramref name="name"/>.</exception>
-    private static XElement Properties(HtmlNode element, string name)
+    private static XElement Properties(HtmlNode element, string name, Dictionary<string, byte[]> parts)
     {
-        var result = element.GetAttribute("data-docx-properties") is { } encoded
-            ? DecodeXml(encoded)
+        var result = element.GetAttribute(PropertiesAttribute) is { } encoded
+            ? new XElement(((DocxPackage)parts).GetProperties(encoded))
             : new XElement(Word + name);
         if (result.Name != Word + name)
         {
             throw new InvalidDataException($"DOCX metadata must contain '{name}' properties.");
-        }
-
-        return result;
-    }
-
-    /// <summary>Reads the CSS (Cascading Style Sheets) declarations in the style attribute of an element.</summary>
-    /// <param name="element">The HTML element.</param>
-    /// <returns>
-    /// The values keyed by property name, ignoring case. The dictionary is empty when there are none. A later duplicate replaces an earlier one.
-    /// Values are in lower case, except for font names.
-    /// </returns>
-    private static Dictionary<string, string> Styles(HtmlNode element)
-    {
-        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var declarations = (element.GetAttribute("style") ?? string.Empty)
-            .Split(';', StringSplitOptions.RemoveEmptyEntries);
-        foreach (var declaration in declarations)
-        {
-            var colon = declaration.IndexOf(':');
-            if (colon <= 0)
-            {
-                continue;
-            }
-
-            var name = declaration[..colon].Trim();
-            var value = declaration[(colon + 1)..].Trim();
-            result[name] = name.Equals(FontFamilyProperty, StringComparison.OrdinalIgnoreCase) ? value : value.ToLowerInvariant();
         }
 
         return result;
@@ -145,11 +116,19 @@ internal static partial class DocxDocumentConverter
     /// <param name="properties">The properties element to change.</param>
     /// <param name="name">The local name of the Word property.</param>
     /// <param name="value">The text to store in the <c>val</c> attribute.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void Set(XElement properties, string name, string value) =>
-        Replace(properties, new(
-            Word + name,
-            new XAttribute(Word + "val", value)));
+    private static void Set(XElement properties, string name, string value)
+    {
+        var existing = properties.Element(Word + name);
+        if (existing is null)
+        {
+            properties.Add(new XElement(Word + name, new XAttribute(Word + "val", value)));
+            return;
+        }
+
+        // The element is kept in its place, without anything else that the old value had.
+        existing.RemoveAll();
+        existing.SetAttributeValue(Word + "val", value);
+    }
 
     /// <summary>Replaces a property in its original position, or adds it at the end when it does not exist.</summary>
     /// <param name="properties">The properties element to change.</param>
@@ -171,10 +150,16 @@ internal static partial class DocxDocumentConverter
     /// <param name="properties">The properties element of the Word run to change. A run is text that shares one format.</param>
     private static void ApplyRunStyles(HtmlNode element, XElement properties)
     {
-        var styles = Styles(element);
         ApplySemanticRunStyles(element, properties);
+        var styles = InlineStyles.Of(element);
+        if (styles.IsEmpty)
+        {
+            return;
+        }
+
         ApplyTypographyStyles(styles, properties);
-        ApplyColorStyles(styles, properties);
+        ApplyForeground(styles, properties);
+        ApplyBackground(styles, properties);
         ApplyVerticalAlignment(styles, properties);
     }
 
@@ -204,7 +189,7 @@ internal static partial class DocxDocumentConverter
     /// <summary>Applies font family, weight, style, decoration, and size. A numeric weight of 600 or more is bold.</summary>
     /// <param name="styles">The CSS declarations.</param>
     /// <param name="properties">The run properties.</param>
-    private static void ApplyTypographyStyles(Dictionary<string, string> styles, XElement properties)
+    private static void ApplyTypographyStyles(InlineStyles styles, XElement properties)
     {
         if (styles.TryGetValue("font-weight", out var weight))
         {
@@ -227,7 +212,7 @@ internal static partial class DocxDocumentConverter
     /// <summary>Turns underline and strikethrough on or off from the text decoration declarations, if present.</summary>
     /// <param name="styles">The CSS declarations.</param>
     /// <param name="properties">The run properties.</param>
-    private static void ApplyTextDecoration(Dictionary<string, string> styles, XElement properties)
+    private static void ApplyTextDecoration(InlineStyles styles, XElement properties)
     {
         if (!styles.TryGetValue("text-decoration", out var decoration)
             && !styles.TryGetValue("text-decoration-line", out decoration))
@@ -254,9 +239,9 @@ internal static partial class DocxDocumentConverter
     /// <summary>Applies the first font in the CSS font family list, if present.</summary>
     /// <param name="styles">The CSS declarations.</param>
     /// <param name="properties">The run properties.</param>
-    private static void ApplyFontFamily(Dictionary<string, string> styles, XElement properties)
+    private static void ApplyFontFamily(InlineStyles styles, XElement properties)
     {
-        if (!styles.TryGetValue(FontFamilyProperty, out var font))
+        if (!styles.TryGetValue(InlineStyles.FontFamily, out var font))
         {
             return;
         }
@@ -277,7 +262,7 @@ internal static partial class DocxDocumentConverter
     /// <param name="styles">The CSS declarations.</param>
     /// <param name="properties">The run properties.</param>
     /// <exception cref="NotSupportedException">The font size is not a finite number above 0 and at most 10,000, in pixels or points.</exception>
-    private static void ApplyFontSize(Dictionary<string, string> styles, XElement properties)
+    private static void ApplyFontSize(InlineStyles styles, XElement properties)
     {
         if (!styles.TryGetValue("font-size", out var size))
         {
@@ -297,26 +282,26 @@ internal static partial class DocxDocumentConverter
         Set(properties, "sz", halfPoints.ToString(CultureInfo.InvariantCulture));
     }
 
-    /// <summary>Applies text color and background color. A color that cannot be read is ignored.</summary>
+    /// <summary>Applies the text color. A color that cannot be read is ignored.</summary>
     /// <param name="styles">The CSS declarations.</param>
     /// <param name="properties">The run properties.</param>
-    private static void ApplyColorStyles(Dictionary<string, string> styles, XElement properties)
+    private static void ApplyForeground(InlineStyles styles, XElement properties)
     {
-        var foreground = default(Color);
-        var hasForeground = styles.TryGetValue(ColorElementName, out var foregroundColor)
-            && Color.TryParse(foregroundColor, out foreground);
-        if (hasForeground)
-        {
-            Set(properties, "color", $"{foreground.R:X2}{foreground.G:X2}{foreground.B:X2}");
-        }
-
-        if (!styles.TryGetValue("background-color", out var background)
-            && !styles.TryGetValue("background", out background))
+        if (!styles.TryGetValue(ColorElementName, out var text) || !Color.TryParse(text, out var color))
         {
             return;
         }
 
-        if (!Color.TryParse(background, out var fill))
+        Set(properties, ColorElementName, $"{color.R:X2}{color.G:X2}{color.B:X2}");
+    }
+
+    /// <summary>Applies the background color. A color that cannot be read is ignored.</summary>
+    /// <param name="styles">The CSS declarations.</param>
+    /// <param name="properties">The run properties.</param>
+    private static void ApplyBackground(InlineStyles styles, XElement properties)
+    {
+        var text = styles.GetValueOrDefault("background-color") ?? styles.GetValueOrDefault("background");
+        if (!Color.TryParse(text, out var fill))
         {
             return;
         }
@@ -330,7 +315,7 @@ internal static partial class DocxDocumentConverter
     /// <summary>Applies CSS vertical alignment, if present. Values other than <c>super</c> and <c>sub</c> become baseline alignment.</summary>
     /// <param name="styles">The CSS declarations.</param>
     /// <param name="properties">The run properties.</param>
-    private static void ApplyVerticalAlignment(Dictionary<string, string> styles, XElement properties)
+    private static void ApplyVerticalAlignment(InlineStyles styles, XElement properties)
     {
         if (!styles.TryGetValue("vertical-align", out var vertical))
         {

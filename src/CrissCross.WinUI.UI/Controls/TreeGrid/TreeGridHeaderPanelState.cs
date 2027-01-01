@@ -11,6 +11,12 @@ namespace CrissCross.WinUI.UI.Controls;
 /// <summary>The values of a <see cref="TreeGridHeaderPanel"/> that change.</summary>
 internal readonly record struct TreeGridHeaderPanelState
 {
-    /// <summary>Gets the widths found by the last measure pass.</summary>
+    /// <summary>Gets the children that the last measure pass read.</summary>
+    internal UIElement[] Children { get; init; }
+
+    /// <summary>Gets the widths found by the last measure pass. The array is filled again by each pass.</summary>
     internal double[] Widths { get; init; }
+
+    /// <summary>Gets the group of each header in the last measure pass. The array is filled again by each pass.</summary>
+    internal string?[] Groups { get; init; }
 }

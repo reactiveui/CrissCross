@@ -83,14 +83,8 @@ internal static partial class DocxDocumentConverter
         /// <summary>The grid cells of the tables written so far.</summary>
         private readonly HtmlTableLimits.Total _tableCells;
 
-        /// <summary>The numbering definitions.</summary>
-        private XElement? _numbering;
-
-        /// <summary>The numbering part path.</summary>
-        private string? _numberingPath;
-
-        /// <summary>The next unique identifier.</summary>
-        private int _identifier = 1;
+        /// <summary>The values that change while the object is in use.</summary>
+        private PackageWriterState _state = new() { Identifier = 1 };
 
         /// <summary>Initializes a new instance of the <see cref="PackageWriter"/> class.</summary>
         /// <param name="parts">The package parts.</param>
@@ -104,7 +98,7 @@ internal static partial class DocxDocumentConverter
             _types = parts.TryGetValue(
                 "[Content_Types].xml",
                 out var types)
-                ? ReadXml(types, parts).Root!
+                ? ReadXml(types, parts)
                 : CreateContentTypes();
         }
 
@@ -151,15 +145,15 @@ internal static partial class DocxDocumentConverter
                     new XAttribute("Id", "rId1"),
                     new XAttribute(nameof(PackageRelationship.Type), $"{Office}/officeDocument"),
                     new XAttribute("Target", _path)));
-            _ = _parts.TryAdd("_rels/.rels", XmlBytes(rootRelationships));
+            _ = _parts.TryAdd("_rels/.rels", XmlBytes(rootRelationships, _parts));
 
             SaveRelationships();
-            if (_numbering is not null && _numberingPath is not null)
+            if (_state.Numbering is not null && _state.NumberingPath is not null)
             {
-                _parts[_numberingPath] = XmlBytes(_numbering);
+                _parts[_state.NumberingPath] = XmlBytes(_state.Numbering, _parts);
             }
 
-            _parts["[Content_Types].xml"] = XmlBytes(_types);
+            _parts["[Content_Types].xml"] = XmlBytes(_types, _parts);
         }
 
         /// <summary>Replaces the reference to one page region story.</summary>
@@ -191,7 +185,7 @@ internal static partial class DocxDocumentConverter
         /// <param name="properties">The Word paragraph properties.</param>
         private static void WriteParagraphLayout(HtmlNode element, XElement properties)
         {
-            var styles = Styles(element);
+            var styles = InlineStyles.Of(element);
             if (styles.TryGetValue("text-align", out var alignment))
             {
                 ApplyTextAlignment(alignment, properties);
@@ -221,14 +215,15 @@ internal static partial class DocxDocumentConverter
         /// <summary>Combines inherited and preserved properties with edited formatting.</summary>
         /// <param name="element">The source.</param>
         /// <param name="inherited">The inherited properties.</param>
+        /// <param name="parts">The package.</param>
         /// <returns>The combined properties.</returns>
         /// <exception cref="InvalidDataException">Thrown when <c>original.Name != Word + "rPr"</c>.</exception>
-        private static XElement InlineProperties(HtmlNode element, XElement inherited)
+        private static XElement InlineProperties(HtmlNode element, XElement inherited, Dictionary<string, byte[]> parts)
         {
             var properties = new XElement(inherited);
-            if (element.GetAttribute("data-docx-properties") is { } encoded)
+            if (element.GetAttribute(PropertiesAttribute) is { } encoded)
             {
-                var original = DecodeXml(encoded);
+                var original = ((DocxPackage)parts).GetProperties(encoded);
                 if (original.Name != Word + "rPr")
                 {
                     throw new InvalidDataException("Inline DOCX metadata is not a run property element.");
@@ -647,7 +642,7 @@ internal static partial class DocxDocumentConverter
                     pair.Value.External ? new XAttribute("TargetMode", "External") : null));
             }
 
-            _parts[RelationshipPath(_path)] = XmlBytes(root);
+            _parts[RelationshipPath(_path)] = XmlBytes(root, _parts);
         }
 
         /// <summary>Writes editable page region templates into independent Word stories.</summary>
@@ -692,7 +687,7 @@ internal static partial class DocxDocumentConverter
             }
 
             writer.SaveRelationships();
-            _parts[path] = XmlBytes(root);
+            _parts[path] = XmlBytes(root, _parts);
             AddContentType(path, $"application/vnd.openxmlformats-officedocument.wordprocessingml.{kind}+xml");
             var relationship = AddRelationship(kind, target, false);
             foreach (var section in sections)
@@ -723,8 +718,8 @@ internal static partial class DocxDocumentConverter
         /// <returns>The identifier.</returns>
         private string NextIdentifier()
         {
-            var value = _identifier;
-            _identifier++;
+            var value = _state.Identifier;
+            _state = _state with { Identifier = _state.Identifier + 1 };
             return value.ToString(CultureInfo.InvariantCulture);
         }
 
@@ -733,7 +728,7 @@ internal static partial class DocxDocumentConverter
         /// <returns>The paragraph.</returns>
         private XElement WriteParagraph(HtmlNode element)
         {
-            var properties = Properties(element, "pPr");
+            var properties = Properties(element, "pPr", _parts);
             if (element.GetAttribute("data-docx-style") is { } style)
             {
                 Set(properties, "pStyle", style);
@@ -778,7 +773,7 @@ internal static partial class DocxDocumentConverter
                 return;
             }
 
-            var properties = InlineProperties(element, inherited);
+            var properties = InlineProperties(element, inherited, _parts);
             if (WriteSpecialInline(element, target))
             {
                 return;
@@ -801,8 +796,7 @@ internal static partial class DocxDocumentConverter
 
             if (element.LocalName == "br")
             {
-                var styles = Styles(element);
-                var page = element.GetAttribute("data-docx-break") == "page" || (styles.TryGetValue("break-before", out var before) && before == "page");
+                var page = element.GetAttribute("data-docx-break") == "page" || InlineStyles.Of(element).GetValueOrDefault("break-before") == "page";
                 target.Add(new XElement(Word + "r", new XElement(Word + "br", page ? new XAttribute(Word + "type", "page") : null)));
                 return true;
             }
@@ -884,7 +878,7 @@ internal static partial class DocxDocumentConverter
         /// <exception cref="InvalidDataException">Thrown when <c>active.Count != 0</c>.</exception>
         private XElement WriteTable(HtmlNode element)
         {
-            var tableProperties = Properties(element, "tblPr");
+            var tableProperties = Properties(element, "tblPr", _parts);
             ApplyTableStyles(element, tableProperties, false);
             var table = new XElement(Word + "tbl", tableProperties);
             var rows = TableRows(element);
@@ -916,7 +910,7 @@ internal static partial class DocxDocumentConverter
         /// <returns>The Word row.</returns>
         private XElement WriteTableRow(HtmlNode source, Dictionary<int, DocxRowMerge> active, out int columns)
         {
-            var row = new XElement(Word + "tr", Properties(source, "trPr"));
+            var row = new XElement(Word + "tr", Properties(source, "trPr", _parts));
             var cells = new List<HtmlNode>();
             foreach (var child in source.Children)
             {
@@ -971,7 +965,7 @@ internal static partial class DocxDocumentConverter
                 }
             }
 
-            var properties = Properties(source, "tcPr");
+            var properties = Properties(source, "tcPr", _parts);
             ApplyTableStyles(source, properties, true);
             Set(properties, "gridSpan", span.ToString(CultureInfo.InvariantCulture));
             properties.Elements(Word + WriterVerticalMerge).Remove();
@@ -1029,25 +1023,27 @@ internal static partial class DocxDocumentConverter
         /// <returns>The numbering identifier.</returns>
         private string CreateNumbering(bool bullet, string? start)
         {
-            if (_numbering is null)
+            if (_state.Numbering is null)
             {
                 var relation = NumberingRelationship();
-                _numberingPath = relation is not null ? ResolvePart(_path, relation.Value.Target) : ResolvePart(_path, "numbering.xml");
-                _numbering = _parts.TryGetValue(
-                    _numberingPath,
+                var nextNumberingPath = relation is not null ? ResolvePart(_path, relation.Value.Target) : ResolvePart(_path, "numbering.xml");
+                _state = _state with { NumberingPath = nextNumberingPath };
+                var nextNumbering = _parts.TryGetValue(
+                    _state.NumberingPath,
                     out var bytes)
-                    ? ReadXml(bytes, _parts).Root!
+                    ? ReadXml(bytes, _parts)
                     : new XElement(Word + "numbering");
+                _state = _state with { Numbering = nextNumbering };
                 if (relation is null)
                 {
                     _ = AddRelationship("numbering", "numbering.xml", false);
                 }
 
-                AddContentType(_numberingPath, "application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml");
+                AddContentType(_state.NumberingPath, "application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml");
             }
 
-            var abstractId = NextNumericId(_numbering, "abstractNum", WriterAbstractNumberId);
-            var numberId = NextNumericId(_numbering, "num", WriterNumberId);
+            var abstractId = NextNumericId(_state.Numbering, "abstractNum", WriterAbstractNumberId);
+            var numberId = NextNumericId(_state.Numbering, "num", WriterNumberId);
             var definition = new XElement(
                 Word + "abstractNum",
                 new XAttribute(Word + WriterAbstractNumberId, abstractId),
@@ -1057,17 +1053,17 @@ internal static partial class DocxDocumentConverter
                 definition.Add(NumberingLevel(level, bullet, start));
             }
 
-            var firstNumber = _numbering.Element(Word + "num");
+            var firstNumber = _state.Numbering.Element(Word + "num");
             if (firstNumber is null)
             {
-                _numbering.Add(definition);
+                _state.Numbering.Add(definition);
             }
             else
             {
                 firstNumber.AddBeforeSelf(definition);
             }
 
-            _numbering.Add(new XElement(
+            _state.Numbering.Add(new XElement(
                 Word + "num",
                 new XAttribute(Word + WriterNumberId, numberId),
                 new XElement(Word + WriterAbstractNumberId, new XAttribute(Word + "val", abstractId))));
@@ -1096,7 +1092,7 @@ internal static partial class DocxDocumentConverter
         private void WriteSection(HtmlNode section, XElement target)
         {
             var properties = section.GetAttribute("data-docx-section-properties") is { } encoded
-                ? new XElement(DecodeXml(encoded))
+                ? DecodeXml(encoded)
                 : new XElement(Word + WriterSectionProperties);
             if (properties.Name != Word + WriterSectionProperties)
             {
@@ -1259,6 +1255,25 @@ internal static partial class DocxDocumentConverter
             {
                 existing.SetAttributeValue(WriterContentType, mime);
             }
+        }
+
+        /// <summary>The values that change while the object is in use.</summary>
+        private readonly record struct PackageWriterState
+        {
+            /// <summary>Gets the numbering definitions.</summary>
+            public XElement? Numbering { get; init; }
+
+            /// <summary>Gets the numbering part path.</summary>
+            public string? NumberingPath { get; init; }
+
+            /// <summary>Gets the next unique identifier.</summary>
+            public int Identifier { get; init; }
+
+            /// <summary>Gets the comment definitions updated by the editor.</summary>
+            public XElement? Comments { get; init; }
+
+            /// <summary>Gets the comments package path.</summary>
+            public string? CommentsPath { get; init; }
         }
     }
 }

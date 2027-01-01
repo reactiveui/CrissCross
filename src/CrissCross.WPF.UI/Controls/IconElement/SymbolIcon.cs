@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 #if REACTIVELIST_REACTIVE
 using CrissCross.Reactive.WPF.UI.Extensions;
 #else
@@ -111,7 +112,7 @@ public partial class SymbolIcon : FrameworkElement, IFontIconHost
     public bool Filled
     {
         get => (bool)GetValue(FilledProperty);
-        set => SetValue(FilledProperty, value);
+        set => SetValue(FilledProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Sets the icon font after WPF initializes the control.</summary>

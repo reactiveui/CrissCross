@@ -64,6 +64,10 @@ public class ControlBenchmarks : IDisposable
             _ = _colorPicker.ApplyTemplate();
             _ = _gauge.ApplyTemplate();
             _ = _person.ApplyTemplate();
+
+            // The navigation view makes a page only from a registration.
+            PageRegistrations.Register(static data => new Microsoft.UI.Xaml.Controls.Grid { DataContext = data });
+            PageRegistrations.Register(static data => new Microsoft.UI.Xaml.Controls.StackPanel { DataContext = data });
             _navigation = new();
             _ = _navigation.MenuItems.Add(new Controls.NavigationViewItem(typeof(Microsoft.UI.Xaml.Controls.Grid)));
             _ = _navigation.MenuItems.Add(new Controls.NavigationViewItem(typeof(Microsoft.UI.Xaml.Controls.StackPanel)));

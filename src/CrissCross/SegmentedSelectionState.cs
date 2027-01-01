@@ -27,21 +27,10 @@ public sealed class SegmentedSelectionState
     {
         ArgumentExceptionHelper.ThrowIfNull(items);
 
-        var capacity = (items as ICollection<SegmentItem>)?.Count ?? 0;
-        var allItems = new List<SegmentItem>(capacity);
-        var enabledItems = new List<SegmentItem>(capacity);
-        foreach (var item in items)
-        {
-            allItems.Add(item);
-            if (item.IsEnabled)
-            {
-                enabledItems.Add(item);
-            }
-        }
-
+        SegmentItem[] allItems = [.. items];
         Items = allItems;
         SelectedKey = selectedKey;
-        EnabledItems = enabledItems;
+        EnabledItems = ItemSubsets.Where(allItems, static item => item.IsEnabled);
         SelectedItem = selectedKey is null ? null : GetItem(selectedKey);
     }
 

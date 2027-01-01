@@ -397,8 +397,10 @@ public partial class MessageBox : Microsoft.UI.Xaml.Window, ICanShowMessages
     /// <summary>Stops input of the other windows of the application.</summary>
     private void BlockOtherWindows()
     {
-        foreach (var window in UiApplication.Current.Windows)
+        var windows = UiApplication.Current.Windows;
+        for (var index = 0; index < windows.Count; index++)
         {
+            var window = windows[index];
             if (ReferenceEquals(window, this))
             {
                 continue;

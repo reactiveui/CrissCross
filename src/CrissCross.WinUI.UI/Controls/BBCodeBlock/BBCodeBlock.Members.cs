@@ -108,7 +108,7 @@ public partial class BBCodeBlock
     public bool IsTextSelectionEnabled
     {
         get => (bool)GetValue(IsTextSelectionEnabledProperty);
-        set => SetValue(IsTextSelectionEnabledProperty, value);
+        set => SetValue(IsTextSelectionEnabledProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets the inlines that the block shows.</summary>

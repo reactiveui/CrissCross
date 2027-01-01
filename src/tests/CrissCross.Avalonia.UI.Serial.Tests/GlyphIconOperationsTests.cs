@@ -33,7 +33,7 @@ public sealed class GlyphIconOperationsTests
     [Cultures]
     public async Task Measure_AndDraw_IgnoreAMissingGlyph()
     {
-        await Assert.That(GlyphIconOperations.Measure(Appearance(null, Small))).IsEqualTo(default(Size));
+        await Assert.That(Measure(Appearance(null, Small))).IsEqualTo(default(Size));
         await Assert.That(static () => Draw(Appearance(string.Empty, Small))).ThrowsNothing();
     }
 
@@ -43,11 +43,20 @@ public sealed class GlyphIconOperationsTests
     [Cultures]
     public async Task Measure_TakesAtLeastTheFontSize()
     {
-        var size = GlyphIconOperations.Measure(Appearance("A", Large));
+        var size = Measure(Appearance("A", Large));
 
         await Assert.That(size.Width).IsGreaterThanOrEqualTo(Large);
         await Assert.That(size.Height).IsGreaterThanOrEqualTo(Large);
         await Assert.That(static () => Draw(Appearance("A", Large))).ThrowsNothing();
+    }
+
+    /// <summary>Measures a glyph with nothing held from before.</summary>
+    /// <param name="appearance">The appearance.</param>
+    /// <returns>The size.</returns>
+    private static Size Measure(in GlyphAppearance appearance)
+    {
+        GlyphText held = default;
+        return GlyphIconOperations.Measure(in appearance, ref held);
     }
 
     /// <summary>Makes the appearance of a glyph.</summary>
@@ -63,6 +72,7 @@ public sealed class GlyphIconOperationsTests
     {
         using var surface = new RenderTargetBitmap(Surface);
         using var context = surface.CreateDrawingContext();
-        GlyphIconOperations.Draw(context, new(Surface.Width, Surface.Height), in appearance);
+        GlyphText held = default;
+        GlyphIconOperations.Draw(context, new(Surface.Width, Surface.Height), in appearance, ref held);
     }
 }

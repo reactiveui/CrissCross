@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
+
 #if CRISSCROSS_WINUI && REACTIVELIST_REACTIVE
 using System.Collections.Specialized;
 using Microsoft.UI.Xaml.Controls;
@@ -68,7 +70,7 @@ public partial class VirtualizingWrapPanel
     public bool StretchItems
     {
         get => (bool)GetValue(StretchItemsProperty);
-        set => SetValue(StretchItemsProperty, value);
+        set => SetValue(StretchItemsProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>This virtual method is called when <see cref="Orientation"/> is changed.</summary>

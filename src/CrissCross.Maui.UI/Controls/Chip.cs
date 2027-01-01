@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
+
 #if REACTIVE_SHIM
 namespace CrissCross.Reactive.Maui.UI.Controls;
 #else
@@ -43,7 +45,7 @@ public class Chip : Button
     public bool IsSelected
     {
         get => (bool)GetValue(IsSelectedProperty);
-        set => SetValue(IsSelectedProperty, value);
+        set => SetValue(IsSelectedProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the command that removes the chip, or <see langword="null"/> for none. The chip does not run the command itself.</summary>

@@ -125,7 +125,7 @@ public sealed class DeviceViewModel : ReactiveObject, IRxObject
 
     public void Dispose() => RxObjectOperations.Dispose(in state, true);
 
-    public void WhenNavigatedTo(IViewModelNavigationEventArgs e, CompositeDisposable disposables)
+    public void WhenNavigatedTo(IViewModelNavigationEventArgs e, MultipleDisposable disposables)
     {
     }
 
@@ -138,6 +138,7 @@ public sealed class DeviceViewModel : ReactiveObject, IRxObject
     }
 }
 ```
+
 
 `state.Disposables` holds what the object disposes with itself. The `RxObjectMixins` helpers work on every `IRxObject`.
 

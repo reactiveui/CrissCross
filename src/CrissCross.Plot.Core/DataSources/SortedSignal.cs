@@ -2,7 +2,6 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Buffers;
 using System.Runtime.CompilerServices;
 
 namespace CrissCross.Plot.DataSources;
@@ -39,6 +38,18 @@ internal readonly record struct SortedSignal<TPoints>(TPoints Points, IndexRange
             return [];
         }
 
+        using var pixels = RentPixels(dataRect, axes, connectStyle, rotated);
+        return pixels.Pixels.ToArray();
+    }
+
+    /// <inheritdoc/>
+    public RentedPixels RentPixels(PixelRect dataRect, IAxes axes, ConnectStyle connectStyle, bool rotated)
+    {
+        if (Points.Count == 0)
+        {
+            return RentedPixels.Rent(0);
+        }
+
         var range = GetRange(axes, rotated);
         var visible = GetVisibleIndexes(range);
         ThrowIfDescending(visible);
@@ -47,19 +58,18 @@ internal readonly record struct SortedSignal<TPoints>(TPoints Points, IndexRange
         var before = isReversed ? visible.Max + 1 : visible.Min - 1;
         var after = isReversed ? visible.Min - 1 : visible.Max + 1;
         var lines = visible.IsValid ? (int)Math.Ceiling(GetLength(dataRect, rotated)) : 0;
-        var buffer = ArrayPool<Pixel>.Shared.Rent((lines * PixelsPerLine) + OutsidePoints);
-        var hasBefore = TryAddOutside(buffer, before, axes, rotated);
+        var rented = RentedPixels.Rent((lines * PixelsPerLine) + OutsidePoints);
+        var hasBefore = TryAddOutside(rented.Pixels, before, axes, rotated);
         var count = hasBefore ? 1 : 0;
         for (var line = 0; line < lines; line++)
         {
-            count += AddLine(buffer.AsSpan(count), line, visible, dataRect, axes, rotated);
+            count += AddLine(rented.Pixels[count..], line, visible, dataRect, axes, rotated);
         }
 
-        var hasAfter = TryAddOutside(buffer.AsSpan(count), after, axes, rotated);
-        var pixels = buffer.AsSpan(0, hasAfter ? count + 1 : count).ToArray();
-        ArrayPool<Pixel>.Shared.Return(buffer);
-        SignalInterpolation.InterpolateOutside(dataRect, pixels, connectStyle, rotated, hasBefore, hasAfter);
-        return pixels;
+        var hasAfter = TryAddOutside(rented.Pixels[count..], after, axes, rotated);
+        var filled = rented with { Count = hasAfter ? count + 1 : count };
+        SignalInterpolation.InterpolateOutside(dataRect, filled.Pixels, connectStyle, rotated, hasBefore, hasAfter);
+        return filled;
     }
 
     /// <inheritdoc/>
@@ -113,22 +123,10 @@ internal readonly record struct SortedSignal<TPoints>(TPoints Points, IndexRange
     /// <inheritdoc/>
     public CoordinateRange GetRangeY(int first, int last)
     {
-        var lowest = double.NaN;
-        var highest = double.NaN;
-        var end = Math.Max(first, last);
-        for (var index = Math.Min(first, last); index <= end; index++)
-        {
-            var value = Points.GetY(index);
-            if (!NumericConversion.IsReal(value))
-            {
-                continue;
-            }
-
-            lowest = double.IsNaN(lowest) ? value : Math.Min(lowest, value);
-            highest = double.IsNaN(highest) ? value : Math.Max(highest, value);
-        }
-
-        return new((lowest * Scale.Y) + Offset.Y, (highest * Scale.Y) + Offset.Y);
+        var range = Points.MeasureY(Math.Min(first, last), Math.Abs(last - first) + 1);
+        return range.Min <= range.Max
+            ? new((range.Min * Scale.Y) + Offset.Y, (range.Max * Scale.Y) + Offset.Y)
+            : new(double.NaN, double.NaN);
     }
 
     /// <inheritdoc/>

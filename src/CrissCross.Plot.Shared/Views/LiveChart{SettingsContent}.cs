@@ -91,20 +91,15 @@ public partial class LiveChart
     /// <summary>The popup action buttons whose icons show the current state, each with the function that picks its icon.</summary>
     private readonly List<SettingsActionButton> _settingsActions = [];
 
-    /// <summary>The most recently created settings popup, which may be closed, or null before the first one.</summary>
-    private Popup? _settingsPopup;
-
-    /// <summary>The time, in milliseconds, over which incoming reactive updates are grouped into a batch. Zero is the default.</summary>
-    private double _batchWindowMilliseconds = ReactivePlotBindingOptions.Default.BatchWindowMilliseconds;
-
-    /// <summary>The maximum number of updates in one batch. The default is 1.</summary>
-    private int _maximumBatchSize = ReactivePlotBindingOptions.Default.MaxBatchSize;
-
-    /// <summary>The rule for choosing which data to keep when it exceeds its limit.</summary>
-    private ReactivePlotOverflowStrategy _overflowStrategy = ReactivePlotBindingOptions.Default.OverflowStrategy;
-
-    /// <summary>The rule for handling invalid reactive updates.</summary>
-    private ReactivePlotErrorMode _errorMode = ReactivePlotBindingOptions.Default.ErrorMode;
+    /// <summary>The values that change while the object is in use.</summary>
+    private LiveChartState _state = new()
+    {
+        BatchWindowMilliseconds = ReactivePlotBindingOptions.Default.BatchWindowMilliseconds,
+        MaximumBatchSize = ReactivePlotBindingOptions.Default.MaxBatchSize,
+        OverflowStrategy = ReactivePlotBindingOptions.Default.OverflowStrategy,
+        ErrorMode = ReactivePlotBindingOptions.Default.ErrorMode,
+        First = true,
+    };
 
     /// <summary>Gets all values of an enumeration to offer as choices in a setting.</summary>
     /// <typeparam name="T">The enumeration type.</typeparam>
@@ -294,7 +289,7 @@ public partial class LiveChart
             panel,
             "Follow / explore data",
             "Toggle mouse pan and zoom. Following data continuously fits the axes to incoming samples.",
-            () => SetFollowing(!_locked),
+            () => SetFollowing(!_state.Locked),
             FollowIcon);
         AddAction(
             panel,
@@ -493,24 +488,24 @@ public partial class LiveChart
         AddDescription(
             content,
             "Feed connection",
-            $"State: {_reactivePlotConnection?.CurrentState}. Applying reconnects feeds, clears history and resets series settings. Replay depends on the source.");
+            $"State: {_state.ReactivePlotConnection?.CurrentState}. Applying reconnects feeds, clears history and resets series settings. Replay depends on the source.");
         AddDescription(
             content,
             "Batching",
             "Group updates for this many milliseconds, then dispatch them to the plot. Zero delivers updates immediately. The maximum batch size can deliver a batch before the time window ends.");
-        var window = AddValueInput(content, "Batch window (milliseconds)", _batchWindowMilliseconds);
-        var count = AddValueInput(content, "Maximum batch size", _maximumBatchSize);
+        var window = AddValueInput(content, "Batch window (milliseconds)", _state.BatchWindowMilliseconds);
+        var count = AddValueInput(content, "Maximum batch size", _state.MaximumBatchSize);
         AddDescription(
             content,
             "Overflow policy",
             "DropOldest / KeepLatest retain recent data. DropNewest preserves older data. BlockSource behaves as DropOldest; it does not block producers.");
-        var overflow = CreateChoicePicker(GetSettingsChoices<ReactivePlotOverflowStrategy>(), _overflowStrategy);
+        var overflow = CreateChoicePicker(GetSettingsChoices<ReactivePlotOverflowStrategy>(), _state.OverflowStrategy);
         Append(content, overflow);
         AddDescription(
             content,
             "Invalid updates",
             "StopSeries stops a failed feed. ContinueWithRetry accepts further updates but cannot restart a terminated source. IgnoreInvalidUpdates skips invalid envelopes.");
-        var errors = CreateChoicePicker(GetSettingsChoices<ReactivePlotErrorMode>(), _errorMode);
+        var errors = CreateChoicePicker(GetSettingsChoices<ReactivePlotErrorMode>(), _state.ErrorMode);
         Append(content, errors);
         var error = new TextBlock { Foreground = Brushes.OrangeRed, TextWrapping = TextWrapping.Wrap };
         AddAction(
@@ -525,17 +520,49 @@ public partial class LiveChart
                 return;
             }
 
-            _batchWindowMilliseconds = batch.Milliseconds;
-            _maximumBatchSize = batch.Size;
-            _overflowStrategy = SelectedChoice<ReactivePlotOverflowStrategy>(overflow);
-            _errorMode = SelectedChoice<ReactivePlotErrorMode>(errors);
+            _state = _state with { BatchWindowMilliseconds = batch.Milliseconds, MaximumBatchSize = batch.Size };
+            var nextOverflowStrategy = SelectedChoice<ReactivePlotOverflowStrategy>(overflow);
+            _state = _state with { OverflowStrategy = nextOverflowStrategy };
+            var nextErrorMode = SelectedChoice<ReactivePlotErrorMode>(errors);
+            _state = _state with { ErrorMode = nextErrorMode };
             ChangeReactivePlotSources(ReactivePlotSources);
-            _settingsPopup!.IsOpen = false;
+            _state.SettingsPopup!.IsOpen = false;
             OpenPlotSettings();
         },
             ReconnectIcon);
         Append(content, error);
         Append(panel, new Expander { Header = "Feed delivery and overflow", Content = content, Margin = new(0, SectionSpacing, 0, 0) });
+    }
+
+    /// <summary>The values that change while the object is in use.</summary>
+    private readonly record struct LiveChartState
+    {
+        /// <summary>Gets the most recently created settings popup, which may be closed, or null before the first one.</summary>
+        public Popup? SettingsPopup { get; init; }
+
+        /// <summary>Gets the time, in milliseconds, over which incoming reactive updates are grouped into a batch. Zero is the default.</summary>
+        public double BatchWindowMilliseconds { get; init; }
+
+        /// <summary>Gets the maximum number of updates in one batch. The default is 1.</summary>
+        public int MaximumBatchSize { get; init; }
+
+        /// <summary>Gets the rule for choosing which data to keep when it exceeds its limit.</summary>
+        public ReactivePlotOverflowStrategy OverflowStrategy { get; init; }
+
+        /// <summary>Gets the rule for handling invalid reactive updates.</summary>
+        public ReactivePlotErrorMode ErrorMode { get; init; }
+
+        /// <summary>Gets the connection to the reactive plot sources, while there is one.</summary>
+        public IReactivePlotConnection? ReactivePlotConnection { get; init; }
+
+        /// <summary>Gets the subscription that shows and hides the crosshairs.</summary>
+        public IDisposable? CrosshairDisposable { get; init; }
+
+        /// <summary>Gets a value indicating whether the plot follows its data and ignores pan and zoom.</summary>
+        public bool Locked { get; init; }
+
+        /// <summary>Gets a value indicating whether the chart has yet to be set up.</summary>
+        public bool First { get; init; }
     }
 }
 #endif

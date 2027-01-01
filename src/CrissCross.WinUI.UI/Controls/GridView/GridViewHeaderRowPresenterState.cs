@@ -13,4 +13,7 @@ internal readonly record struct GridViewHeaderRowPresenterState
 {
     /// <summary>Gets the gap where the dragged column would be dropped.</summary>
     internal int GapIndex { get; init; }
+
+    /// <summary>Gets the column widths of the last layout step. The array is filled again by each step.</summary>
+    internal double[] Widths { get; init; }
 }

@@ -6,7 +6,7 @@ Most apps need only a few of these changes. Start with the two tables below, the
 
 ## How to upgrade
 
-1. Update every CrissCross package in the app to the same version.
+1. Update every CrissCross package in the app to the same version. CrissCross 7 uses ReactiveUI 29, so also update the ReactiveUI packages that your app lists itself. The [ReactiveUI 29 release notes](https://github.com/reactiveui/ReactiveUI/releases/tag/29.0.0) list what changed there.
 2. Build. Look up each error in [Fix your build](#fix-your-build).
 3. Read [Check these even if the build passes](#check-these-even-if-the-build-passes). The compiler does not point at these.
 4. Run the app and try going back, live charts, saved settings and documents.
@@ -15,6 +15,8 @@ Most apps need only a few of these changes. Start with the two tables below, the
 
 | What the compiler says | What to write | More |
 | --- | --- | --- |
+| `NU1605`: a ReactiveUI package was downgraded | Update that package to the version in the message. `ReactiveUI.SourceGenerators` must be 8.0.0 or later | [How to upgrade](#how-to-upgrade) |
+| `RXUIBIND024`: several views for one view model share a contract | Keep one view as the default. Put `[ViewContract("name")]` on the others, or `[ExcludeFromViewRegistration]` on a view that you create yourself | [How to upgrade](#how-to-upgrade) |
 | The namespace `CrissCross.MAUI` does not exist | `CrissCross.Maui`, with small letters | [MAUI apps](#maui-apps) |
 | It cannot convert a CrissCross control, window or view model to a CrissCross base type, such as `CommandButton` to `Button` or a chart view model to `RxObject` | Use the interface in the table for that package, or the framework's own type | [Why](#1-crisscross-types-no-longer-derive-from-each-other) |
 | It cannot convert a tuple, or a type has no `Item1` | Write `new(...)` where you wrote `(...)`, and use the named type | [Why](#2-tuples-are-named-types) |
@@ -481,9 +483,11 @@ tracker.Configure(new TrackingRequest<MainWindow>())
     {
         void OnClosing(object? sender, CancelEventArgs e) => save();
         w.Closing += OnClosing;
-        return Disposable.Create(() => w.Closing -= OnClosing);
+        return Scope.Create(() => w.Closing -= OnClosing);
     });
 ```
+
+`Scope` is in `ReactiveUI.Primitives.Disposables`. Any `IDisposable` that unsubscribes will do, so an app that uses `System.Reactive` can return `Disposable.Create(...)`.
 
 **Keep the saved names**, or the files your users already have are not read:
 

@@ -90,9 +90,11 @@ tracker.Configure(new TrackingRequest<MainWindow>())
     {
         void OnClosed(object sender, WindowEventArgs e) => save();
         w.Closed += OnClosed;
-        return Disposable.Create(() => w.Closed -= OnClosed);
+        return Scope.Create(() => w.Closed -= OnClosed);
     });
 ```
+
+`Scope` is in `ReactiveUI.Primitives.Disposables`.
 
 WPF has only these forms. On WinUI, the calls that take a property expression, or only the name of an event, need reflection and give a warning.
 For values of your own types, call `JsonFileStore.AllowType` with their `JsonTypeInfo`, as for Avalonia.

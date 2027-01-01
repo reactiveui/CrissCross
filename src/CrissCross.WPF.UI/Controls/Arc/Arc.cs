@@ -33,7 +33,7 @@ public partial class Arc : System.Windows.Shapes.Shape
             new FrameworkPropertyMetadata(PenLineCap.Round, PropertyChangedCallback));
 
     /// <inheritdoc />
-    protected override Geometry DefiningGeometry => DefinedGeometry();
+    protected override Geometry DefiningGeometry => CachedGeometry();
 
     /// <summary>Recalculates the sweep size and schedules a redraw after an arc property changes.</summary>
     /// <param name="d">The object whose property changed. The callback ignores objects other than arcs.</param>
@@ -139,9 +139,27 @@ public partial class Arc : System.Windows.Shapes.Shape
         base.OnRender(drawingContext);
         ArgumentExceptionHelper.ThrowIfNull(drawingContext);
 
-        Pen pen = new(Stroke, StrokeThickness) { StartLineCap = StrokeStartLineCap, EndLineCap = StrokeStartLineCap };
+        var stroke = Stroke;
+        var pen = CachedPens.Reuse(_state.Pen, stroke, StrokeThickness, StrokeStartLineCap);
+        _state = _state with { Pen = pen };
 
-        drawingContext.DrawGeometry(Stroke, pen, DefinedGeometry());
+        drawingContext.DrawGeometry(stroke, pen, CachedGeometry());
+    }
+
+    /// <summary>Returns the frozen path for the current outline, building it when an input has changed.</summary>
+    /// <returns>The path.</returns>
+    private Geometry CachedGeometry()
+    {
+        var outline = new ArcOutline(RenderSize, StrokeThickness, StartAngle, EndAngle, IsLargeArc, SweepDirection);
+        if (_state.Path is { } cached && _state.Outline == outline)
+        {
+            return cached;
+        }
+
+        var path = DefinedGeometry();
+        path.Freeze();
+        _state = _state with { Path = path, Outline = outline };
+        return path;
     }
 
     /// <summary>Creates the layout child once and enables device-pixel snapping on it.</summary>

@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
 using FlyoutBase = Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase;
 
 #if REACTIVELIST_REACTIVE
@@ -56,7 +57,7 @@ public partial class DropDownButton : Microsoft.UI.Xaml.Controls.Button
     public bool IsDropDownOpen
     {
         get => (bool)GetValue(IsDropDownOpenProperty);
-        set => SetValue(IsDropDownOpenProperty, value);
+        set => SetValue(IsDropDownOpenProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets the flyout that shows the drop down, which is made on first use.</summary>

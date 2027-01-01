@@ -4,6 +4,7 @@
 
 using System.Drawing;
 using System.Windows.Controls;
+using CrissCross.ControlRules;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.WPF.UI.Controls;
@@ -75,21 +76,21 @@ public class DynamicScrollViewer : ScrollViewer, IScrollSpillControl
     public bool IsScrollSpillEnabled
     {
         get => (bool)GetValue(IsScrollSpillEnabledProperty);
-        set => SetValue(IsScrollSpillEnabledProperty, value);
+        set => SetValue(IsScrollSpillEnabledProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether recent vertical scrolling keeps the axis active.</summary>
     public bool IsScrollingVertically
     {
         get => (bool)GetValue(IsScrollingVerticallyProperty);
-        set => SetValue(IsScrollingVerticallyProperty, value);
+        set => SetValue(IsScrollingVerticallyProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether recent horizontal scrolling keeps the axis active.</summary>
     public bool IsScrollingHorizontally
     {
         get => (bool)GetValue(IsScrollingHorizontallyProperty);
-        set => SetValue(IsScrollingHorizontallyProperty, value);
+        set => SetValue(IsScrollingHorizontallyProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the offset threshold that a single scroll event must exceed to mark an axis active.</summary>
@@ -125,7 +126,7 @@ public class DynamicScrollViewer : ScrollViewer, IScrollSpillControl
 
         if (!(bool)viewer.GetValue(property))
         {
-            viewer.SetValue(property, true);
+            viewer.SetValue(property, BooleanBoxes.Of(true));
         }
 
         var timeout = viewer._state.Timeout;
@@ -139,7 +140,7 @@ public class DynamicScrollViewer : ScrollViewer, IScrollSpillControl
             return;
         }
 
-        viewer.SetValue(property, false);
+        viewer.SetValue(property, BooleanBoxes.Of(false));
     }
 
     /// <summary>Scrolls with the wheel unless the viewer cannot move or should pass the input to a parent.</summary>

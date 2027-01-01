@@ -83,6 +83,12 @@ public partial class NumberBox : Microsoft.UI.Xaml.Controls.TextBox, ITextInputH
     /// <summary>Occurs when the value changes, including when a user commits input or code assigns a different value.</summary>
     public event EventHandler<RoutedEventArgs>? ValueChanged;
 
+    /// <summary>Checks whether a paste puts its text in the box.</summary>
+    /// <param name="isHandled">Whether the paste was cancelled, or <see langword="null"/> without event data.</param>
+    /// <returns><see langword="true"/> if the paste goes ahead.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal static bool PasteInserts(bool? isHandled) => isHandled is false;
+
     /// <summary>Gets how far a key changes the value.</summary>
     /// <param name="key">The released key.</param>
     /// <param name="smallChange">The step of the arrow keys.</param>
@@ -242,7 +248,7 @@ public partial class NumberBox : Microsoft.UI.Xaml.Controls.TextBox, ITextInputH
         try
         {
             var limited = NumberBoxInput.Limit(Value, Minimum, Maximum);
-            if (!Equals(limited, Value))
+            if (!Nullable.Equals(limited, Value))
             {
                 Value = limited;
             }
@@ -253,7 +259,7 @@ public partial class NumberBox : Microsoft.UI.Xaml.Controls.TextBox, ITextInputH
         }
 
         UpdateTextToValue();
-        if (Equals(Value, oldValue))
+        if (Nullable.Equals(Value, oldValue))
         {
             return;
         }
@@ -265,7 +271,7 @@ public partial class NumberBox : Microsoft.UI.Xaml.Controls.TextBox, ITextInputH
     /// <param name="sender">The number box.</param>
     /// <param name="e">The event data. The paste is cancelled if the event is handled.</param>
     [ExcludeFromCodeCoverage]
-    protected virtual void OnClipboardPaste(object sender, TextControlPasteEventArgs e) => ExpectPaste(e is { Handled: false });
+    protected virtual void OnClipboardPaste(object sender, TextControlPasteEventArgs e) => ExpectPaste(PasteInserts(e?.Handled));
 
     /// <summary>Checks that the changed formatter can also parse user input, and shows the value with it.</summary>
     /// <param name="newValue">The formatter assigned to the number box.</param>

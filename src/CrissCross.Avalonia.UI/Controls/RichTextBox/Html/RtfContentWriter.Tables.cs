@@ -28,6 +28,9 @@ internal sealed partial class RtfContentWriter
         ["solid"] = "\\brdrs",
     };
 
+    /// <summary>The definition of the outer row being written, in a buffer that the next row uses again.</summary>
+    private readonly StringBuilder _rowDefinition = new();
+
     /// <summary>The depth of the cell currently receiving content.</summary>
     private int _tableDepth;
 
@@ -42,10 +45,9 @@ internal sealed partial class RtfContentWriter
         ReadColumnWidths(table, widths);
         for (var row = 0; row < grid.Rows.Count; row++)
         {
-            foreach (var pair in grid.Rows[row])
+            for (var column = 0; column < grid.ColumnCount; column++)
             {
-                var cell = pair.Value;
-                if (cell.Row == row && cell.Column == pair.Key)
+                if (grid.GetCell(row, column) is { } cell && cell.Row == row && cell.Column == column)
                 {
                     ApplyCellWidth(cell, widths);
                 }
@@ -105,7 +107,7 @@ internal sealed partial class RtfContentWriter
     /// <returns>The width in twips, or zero when unspecified.</returns>
     private static int ReadWidth(HtmlNode element)
     {
-        var value = ReadStyles(element).GetValueOrDefault("width") ?? element.GetAttribute("width");
+        var value = InlineStyles.Of(element).GetValueOrDefault("width") ?? element.GetAttribute("width");
         if (value is null)
         {
             return 0;
@@ -146,7 +148,7 @@ internal sealed partial class RtfContentWriter
         _tableDepth++;
         for (var row = 0; row < grid.Rows.Count; row++)
         {
-            WriteTableRow(grid, row, widths, ReadStyles(table));
+            WriteTableRow(grid, row, widths, InlineStyles.Of(table));
         }
 
         _tableDepth--;
@@ -165,29 +167,24 @@ internal sealed partial class RtfContentWriter
     /// <param name="row">The physical row index.</param>
     /// <param name="widths">The physical column widths.</param>
     /// <param name="tableStyles">The table declarations.</param>
-    private void WriteTableRow(RtfTableGrid grid, int row, int[] widths, Dictionary<string, string> tableStyles)
+    private void WriteTableRow(RtfTableGrid grid, int row, int[] widths, InlineStyles tableStyles)
     {
-        if (_tableDepth == 1)
-        {
-            WriteRowDefinition(grid, row, widths, tableStyles);
-        }
-        else
-        {
-            _ = _body.Append("\\pard\\intbl\\itap").Append(_tableDepth).Append(' ');
-        }
-
-        WriteRowCells(grid, row);
         if (_tableDepth > 1)
         {
+            _ = _body.Append("\\pard\\intbl\\itap").Append(_tableDepth).Append(' ');
+            WriteRowCells(grid, row);
             _ = _body.Append("{\\*\\nesttableprops");
             WriteRowDefinition(grid, row, widths, tableStyles);
             _ = _body.Append("\\nestrow}");
+            return;
         }
-        else
-        {
-            WriteRowDefinition(grid, row, widths, tableStyles);
-            _ = _body.Append("\\row ");
-        }
+
+        // The definition of an outer row is written before and after its cells, and is worked out once.
+        var start = _body.Length;
+        WriteRowDefinition(grid, row, widths, tableStyles);
+        _ = _rowDefinition.Clear().Append(_body, start, _body.Length - start);
+        WriteRowCells(grid, row);
+        _ = _body.Append(_rowDefinition).Append("\\row ");
     }
 
     /// <summary>Writes a row definition with one descriptor per physical slot.</summary>
@@ -195,13 +192,13 @@ internal sealed partial class RtfContentWriter
     /// <param name="row">The physical row index.</param>
     /// <param name="widths">The physical column widths.</param>
     /// <param name="tableStyles">The table declarations.</param>
-    private void WriteRowDefinition(RtfTableGrid grid, int row, int[] widths, Dictionary<string, string> tableStyles)
+    private void WriteRowDefinition(RtfTableGrid grid, int row, int[] widths, InlineStyles tableStyles)
     {
         _ = _body.Append("\\trowd\\trgaph0\\trleft0");
         var right = 0;
         for (var column = 0; column < grid.ColumnCount; column++)
         {
-            if (grid.Rows[row].TryGetValue(column, out var cell))
+            if (grid.GetCell(row, column) is { } cell)
             {
                 WriteCellMerges(cell, row, column);
                 WriteCellStyles(cell.Element, tableStyles);
@@ -241,9 +238,10 @@ internal sealed partial class RtfContentWriter
         for (var column = 0; column < grid.ColumnCount; column++)
         {
             _ = _body.Append('{');
-            var styles = grid.Rows[row].TryGetValue(column, out var source) ? ReadStyles(source.Element) : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var cell = grid.GetCell(row, column);
+            var styles = cell is null ? default : InlineStyles.Of(cell.Element);
             WriteParagraphStart(styles, true);
-            if (grid.Rows[row].TryGetValue(column, out var cell) && cell.Row == row && cell.Column == column)
+            if (cell is not null && cell.Row == row && cell.Column == column)
             {
                 WriteFormatting(cell.Element, styles);
                 WriteChildren(cell.Element, true);
@@ -256,9 +254,9 @@ internal sealed partial class RtfContentWriter
     /// <summary>Writes cell shading, vertical alignment, and borders.</summary>
     /// <param name="element">The source cell.</param>
     /// <param name="tableStyles">The table declarations.</param>
-    private void WriteCellStyles(HtmlNode element, Dictionary<string, string> tableStyles)
+    private void WriteCellStyles(HtmlNode element, InlineStyles tableStyles)
     {
-        var styles = ReadStyles(element);
+        var styles = InlineStyles.Of(element);
         _ = _body.Append("\\clshdng0");
         WriteColor(styles.GetValueOrDefault("background-color") ?? styles.GetValueOrDefault("background") ?? element.GetAttribute("bgcolor"), "clcbpat");
         _ = _body.Append(styles.GetValueOrDefault("vertical-align") switch
@@ -267,20 +265,18 @@ internal sealed partial class RtfContentWriter
             "bottom" => "\\clvertalb",
             _ => "\\clvertalt",
         });
-        WriteCellBorder(styles, tableStyles, "top", "clbrdrt");
-        WriteCellBorder(styles, tableStyles, "bottom", "clbrdrb");
-        WriteCellBorder(styles, tableStyles, "left", "clbrdrl");
-        WriteCellBorder(styles, tableStyles, "right", "clbrdrr");
+        var common = styles.GetValueOrDefault("border") ?? tableStyles.GetValueOrDefault("border");
+        WriteCellBorder(styles.GetValueOrDefault("border-top") ?? common, "clbrdrt");
+        WriteCellBorder(styles.GetValueOrDefault("border-bottom") ?? common, "clbrdrb");
+        WriteCellBorder(styles.GetValueOrDefault("border-left") ?? common, "clbrdrl");
+        WriteCellBorder(styles.GetValueOrDefault("border-right") ?? common, "clbrdrr");
     }
 
     /// <summary>Writes a CSS border shorthand as a standard RTF cell border.</summary>
-    /// <param name="styles">The cell declarations.</param>
-    /// <param name="tableStyles">The table declarations.</param>
-    /// <param name="side">The CSS border side.</param>
+    /// <param name="border">The declaration of one side, or <see langword="null"/> when the side has none.</param>
     /// <param name="control">The RTF cell border control.</param>
-    private void WriteCellBorder(Dictionary<string, string> styles, Dictionary<string, string> tableStyles, string side, string control)
+    private void WriteCellBorder(string? border, string control)
     {
-        var border = styles.GetValueOrDefault($"border-{side}") ?? styles.GetValueOrDefault("border") ?? tableStyles.GetValueOrDefault("border");
         if (string.IsNullOrWhiteSpace(border))
         {
             return;

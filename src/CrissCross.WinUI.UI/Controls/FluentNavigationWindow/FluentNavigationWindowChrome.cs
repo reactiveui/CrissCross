@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 
 #if REACTIVELIST_REACTIVE
@@ -168,28 +169,28 @@ public partial class FluentNavigationWindowChrome : ContentControl, IWindowChrom
     public bool ShowMaximize
     {
         get => (bool)GetValue(ShowMaximizeProperty);
-        set => SetValue(ShowMaximizeProperty, value);
+        set => SetValue(ShowMaximizeProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether the title bar shows the minimize button. It does by default.</summary>
     public bool ShowMinimize
     {
         get => (bool)GetValue(ShowMinimizeProperty);
-        set => SetValue(ShowMinimizeProperty, value);
+        set => SetValue(ShowMinimizeProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether the title bar shows the help button. It does not by default.</summary>
     public bool ShowHelp
     {
         get => (bool)GetValue(ShowHelpProperty);
-        set => SetValue(ShowHelpProperty, value);
+        set => SetValue(ShowHelpProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether the title bar shows the close button. It does by default.</summary>
     public bool ShowClose
     {
         get => (bool)GetValue(ShowCloseProperty);
-        set => SetValue(ShowCloseProperty, value);
+        set => SetValue(ShowCloseProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the host that shows the current view.</summary>

@@ -67,6 +67,9 @@ internal static partial class DocxDocumentConverter
     /// <summary>The Word value that means no underline or highlight.</summary>
     private const string ReaderNoFormatting = "none";
 
+    /// <summary>The HTML attribute that keeps the Word properties of an element.</summary>
+    private const string PropertiesAttribute = "data-docx-properties";
+
     /// <summary>The content type used for an image of unknown type.</summary>
     private const string ReaderBinaryMime = "application/octet-stream";
 
@@ -117,7 +120,7 @@ internal static partial class DocxDocumentConverter
 
             sectionIndex++;
             var id = $"docx-section-{sectionIndex.ToString(CultureInfo.InvariantCulture)}";
-            ReadSectionMetadata(section, output, id);
+            ReadSectionMetadata(section, output, id, parts);
             ReadBlocks(blocks, output, parts, path, rels, styles);
             _ = output.Append("</section>");
             ReadSectionRegions(section, output, parts, path, rels, styles, id);
@@ -136,7 +139,7 @@ internal static partial class DocxDocumentConverter
             : null;
 
     /// <summary>Writes blocks as HTML, and groups consecutive numbered paragraphs into nested HTML lists.</summary>
-    /// <param name="elements">The Word blocks to read.</param>
+    /// <param name="elements">The Word blocks to read. The properties of a table cell among them are left out.</param>
     /// <param name="output">The HTML destination.</param>
     /// <param name="parts">The files in the document package, keyed by path.</param>
     /// <param name="path">The path of the part that holds the blocks.</param>
@@ -153,6 +156,11 @@ internal static partial class DocxDocumentConverter
         var lists = new ListOutput(output);
         foreach (var element in elements)
         {
+            if (element.Name == Word + ReaderCellProperties)
+            {
+                continue;
+            }
+
             var number = element.Element(Word + ReaderParagraphProperties)?.Element(Word + "numPr");
             var id = element.Name == Word + "p" ? Value(number?.Element(Word + ReaderNumberId)) : null;
             if (id is null || id == ReaderDisabledValue)
@@ -192,7 +200,7 @@ internal static partial class DocxDocumentConverter
                 }
             }
 
-            AddStyleDefaults(document.Root!, styles);
+            AddStyleDefaults(document, styles);
         }
 
         return styles;
@@ -217,14 +225,14 @@ internal static partial class DocxDocumentConverter
         {
             var properties = element.Element(Word + ReaderParagraphProperties);
             var styleId = Value(properties?.Element(Word + "pStyle"));
-            var css = new StringBuilder("white-space:pre-wrap;");
+            var css = ((DocxPackage)parts).Css.Clear();
+            ReadParagraphNamedStyles(styleId, styles, css);
+            _ = css.Append("white-space:pre-wrap;");
             ReadParagraphStyles(properties, css);
-            var inherited = new StringBuilder();
-            ReadParagraphNamedStyles(styleId, styles, inherited);
             var number = properties?.Element(Word + "numPr");
             _ = output.Append("<p");
-            PropertyAttribute(output, properties);
-            Attribute(output, ReaderStyle, inherited.Append(css).ToString());
+            XmlAttribute(output, PropertiesAttribute, properties, parts);
+            Attribute(output, ReaderStyle, css);
             Attribute(output, "data-docx-style", styleId);
             Attribute(output, "data-docx-num-id", Value(number?.Element(Word + ReaderNumberId)));
             Attribute(output, "data-docx-level", Value(number?.Element(Word + ReaderListLevel)));
@@ -239,7 +247,7 @@ internal static partial class DocxDocumentConverter
         }
         else
         {
-            ReadOpaque(element, output);
+            ReadOpaque(element, output, parts);
         }
     }
 
@@ -260,9 +268,10 @@ internal static partial class DocxDocumentConverter
     {
         var rows = new List<XElement>(table.Elements(Word + "tr"));
         _ = output.Append("<table");
-        PropertyAttribute(output, table.Element(Word + "tblPr"));
-        ReadTableStyleAttributes(table.Element(Word + "tblPr"), false, output);
-        Attribute(output, "data-docx-grid", table.Element(Word + "tblGrid") is { } grid ? EncodeXml(grid) : null);
+        var properties = table.Element(Word + "tblPr");
+        XmlAttribute(output, PropertiesAttribute, properties, parts);
+        ReadTableStyleAttributes(properties, false, output, parts);
+        XmlAttribute(output, "data-docx-grid", table.Element(Word + "tblGrid"), parts);
         _ = output.Append('>');
 
         // The grid positions that a merged cell above covers.
@@ -325,7 +334,7 @@ internal static partial class DocxDocumentConverter
         }
         else
         {
-            ReadOpaque(element, output);
+            ReadOpaque(element, output, parts);
         }
     }
 
@@ -393,16 +402,17 @@ internal static partial class DocxDocumentConverter
     {
         var blip = FirstReaderDescendant(element, Drawing + "blip");
         var id = (string?)blip?.Attribute(Office + "embed");
-        if (id is null || !rels.TryGetValue(id, out var relation) || relation.External || !parts.TryGetValue(ResolvePart(path, relation.Target), out var bytes))
+        var imagePath = id is not null && rels.TryGetValue(id, out var relation) && !relation.External ? ResolvePart(path, relation.Target) : null;
+        if (imagePath is null || !parts.TryGetValue(imagePath, out var bytes))
         {
-            ReadOpaque(element, output);
+            ReadOpaque(element, output, parts);
             return;
         }
 
-        var source = ReadImageSource((DocxPackage)parts, ResolvePart(path, relation.Target), bytes, output.Length);
+        var source = ReadImageSource((DocxPackage)parts, imagePath, bytes, output.Length);
         _ = output.Append("<img");
         Attribute(output, "src", source);
-        Attribute(output, "data-docx-drawing", EncodeXml(element));
+        XmlAttribute(output, "data-docx-drawing", element, parts);
         var extent = FirstReaderDescendant(element, WordDrawing + "extent");
         Attribute(output, "width", EmuPixels((string?)extent?.Attribute("cx")));
         Attribute(output, "height", EmuPixels((string?)extent?.Attribute("cy")));
@@ -486,7 +496,7 @@ internal static partial class DocxDocumentConverter
 
         if (double.TryParse(Value(properties.Element(Word + "sz")), NumberStyles.Float, CultureInfo.InvariantCulture, out var size))
         {
-            _ = css.Append("font-size:").Append((size / ReaderHalfPointsPerPoint).ToString(CultureInfo.InvariantCulture)).Append("pt;");
+            _ = css.Append(CultureInfo.InvariantCulture, $"font-size:{size / ReaderHalfPointsPerPoint}pt;");
         }
 
         ReadRunColors(properties, css);
@@ -557,22 +567,49 @@ internal static partial class DocxDocumentConverter
             return;
         }
 
-        _ = output.Append(' ').Append(name).Append("=\"").Append(WebUtility.HtmlEncode(value)).Append('"');
+        _ = output.Append(' ').Append(name).Append("=\"");
+        HtmlTextEncoder.Append(output, value);
+        _ = output.Append('"');
     }
 
-    /// <summary>Stores a Word property element in a hidden HTML data attribute, so that it is not lost.</summary>
+    /// <summary>Writes one HTML attribute whose value is held in a buffer.</summary>
     /// <param name="output">The HTML destination.</param>
-    /// <param name="properties">The property element. If <see langword="null"/>, nothing is written.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void PropertyAttribute(StringBuilder output, XElement? properties) => Attribute(output, "data-docx-properties", properties is null ? null : EncodeXml(properties));
+    /// <param name="name">The attribute name.</param>
+    /// <param name="value">The attribute value, which may be empty.</param>
+    private static void Attribute(StringBuilder output, string name, StringBuilder value)
+    {
+        _ = output.Append(' ').Append(name).Append("=\"");
+        HtmlTextEncoder.Append(output, value);
+        _ = output.Append('"');
+    }
+
+    /// <summary>Stores a Word element in a hidden HTML data attribute, so that it is not lost.</summary>
+    /// <param name="output">The HTML destination.</param>
+    /// <param name="name">The attribute name.</param>
+    /// <param name="element">The element. If <see langword="null"/>, nothing is written.</param>
+    /// <param name="parts">The package.</param>
+    private static void XmlAttribute(StringBuilder output, string name, XElement? element, Dictionary<string, byte[]> parts)
+    {
+        if (element is null)
+        {
+            return;
+        }
+
+        // Base64 has no character that HTML encodes.
+        _ = output.Append(' ').Append(name).Append("=\"");
+        ((DocxPackage)parts).Xml.AppendBase64(output, element);
+        _ = output.Append('"');
+    }
 
     /// <summary>Keeps unsupported XML in an HTML template element, which is not shown and cannot be edited.</summary>
     /// <param name="element">The original XML.</param>
     /// <param name="output">The HTML destination.</param>
+    /// <param name="parts">The package.</param>
     /// <param name="inRun">Whether the XML was a child of a run.</param>
-    private static void ReadOpaque(XElement element, StringBuilder output, bool inRun = false)
+    private static void ReadOpaque(XElement element, StringBuilder output, Dictionary<string, byte[]> parts, bool inRun = false)
     {
-        _ = output.Append("<template data-docx-xml=\"").Append(EncodeXml(element)).Append('"');
+        _ = output.Append("<template");
+        XmlAttribute(output, "data-docx-xml", element, parts);
         if (inRun)
         {
             _ = output.Append(" data-docx-run=\"true\"");
@@ -585,11 +622,12 @@ internal static partial class DocxDocumentConverter
     /// <param name="section">The Word section properties.</param>
     /// <param name="output">The HTML destination.</param>
     /// <param name="id">The identifier to give the HTML section.</param>
-    private static void ReadSectionMetadata(XElement section, StringBuilder output, string id)
+    /// <param name="parts">The package.</param>
+    private static void ReadSectionMetadata(XElement section, StringBuilder output, string id, Dictionary<string, byte[]> parts)
     {
         _ = output.Append("<section");
         Attribute(output, "data-section-id", id);
-        Attribute(output, "data-docx-section-properties", EncodeXml(section));
+        XmlAttribute(output, "data-docx-section-properties", section, parts);
         Attribute(output, "data-page-width", TwipPixels(Value(section.Element(Word + "pgSz"), "w")));
         Attribute(output, "data-page-height", TwipPixels(Value(section.Element(Word + "pgSz"), "h")));
         var margins = section.Element(Word + "pgMar");
@@ -672,7 +710,7 @@ internal static partial class DocxDocumentConverter
         Attribute(output, "data-docx-region-type", variant);
         Attribute(output, "data-page-variant", variant);
         _ = output.Append('>');
-        ReadBlocks(ReadXml(bytes, parts).Root!.Elements(), output, parts, regionPath, ReadRelationships(parts, regionPath), styles);
+        ReadBlocks(ReadXml(bytes, parts).Elements(), output, parts, regionPath, ReadRelationships(parts, regionPath), styles);
         _ = output.Append("</template>");
     }
 
@@ -722,21 +760,6 @@ internal static partial class DocxDocumentConverter
         return descendants.MoveNext() ? descendants.Current : null;
     }
 
-    /// <summary>Lists the child elements except those with a given name, such as the property element.</summary>
-    /// <param name="element">The parent element.</param>
-    /// <param name="name">The element name to leave out.</param>
-    /// <returns>The remaining child elements in document order.</returns>
-    private static IEnumerable<XElement> ReaderChildrenExcept(XElement element, XName name)
-    {
-        foreach (var child in element.Elements())
-        {
-            if (child.Name != name)
-            {
-                yield return child;
-            }
-        }
-    }
-
     /// <summary>Writes one table row as HTML. A cell that a merged cell above covers is left out.</summary>
     /// <param name="table">All rows of the table, and the grid positions that merged cells cover.</param>
     /// <param name="rowIndex">The zero-based index of the row to write.</param>
@@ -756,7 +779,7 @@ internal static partial class DocxDocumentConverter
         Dictionary<string, XElement> styles)
     {
         _ = output.Append("<tr");
-        PropertyAttribute(output, table.Rows[rowIndex].Element(Word + "trPr"));
+        XmlAttribute(output, PropertiesAttribute, table.Rows[rowIndex].Element(Word + "trPr"), parts);
         _ = output.Append('>');
         var column = 0;
         foreach (var cell in table.Rows[rowIndex].Elements(Word + "tc"))
@@ -779,12 +802,12 @@ internal static partial class DocxDocumentConverter
             }
 
             _ = output.Append("<td");
-            PropertyAttribute(output, properties);
-            ReadTableStyleAttributes(properties, true, output);
+            XmlAttribute(output, PropertiesAttribute, properties, parts);
+            ReadTableStyleAttributes(properties, true, output, parts);
             Attribute(output, "colspan", span > 1 ? span.ToString(CultureInfo.InvariantCulture) : null);
             Attribute(output, "rowspan", rowSpan > 1 ? rowSpan.ToString(CultureInfo.InvariantCulture) : null);
             _ = output.Append('>');
-            ReadBlocks(ReaderChildrenExcept(cell, Word + ReaderCellProperties), output, parts, path, rels, styles);
+            ReadBlocks(cell.Elements(), output, parts, path, rels, styles);
 
             _ = output.Append("</td>");
             column += span;
@@ -856,16 +879,25 @@ internal static partial class DocxDocumentConverter
         Dictionary<string, XElement> styles)
     {
         var properties = element.Element(Word + ReaderRunProperties);
-        var css = new StringBuilder();
-        ReadNamedStyle(Value(properties?.Element(Word + "rStyle")), styles, css, [with(StringComparer.Ordinal)]);
+        var css = ((DocxPackage)parts).Css.Clear();
+        ReadRunNamedStyle(Value(properties?.Element(Word + "rStyle")), styles, css);
         ReadRunStyles(properties, css);
         _ = output.Append("<span");
-        PropertyAttribute(output, properties);
-        Attribute(output, ReaderStyle, css.Length == 0 ? null : css.ToString());
-        _ = output.Append('>');
-        foreach (var child in element.Elements())
+        XmlAttribute(output, PropertiesAttribute, properties, parts);
+        if (css.Length > 0)
         {
-            ReadRunChild(child, output, parts, path, rels);
+            Attribute(output, ReaderStyle, css);
+        }
+
+        _ = output.Append('>');
+
+        // A document has more runs than anything else, so their children are walked without an enumerator.
+        for (var node = element.FirstNode; node is not null; node = node.NextNode)
+        {
+            if (node is XElement child)
+            {
+                ReadRunChild(child, output, parts, path, rels);
+            }
         }
 
         _ = output.Append("</span>");
@@ -891,7 +923,7 @@ internal static partial class DocxDocumentConverter
 
         if (child.Name == Word + "t" || child.Name == Word + "delText")
         {
-            _ = output.Append(WebUtility.HtmlEncode(child.Value));
+            HtmlTextEncoder.Append(output, child.Value);
         }
         else if (child.Name == Word + "tab")
         {
@@ -907,7 +939,7 @@ internal static partial class DocxDocumentConverter
         }
         else if (child.Name != Word + ReaderRunProperties)
         {
-            ReadOpaque(child, output, true);
+            ReadOpaque(child, output, parts, true);
         }
     }
 
@@ -956,23 +988,16 @@ internal static partial class DocxDocumentConverter
     /// <param name="css">The CSS destination.</param>
     private static void ReadRunDecorations(XElement properties, StringBuilder css)
     {
-        var decorations = new List<string>();
-        if (properties.Element(Word + "u") is { } underline && Value(underline) != ReaderNoFormatting)
+        var isUnderline = properties.Element(Word + "u") is { } underline && Value(underline) != ReaderNoFormatting;
+        var isStrike = Enabled(properties.Element(Word + StrikeElementName)) || Enabled(properties.Element(Word + DoubleStrikeElementName));
+        if (isStrike)
         {
-            decorations.Add("underline");
+            _ = css.Append(isUnderline ? "text-decoration:underline line-through;" : "text-decoration:line-through;");
         }
-
-        if (Enabled(properties.Element(Word + StrikeElementName)) || Enabled(properties.Element(Word + DoubleStrikeElementName)))
+        else if (isUnderline)
         {
-            decorations.Add("line-through");
+            _ = css.Append("text-decoration:underline;");
         }
-
-        if (decorations.Count == 0)
-        {
-            return;
-        }
-
-        _ = css.Append("text-decoration:").AppendJoin(' ', decorations).Append(';');
     }
 
     /// <summary>Adds CSS for the text color and background color. A shading fill wins over a highlight.</summary>

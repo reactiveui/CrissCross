@@ -95,6 +95,48 @@ public sealed class TextSegmentPropertyTests
         await Assert.That(TextSegment.CreateLineBreak(1).EndIndex).IsEqualTo(1 + Environment.NewLine.Length);
     }
 
+    /// <summary>Checks the parts of a link and of a picture are each kept apart, whichever is set and however often.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Details_AreKeptApart()
+    {
+        const int passes = 2;
+        var text = Gen.OneOf(null, "a", "b");
+        var number = Gen.OneOf<double?>(null, 1, Largest);
+        Gen.Select(text, text, text, number, number, Drawn.Of).Sample(
+            static (address, target, description, width, height) =>
+            {
+                var link = TextSegment.CreateText("c", 1, address, target);
+                var image = TextSegment.CreateImage(1, HorizontalAlignment.Right, new(ImageAlternativeText: description, ImageWidth: width, ImageHeight: height));
+                var both = new TextSegment("c", 1);
+                for (var pass = 0; pass < passes; pass++)
+                {
+                    both.HyperlinkNavigationUri = address;
+                    both.HyperlinkTarget = target;
+                    both.Table = description is null ? null : SharedTable;
+                    both.ListMarker = description;
+                    both.ImageSource = description;
+                    both.ImageAlternativeText = description;
+                    both.ImageWidth = width;
+                    both.ImageHeight = height;
+                }
+
+                return link.HyperlinkNavigationUri == both.HyperlinkNavigationUri
+                    && link.HyperlinkTarget == both.HyperlinkTarget
+                    && link.HasSameFormatting(both) == (description is null)
+                    && both.ListMarker == description
+                    && both.Table is null == description is null
+                    && image is { IsImage: true, ImageAlignment: HorizontalAlignment.Right, HyperlinkNavigationUri: null, Table: null, ListMarker: null }
+                    && both.ImageSource == description
+                    && both.ImageAlternativeText == image.ImageAlternativeText
+                    && Nullable.Equals(both.ImageWidth, image.ImageWidth)
+                    && Nullable.Equals(both.ImageHeight, image.ImageHeight);
+            },
+            threads: 1);
+
+        await Assert.That(TextSegmentDetails.None).IsEqualTo(new());
+    }
+
     /// <summary>Checks a copy has the same formatting, and any one change to it is seen.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

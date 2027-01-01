@@ -327,7 +327,7 @@ public partial class NumberPad : IDisposable
 
             case UIElement element:
                 {
-                    element.SetCurrentValue(UIElement.IsEnabledProperty, false);
+                    element.SetCurrentValue(UIElement.IsEnabledProperty, BooleanBoxes.Of(false));
                     break;
                 }
 

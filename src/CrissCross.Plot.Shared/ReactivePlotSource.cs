@@ -122,7 +122,7 @@ public sealed partial record ReactivePlotSource(
                 return CreateUpdate(
                     new(update.Name, update.Axis, PlotType.DataLogger, ReactivePlotUpdateKind.Append),
                     x,
-                    update.Values,
+                    CopyToArray(update.Values),
                     PlotXAxisKind.Numeric,
                     currentSequence,
                     maxPoints);
@@ -181,8 +181,8 @@ public sealed partial record ReactivePlotSource(
                 sequence++;
                 return CreateUpdate(
                     new(item.Name, item.Axis, shape.PlotType, shape.Kind),
-                    item.X,
-                    item.Y,
+                    CopyToArray(item.X),
+                    CopyToArray(item.Y),
                     shape.AxisKind,
                     currentSequence,
                     null);
@@ -204,18 +204,18 @@ public sealed partial record ReactivePlotSource(
         return ProjectUpdates(updates, shape, static update => new(update.Name, update.Axis, update.X, update.Y));
     }
 
-    /// <summary>Builds an update that owns copies of the supplied values.</summary>
+    /// <summary>Builds an update that owns the supplied values.</summary>
     /// <param name="identity">The series name, Y-axis index, chart type and update kind. A blank name is replaced with the chart type name.</param>
-    /// <param name="x">The X values. Null gives an empty array.</param>
-    /// <param name="y">The Y values. Null gives an empty array.</param>
+    /// <param name="x">The X values, which nothing else holds.</param>
+    /// <param name="y">The Y values, which nothing else holds.</param>
     /// <param name="axisKind">How to read the X values.</param>
     /// <param name="sequence">The position of this update in the stream, starting at 0.</param>
     /// <param name="maxPoints">The most points to keep, or null for no limit.</param>
     /// <returns>The new update.</returns>
     private static ReactivePlotUpdate CreateUpdate(
         UpdateIdentity identity,
-        IEnumerable<double>? x,
-        IEnumerable<double>? y,
+        double[] x,
+        double[] y,
         PlotXAxisKind axisKind,
         long sequence,
         int? maxPoints)
@@ -227,8 +227,8 @@ public sealed partial record ReactivePlotSource(
             key,
             identity.PlotType,
             identity.Kind,
-            CopyToArray(x),
-            CopyToArray(y),
+            x,
+            y,
             axisKind,
             sequence,
             maxPoints);
@@ -256,8 +256,17 @@ public sealed partial record ReactivePlotSource(
     /// <summary>Copies optional source values into an owned array.</summary>
     /// <param name="values">The source values.</param>
     /// <returns>A new array with the copied values, or an empty array when <paramref name="values"/> is null.</returns>
-    private static double[] CopyToArray(IEnumerable<double>? values) =>
-        values is null ? [] : new List<double>(values).ToArray();
+    private static double[] CopyToArray(IList<double>? values)
+    {
+        if (values is null || values.Count == 0)
+        {
+            return [];
+        }
+
+        var copy = new double[values.Count];
+        values.CopyTo(copy, 0);
+        return copy;
+    }
 
     /// <summary>What every update of a source is.</summary>
     /// <param name="PlotType">The chart type that draws the source.</param>

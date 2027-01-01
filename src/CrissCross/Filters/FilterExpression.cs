@@ -47,7 +47,7 @@ public sealed class FilterExpression(
     public bool IsActive => IsEnabled && Value switch
     {
         null => false,
-        string text => text.Trim().Length > 0,
+        string text => !string.IsNullOrWhiteSpace(text),
         _ => true
     };
 

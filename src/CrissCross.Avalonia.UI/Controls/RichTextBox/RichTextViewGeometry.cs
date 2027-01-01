@@ -105,8 +105,10 @@ internal static class RichTextViewGeometry
         }
 
         var lines = new List<DocumentRange>();
-        foreach (var line in ((TextPresenter)view).TextLayout.TextLines)
+        var textLines = ((TextPresenter)view).TextLayout.TextLines;
+        for (var index = 0; index < textLines.Count; index++)
         {
+            var line = textLines[index];
             lines.Add(new(line.FirstTextSourceIndex, line.FirstTextSourceIndex + line.Length));
         }
 

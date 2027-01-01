@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -78,14 +79,14 @@ public partial class DynamicScrollBar : RangeBase
     public bool IsScrolling
     {
         get => (bool)GetValue(IsScrollingProperty);
-        set => SetValue(IsScrollingProperty, value);
+        set => SetValue(IsScrollingProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether scrolling or pointer activity keeps the bar active.</summary>
     public bool IsInteracted
     {
         get => (bool)GetValue(IsInteractedProperty);
-        set => SetValue(IsInteractedProperty, value);
+        set => SetValue(IsInteractedProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the inactivity delay in milliseconds before the bar becomes inactive.</summary>

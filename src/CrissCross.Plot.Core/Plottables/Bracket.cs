@@ -170,7 +170,7 @@ public class Bracket : IPlottable
         rp.CanvasState.RotateDegrees(angle);
 
         var isInverted = edgeVector == antiNormal;
-        var labelHeight = LabelStyle.Measure(Text, rp.Paint).Height;
+        var labelHeight = LabelStyle.MeasureHeight(Text, rp.Paint);
         var translateY = labelHeight * ((isInverted ^ flippedText) ? 0 : 1);
         rp.CanvasState.Translate(new(0, translateY));
         LabelStyle.Render(rp.Canvas, Pixel.Zero, rp.Paint, Text);

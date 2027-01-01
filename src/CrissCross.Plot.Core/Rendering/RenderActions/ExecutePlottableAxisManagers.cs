@@ -9,13 +9,21 @@ public class ExecutePlottableAxisManagers : IRenderAction
     /// <inheritdoc/>
     public void Render(RenderPack rp)
     {
-        List<IManagesAxisLimits> axisLimitManagers = [];
+        List<IManagesAxisLimits>? axisLimitManagers = null;
         foreach (var plottable in rp.Plot.PlottableList)
         {
-            if (plottable is IManagesAxisLimits axisLimitManager && axisLimitManager.ManageAxisLimits)
+            if (plottable is not IManagesAxisLimits { ManageAxisLimits: true } axisLimitManager)
             {
-                axisLimitManagers.Add(axisLimitManager);
+                continue;
             }
+
+            axisLimitManagers ??= [];
+            axisLimitManagers.Add(axisLimitManager);
+        }
+
+        if (axisLimitManagers is null)
+        {
+            return;
         }
 
         foreach (var axisLimitManager in axisLimitManagers)

@@ -105,4 +105,36 @@ public sealed partial class CalendarDatePickerPropertyTests
         await Assert.That(picker.Date!.Value.DateTime).IsEqualTo(day.ToDateTime(TimeOnly.MinValue));
         await Assert.That(picker.SelectedDay).IsEqualTo(day);
     }
+
+    /// <summary>Verifies any day set is read back from the picker and its dependency property and moves the date to that day at the time it had, and no day clears the date.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task SelectedDay_RoundTripsThroughItsDependencyPropertyAndKeepsTheTime() =>
+        await Assert.That(await UiProperty.Sample(
+            static () => new CalendarDatePicker(),
+            Gen.Select(ObjectValues.OptionalMoments, ObjectValues.OptionalMoments, static (earlier, chosen) => new DayPick(AtNoon(earlier), chosen)),
+            static (owner, pick) =>
+            {
+                owner.Date = pick.Earlier;
+                DateOnly? day = pick.Chosen is { } chosen ? DateOnly.FromDateTime(chosen.DateTime) : null;
+                owner.SelectedDay = day;
+                var time = pick.Earlier is { } earlier ? TimeOnly.FromDateTime(earlier.DateTime) : TimeOnly.MinValue;
+                return owner.SelectedDay == day
+                    && Equals(owner.GetValue(CalendarDatePicker.SelectedDayProperty), (object?)day)
+                    && owner.Date?.DateTime == day?.ToDateTime(time);
+            })).IsTrue();
+
+    /// <summary>Moves a date into the hour after noon, far from the hours a time zone skips or repeats.</summary>
+    /// <param name="moment">The date, if there is one.</param>
+    /// <returns>The date in the hour after noon.</returns>
+    private static DateTimeOffset? AtNoon(DateTimeOffset? moment)
+    {
+        const int Noon = 12;
+        return moment is { } given ? new DateTimeOffset(given.Date.AddHours(Noon).AddMinutes(given.Minute), TimeSpan.Zero) : null;
+    }
+
+    /// <summary>The date a picker has, and the day then chosen on it.</summary>
+    /// <param name="Earlier">The date the picker has first, if any.</param>
+    /// <param name="Chosen">A date on the day that is chosen, if any.</param>
+    private readonly record struct DayPick(DateTimeOffset? Earlier, DateTimeOffset? Chosen);
 }

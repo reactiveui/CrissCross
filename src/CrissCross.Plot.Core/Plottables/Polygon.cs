@@ -7,7 +7,7 @@ namespace CrissCross.Plot.Plottables;
 
 /// <summary>A collection of connected coordinates forming a closed shape.</summary>
 [System.Diagnostics.DebuggerDisplay("Polygon: {IsEmpty}")]
-public class Polygon : IPlottable, IHasLine, IHasFill, IHasMarker, IHasLegendText
+public class Polygon : IPlottable, IHasLine, IHasFill, IHasMarker, IHasLegendText, ISingleLegendItem
 {
     /// <summary>The points and what follows from them.</summary>
     private PolygonState _state = new(default, [], false);
@@ -99,16 +99,7 @@ public class Polygon : IPlottable, IHasLine, IHasFill, IHasMarker, IHasLegendTex
 
     /// <summary>Replaces the polygon coordinates and recalculates its axis limits.</summary>
     /// <param name="newCoordinates">The new polygon vertex coordinates.</param>
-    public void UpdateCoordinates(Coordinates[] newCoordinates)
-    {
-        var limits = AxisLimits.NoLimits;
-        foreach (var coordinate in newCoordinates)
-        {
-            limits = limits.Expanded(coordinate);
-        }
-
-        _state = new(limits, newCoordinates, newCoordinates.Length == 0);
-    }
+    public void UpdateCoordinates(Coordinates[] newCoordinates) => _state = new(new(newCoordinates), newCoordinates, newCoordinates.Length == 0);
 
     /// <summary>Gets the axis limits occupied by this polygon.</summary>
     /// <returns>The cached axis limits.</returns>

@@ -29,8 +29,25 @@ public sealed partial class TreeGridHeaderPanelTests
     {
         var actual = widths.AsSpan().ToArray();
 
-        TreeGridHeaderPanel.ShareWidths(groups, actual);
+        TreeGridHeaderPanel.ShareWidths(groups, actual, [with(StringComparer.Ordinal)]);
 
         await Assert.That(actual.SequenceEqual(expected)).IsTrue();
+    }
+
+    /// <summary>A dictionary that is used again carries nothing over from the pass before.</summary>
+    /// <returns>The completion of the test.</returns>
+    [Test]
+    public async Task ShareWidths_ForgetsTheLastPass()
+    {
+        const double Smaller = 10D;
+        const double Larger = 90D;
+        Dictionary<string, double> widest = [with(StringComparer.Ordinal)];
+        double[] first = [Larger];
+        double[] second = [Smaller];
+
+        TreeGridHeaderPanel.ShareWidths(["a"], first, widest);
+        TreeGridHeaderPanel.ShareWidths(["a"], second, widest);
+
+        await Assert.That(second[0]).IsEqualTo(Smaller);
     }
 }

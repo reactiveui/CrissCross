@@ -60,7 +60,7 @@ public sealed partial class MauiPlotPropertyTests
     /// <summary>Checks a touch device adds its gestures once, and a desktop adds none.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
-    public async Task Gestures_AreAddedForTouchDevicesOnly() =>
+    public async Task OnHandlerChanged_AddsGesturesForTouchDevicesOnly() =>
         await Assert.That(static () => Gen.Select(Gen.Bool, Gen.Int[1, EventCount], Drawn.Of).Sample(
             static (isDesktop, changes) =>
             {

@@ -4,6 +4,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using CrissCross.ControlRules;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
@@ -62,21 +63,21 @@ public sealed class TextBoxFocusBehavior : DependencyObject
     public bool SelectOnMouseClick
     {
         get => (bool)GetValue(SelectOnMouseClickProperty);
-        set => SetValue(SelectOnMouseClickProperty, value);
+        set => SetValue(SelectOnMouseClickProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether Enter ends editing by moving focus away. The default is true.</summary>
     public bool ConfirmOnEnter
     {
         get => (bool)GetValue(ConfirmOnEnterProperty);
-        set => SetValue(ConfirmOnEnterProperty, value);
+        set => SetValue(ConfirmOnEnterProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether the selection clears when focus leaves. The default is true.</summary>
     public bool DeselectOnFocusLoss
     {
         get => (bool)GetValue(DeselectOnFocusLossProperty);
-        set => SetValue(DeselectOnFocusLossProperty, value);
+        set => SetValue(DeselectOnFocusLossProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets the behavior of a text box.</summary>

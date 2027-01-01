@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.ComponentModel;
 using ReactiveUI;
 #if REACTIVE_SHIM
 using ReactiveUI.Reactive;
@@ -36,6 +37,36 @@ public class NotifyableColor(IColorStateStorage colorStateStorage) : ReactiveObj
 
     /// <summary>The scale used to convert normalized saturation, value, and lightness to percentages.</summary>
     private const double PercentageScale = 100D;
+
+    /// <summary>The report of a change to <see cref="A"/>, made once because a drag reports it often.</summary>
+    private static readonly PropertyChangedEventArgs AlphaChanged = new(nameof(A));
+
+    /// <summary>The report of a change to <see cref="RGB_R"/>, made once because a drag reports it often.</summary>
+    private static readonly PropertyChangedEventArgs RedChanged = new(nameof(RGB_R));
+
+    /// <summary>The report of a change to <see cref="RGB_G"/>, made once because a drag reports it often.</summary>
+    private static readonly PropertyChangedEventArgs GreenChanged = new(nameof(RGB_G));
+
+    /// <summary>The report of a change to <see cref="RGB_B"/>, made once because a drag reports it often.</summary>
+    private static readonly PropertyChangedEventArgs BlueChanged = new(nameof(RGB_B));
+
+    /// <summary>The report of a change to <see cref="HSV_H"/>, made once because a drag reports it often.</summary>
+    private static readonly PropertyChangedEventArgs HsvHueChanged = new(nameof(HSV_H));
+
+    /// <summary>The report of a change to <see cref="HSV_S"/>, made once because a drag reports it often.</summary>
+    private static readonly PropertyChangedEventArgs HsvSaturationChanged = new(nameof(HSV_S));
+
+    /// <summary>The report of a change to <see cref="HSV_V"/>, made once because a drag reports it often.</summary>
+    private static readonly PropertyChangedEventArgs HsvValueChanged = new(nameof(HSV_V));
+
+    /// <summary>The report of a change to <see cref="HSL_H"/>, made once because a drag reports it often.</summary>
+    private static readonly PropertyChangedEventArgs HslHueChanged = new(nameof(HSL_H));
+
+    /// <summary>The report of a change to <see cref="HSL_S"/>, made once because a drag reports it often.</summary>
+    private static readonly PropertyChangedEventArgs HslSaturationChanged = new(nameof(HSL_S));
+
+    /// <summary>The report of a change to <see cref="HSL_L"/>, made once because a drag reports it often.</summary>
+    private static readonly PropertyChangedEventArgs HslLightnessChanged = new(nameof(HSL_L));
 
     /// <summary>The disposables and display name.</summary>
     private RxObjectState _rxState = RxObjectOperations.CreateState();
@@ -263,17 +294,31 @@ public class NotifyableColor(IColorStateStorage colorStateStorage) : ReactiveObj
     public void UpdateEverything(ColorState oldValue)
     {
         var currentValue = colorStateStorage.ColorState;
-        RaiseIfChanged(currentValue.A, oldValue.A, nameof(A));
-        RaiseIfChanged(currentValue.RGB_R, oldValue.RGB_R, nameof(RGB_R));
-        RaiseIfChanged(currentValue.RGB_G, oldValue.RGB_G, nameof(RGB_G));
-        RaiseIfChanged(currentValue.RGB_B, oldValue.RGB_B, nameof(RGB_B));
-        RaiseIfChanged(currentValue.HSV_H, oldValue.HSV_H, nameof(HSV_H));
-        RaiseIfChanged(currentValue.HSV_S, oldValue.HSV_S, nameof(HSV_S));
-        RaiseIfChanged(currentValue.HSV_V, oldValue.HSV_V, nameof(HSV_V));
-        RaiseIfChanged(currentValue.HSL_H, oldValue.HSL_H, nameof(HSL_H));
-        RaiseIfChanged(currentValue.HSL_S, oldValue.HSL_S, nameof(HSL_S));
-        RaiseIfChanged(currentValue.HSL_L, oldValue.HSL_L, nameof(HSL_L));
+        RaiseIfChanged(currentValue.A, oldValue.A, AlphaChanged);
+        RaiseIfChanged(currentValue.RGB_R, oldValue.RGB_R, RedChanged);
+        RaiseIfChanged(currentValue.RGB_G, oldValue.RGB_G, GreenChanged);
+        RaiseIfChanged(currentValue.RGB_B, oldValue.RGB_B, BlueChanged);
+        RaiseIfChanged(currentValue.HSV_H, oldValue.HSV_H, HsvHueChanged);
+        RaiseIfChanged(currentValue.HSV_S, oldValue.HSV_S, HsvSaturationChanged);
+        RaiseIfChanged(currentValue.HSV_V, oldValue.HSV_V, HsvValueChanged);
+        RaiseIfChanged(currentValue.HSL_H, oldValue.HSL_H, HslHueChanged);
+        RaiseIfChanged(currentValue.HSL_S, oldValue.HSL_S, HslSaturationChanged);
+        RaiseIfChanged(currentValue.HSL_L, oldValue.HSL_L, HslLightnessChanged);
     }
+
+#if !CRISSCROSS_WINUI
+    /// <summary>Sets the opacity and the red, green and blue components in one write, so the store reports one change.</summary>
+    /// <param name="a">The opacity from 0 to 255.</param>
+    /// <param name="r">The red intensity from 0 to 255.</param>
+    /// <param name="g">The green intensity from 0 to 255.</param>
+    /// <param name="b">The blue intensity from 0 to 255.</param>
+    internal void SetArgb(byte a, byte r, byte g, byte b)
+    {
+        var state = colorStateStorage.ColorState;
+        state.SetARGB(a / ColorChannelScale, r / ColorChannelScale, g / ColorChannelScale, b / ColorChannelScale);
+        colorStateStorage.ColorState = state;
+    }
+#endif
 
     /// <summary>Releases the subscriptions.</summary>
     /// <param name="disposing">True to release managed resources.</param>
@@ -282,14 +327,14 @@ public class NotifyableColor(IColorStateStorage colorStateStorage) : ReactiveObj
     /// <summary>Raises a property change unless both component readings are close enough to match.</summary>
     /// <param name="currentValue">The component reading from the current state.</param>
     /// <param name="oldValue">The corresponding component reading before the change.</param>
-    /// <param name="propertyName">The binding property to report.</param>
-    private void RaiseIfChanged(double currentValue, double oldValue, string propertyName)
+    /// <param name="changed">The report for the binding property.</param>
+    private void RaiseIfChanged(double currentValue, double oldValue, PropertyChangedEventArgs changed)
     {
         if (DoubleComparison.AreClose(currentValue, oldValue))
         {
             return;
         }
 
-        ((IReactiveObject)this).RaisePropertyChanged(new(propertyName));
+        ((IReactiveObject)this).RaisePropertyChanged(changed);
     }
 }

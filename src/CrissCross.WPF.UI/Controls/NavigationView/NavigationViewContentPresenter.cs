@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Navigation;
+using CrissCross.ControlRules;
 #if REACTIVELIST_REACTIVE
 using CrissCross.Reactive.WPF.UI.Animations;
 #else
@@ -114,7 +115,7 @@ public class NavigationViewContentPresenter : Frame
     public bool IsDynamicScrollViewerEnabled
     {
         get => (bool)GetValue(IsDynamicScrollViewerEnabledProperty);
-        protected set => SetValue(IsDynamicScrollViewerEnabledProperty, value);
+        protected set => SetValue(IsDynamicScrollViewerEnabledProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Notifies the content, its view model and its data context, each when it listens for navigation.</summary>

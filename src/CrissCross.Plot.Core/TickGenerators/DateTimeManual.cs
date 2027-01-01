@@ -90,7 +90,7 @@ public class DateTimeManual : IDateTimeTickGenerator
     /// <param name="size">The axis size.</param>
     /// <param name="paint">The paint settings.</param>
     /// <param name="labelStyle">The tick-label style.</param>
-    public void Regenerate(CoordinateRange range, Edge edge, PixelLength size, Paint paint, LabelStyle labelStyle) => _state = ManualTicks.PickInside(_tickList, in range);
+    public void Regenerate(CoordinateRange range, Edge edge, PixelLength size, Paint paint, LabelStyle labelStyle) => _state = ManualTicks.PickInside(_tickList, in range, _state);
 
     /// <summary>Adds a tick to the generator.</summary>
     /// <param name="tick">The tick to add.</param>

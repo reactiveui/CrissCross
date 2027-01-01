@@ -21,4 +21,13 @@ internal static class RtfTableImportFixtures
 
     /// <summary>The HTML column span attribute.</summary>
     internal const string ColumnSpanAttribute = "colspan";
+
+    /// <summary>The selector of a cell of a nested table.</summary>
+    internal const string NestedCell = "td table td";
+
+    /// <summary>The style of a cell that is 3000 twips wide.</summary>
+    internal const string WideCell = "width:200px";
+
+    /// <summary>The style of a cell that is 1500 twips wide.</summary>
+    internal const string NarrowCell = "width:100px";
 }

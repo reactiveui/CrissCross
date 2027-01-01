@@ -22,6 +22,17 @@ public sealed class SignalXYTests
         await Assert.That(signal.GetNearestX(default, default).Index).IsEqualTo(nameof(IGetNearest.GetNearestX).Length);
     }
 
+    /// <summary>Checks the pixels of a source of the caller are drawn.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Render_DrawsThePixelsOfACustomSource()
+    {
+        var empty = DrawSource(new());
+        var line = DrawSource(new() { Pixels = [new(0, 0), new(SharedShortFormCases.Size, SharedShortFormCases.Size)] });
+
+        await Assert.That(line.AsSpan().SequenceEqual(empty)).IsFalse();
+    }
+
     /// <summary>Checks signals with their own positions give the pixels of each column, across and up.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
@@ -47,5 +58,16 @@ public sealed class SignalXYTests
         await Assert.That(fromList.GetPixelsToDrawVertically(pack, item.Axes, ConnectStyle.Straight).Length).IsGreaterThan(0);
         await Assert.That(fromList.GetColumnPixelsX(1, all, pack, item.Axes)).IsNotNull();
         await Assert.That(fromList.GetColumnPixelsY(1, all, pack, item.Axes)).IsNotNull();
+    }
+
+    /// <summary>Draws a plot of one source on fixed axes.</summary>
+    /// <param name="source">The source.</param>
+    /// <returns>The bytes of the picture.</returns>
+    private static byte[] DrawSource(SignalXYSourceStandIn source)
+    {
+        using var plot = new Plot();
+        _ = plot.Add.Plottable(new SignalXY(source));
+        plot.Axes.SetLimits(0, 1, 0, 1);
+        return plot.GetImage(SharedShortFormCases.Size, SharedShortFormCases.Size).GetImageBytes();
     }
 }

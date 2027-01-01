@@ -4,7 +4,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Runtime.CompilerServices;
 using SkiaSharp;
 
@@ -28,6 +27,15 @@ public readonly struct Color : IEquatable<Color>
 
     /// <summary>The maximum value representable by a color channel.</summary>
     private const int ByteMaximum = byte.MaxValue;
+
+    /// <summary>The number of digits in a hexadecimal color without an alpha value.</summary>
+    private const int OpaqueDigits = 6;
+
+    /// <summary>The number of bits that a hexadecimal digit holds.</summary>
+    private const int BitsPerDigit = 4;
+
+    /// <summary>The value of the first hexadecimal digit that is a letter.</summary>
+    private const int FirstLetterDigit = 10;
 
     /// <summary>The half fraction used in color conversions.</summary>
     private const float FractionHalf = 0.5F;
@@ -543,25 +551,49 @@ public readonly struct Color : IEquatable<Color>
     /// <returns>The ARGB value.</returns>
     private static uint Hex2Argb(string hex)
     {
-        uint rgba = 0;
-
-        if (hex[0] == '#')
+        var digits = hex.AsSpan(hex[0] == '#' ? 1 : 0);
+        if (!TryReadHex(digits, out var rgba))
         {
-            hex = hex[1..];
+            return 0;
         }
 
-        if (hex.Length == 6)
-        {
-            hex += "FF";
-        }
-
-        if (uint.TryParse(hex, NumberStyles.HexNumber, null, out var parsedValue))
-        {
-            rgba = parsedValue;
-        }
-
-        return ((rgba & 0xFF) << 24) | (rgba >> 8);
+        return digits.Length == OpaqueDigits
+            ? 0xFF000000 | rgba
+            : ((rgba & 0xFF) << 24) | (rgba >> 8);
     }
+
+    /// <summary>Reads a hexadecimal number of up to 32 bits.</summary>
+    /// <param name="digits">The digits, in either case.</param>
+    /// <param name="value">Receives the number, or zero when the text is not one.</param>
+    /// <returns><see langword="false"/> when there are no digits, a character is not a digit or the number is too large.</returns>
+    private static bool TryReadHex(ReadOnlySpan<char> digits, out uint value)
+    {
+        value = 0;
+        foreach (var character in digits)
+        {
+            var digit = ReadHexDigit(character);
+            if (digit < 0 || value > uint.MaxValue >> BitsPerDigit)
+            {
+                value = 0;
+                return false;
+            }
+
+            value = (value << BitsPerDigit) | (uint)digit;
+        }
+
+        return !digits.IsEmpty;
+    }
+
+    /// <summary>Reads one hexadecimal digit.</summary>
+    /// <param name="character">The character.</param>
+    /// <returns>The value of the digit, or -1 when the character is not one.</returns>
+    private static int ReadHexDigit(char character) => character switch
+    {
+        >= '0' and <= '9' => character - '0',
+        >= 'a' and <= 'f' => character - 'a' + FirstLetterDigit,
+        >= 'A' and <= 'F' => character - 'A' + FirstLetterDigit,
+        _ => -1,
+    };
 
     /// <summary>Interpolates one color channel between two byte values.</summary>
     /// <param name="b1">The first channel value.</param>

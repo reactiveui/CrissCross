@@ -227,6 +227,22 @@ public sealed partial class CircularGaugePropertyTests
         await Assert.That(gauge.Value >= 0).IsTrue();
     }
 
+    /// <summary>A place on the scale is a turn followed by a move of whole units, in a transform that cannot change.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task PlaceOnScale_TurnsAndThenMoves() =>
+        await Assert.That(static () => Gen.Select(Gen.Double[-360D, 360D], Gen.Double[0D, 500D], Gen.Double[-360D, 360D], Drawn.Of).Sample(static (turn, radius, angle) =>
+        {
+            const double HalfTurn = 180D;
+            const double Tolerance = 1e-6;
+            var radians = angle * Math.PI / HalfTurn;
+            var move = new TranslateTransform((int)(radius * Math.Cos(radians)), (int)(radius * Math.Sin(radians)));
+            var place = CircularGauge.PlaceOnScale(turn, radius, angle);
+            var corner = new Point(1D, 1D);
+            var expected = move.Transform(new RotateTransform(turn).Transform(corner));
+            return place.IsFrozen && (place.Transform(corner) - expected).Length < Tolerance;
+        })).ThrowsNothing();
+
     /// <summary>A template whose root is a plain WPF grid gets the scale drawn on it.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

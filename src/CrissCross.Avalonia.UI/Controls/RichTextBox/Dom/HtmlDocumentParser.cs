@@ -48,6 +48,21 @@ internal static class HtmlDocumentParser
         return builder.Document;
     }
 
+    /// <summary>
+    /// Parses a document whose source is all in its body, as if a body tag was written before it. White space and comments at the
+    /// start, which come before the body of any other document, are then part of it, and so is a byte order mark.
+    /// </summary>
+    /// <param name="html">The source. The document keeps nothing of it.</param>
+    /// <returns>The document.</returns>
+    internal static HtmlNode ParseBodyContent(ReadOnlySpan<char> html)
+    {
+        var builder = new HtmlTreeBuilder(DefaultMaximumDepth);
+        builder.Process(new HtmlToken { Kind = HtmlTokenKind.StartTag, Name = HtmlName.Get("body"), SourceIndex = -1 });
+        var tokenizer = new HtmlTokenizer(html, skipsByteOrderMark: false);
+        Run(ref tokenizer, builder);
+        return builder.Document;
+    }
+
     /// <summary>Parses the content of an element, as setting its markup does.</summary>
     /// <param name="html">The content.</param>
     /// <param name="context">The element the content is read as part of. It is not changed.</param>

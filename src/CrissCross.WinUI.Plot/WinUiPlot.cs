@@ -26,11 +26,8 @@ public partial class WinUiPlot : SKXamlCanvas, IPlotControl
     /// <summary>Joins refresh requests from other threads into one redraw on the application thread.</summary>
     private readonly PendingRedraw _redraw;
 
-    /// <summary>The input processor, made when it is first asked for.</summary>
-    private Interactivity.UserInputProcessor? _userInputProcessor;
-
-    /// <summary>Whether the menu was set to <see langword="null"/>, which turns the context menu off.</summary>
-    private bool _isMenuOff;
+    /// <summary>The values that change while the object is in use.</summary>
+    private WinUiPlotState _state = new() { HandleMouseWheelEvent = true, DisplayScale = 1 };
 
     /// <summary>Initializes a new instance of the <see cref="WinUiPlot"/> class.</summary>
     public WinUiPlot()
@@ -63,22 +60,30 @@ public partial class WinUiPlot : SKXamlCanvas, IPlotControl
     /// <summary>Gets or sets the context menu. Set it to <see langword="null"/> to turn the menu off.</summary>
     public IPlotMenu? Menu
     {
-        get => _isMenuOff ? null : field ??= new WinUiPlotMenu(this);
+        get => _state.IsMenuOff ? null : field ??= new WinUiPlotMenu(this);
         set
         {
             field = value;
-            _isMenuOff = value is null;
+            _state = _state with { IsMenuOff = value is null };
         }
     }
 
     /// <summary>Gets the processor that turns pointer and key input into plot actions.</summary>
-    public Interactivity.UserInputProcessor UserInputProcessor => _userInputProcessor ??= new(this);
+    public Interactivity.UserInputProcessor UserInputProcessor => _state.UserInputProcessor ?? CreateInputProcessor();
 
     /// <summary>Gets or sets the number of device pixels for each layout unit.</summary>
-    public float DisplayScale { get; set; } = 1;
+    public float DisplayScale
+    {
+        get => _state.DisplayScale;
+        set => _state = _state with { DisplayScale = value };
+    }
 
     /// <summary>Gets or sets a value indicating whether a mouse wheel event is marked as handled, so a parent does not scroll.</summary>
-    public bool HandleMouseWheelEvent { get; set; } = true;
+    public bool HandleMouseWheelEvent
+    {
+        get => _state.HandleMouseWheelEvent;
+        set => _state = _state with { HandleMouseWheelEvent = value };
+    }
 
     /// <summary>Gets or sets what is told the pointer position, in device pixels, each time the pointer moves over the plot.</summary>
     internal Action<Pixel>? PointerPositionObserver { get; set; }
@@ -108,7 +113,7 @@ public partial class WinUiPlot : SKXamlCanvas, IPlotControl
     /// <param name="position">The position, in device pixels.</param>
     public void ShowContextMenu(Pixel position)
     {
-        if (_isMenuOff)
+        if (_state.IsMenuOff)
         {
             return;
         }
@@ -232,4 +237,29 @@ public partial class WinUiPlot : SKXamlCanvas, IPlotControl
     /// <returns>Whether the redraw was queued.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool PostRedraw(Action redraw) => DispatcherQueue.TryEnqueue(() => redraw());
+
+    /// <summary>Makes the input processor when it is first asked for.</summary>
+    /// <returns>The processor.</returns>
+    private Interactivity.UserInputProcessor CreateInputProcessor()
+    {
+        Interactivity.UserInputProcessor processor = new(this);
+        _state = _state with { UserInputProcessor = processor };
+        return processor;
+    }
+
+    /// <summary>The values that change while the object is in use.</summary>
+    private readonly record struct WinUiPlotState
+    {
+        /// <summary>Gets the input processor, made when it is first asked for.</summary>
+        public Interactivity.UserInputProcessor? UserInputProcessor { get; init; }
+
+        /// <summary>Gets a value indicating whether the menu was set to <see langword="null"/>, which turns the context menu off.</summary>
+        public bool IsMenuOff { get; init; }
+
+        /// <summary>Gets a value indicating whether a mouse wheel event is marked as handled, so a parent does not scroll.</summary>
+        public bool HandleMouseWheelEvent { get; init; }
+
+        /// <summary>Gets the number of device pixels for each layout unit.</summary>
+        public float DisplayScale { get; init; }
+    }
 }

@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.InteropServices;
+
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
 #else
@@ -17,14 +19,14 @@ internal static partial class HtmlDrawnTextMap
     /// <summary>Moves a map across an edit in running text.</summary>
     /// <param name="before">The source before the edit.</param>
     /// <param name="drawnBefore">The text the editor drew for it.</param>
-    /// <param name="ranges">The source range of each of those characters.</param>
+    /// <param name="ranges">The source range of each of those characters, which become those after the edit when it can be followed.</param>
     /// <param name="source">The source after the edit.</param>
     /// <param name="drawn">The text the editor draws for it.</param>
     /// <returns>
-    /// The range of each drawn character after the edit, or <see langword="null"/> when the edit is not one that can be followed, so
-    /// the source has to be mapped.
+    /// <see langword="false"/> when the edit is not one that can be followed, so the ranges are as they were and the source has to be
+    /// mapped.
     /// </returns>
-    internal static List<SourceRange>? TryShift(
+    internal static bool TryShift(
         string before,
         string drawnBefore,
         List<SourceRange> ranges,
@@ -43,13 +45,17 @@ internal static partial class HtmlDrawnTextMap
         var added = source.Length - prefix - suffix;
         if (!IsInRunningText(before, prefix, removed) || !IsPlain(source.AsSpan(prefix, added)))
         {
-            return null;
+            return false;
         }
 
         var first = IsInSourceOrder(ranges) ? FindWindow(before, ranges, prefix, removed) : -1;
-        return first >= 0 && IsDrawnAsExpected(drawnBefore, drawn, new(first + 1, removed), source.AsSpan(prefix, added))
-            ? Move(ranges, new(first, removed, added), prefix)
-            : null;
+        if (first < 0 || !IsDrawnAsExpected(drawnBefore, drawn, new(first + 1, removed), source.AsSpan(prefix, added)))
+        {
+            return false;
+        }
+
+        Move(ranges, new(first, removed, added), prefix);
+        return true;
     }
 
     /// <summary>
@@ -182,31 +188,37 @@ internal static partial class HtmlDrawnTextMap
             && after.AsSpan(removed.Start + added.Length).SequenceEqual(before.AsSpan(rest));
     }
 
-    /// <summary>Writes the ranges after the edit.</summary>
+    /// <summary>Changes the ranges to those after the edit, in the list that holds them.</summary>
     /// <param name="ranges">The ranges before the edit.</param>
     /// <param name="edit">The index of the character before the edit, and the numbers of characters removed and added.</param>
     /// <param name="start">The source position of the edit.</param>
-    /// <returns>The ranges.</returns>
-    private static List<SourceRange> Move(List<SourceRange> ranges, RangeEdit edit, int start)
+    private static void Move(List<SourceRange> ranges, RangeEdit edit, int start)
     {
         var delta = edit.Added - edit.Removed;
-        var moved = new List<SourceRange>(ranges.Count + delta);
-        for (var index = 0; index <= edit.First; index++)
+        var count = ranges.Count;
+        var tail = edit.First + edit.Removed + 1;
+        if (delta > 0)
         {
-            moved.Add(ranges[index]);
+            CollectionsMarshal.SetCount(ranges, count + delta);
         }
 
-        for (var offset = 0; offset < edit.Added; offset++)
+        var places = CollectionsMarshal.AsSpan(ranges);
+        var rest = places.Slice(tail + delta, count - tail);
+        if (delta != 0)
         {
-            moved.Add(new(start + offset, start + offset + 1));
+            places[tail..count].CopyTo(rest);
+            foreach (ref var place in rest)
+            {
+                place = new(place.Start + delta, place.End + delta);
+            }
         }
 
-        for (var index = edit.First + edit.Removed + 1; index < ranges.Count; index++)
+        var added = places.Slice(edit.First + 1, edit.Added);
+        for (var offset = 0; offset < added.Length; offset++)
         {
-            var (from, to) = ranges[index];
-            moved.Add(new(from + delta, to + delta));
+            added[offset] = new(start + offset, start + offset + 1);
         }
 
-        return moved;
+        CollectionsMarshal.SetCount(ranges, count + delta);
     }
 }

@@ -10,7 +10,7 @@ namespace CrissCross.Plot.Plottables;
 /// <summary>Plots a dynamically updated sequence of coordinate data.</summary>
 /// <param name="coordinates">The initial coordinates, or null to start with an empty sequence.</param>
 [System.Diagnostics.DebuggerDisplay("DataLogger: {Data}")]
-public class DataLogger(List<Coordinates>? coordinates = null) : IPlottable, IManagesAxisLimits, IHasLine, IHasMarker, IHasLegendText
+public class DataLogger(List<Coordinates>? coordinates = null) : IPlottable, IManagesAxisLimits, IHasLine, IHasMarker, IHasLegendText, ISingleLegendItem
 {
     /// <summary>The max distance used when none is given.</summary>
     private const float DefaultMaxDistance = 15;
@@ -227,20 +227,13 @@ public class DataLogger(List<Coordinates>? coordinates = null) : IPlottable, IMa
     /// <exception cref="NotSupportedException">The operation is not supported.</exception>
     public virtual void Render(RenderPack rp)
     {
-        var markerPixels = Rotated
-            ? Data.GetPixelsToDrawVertically(rp, Axes, ConnectStyle)
-            : Data.GetPixelsToDrawHorizontally(rp, Axes, ConnectStyle);
-
-        var linePixels = ConnectStyle switch
+        if (ConnectStyle is not (ConnectStyle.Straight or ConnectStyle.StepHorizontal or ConnectStyle.StepVertical))
         {
-            ConnectStyle.Straight => markerPixels,
-            ConnectStyle.StepHorizontal => Scatter.GetStepDisplayPixels(markerPixels, true),
-            ConnectStyle.StepVertical => Scatter.GetStepDisplayPixels(markerPixels, false),
-            _ => throw new NotSupportedException($"unsupported {nameof(ConnectStyle)}: {ConnectStyle}"),
-        };
+            throw new NotSupportedException($"unsupported {nameof(ConnectStyle)}: {ConnectStyle}");
+        }
 
-        Drawing.DrawLines(rp.Canvas, rp.Paint, linePixels, LineStyle);
-        Drawing.DrawMarkers(rp.Canvas, rp.Paint, markerPixels, MarkerStyle);
+        using var pixels = Data.RentPixels(rp, Axes, ConnectStyle, Rotated);
+        PixelDrawing.DrawConnected(rp, pixels.Pixels, ConnectStyle, LineStyle, MarkerStyle);
 
         Data.OnRendered();
     }

@@ -2,6 +2,8 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
+
 #if CRISSCROSS_WINUI
 using UiIcon = Microsoft.UI.Xaml.Controls.IconElement;
 #elif REACTIVELIST_REACTIVE
@@ -89,7 +91,7 @@ public partial class MessageBox
     public bool ShowTitle
     {
         get => (bool)GetValue(ShowTitleProperty);
-        set => SetValue(ShowTitleProperty, value);
+        set => SetValue(ShowTitleProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the text to display on the primary button.</summary>
@@ -162,13 +164,13 @@ public partial class MessageBox
     public bool IsPrimaryButtonEnabled
     {
         get => (bool)GetValue(IsPrimaryButtonEnabledProperty);
-        set => SetValue(IsPrimaryButtonEnabledProperty, value);
+        set => SetValue(IsPrimaryButtonEnabledProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether the user can activate the secondary button.</summary>
     public bool IsSecondaryButtonEnabled
     {
         get => (bool)GetValue(IsSecondaryButtonEnabledProperty);
-        set => SetValue(IsSecondaryButtonEnabledProperty, value);
+        set => SetValue(IsSecondaryButtonEnabledProperty, BooleanBoxes.Of(value));
     }
 }

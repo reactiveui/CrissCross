@@ -74,6 +74,7 @@ public sealed partial class PlotTests
     {
         const double Left = -3;
         const double Right = 9;
+        const int StartSeconds = 30;
         using Plot plot = new();
         using ManualResetEventSlim drawing = new();
         using ManualResetEventSlim asked = new();
@@ -89,12 +90,13 @@ public sealed partial class PlotTests
         };
 
         var picture = Task.Run(() => plot.RenderInMemory());
-        drawing.Wait();
+        var isDrawing = drawing.Wait(TimeSpan.FromSeconds(StartSeconds));
         plot.Axes.ContinuouslyAutoscale = false;
         plot.Axes.SetLimitsX(Left, Right);
         asked.Set();
         await picture;
 
+        await Assert.That(isDrawing).IsTrue();
         await Assert.That(plot.Axes.GetLimits().Left).IsEqualTo(Left);
         await Assert.That(plot.Axes.GetLimits().Right).IsEqualTo(Right);
     }

@@ -59,7 +59,7 @@ public partial class LiveChart : ReactiveUserControl<LiveChartViewModel>
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        if (_reactivePlotConnection is not null)
+        if (_state.ReactivePlotConnection is not null)
         {
             return;
         }

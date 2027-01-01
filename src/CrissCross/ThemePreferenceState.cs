@@ -79,12 +79,10 @@ public sealed class ThemePreferenceState
         {
             if (IsSystemSelected)
             {
-                return $"System ({FormatChoice(EffectiveChoice)})";
+                return FormatSystemChoice(EffectiveChoice);
             }
 
-            return SelectedChoice == ThemeChoice.HighContrast && !SupportsHighContrast
-                ? $"High contrast (using {FormatChoice(EffectiveChoice)})"
-                : FormatChoice(SelectedChoice);
+            return SupportsChoice(SelectedChoice) ? FormatChoice(SelectedChoice) : FormatReplacedHighContrast(EffectiveChoice);
         }
     }
 
@@ -136,5 +134,22 @@ public sealed class ThemePreferenceState
             ThemeChoice.Light => "Light",
             ThemeChoice.HighContrast => "High contrast",
             _ => "System",
+        };
+
+    /// <summary>Formats the high contrast choice on a platform that does not have it.</summary>
+    /// <param name="choice">The choice used instead, which is light or dark.</param>
+    /// <returns>The display text.</returns>
+    private static string FormatReplacedHighContrast(ThemeChoice choice) =>
+        choice == ThemeChoice.Dark ? "High contrast (using Dark)" : "High contrast (using Light)";
+
+    /// <summary>Formats the choice of a system that picks the theme.</summary>
+    /// <param name="choice">The effective choice, which is always light, dark or high contrast.</param>
+    /// <returns>The display text.</returns>
+    private static string FormatSystemChoice(ThemeChoice choice) =>
+        choice switch
+        {
+            ThemeChoice.Dark => "System (Dark)",
+            ThemeChoice.HighContrast => "System (High contrast)",
+            _ => "System (Light)",
         };
 }

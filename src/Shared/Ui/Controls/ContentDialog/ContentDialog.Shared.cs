@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.ControlRules;
 using ReactiveUI;
 
 #if CRISSCROSS_WINUI
@@ -237,7 +238,7 @@ public partial class ContentDialog
     public bool IsPrimaryButtonEnabled
     {
         get => (bool)GetValue(IsPrimaryButtonEnabledProperty);
-        set => SetValue(IsPrimaryButtonEnabledProperty, value);
+        set => SetValue(IsPrimaryButtonEnabledProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets a value indicating whether the user can activate the secondary button.</summary>
@@ -245,7 +246,7 @@ public partial class ContentDialog
     public bool IsSecondaryButtonEnabled
     {
         get => (bool)GetValue(IsSecondaryButtonEnabledProperty);
-        set => SetValue(IsSecondaryButtonEnabledProperty, value);
+        set => SetValue(IsSecondaryButtonEnabledProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the theme appearance of the primary button.</summary>
@@ -285,7 +286,7 @@ public partial class ContentDialog
     public bool IsFooterVisible
     {
         get => (bool)GetValue(IsFooterVisibleProperty);
-        set => SetValue(IsFooterVisibleProperty, value);
+        set => SetValue(IsFooterVisibleProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets the command the template uses to report which dialog button the user activates.</summary>

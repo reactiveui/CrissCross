@@ -71,6 +71,26 @@ public sealed class DateTimeRangePropertyTests
         await Assert.That(checkedInputs).IsGreaterThan(0);
     }
 
+    /// <summary>Checks the day and the time of day of each end are the ones on that end's own clock, and an open end has neither.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task StartDateEndDateStartTimeAndEndTime_AreReadFromTheClockOfEachEnd()
+    {
+        var end = Gen.OneOf(Gen.Const((DateTimeOffset?)null), Reference.Select(static value => (DateTimeOffset?)value));
+        var checkedInputs = PropertyCheck.Holds(Gen.Select(end, end, Drawn.Of), static input =>
+        {
+            var (start, finish) = input;
+            var range = new DateTimeRange(start, finish, DateTimeRangePreset.Custom, null, false, null);
+            return range.StartDate == (start is { } first ? DateOnly.FromDateTime(first.DateTime) : null)
+                && range.StartTime == (start is { } firstTime ? TimeOnly.FromDateTime(firstTime.DateTime) : null)
+                && range.EndDate == (finish is { } last ? DateOnly.FromDateTime(last.DateTime) : null)
+                && range.EndTime == (finish is { } lastTime ? TimeOnly.FromDateTime(lastTime.DateTime) : null)
+                && (start is null || range.StartDate!.Value.ToDateTime(range.StartTime!.Value) == start.Value.DateTime);
+        });
+
+        await Assert.That(checkedInputs).IsGreaterThan(0);
+    }
+
     /// <summary>Checks a range labels itself from its preset when the caller gives no label.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

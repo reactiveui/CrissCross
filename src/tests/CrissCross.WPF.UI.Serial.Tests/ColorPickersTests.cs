@@ -28,6 +28,20 @@ public sealed class ColorPickersTests
         await Assert.That(PickerColorCopy.ToColor(picker.Color) == Colors.Red).IsTrue();
     }
 
+    /// <summary>A new selected color is reported once, with none of the colors between the old and the new one.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task SelectedColor_IsReportedOnce()
+    {
+        List<Color> reported = [];
+        ColorSliders picker = new() { SelectedColor = Colors.Red };
+        picker.ColorChanged += (_, args) => reported.Add(((ColorRoutedEventArgs)args).Color);
+
+        picker.SelectedColor = Colors.White;
+
+        await Assert.That(reported).IsEquivalentTo([Colors.White]);
+    }
+
     /// <summary>A change of the edited colour is published to the property, unless the picker itself is writing it.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

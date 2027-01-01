@@ -21,7 +21,17 @@ public static class Arrows // TODO: use an interface to let users inject custom 
     /// <param name="maxBladeWidth">The maximum width of each arrowhead.</param>
     /// <returns>A path containing the arrow geometry.</returns>
     /// <exception cref="ArgumentOutOfRangeException">An argument is outside its allowed range.</exception>
-    public static SKPath GetPath(IEnumerable<RootedPixelVector> vectors, ArrowStyle style, float maxBladeWidth)
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static SKPath GetPath(IEnumerable<RootedPixelVector> vectors, ArrowStyle style, float maxBladeWidth) =>
+        CreatePath(vectors as RootedPixelVector[] ?? [.. vectors], style, maxBladeWidth);
+
+    /// <summary>Creates a path containing arrows for the specified vectors.</summary>
+    /// <param name="vectors">The vectors to render as arrows.</param>
+    /// <param name="style">The anchor and line style used for the arrows.</param>
+    /// <param name="maxBladeWidth">The maximum width of each arrowhead.</param>
+    /// <returns>A path containing the arrow geometry.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">An argument is outside its allowed range.</exception>
+    internal static SKPath CreatePath(ReadOnlySpan<RootedPixelVector> vectors, ArrowStyle style, float maxBladeWidth)
     {
         const float centerAnchorOffset = 0.5F;
         const float bladeLengthFactor = 0.35F; // How long the arrowhead is as a proportion of arrow length

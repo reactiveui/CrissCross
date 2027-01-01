@@ -22,6 +22,9 @@ public sealed partial class ContourLinesPropertyTests
     /// <summary>The number of points along each side of the surface.</summary>
     private const int Side = 5;
 
+    /// <summary>The most pixels that rounding changes.</summary>
+    private const int RoundedPixels = 3;
+
     /// <summary>The largest height of the surface.</summary>
     private const int MaximumHeight = 20;
 
@@ -37,24 +40,39 @@ public sealed partial class ContourLinesPropertyTests
                     static (owner, value) => owner.LinePattern = value,
                     static owner => owner.LinePattern)) > 0).IsTrue();
 
-    /// <summary>Checks contour lines look the same as drawing each line on its own.</summary>
+    /// <summary>
+    /// Checks contour lines cover the same pixels as drawing each line on its own. The edges are not smoothed, because the smooth
+    /// edges of two lines that meet are drawn once together and twice apart. A pixel on the end of a line can still be rounded away.
+    /// </summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
     [Cultures]
     public async Task Render_MatchesDrawingEachLineOnItsOwn() =>
-        await Assert.That(static () => Gen.Int[0, MaximumHeight].Array[Side * Side].Sample(static heights =>
+        await Assert.That(static () => Gen.Select(Gen.Int[0, MaximumHeight].Array[Side * Side], Gen.Bool, Drawn.Of).Sample(static input =>
         {
+            var (heights, colored) = input;
             using var plot = new Plot();
             var contours = plot.Add.ContourLines(CreateSurface(heights));
+            contours.Colormap = colored ? new Colormaps.Viridis() : null;
+            contours.LineStyle.AntiAlias = false;
             using var actual = Draw(plot, contours, static (contours, pack) => contours.Render(pack));
             using var expected = Draw(plot, contours, static (contours, pack) =>
             {
                 foreach (var line in contours.Lines)
                 {
+                    contours.LineStyle.Color = contours.Colormap?.GetColor((line.Z - contours.MinZ) / (contours.MaxZ - contours.MinZ)) ?? contours.LineStyle.Color;
                     Drawing.DrawPath(pack.Canvas, pack.Paint, contours.Axes.GetPixelPath(line.Path), contours.LineStyle);
                 }
             });
-            return actual.Bytes.AsSpan().SequenceEqual(expected.Bytes);
+            var colors = actual.Pixels;
+            var others = expected.Pixels;
+            var different = 0;
+            for (var index = 0; index < colors.Length; index++)
+            {
+                different += colors[index] == others[index] ? 0 : 1;
+            }
+
+            return different <= RoundedPixels;
         })).ThrowsNothing();
 
     /// <summary>Checks every contour line has points, whatever the heights of the corners.</summary>

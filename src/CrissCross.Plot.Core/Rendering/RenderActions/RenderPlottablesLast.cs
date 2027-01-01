@@ -9,13 +9,21 @@ public class RenderPlottablesLast : IRenderAction
     /// <inheritdoc/>
     public void Render(RenderPack rp)
     {
-        List<IRenderLast> visibleLastPlottables = [];
+        List<IRenderLast>? visibleLastPlottables = null;
         foreach (var plottable in rp.Plot.PlottableList)
         {
-            if (plottable.IsVisible && plottable is IRenderLast renderLast)
+            if (!plottable.IsVisible || plottable is not IRenderLast renderLast)
             {
-                visibleLastPlottables.Add(renderLast);
+                continue;
             }
+
+            visibleLastPlottables ??= [];
+            visibleLastPlottables.Add(renderLast);
+        }
+
+        if (visibleLastPlottables is null)
+        {
+            return;
         }
 
         foreach (var plottable in visibleLastPlottables)

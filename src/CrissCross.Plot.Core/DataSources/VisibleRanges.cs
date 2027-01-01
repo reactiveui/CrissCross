@@ -2,21 +2,26 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 using System.Runtime.CompilerServices;
+using CrissCross.Compat;
 
 namespace CrissCross.Plot.DataSources;
 
 /// <summary>Reads the part of a source's values that is rendered.</summary>
 internal static class VisibleRanges
 {
-    /// <summary>Gets the range of a run of values.</summary>
+    /// <summary>Gets the range of a run of values, leaving out those that are not finite.</summary>
     /// <typeparam name="T">The type of the values.</typeparam>
     /// <param name="values">All the values.</param>
     /// <param name="skip">How many values come before the run.</param>
     /// <param name="take">How many values the run has.</param>
-    /// <returns>The range of the run.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static CoordinateRange GetExtrema<T>(IReadOnlyList<T> values, int skip, int take) =>
-        CoordinateRange.Extrema(NumericConversion.GenericToDoubleArray(values.SkipView(skip).TakeView(take)));
+    /// <returns>The range of the run, or <see cref="CoordinateRange.NoLimits"/> when it has no finite value.</returns>
+    internal static CoordinateRange GetExtrema<T>(IReadOnlyList<T> values, int skip, int take)
+    {
+        var start = Math.Max(0, skip);
+        var count = Math.Min(Math.Max(0, values.Count - start), Math.Max(0, take));
+        var range = NumberRanges.OfReal(values, start, count);
+        return range.Min <= range.Max ? new(range.Min, range.Max) : CoordinateRange.NoLimits;
+    }
 
     /// <summary>Gets a run of the points that two columns of values make, without copying them.</summary>
     /// <typeparam name="T1">The type of the horizontal values.</typeparam>
@@ -40,7 +45,12 @@ internal static class VisibleRanges
     internal static AxisLimits GetLimits(IReadOnlyList<Coordinates> coordinates, int skip, int take)
     {
         ExpandingAxisLimits limits = new();
-        limits = limits.Including(coordinates.SkipView(skip).TakeView(take));
-        return limits.AxisLimits;
+        if (!ListSpans.TryGetSpan(coordinates, out var points))
+        {
+            return limits.Including(coordinates.SkipView(skip).TakeView(take)).AxisLimits;
+        }
+
+        var start = Math.Min(Math.Max(0, skip), points.Length);
+        return limits.Including(points.Slice(start, Math.Min(points.Length - start, Math.Max(0, take)))).AxisLimits;
     }
 }

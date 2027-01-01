@@ -23,7 +23,7 @@ public partial class RichTextBox
     /// <summary>Refreshes the document in the formatted and paged views, then updates the display mode.</summary>
     private void UpdateFormattedPresenter()
     {
-        if (_formattedPresenter is null)
+        if (_state.FormattedPresenter is null)
         {
             return;
         }
@@ -31,23 +31,24 @@ public partial class RichTextBox
         Document.RefreshIfChanged();
 
         // Assigning another document builds the content at once. The same document is built again only when it is shown.
-        _isFormattedViewStale = ReferenceEquals(_formattedPresenter.Document, Document);
-        _formattedPresenter.Document = Document;
-        if (_imageOverlay is not null)
+        var nextIsFormattedViewStale = ReferenceEquals(_state.FormattedPresenter.Document, Document);
+        _state = _state with { IsFormattedViewStale = nextIsFormattedViewStale };
+        _state.FormattedPresenter.Document = Document;
+        if (_state.ImageOverlay is not null)
         {
-            _imageOverlay.Children.Clear();
-            _imageOverlay.IsVisible = false;
+            _state.ImageOverlay.Children.Clear();
+            _state.ImageOverlay.IsVisible = false;
         }
 
-        if (_pagedPresenter is not null)
+        if (_state.PagedPresenter is not null)
         {
-            _pagedPresenter.Document = Document;
-            _pagedPresenter.PageSize = PageSize;
-            _pagedPresenter.PagePadding = PagePadding;
-            _pagedPresenter.PageSpacing = PageSpacing;
-            _pagedPresenter.DefaultFontSize = FontSize;
-            _pagedPresenter.DefaultFontFamily = FontFamily;
-            _pagedPresenter.RefreshDocument();
+            _state.PagedPresenter.Document = Document;
+            _state.PagedPresenter.PageSize = PageSize;
+            _state.PagedPresenter.PagePadding = PagePadding;
+            _state.PagedPresenter.PageSpacing = PageSpacing;
+            _state.PagedPresenter.DefaultFontSize = FontSize;
+            _state.PagedPresenter.DefaultFontFamily = FontFamily;
+            _state.PagedPresenter.RefreshDocument();
             UpdatePageSelection();
         }
 
@@ -58,41 +59,41 @@ public partial class RichTextBox
     private void UpdateDisplayMode()
     {
         ShowViews();
-        if (!_isFormattedViewStale || IsPageLayoutEnabled || _formattedPresenter is not { IsVisible: true } presenter)
+        if (!_state.IsFormattedViewStale || IsPageLayoutEnabled || _state.FormattedPresenter is not { IsVisible: true } presenter)
         {
             return;
         }
 
-        _isFormattedViewStale = false;
+        _state = _state with { IsFormattedViewStale = false };
         presenter.UpdateInlines();
     }
 
     /// <summary>Shows the paged view, the editing view or the formatted view to match the layout setting, edit mode and focus.</summary>
     private void ShowViews()
     {
-        if (_pageScrollViewer is not null)
+        if (_state.PageScrollViewer is not null)
         {
-            _pageScrollViewer.IsVisible = IsPageLayoutEnabled;
+            _state.PageScrollViewer.IsVisible = IsPageLayoutEnabled;
         }
 
-        if (IsPageLayoutEnabled && _pagedPresenter is not null)
+        if (IsPageLayoutEnabled && _state.PagedPresenter is not null)
         {
-            if (_editingTextBox is not null)
+            if (_state.EditingTextBox is not null)
             {
-                _editingTextBox.IsVisible = false;
+                _state.EditingTextBox.IsVisible = false;
             }
 
-            if (_displayScrollViewer is not null)
+            if (_state.DisplayScrollViewer is not null)
             {
-                _displayScrollViewer.IsVisible = false;
+                _state.DisplayScrollViewer.IsVisible = false;
             }
 
             UpdatePageSelection();
             return;
         }
 
-        _displayScrollViewer?.SetCurrentValue(IsVisibleProperty, true);
-        if (_editingTextBox is null || _formattedPresenter is null)
+        _state.DisplayScrollViewer?.SetCurrentValue(IsVisibleProperty, true);
+        if (_state.EditingTextBox is null || _state.FormattedPresenter is null)
         {
             return;
         }
@@ -107,8 +108,10 @@ public partial class RichTextBox
     /// <returns><see langword="true"/> when the document contains an image.</returns>
     private bool ContainsImageSegment()
     {
-        foreach (var segment in Document.Segments)
+        var segments = Document.Segments;
+        for (var index = 0; index < segments.Count; index++)
         {
+            var segment = segments[index];
             if (segment.IsImage)
             {
                 return true;
@@ -124,10 +127,10 @@ public partial class RichTextBox
     private void UpdateEditingSurface(bool showEditing, bool showRichEditingSurface)
     {
         // Both surfaces are updated only when the template has a text box and a presenter.
-        _editingTextBox!.IsVisible = showEditing;
-        _editingTextBox.IsHitTestVisible = showEditing;
-        _editingTextBox.Opacity = showEditing ? 1 : 0;
-        _editingTextBox.Foreground = showRichEditingSurface ? Brushes.Transparent : Foreground;
+        _state.EditingTextBox!.IsVisible = showEditing;
+        _state.EditingTextBox.IsHitTestVisible = showEditing;
+        _state.EditingTextBox.Opacity = showEditing ? 1 : 0;
+        _state.EditingTextBox.Foreground = showRichEditingSurface ? Brushes.Transparent : Foreground;
     }
 
     /// <summary>Applies state to the formatted text and image surfaces.</summary>
@@ -135,10 +138,10 @@ public partial class RichTextBox
     /// <param name="showRichEditingSurface">Whether formatted content overlays the editor.</param>
     private void UpdateFormattedSurface(bool showEditing, bool showRichEditingSurface)
     {
-        _formattedPresenter!.IsVisible = !showEditing || showRichEditingSurface;
-        _formattedPresenter.IsHitTestVisible = !showEditing && IsDocumentEnabled;
-        _imageOverlay?.SetCurrentValue(IsVisibleProperty, false);
-        _displayScrollViewer?.SetCurrentValue(IsHitTestVisibleProperty, !showEditing && IsDocumentEnabled);
+        _state.FormattedPresenter!.IsVisible = !showEditing || showRichEditingSurface;
+        _state.FormattedPresenter.IsHitTestVisible = !showEditing && IsDocumentEnabled;
+        _state.ImageOverlay?.SetCurrentValue(IsVisibleProperty, false);
+        _state.DisplayScrollViewer?.SetCurrentValue(IsHitTestVisibleProperty, !showEditing && IsDocumentEnabled);
     }
 
     /// <summary>Determines whether the composed text input surface should be active.</summary>
@@ -148,7 +151,7 @@ public partial class RichTextBox
         {
             RichTextEditMode.Edit => true,
             RichTextEditMode.Display => false,
-            _ => _editingTextBox!.IsFocused || IsFocused,
+            _ => _state.EditingTextBox!.IsFocused || IsFocused,
         };
 
     /// <summary>Shows whether the dragged data can be dropped. An event that is already handled is ignored.</summary>
@@ -301,17 +304,17 @@ public partial class RichTextBox
     /// <returns>The view, or <see langword="null"/> before the control is shown.</returns>
     private Control? GetShownTextView()
     {
-        if (IsPageLayoutEnabled && _pagedPresenter is not null)
+        if (IsPageLayoutEnabled && _state.PagedPresenter is not null)
         {
-            return _pagedPresenter;
+            return _state.PagedPresenter;
         }
 
-        if (_editingTextBox is not { IsVisible: true })
+        if (_state.EditingTextBox is not { IsVisible: true })
         {
-            return _formattedPresenter;
+            return _state.FormattedPresenter;
         }
 
-        foreach (var visual in _editingTextBox.GetVisualDescendants())
+        foreach (var visual in _state.EditingTextBox.GetVisualDescendants())
         {
             if (visual is TextPresenter presenter)
             {

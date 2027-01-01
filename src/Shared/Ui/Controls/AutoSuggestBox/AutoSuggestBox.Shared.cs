@@ -4,6 +4,7 @@
 
 using System.Collections;
 using System.Windows.Input;
+using CrissCross.ControlRules;
 
 #if CRISSCROSS_WINUI
 using UiIcon = Microsoft.UI.Xaml.Controls.IconElement;
@@ -100,7 +101,7 @@ public partial class AutoSuggestBox
     public bool IsSuggestionListOpen
     {
         get => (bool)GetValue(IsSuggestionListOpenProperty);
-        set => SetValue(IsSuggestionListOpenProperty, value);
+        set => SetValue(IsSuggestionListOpenProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the editable text. The default template binds it in both directions.</summary>
@@ -135,7 +136,7 @@ public partial class AutoSuggestBox
     public bool UpdateTextOnSelect
     {
         get => (bool)GetValue(UpdateTextOnSelectProperty);
-        set => SetValue(UpdateTextOnSelectProperty, value);
+        set => SetValue(UpdateTextOnSelectProperty, BooleanBoxes.Of(value));
     }
 
     /// <summary>Gets or sets the icon displayed beside the editable text.</summary>

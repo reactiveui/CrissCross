@@ -44,4 +44,20 @@ public sealed class CardColorPropertyTests
 
         await Assert.That(checks).IsGreaterThan(0);
     }
+
+    /// <summary>Checks the swatch keeps its brush until the color changes.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Swatch_KeepsItsBrushForTheSameColor()
+    {
+        var card = new CardColor { Color = Microsoft.Maui.Graphics.Colors.Red };
+        var swatch = Find<Border>(card)[0];
+        var shown = swatch.Background;
+
+        card.Title = "title";
+        await Assert.That(ReferenceEquals(swatch.Background, shown)).IsTrue();
+
+        card.Color = Microsoft.Maui.Graphics.Colors.Blue;
+        await Assert.That(((SolidColorBrush)swatch.Background!).Color).IsEqualTo(Microsoft.Maui.Graphics.Colors.Blue);
+    }
 }

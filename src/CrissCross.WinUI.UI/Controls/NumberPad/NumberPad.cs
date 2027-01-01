@@ -490,8 +490,10 @@ public partial class NumberPad : Control, IDisposable
             return;
         }
 
-        foreach (var window in UiApplication.Current.Windows)
+        var windows = UiApplication.Current.Windows;
+        for (var index = 0; index < windows.Count; index++)
         {
+            var window = windows[index];
             if (window.Content?.XamlRoot != root)
             {
                 continue;

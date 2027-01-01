@@ -236,6 +236,7 @@ public class RadialGaugePlot : IPlottable
 
         var backgroundAlpha = (byte)(Constants.MaximumAlpha * BackgroundTransparencyFraction);
 
+        using SKPaint stroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke };
         int index;
         int position;
         for (int i = 0; i < GaugeCount; i++)
@@ -267,11 +268,11 @@ public class RadialGaugePlot : IPlottable
                 Mode = GaugeMode,
                 Font = Font,
                 FontSizeFraction = FontSizeFraction,
-                Label = Levels[index].ToString(LevelTextFormat),
+                Label = ShowLevels ? Levels[index].ToString(LevelTextFormat) : string.Empty,
                 LabelPositionFraction = LabelPositionFraction,
                 ShowLabels = ShowLevels,
             };
-            gauge.Render(rp, origin, position * radius);
+            gauge.Render(rp, stroke, origin, position * radius);
         }
     }
 

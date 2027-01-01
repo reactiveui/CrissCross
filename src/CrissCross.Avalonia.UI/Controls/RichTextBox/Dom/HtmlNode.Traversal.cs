@@ -4,7 +4,6 @@
 
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
-using System.Text;
 
 #if REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Avalonia.UI.Controls;
@@ -162,15 +161,23 @@ internal sealed partial class HtmlNode
     /// <returns>The text.</returns>
     private string CollectText()
     {
-        StringBuilder? text = null;
+        var length = 0;
         for (var node = NextInDocument(this); node is not null; node = node.NextInDocument(this))
         {
             if (node.Kind == HtmlNodeKind.Text)
             {
-                _ = (text ??= new()).Append(node.Data);
+                length = checked(length + node.Data.Length);
             }
         }
 
-        return text?.ToString() ?? string.Empty;
+        return string.Create(length, this, static (span, root) =>
+        {
+            for (var node = root.NextInDocument(root); node is not null; node = node.NextInDocument(root))
+            {
+                var part = node.Kind == HtmlNodeKind.Text ? node.Data : string.Empty;
+                part.CopyTo(span);
+                span = span[part.Length..];
+            }
+        });
     }
 }

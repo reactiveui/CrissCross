@@ -33,12 +33,13 @@ internal ref partial struct HtmlTokenizer
     private HtmlName? _lastStartTag;
 
     /// <summary>Initializes a new instance of the <see cref="HtmlTokenizer"/> struct.</summary>
-    /// <param name="source">The source. A byte order mark at its start is skipped.</param>
-    internal HtmlTokenizer(ReadOnlySpan<char> source)
+    /// <param name="source">The source.</param>
+    /// <param name="skipsByteOrderMark">Whether a byte order mark at the start of the source is not part of its text.</param>
+    internal HtmlTokenizer(ReadOnlySpan<char> source, bool skipsByteOrderMark = true)
     {
         _source = source;
         _text = new();
-        _position = source is ['\uFEFF', ..] ? 1 : 0;
+        _position = skipsByteOrderMark && source is ['\uFEFF', ..] ? 1 : 0;
     }
 
     /// <summary>Gets the text of the last <see cref="HtmlTokenKind.Characters"/> token. It is valid until the next token is read.</summary>

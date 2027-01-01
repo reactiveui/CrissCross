@@ -42,7 +42,7 @@ public partial class LiveChart
     internal void ReleasePointer()
     {
         DraggedPlottable = null;
-        ChartPointerRules.Release(ViewModel!, _locked);
+        ChartPointerRules.Release(ViewModel!, _state.Locked);
     }
 
     /// <summary>Adds a coordinate marker or picks up an axis line.</summary>

@@ -126,8 +126,8 @@ public sealed class SymbolEnumGenerator : IIncrementalGenerator
             return false;
         }
 
-        var name = entry.Remove(separatorIndex).Trim();
-        var value = entry.Remove(0, separatorIndex + 1).Trim();
+        var name = entry.AsSpan(0, separatorIndex).Trim().ToString();
+        var value = entry.AsSpan(separatorIndex + 1).Trim().ToString();
         if (!SyntaxFacts.IsValidIdentifier(name) || SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None || !IsEnumValue(value))
         {
             return false;

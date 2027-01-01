@@ -31,7 +31,10 @@ internal sealed class SignalXYSourceStandIn : ISignalXYSource
     public bool Rotated { get; set; }
 
     /// <inheritdoc/>
-    public int Count => 0;
+    public int Count => Pixels.Count;
+
+    /// <summary>Gets the pixels to draw, one for each value.</summary>
+    internal IReadOnlyList<Pixel> Pixels { get; init; } = [];
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -47,7 +50,7 @@ internal sealed class SignalXYSourceStandIn : ISignalXYSource
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public IReadOnlyList<Pixel> GetPixelsToDraw(RenderPack rp, IAxes axes, ConnectStyle connectStyle) => [];
+    public IReadOnlyList<Pixel> GetPixelsToDraw(RenderPack rp, IAxes axes, ConnectStyle connectStyle) => Pixels;
 
     /// <summary>Makes a point that tells which search was asked for.</summary>
     /// <param name="search">The name of the search.</param>

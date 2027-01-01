@@ -2,6 +2,7 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 using System.Runtime.CompilerServices;
+using CrissCross.Compat;
 
 namespace CrissCross.Plot;
 
@@ -126,6 +127,11 @@ public readonly record struct ExpandingAxisLimits
     /// <returns>The widened limits.</returns>
     public ExpandingAxisLimits Including(IEnumerable<Coordinates> coordinates)
     {
+        if (coordinates is IReadOnlyList<Coordinates> list && ListSpans.TryGetSpan(list, out var points))
+        {
+            return Including(points);
+        }
+
         var limits = this;
         foreach (var coordinate in coordinates)
         {
@@ -199,4 +205,24 @@ public readonly record struct ExpandingAxisLimits
         && ExactComparison.AreSameValue(Right, other.Right)
         && ExactComparison.AreSameValue(Top, other.Top)
         && ExactComparison.AreSameValue(Bottom, other.Bottom);
+
+    /// <summary>Gets limits that also hold some points.</summary>
+    /// <param name="points">The points to include.</param>
+    /// <returns>The widened limits.</returns>
+    internal ExpandingAxisLimits Including(ReadOnlySpan<Coordinates> points)
+    {
+        Compat.NumberLanes.Measure(points, out var xs, out var ys);
+        if (NumericConversion.AreReal(xs.Min, xs.Max) && NumericConversion.AreReal(ys.Min, ys.Max))
+        {
+            return Including(xs.Min, ys.Min).Including(xs.Max, ys.Max);
+        }
+
+        var limits = this;
+        foreach (var point in points)
+        {
+            limits = limits.Including(point);
+        }
+
+        return limits;
+    }
 }

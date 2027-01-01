@@ -66,8 +66,8 @@ public class ScaleBar : IPlottable, IHasLine
         var corner = Axes.GetPixel(new(Axes.XAxis.Max, Axes.YAxis.Min));
         corner = corner.WithOffset(-EdgePadding.Right, -EdgePadding.Bottom);
 
-        var horizontalLabelSize = XLabelStyle.Measure(XLabel, rp.Paint).Size;
-        var verticalLabelSize = YLabelStyle.Measure(YLabel, rp.Paint).Size;
+        var horizontalLabelSize = XLabelStyle.MeasureSize(XLabel, rp.Paint);
+        var verticalLabelSize = YLabelStyle.MeasureSize(YLabel, rp.Paint);
         corner = corner.WithOffset(-verticalLabelSize.Width, -horizontalLabelSize.Height);
 
         using SKPathBuilder builder = new();

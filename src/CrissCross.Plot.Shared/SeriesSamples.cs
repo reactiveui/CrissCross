@@ -2,7 +2,9 @@
 // ReactiveUI and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using CrissCross.Compat;
 using CrissCross.Plot;
+using CrissCross.Plot.DataSources;
 
 #if PLOT_MAUI && REACTIVELIST_REACTIVE
 namespace CrissCross.Reactive.Maui.Plot;
@@ -128,6 +130,84 @@ internal static class SeriesSamples
         RemoveRepeats(newPositions, newValues);
     }
 
+    /// <summary>
+    /// Collects the points of a bound batch that come after the newest plotted one, sorted by their place on the chart, with each place once.
+    /// Positions that have no place are left out, and the first value given for a repeated place wins.
+    /// </summary>
+    /// <param name="values">The Y values, matched to the positions by index.</param>
+    /// <param name="positions">The source X values.</param>
+    /// <param name="isTicks">Whether the X values are tick values, which are placed as dates.</param>
+    /// <param name="newest">The place of the newest plotted point, or null when nothing is plotted.</param>
+    /// <param name="newPositions">Receives the new places. It is emptied first.</param>
+    /// <param name="newValues">Receives the values of the new places. It is emptied first.</param>
+    internal static void CollectNew(
+        IReadOnlyList<double> values,
+        IReadOnlyList<double> positions,
+        bool isTicks,
+        double? newest,
+        List<double> newPositions,
+        List<double> newValues)
+    {
+        newPositions.Clear();
+        newValues.Clear();
+
+        for (var i = 0; i < positions.Count; i++)
+        {
+            var position = isTicks ? ClockTicks.ToAxisPosition(positions[i]) : positions[i];
+            if (double.IsNaN(position) || position <= newest)
+            {
+                continue;
+            }
+
+            newPositions.Add(position);
+            newValues.Add(values[i]);
+        }
+
+        SortByPosition(newPositions, newValues);
+        RemoveRepeats(newPositions, newValues);
+    }
+
+    /// <summary>Makes a list hold one bar for each point. Bars that are already there move to their new places.</summary>
+    /// <param name="bars">The bars.</param>
+    /// <param name="points">The points: where each bar stands and the value it shows.</param>
+    internal static void PlaceBars(List<Bar> bars, List<Coordinates> points)
+    {
+        bars.RemoveRange(0, ExcessCount(bars.Count, points.Count));
+        for (var i = 0; i < points.Count; i++)
+        {
+            if (i == bars.Count)
+            {
+                bars.Add(new());
+            }
+
+            var bar = bars[i];
+            bar.Position = points[i].X;
+            bar.Value = points[i].Y;
+        }
+    }
+
+    /// <summary>Makes a list hold the newest kept points of a series. Points that the list already holds stay where they are.</summary>
+    /// <param name="shown">The list, which holds the points shown before.</param>
+    /// <param name="x">The kept X values, oldest first.</param>
+    /// <param name="y">The kept Y values, one for each X value.</param>
+    /// <param name="count">The number of points to show. It is not more than the number kept.</param>
+    /// <param name="added">The number of kept points that are newer than the ones shown before.</param>
+    /// <param name="isTicks">Whether the X values are tick values, which are placed as dates.</param>
+    internal static void ShowNewest(List<Coordinates> shown, List<double> x, List<double> y, int count, int added, bool isTicks)
+    {
+        var held = count - added;
+        if (held < 0 || held > shown.Count)
+        {
+            held = 0;
+        }
+
+        shown.RemoveRange(0, shown.Count - held);
+        for (var i = x.Count - count + held; i < x.Count; i++)
+        {
+            shown.Add(new(isTicks ? ClockTicks.ToAxisPosition(x[i]) : x[i], y[i]));
+        }
+    }
+
     /// <summary>Sorts two matched lists by position. It is fast for lists that are already nearly in order.</summary>
     /// <param name="positions">The X positions.</param>
     /// <param name="values">The Y values, matched to the positions by index.</param>
@@ -178,23 +258,28 @@ internal static class SeriesSamples
         values.RemoveRange(kept, values.Count - kept);
     }
 
-    /// <summary>Gets the smallest and largest of some values.</summary>
+    /// <summary>Gets the smallest and largest of some values, passing over NaN.</summary>
     /// <param name="values">The values. There must be at least one.</param>
-    /// <returns>The smallest and largest values.</returns>
+    /// <returns>The smallest and largest values, or NaN for both when every value is NaN.</returns>
     internal static ValueRange MinMax(IList<double> values)
     {
+        if (values is IReadOnlyList<double> list && ListSpans.TryGetSpan(list, out var held) && NumberRanges.Of(held) is { Min: not double.NaN } range)
+        {
+            return new(range.Min, range.Max);
+        }
+
         var min = values[0];
         var max = values[0];
 
         for (var i = 1; i < values.Count; i++)
         {
             var value = values[i];
-            if (value < min)
+            if (value < min || double.IsNaN(min))
             {
                 min = value;
             }
 
-            if (value > max)
+            if (value > max || double.IsNaN(max))
             {
                 max = value;
             }

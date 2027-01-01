@@ -60,9 +60,9 @@ internal sealed partial class HtmlTreeBuilder
     /// <returns><see langword="false"/> to handle it again.</returns>
     private bool FosterInBody(HtmlToken token)
     {
-        _fosterParenting = true;
+        _state = _state with { FosterParenting = true };
         var done = InBody(token);
-        _fosterParenting = false;
+        _state = _state with { FosterParenting = false };
         return done;
     }
 
@@ -103,12 +103,13 @@ internal sealed partial class HtmlTreeBuilder
     /// <param name="token">The token.</param>
     private void StartFormInTable(HtmlToken token)
     {
-        if (_form is not null || HasOpenTemplate())
+        if (_nodes.Form is not null || HasOpenTemplate())
         {
             return;
         }
 
-        _form = InsertElement(token);
+        var nextForm = InsertElement(token);
+        _nodes = _nodes with { Form = nextForm };
         Pop();
     }
 
@@ -124,21 +125,21 @@ internal sealed partial class HtmlTreeBuilder
             {
                 _formatting.Add(null);
                 _ = InsertElement(token);
-                _mode = HtmlInsertionMode.InCaption;
+                _state = _state with { Mode = HtmlInsertionMode.InCaption };
                 return true;
             }
 
             case HtmlTag.Colgroup:
             {
                 _ = InsertElement(token);
-                _mode = HtmlInsertionMode.InColumnGroup;
+                _state = _state with { Mode = HtmlInsertionMode.InColumnGroup };
                 return true;
             }
 
             case HtmlTag.Col:
             {
                 _ = InsertElement(HtmlName.Get("colgroup"), null, -1);
-                _mode = HtmlInsertionMode.InColumnGroup;
+                _state = _state with { Mode = HtmlInsertionMode.InColumnGroup };
                 return false;
             }
 
@@ -146,7 +147,7 @@ internal sealed partial class HtmlTreeBuilder
             {
                 var isSection = HtmlElementGroups.IsTableSection(token.Tag);
                 _ = isSection ? InsertElement(token) : InsertElement(HtmlName.Get("tbody"), null, -1);
-                _mode = HtmlInsertionMode.InTableBody;
+                _state = _state with { Mode = HtmlInsertionMode.InTableBody };
                 return isSection;
             }
         }
@@ -231,7 +232,7 @@ internal sealed partial class HtmlTreeBuilder
         GenerateImpliedEndTags();
         PopUntil(HtmlTag.Caption);
         ClearFormattingToMarker();
-        _mode = HtmlInsertionMode.InTable;
+        _state = _state with { Mode = HtmlInsertionMode.InTable };
         return true;
     }
 
@@ -272,7 +273,7 @@ internal sealed partial class HtmlTreeBuilder
         }
 
         Pop();
-        _mode = HtmlInsertionMode.InTable;
+        _state = _state with { Mode = HtmlInsertionMode.InTable };
         return !isStart && token.Tag == HtmlTag.Colgroup;
     }
 
@@ -296,7 +297,7 @@ internal sealed partial class HtmlTreeBuilder
         {
             ClearToTableBody();
             _ = tag == HtmlTag.Tr ? InsertElement(token) : InsertElement(HtmlName.Get("tr"), null, -1);
-            _mode = HtmlInsertionMode.InRow;
+            _state = _state with { Mode = HtmlInsertionMode.InRow };
             return tag == HtmlTag.Tr;
         }
 
@@ -339,7 +340,7 @@ internal sealed partial class HtmlTreeBuilder
 
         ClearToTableBody();
         Pop();
-        _mode = HtmlInsertionMode.InTable;
+        _state = _state with { Mode = HtmlInsertionMode.InTable };
         return true;
     }
 
@@ -362,7 +363,7 @@ internal sealed partial class HtmlTreeBuilder
         {
             ClearToRow();
             _ = InsertElement(token);
-            _mode = HtmlInsertionMode.InCell;
+            _state = _state with { Mode = HtmlInsertionMode.InCell };
             _formatting.Add(null);
             return true;
         }
@@ -401,7 +402,7 @@ internal sealed partial class HtmlTreeBuilder
 
         ClearToRow();
         Pop();
-        _mode = HtmlInsertionMode.InTableBody;
+        _state = _state with { Mode = HtmlInsertionMode.InTableBody };
         return true;
     }
 
@@ -457,6 +458,6 @@ internal sealed partial class HtmlTreeBuilder
         GenerateImpliedEndTags();
         PopUntil(tag);
         ClearFormattingToMarker();
-        _mode = HtmlInsertionMode.InRow;
+        _state = _state with { Mode = HtmlInsertionMode.InRow };
     }
 }

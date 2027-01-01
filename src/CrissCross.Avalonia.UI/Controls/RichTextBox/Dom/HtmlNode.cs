@@ -25,17 +25,8 @@ internal sealed partial class HtmlNode
     /// <summary>The document a node belongs to, or <see langword="null"/> for the document.</summary>
     private readonly HtmlNode? _owner;
 
-    /// <summary>The text of a text node or a comment, unless it is being added to.</summary>
-    private string? _text;
-
-    /// <summary>
-    /// The text while it is added to piece by piece, of which the first <see cref="_addedLength"/> characters are used. It is made
-    /// into one string when the text is first read, so that adding many pieces costs no more than adding one.
-    /// </summary>
-    private char[]? _added;
-
-    /// <summary>The number of characters of text that is being added to.</summary>
-    private int _addedLength;
+    /// <summary>The values that change while the object is in use.</summary>
+    private HtmlNodeState _state = new();
 
     /// <summary>Initializes a new instance of the <see cref="HtmlNode"/> class.</summary>
     /// <param name="kind">The kind.</param>
@@ -87,30 +78,26 @@ internal sealed partial class HtmlNode
     internal HtmlNode? TemplateContent { get; private set; }
 
     /// <summary>Gets or sets the position in the source of the tag that made an element, in the units of the source, or -1 when no tag did.</summary>
-    internal int SourceIndex { get; set; } = -1;
+    internal int SourceIndex { get => _state.SourceIndex; set => _state = _state with { SourceIndex = value }; }
 
     /// <summary>Gets or sets the text of a text node or a comment.</summary>
     internal string Data
     {
         get
         {
-            if (_added is not null)
+            if (_state.Content is char[] added)
             {
-                _text = new(_added, 0, _addedLength);
-                _added = null;
-                _addedLength = 0;
+                _state = _state with { Content = new string(added, 0, _state.AddedLength), AddedLength = 0 };
             }
 
-            return _text ?? string.Empty;
+            return _state.Content as string ?? string.Empty;
         }
 
-        set
-        {
-            _text = value ?? string.Empty;
-            _added = null;
-            _addedLength = 0;
-        }
+        set => _state = _state with { Content = value ?? string.Empty, AddedLength = 0 };
     }
+
+    /// <summary>Gets the attributes of an element, or <see langword="null"/> when it has none.</summary>
+    private HtmlAttribute[]? HeldAttributes => _state.Content as HtmlAttribute[];
 
     /// <summary>Makes an empty document.</summary>
     /// <returns>The document.</returns>
@@ -136,7 +123,7 @@ internal sealed partial class HtmlNode
     /// <returns>The element.</returns>
     internal HtmlNode CreateElement(HtmlName name, HtmlNamespaceKind space, HtmlAttribute[]? attributes)
     {
-        var element = new HtmlNode(HtmlNodeKind.Element, Document, name, space) { _attributes = attributes };
+        var element = new HtmlNode(HtmlNodeKind.Element, Document, name, space) { _state = new() { Content = attributes } };
         if (name.Tag == HtmlTag.Template && space == HtmlNamespaceKind.Html)
         {
             element.TemplateContent = CreateFragment();
@@ -148,17 +135,17 @@ internal sealed partial class HtmlNode
     /// <summary>Makes a text node of this document. It has no parent.</summary>
     /// <param name="text">The text.</param>
     /// <returns>The node.</returns>
-    internal HtmlNode CreateText(string text) => new(HtmlNodeKind.Text, Document, null, HtmlNamespaceKind.Html) { _text = text ?? string.Empty };
+    internal HtmlNode CreateText(string text) => new(HtmlNodeKind.Text, Document, null, HtmlNamespaceKind.Html) { _state = new() { Content = text ?? string.Empty } };
 
     /// <summary>Makes a text node of this document. It has no parent.</summary>
     /// <param name="text">The text.</param>
     /// <returns>The node.</returns>
-    internal HtmlNode CreateText(ReadOnlySpan<char> text) => new(HtmlNodeKind.Text, Document, null, HtmlNamespaceKind.Html) { _text = text.ToString() };
+    internal HtmlNode CreateText(ReadOnlySpan<char> text) => new(HtmlNodeKind.Text, Document, null, HtmlNamespaceKind.Html) { _state = new() { Content = text.ToString() } };
 
     /// <summary>Makes a comment of this document. It has no parent.</summary>
     /// <param name="text">The text.</param>
     /// <returns>The node.</returns>
-    internal HtmlNode CreateComment(ReadOnlySpan<char> text) => new(HtmlNodeKind.Comment, Document, null, HtmlNamespaceKind.Html) { _text = text.ToString() };
+    internal HtmlNode CreateComment(ReadOnlySpan<char> text) => new(HtmlNodeKind.Comment, Document, null, HtmlNamespaceKind.Html) { _state = new() { Content = text.ToString() } };
 
     /// <summary>Makes the document type of this document. It has no parent.</summary>
     /// <param name="name">The name.</param>
@@ -169,22 +156,49 @@ internal sealed partial class HtmlNode
     /// <param name="text">The text.</param>
     internal void AppendData(ReadOnlySpan<char> text)
     {
-        var held = _added is null ? _text.AsSpan() : _added.AsSpan(0, _addedLength);
+        var added = _state.Content as char[];
+        var held = added is null ? Data.AsSpan() : added.AsSpan(0, _state.AddedLength);
         var needed = checked(held.Length + text.Length);
-        if (_added is null || needed > _added.Length)
+        if (added is null || needed > added.Length)
         {
-            var grown = new char[(int)Math.Min(Array.MaxLength, Math.Max(needed, DataGrowth * held.Length))];
-            held.CopyTo(grown);
-            _added = grown;
-            _text = null;
+            added = new char[(int)Math.Min(Array.MaxLength, Math.Max(needed, DataGrowth * held.Length))];
+            held.CopyTo(added);
         }
 
-        text.CopyTo(_added.AsSpan(held.Length));
-        _addedLength = needed;
+        // The text is held as a string or as pieces, never as both.
+        text.CopyTo(added.AsSpan(held.Length));
+        _state = _state with { Content = added, AddedLength = needed };
     }
 
     /// <summary>Gets a name as the DOM reports it for this element.</summary>
     /// <param name="name">The name.</param>
     /// <returns>The name in capitals for HTML.</returns>
     private string Cased(HtmlName name) => Namespace == HtmlNamespaceKind.Html ? name.Upper : name.Text;
+
+    /// <summary>The values that change while the object is in use.</summary>
+    private readonly record struct HtmlNodeState
+    {
+        /// <summary>Initializes a new instance of the <see cref="HtmlNodeState"/> struct, for a node that no tag has made.</summary>
+        public HtmlNodeState()
+        {
+        }
+
+        /// <summary>
+        /// Gets the attributes of an element, or the text of a text node or a comment. No node has both, and a document has many nodes,
+        /// so they share one field. Attributes are an array that is exactly as long as they are, since most elements never gain or lose
+        /// one after they are read. Text is a string, or an array of characters while it is added to piece by piece, of which the first
+        /// <see cref="AddedLength"/> are used. The array is made into one string when the text is first read, so that adding many pieces
+        /// costs no more than adding one.
+        /// </summary>
+        public object? Content { get; init; }
+
+        /// <summary>Gets the number of characters of text that is being added to.</summary>
+        public int AddedLength { get; init; }
+
+        /// <summary>
+        /// Gets the position in the source of the tag that made an element, or -1 when no tag did. It is held here so that the
+        /// two numbers of a node sit side by side, and a node takes no more memory than its fields need.
+        /// </summary>
+        public int SourceIndex { get; init; } = -1;
+    }
 }

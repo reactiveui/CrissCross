@@ -61,7 +61,10 @@ public static partial class NumericConversion
 
     /// <summary>Converts a time of day into a number that can be plotted: the part of a day that has passed.</summary>
     /// <param name="value">The time of day.</param>
-    /// <returns>A number from zero up to, but not including, one. Added to the number of a date it gives that time on that date.</returns>
+    /// <returns>
+    /// A number from zero up to, but not including, one. Added to the number of a date from 30 December 1899 on,
+    /// it gives that time on that date.
+    /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static double ToNumber(TimeOnly value) => (double)value.Ticks / TimeSpan.TicksPerDay;
 
@@ -81,8 +84,9 @@ public static partial class NumericConversion
             return TimeOnly.MinValue;
         }
 
-        // The whole days are the date. What is left is rounded to a tick and kept inside the day.
-        var ticks = (long)Math.Round((value - Math.Floor(value)) * TimeSpan.TicksPerDay);
+        // The whole days are the date. What is left is rounded to a tick and kept inside the day. An OLE Automation
+        // date before day zero is negative, and its time of day is still the size of the part after the point.
+        var ticks = (long)Math.Round(Math.Abs(value - Math.Truncate(value)) * TimeSpan.TicksPerDay);
         return new(Math.Min(TimeSpan.TicksPerDay - 1, ticks));
     }
 }

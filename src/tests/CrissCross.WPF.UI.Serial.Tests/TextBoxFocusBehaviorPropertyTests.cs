@@ -98,6 +98,52 @@ public sealed class TextBoxFocusBehaviorPropertyTests
         }
     }
 
+    /// <summary>Verifies the behavior selects on a click only while it is attached, through any run of attaching and detaching.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task OnAttachedAndOnDetaching_ListenOnlyWhileAttached()
+    {
+        await Assert.That(Holds()).IsTrue();
+
+        static bool Holds()
+        {
+            const int MostSteps = 8;
+            const int Runs = 50;
+            Gen.Bool.Array[1, MostSteps].Sample(
+                static steps =>
+                {
+                    var box = new LibraryTextBox { Text = Text };
+                    var behavior = new TextBoxFocusBehavior { SelectOnMouseClick = true };
+                    var behaviors = Interaction.GetBehaviors(box);
+                    var isAttached = false;
+                    foreach (var attach in steps)
+                    {
+                        if (attach && !isAttached)
+                        {
+                            behaviors.Add(behavior);
+                        }
+                        else if (!attach && isAttached)
+                        {
+                            _ = behaviors.Remove(behavior);
+                        }
+
+                        isAttached = attach;
+                        box.Select(0, 0);
+                        box.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.GotMouseCaptureEvent });
+                        if (box.SelectionLength != (isAttached ? Text.Length : 0))
+                        {
+                            return false;
+                        }
+                    }
+
+                    return true;
+                },
+                threads: 1,
+                iter: Runs);
+            return true;
+        }
+    }
+
     /// <summary>Verifies the first click only focuses the box, when clicks select.</summary>
     /// <param name="select">Whether clicks select.</param>
     /// <returns>A task representing the asynchronous test.</returns>

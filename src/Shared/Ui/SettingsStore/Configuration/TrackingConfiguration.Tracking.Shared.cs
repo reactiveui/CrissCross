@@ -90,10 +90,10 @@ public partial class TrackingConfiguration : ITrackingConfiguration
         var name = _state.IdFunc!(target);
 
         IDictionary<string, object?>? originalValues = null;
-        var values = new Dictionary<string, object?>();
-        foreach (var propertyName in TrackedProperties.Keys)
+        var values = new Dictionary<string, object?>(TrackedProperties.Count);
+        foreach (var tracked in TrackedProperties)
         {
-            PersistProperty(target, name, propertyName, values, ref originalValues);
+            PersistProperty(target, name, tracked, values, ref originalValues);
         }
 
         // A save can be the first use of a store, so it needs the type information here as well as when it reads.
@@ -177,13 +177,18 @@ public partial class TrackingConfiguration : ITrackingConfiguration
             _state = _state with { IdFunc = target => readId(target)! };
         }
 
-        foreach (var property in accessors.Properties)
+        var properties = accessors.Properties;
+        for (var index = 0; index < properties.Count; index++)
         {
+            var property = properties[index];
             AddProperty(property);
         }
 
-        foreach (var persistEvent in accessors.PersistEvents)
+        var persistEvents = accessors.PersistEvents;
+        for (var index = 0; index < persistEvents.Count; index++)
         {
+            var persistEvent = persistEvents[index];
+
             // A copied configuration already saves on the events its base type marks.
             var name = persistEvent.Name;
             if (!PersistTriggers.Exists(trigger => trigger.EventName == name))
@@ -192,8 +197,10 @@ public partial class TrackingConfiguration : ITrackingConfiguration
             }
         }
 
-        foreach (var stopEvent in accessors.StopEvents)
+        var stopEvents = accessors.StopEvents;
+        for (var index = 0; index < stopEvents.Count; index++)
         {
+            var stopEvent = stopEvents[index];
             StopTrackingTrigger = new(stopEvent.Name, stopEvent.Subscribe);
         }
     }

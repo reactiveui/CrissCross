@@ -87,23 +87,8 @@ public sealed partial class PagedDocumentPresenter : Panel
     /// <summary>Decoded images shared by every sheet of the current layout.</summary>
     private readonly Dictionary<string, IImage?> _imageCache = [with(StringComparer.Ordinal)];
 
-    /// <summary>Whether the measured page tree must be rebuilt.</summary>
-    private bool _dirty = true;
-
-    /// <summary>The transient input method composition.</summary>
-    private string? _preeditText;
-
-    /// <summary>The composition insertion position.</summary>
-    private int _preeditOffset;
-
-    /// <summary>The cursor position within the transient composition.</summary>
-    private int _preeditCursor;
-
-    /// <summary>The committed document retained while previewing composition.</summary>
-    private FlowDocument? _preeditSource;
-
-    /// <summary>The limits of the current layout.</summary>
-    private ControlResourceLimits _limits = ControlResourceLimits.Default;
+    /// <summary>The values that change while the object is in use.</summary>
+    private PagedDocumentPresenterState _state = new() { Dirty = true, Limits = ControlResourceLimits.Default };
 
     /// <summary>Raised after the measured sheet collection changes.</summary>
     public event EventHandler? PaginationChanged;
@@ -168,7 +153,7 @@ public sealed partial class PagedDocumentPresenter : Panel
     /// <summary>Invalidates pagination after changing document content or image dimensions.</summary>
     public void RefreshDocument()
     {
-        _dirty = true;
+        _state = _state with { Dirty = true };
         InvalidateMeasure();
     }
 
@@ -255,8 +240,10 @@ public sealed partial class PagedDocumentPresenter : Panel
                 continue;
             }
 
-            foreach (var rectangle in page.Viewport.Presenter.GetDocumentRangeRectangles(first, last - first))
+            var heldfirst = page.Viewport.Presenter.GetDocumentRangeRectangles(first, last - first);
+            for (var index = 0; index < heldfirst.Count; index++)
             {
+                var rectangle = heldfirst[index];
                 var clip = new Rect(0, page.Slice.DocumentTop, Math.Max(0, page.Size.Width - page.Padding.Left - page.Padding.Right), page.Slice.Height);
                 var clipped = rectangle.Intersect(clip);
                 if (clipped.Width > 0 && clipped.Height > 0)
@@ -302,6 +289,53 @@ public sealed partial class PagedDocumentPresenter : Panel
             : GetAdjacentPagePosition(pageIndex, previous, caret.X + page.Left + page.Padding.Left);
     }
 
+    /// <summary>Lists where the blocks that ask for a new sheet start.</summary>
+    /// <param name="document">The document, or <see langword="null"/>.</param>
+    /// <returns>The offsets, or <see langword="null"/> when no block asks for one.</returns>
+    internal static List<int>? FindPageBreakStarts(FlowDocument? document)
+    {
+        if (document is null)
+        {
+            return null;
+        }
+
+        var segments = document.Segments;
+        List<int>? starts = null;
+        for (var index = 0; index < segments.Count; index++)
+        {
+            var segment = segments[index];
+            if (segment.BreakPageBefore)
+            {
+                (starts ??= []).Add(segment.StartIndex);
+            }
+        }
+
+        return starts;
+    }
+
+    /// <summary>Determines whether a block that asks for a new sheet starts within a measured line.</summary>
+    /// <param name="starts">Where those blocks start, or <see langword="null"/> when there are none.</param>
+    /// <param name="start">The line start.</param>
+    /// <param name="end">The line end.</param>
+    /// <returns>Whether the line starts a new sheet.</returns>
+    internal static bool HasPageBreakBefore(List<int>? starts, int start, int end)
+    {
+        if (starts is null)
+        {
+            return false;
+        }
+
+        foreach (var offset in starts)
+        {
+            if (offset >= start && offset < end)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Updates transient composition without editing the committed document.</summary>
     /// <param name="text">The uncommitted text.</param>
     /// <param name="cursor">The cursor within the composition.</param>
@@ -310,26 +344,25 @@ public sealed partial class PagedDocumentPresenter : Panel
     /// <param name="html">The encoded composition with insertion formatting.</param>
     internal void SetPreedit(string? text, int? cursor, int offset, int selectionLength = 0, string? html = null)
     {
-        _preeditText = text;
-        var textLength = text?.Length ?? 0;
-        _preeditCursor = Math.Clamp(cursor ?? textLength, 0, textLength);
-        _preeditOffset = offset;
+        var previous = _state.Preedit;
         if (string.IsNullOrEmpty(text))
         {
-            if (_preeditSource is not { } source)
+            _state = _state with { Preedit = null };
+            if (previous?.Source is not { } committed)
             {
                 return;
             }
 
-            _preeditSource = null;
-            Document = source;
+            Document = committed;
             RefreshDocument();
             return;
         }
 
-        _preeditSource ??= Document;
+        // The committed document is kept from the first composition until the composition ends.
+        var source = previous?.Source ?? Document;
+        _state = _state with { Preedit = new(text, offset, Math.Clamp(cursor ?? text.Length, 0, text.Length), source) };
         var preview = new FlowDocument { ResourceLimits = DocumentLimits };
-        preview.SetText(_preeditSource?.Text);
+        preview.SetText(source?.Text);
         preview.Replace(offset, selectionLength, html ?? HtmlClipboardUtilities.EncodePlainText(text));
         Document = preview;
         RefreshDocument();
@@ -338,7 +371,7 @@ public sealed partial class PagedDocumentPresenter : Panel
     /// <summary>Gets the measured composition cursor in paged surface coordinates.</summary>
     /// <returns>The cursor rectangle.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal Rect GetInputMethodCursorRectangle() => GetDocumentCaretRect(string.IsNullOrEmpty(_preeditText) ? CaretIndex : _preeditOffset + _preeditCursor);
+    internal Rect GetInputMethodCursorRectangle() => GetDocumentCaretRect(_state.Preedit is { } preedit ? preedit.Offset + preedit.Cursor : CaretIndex);
 
     /// <inheritdoc/>
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -363,7 +396,7 @@ public sealed partial class PagedDocumentPresenter : Panel
     /// <inheritdoc/>
     protected override Size MeasureOverride(Size availableSize)
     {
-        if (_dirty)
+        if (_state.Dirty)
         {
             RebuildPages();
         }
@@ -396,11 +429,11 @@ public sealed partial class PagedDocumentPresenter : Panel
     protected override Size ArrangeOverride(Size finalSize)
     {
         var top = 0.0;
-        foreach (var page in _pages)
+        for (var index = 0; index < _pages.Count; index++)
         {
+            var page = _pages[index];
             var left = Math.Max(0, (finalSize.Width - page.Size.Width) * Half);
-            page.Top = top;
-            page.Left = left;
+            _pages[index] = page with { Top = top, Left = left };
             page.Sheet.Arrange(new(left, top, page.Size.Width, page.SheetHeight));
             top += page.SheetHeight + PageSpacing;
         }
@@ -450,10 +483,11 @@ public sealed partial class PagedDocumentPresenter : Panel
         _automationStories.Clear();
         ClearImageCache();
         HasOverflow = false;
-        _limits = DocumentLimits ?? ControlResourceLimits.Default;
+        var nextLimits = DocumentLimits ?? ControlResourceLimits.Default;
+        _state = _state with { Limits = nextLimits };
         try
         {
-            foreach (var section in RichDocumentStructure.ReadSections(Document?.Text ?? string.Empty, PageSize, PagePadding, _limits))
+            foreach (var section in RichDocumentStructure.ReadSections(Document?.Text ?? string.Empty, PageSize, PagePadding, _state.Limits))
             {
                 AddSectionPages(section);
             }
@@ -469,30 +503,8 @@ public sealed partial class PagedDocumentPresenter : Panel
             _automationStories.Clear();
         }
 
-        _dirty = false;
+        _state = _state with { Dirty = false };
         PaginationChanged?.Invoke(this, EventArgs.Empty);
-    }
-
-    /// <summary>Finds block-level page breaks in a measured line.</summary>
-    /// <param name="start">The line start.</param>
-    /// <param name="end">The line end.</param>
-    /// <returns>Whether the line starts a new sheet.</returns>
-    private bool HasPageBreakBefore(int start, int end)
-    {
-        if (Document is null)
-        {
-            return false;
-        }
-
-        foreach (var segment in Document.Segments)
-        {
-            if (segment.BreakPageBefore && segment.StartIndex >= start && segment.StartIndex < end)
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /// <summary>Creates an identically configured rich document presenter.</summary>
@@ -505,7 +517,7 @@ public sealed partial class PagedDocumentPresenter : Panel
         var presenter = new FormattedTextPresenter
         {
             ImageSourceLoader = LoadCachedImage,
-            ResourceLimits = _limits,
+            ResourceLimits = _state.Limits,
             DefaultFontSize = DefaultFontSize,
             FontSize = DefaultFontSize,
             FontFamily = DefaultFontFamily,
@@ -529,7 +541,7 @@ public sealed partial class PagedDocumentPresenter : Panel
             return image;
         }
 
-        image = new FormattedTextPresenter { ResourceLimits = _limits }.LoadUncachedImage(source);
+        image = new FormattedTextPresenter { ResourceLimits = _state.Limits }.LoadUncachedImage(source);
         _imageCache.Add(source, image);
         return image;
     }
@@ -582,38 +594,33 @@ public sealed partial class PagedDocumentPresenter : Panel
         current.TextChanged += OnDocumentChanged;
     }
 
-    /// <summary>A sheet and its measured document slice.</summary>
-    /// <param name="sheet">The paper border.</param>
-    /// <param name="viewport">The clipped document.</param>
-    /// <param name="slice">The measured document range.</param>
-    /// <param name="sheetHeight">The actual sheet height.</param>
-    /// <param name="size">The section paper size.</param>
-    /// <param name="padding">The section margins.</param>
-    private sealed class PageEntry(Border sheet, PageViewport viewport, DocumentPageLayout.PageSlice slice, double sheetHeight, Size size, Thickness padding)
+    /// <summary>The values that change while the object is in use.</summary>
+    private readonly record struct PagedDocumentPresenterState
     {
-        /// <summary>Gets the paper border.</summary>
-        public Border Sheet { get; } = sheet;
+        /// <summary>Gets a value indicating whether the measured page tree must be rebuilt.</summary>
+        public bool Dirty { get; init; }
 
-        /// <summary>Gets the clipped document.</summary>
-        public PageViewport Viewport { get; } = viewport;
+        /// <summary>Gets the transient input method composition, or <see langword="null"/> when nothing is being composed.</summary>
+        public PreeditComposition? Preedit { get; init; }
 
-        /// <summary>Gets the measured document range.</summary>
-        public DocumentPageLayout.PageSlice Slice { get; } = slice;
+        /// <summary>Gets the limits of the current layout.</summary>
+        public ControlResourceLimits Limits { get; init; }
+    }
 
-        /// <summary>Gets the actual sheet height.</summary>
-        public double SheetHeight { get; } = sheetHeight;
+    /// <summary>A sheet and its measured document slice.</summary>
+    /// <param name="Sheet">The paper border.</param>
+    /// <param name="Viewport">The clipped document.</param>
+    /// <param name="Slice">The measured document range.</param>
+    /// <param name="SheetHeight">The actual sheet height.</param>
+    /// <param name="Size">The section paper size.</param>
+    /// <param name="Padding">The section margins.</param>
+    private readonly record struct PageEntry(Border Sheet, PageViewport Viewport, DocumentPageLayout.PageSlice Slice, double SheetHeight, Size Size, Thickness Padding)
+    {
+        /// <summary>Gets the arranged sheet top.</summary>
+        public double Top { get; init; }
 
-        /// <summary>Gets the section paper size.</summary>
-        public Size Size { get; } = size;
-
-        /// <summary>Gets the section margins.</summary>
-        public Thickness Padding { get; } = padding;
-
-        /// <summary>Gets or sets the arranged sheet top.</summary>
-        public double Top { get; set; }
-
-        /// <summary>Gets or sets the arranged sheet left.</summary>
-        public double Left { get; set; }
+        /// <summary>Gets the arranged sheet left.</summary>
+        public double Left { get; init; }
     }
 
     /// <summary>Clips the same measured document to one page's line range.</summary>
@@ -678,9 +685,9 @@ public sealed partial class PagedDocumentPresenter : Panel
         {
             ArgumentExceptionHelper.ThrowIfNull(context);
             base.Render(context);
-            if (!string.IsNullOrEmpty(owner._preeditText))
+            if (owner._state.Preedit is { } preedit)
             {
-                RenderComposition(context);
+                RenderComposition(context, preedit);
                 return;
             }
 
@@ -688,8 +695,10 @@ public sealed partial class PagedDocumentPresenter : Panel
             var length = Math.Abs(owner.SelectionEnd - owner.SelectionStart);
             if (length > 0)
             {
-                foreach (var rectangle in presenter.GetDocumentRangeRectangles(start, length))
+                var heldlength = presenter.GetDocumentRangeRectangles(start, length);
+                for (var index = 0; index < heldlength.Count; index++)
                 {
+                    var rectangle = heldlength[index];
                     context.DrawRectangle(owner.SelectionBrush, null, rectangle);
                 }
             }
@@ -705,16 +714,26 @@ public sealed partial class PagedDocumentPresenter : Panel
 
         /// <summary>Decorates the actual measured composition across all preview lines.</summary>
         /// <param name="context">The drawing context.</param>
-        private void RenderComposition(DrawingContext context)
+        /// <param name="preedit">The composition to decorate.</param>
+        private void RenderComposition(DrawingContext context, PreeditComposition preedit)
         {
             var pen = new Pen(owner.CaretBrush ?? owner.DefaultForeground ?? Brushes.Black);
-            foreach (var rectangle in presenter.GetDocumentRangeRectangles(owner._preeditOffset, owner._preeditText!.Length))
+            var length = presenter.GetDocumentRangeRectangles(preedit.Offset, preedit.Text.Length);
+            for (var index = 0; index < length.Count; index++)
             {
+                var rectangle = length[index];
                 context.DrawLine(pen, rectangle.BottomLeft, rectangle.BottomRight);
             }
 
-            var caret = presenter.GetDocumentCaretRect(owner._preeditOffset + owner._preeditCursor);
+            var caret = presenter.GetDocumentCaretRect(preedit.Offset + preedit.Cursor);
             context.DrawRectangle(pen.Brush, null, new(caret.X, caret.Y, 1, Math.Max(1, caret.Height)));
         }
     }
+
+    /// <summary>An input method composition that is shown but not yet committed.</summary>
+    /// <param name="Text">The uncommitted text.</param>
+    /// <param name="Offset">The document insertion position.</param>
+    /// <param name="Cursor">The cursor position within the text.</param>
+    /// <param name="Source">The committed document retained while the composition is previewed.</param>
+    private sealed record PreeditComposition(string Text, int Offset, int Cursor, FlowDocument? Source);
 }

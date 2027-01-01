@@ -49,4 +49,9 @@ internal sealed class UiStaThread : IDisposable
     /// <returns>The result.</returns>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     internal T Run<T>(Func<T> work) => _dispatcher.Invoke(work);
+
+    /// <summary>Runs work that gives nothing back on the thread.</summary>
+    /// <param name="work">The work.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal void Run(Action work) => _dispatcher.Invoke(work);
 }

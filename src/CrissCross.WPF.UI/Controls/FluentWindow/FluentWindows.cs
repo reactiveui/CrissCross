@@ -64,12 +64,12 @@ internal static class FluentWindows
     /// <exception cref="InvalidOperationException">A backdrop is asked for and the content stays out of the title bar.</exception>
     internal static void ApplyBackdrop(System.Windows.Window window, IntPtr handle, WindowBackdropType requested, bool extendsIntoTitleBar)
     {
-        var backdrop = FluentWindow.BackdropFor(Appearance.ApplicationThemeManager.GetAppTheme(), requested);
         if (handle == IntPtr.Zero)
         {
             return;
         }
 
+        var backdrop = FluentWindow.BackdropFor(Appearance.ApplicationThemeManager.GetAppTheme(), requested);
         if (backdrop == WindowBackdropType.None)
         {
             _ = WindowBackdrop.RemoveBackdrop(window);

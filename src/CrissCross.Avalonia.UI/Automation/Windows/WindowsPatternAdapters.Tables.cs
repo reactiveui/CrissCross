@@ -140,8 +140,10 @@ internal static partial class WindowsPatternAdapters
             ArgumentOutOfRangeExceptionHelper.ThrowIfNegative(column);
             ArgumentOutOfRangeExceptionHelper.ThrowIfGreaterThanOrEqual(row, GetModel().RowCount);
             ArgumentOutOfRangeExceptionHelper.ThrowIfGreaterThanOrEqual(column, GetModel().ColumnCount);
-            foreach (var child in _node.Peer.GetChildren())
+            var children = _node.Peer.GetChildren();
+            for (var index = 0; index < children.Count; index++)
             {
+                var child = children[index];
                 if (child is RichTextSemanticAutomationPeer { CellModel: { } cell }
                     && row >= cell.Row && row < cell.Row + cell.RowSpan
                     && column >= cell.Column && column < cell.Column + cell.ColumnSpan)
@@ -159,8 +161,10 @@ internal static partial class WindowsPatternAdapters
         private IWindowsRawElementProviderSimple[] Headers(bool columns)
         {
             var result = new List<IWindowsRawElementProviderSimple>();
-            foreach (var child in _node.Peer.GetChildren())
+            var children = _node.Peer.GetChildren();
+            for (var index = 0; index < children.Count; index++)
             {
+                var child = children[index];
                 if (child is RichTextSemanticAutomationPeer { CellModel: { IsHeader: true } cell }
                     && (columns ? cell.Row == 0 : cell.Column == 0))
                 {
@@ -225,8 +229,10 @@ internal static partial class WindowsPatternAdapters
 
             // A screen reader can hold a cell after the editor has left its window, which takes the cell's parent away.
             var parent = _node.Peer.GetParent() ?? throw new InvalidOperationException("The table cell has no parent.");
-            foreach (var child in parent.GetChildren())
+            var children = parent.GetChildren();
+            for (var index = 0; index < children.Count; index++)
             {
+                var child = children[index];
                 if (child is not RichTextSemanticAutomationPeer { CellModel: { IsHeader: true } header })
                 {
                     continue;

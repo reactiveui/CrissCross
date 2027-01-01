@@ -31,10 +31,16 @@ internal static class StreamExtensions
         /// <summary>Reads one byte asynchronously.</summary>
         /// <param name="cancellationToken">Cancels a pending read.</param>
         /// <returns>A task that yields the byte from 0 to 255, or -1 at the end of the stream.</returns>
-        internal async Task<int> ReadByteAsync(CancellationToken cancellationToken = default)
+        internal async Task<int> ReadByteAsync(CancellationToken cancellationToken = default) =>
+            await stream.ReadByteAsync(new byte[1], cancellationToken).ConfigureAwait(false);
+
+        /// <summary>Reads one byte asynchronously into an array the caller keeps, so a run of reads needs no other.</summary>
+        /// <param name="buffer">A non-empty array whose first element receives the byte.</param>
+        /// <param name="cancellationToken">Cancels a pending read.</param>
+        /// <returns>A task that yields the byte from 0 to 255, or -1 at the end of the stream.</returns>
+        internal async ValueTask<int> ReadByteAsync(byte[] buffer, CancellationToken cancellationToken)
         {
-            var buffer = new byte[1];
-            var read = await stream.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false);
+            var read = await stream.ReadAsync(buffer.AsMemory(0, 1), cancellationToken).ConfigureAwait(false);
             return read == 0 ? -1 : buffer[0];
         }
 

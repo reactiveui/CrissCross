@@ -11,7 +11,6 @@ namespace CrissCross.WinUI.Benchmarks;
 /// <summary>Measures the WinUI navigation hosts on the application thread.</summary>
 /// <remarks>Each invocation repeats the work, so that the cost of reaching the application thread is shared out.</remarks>
 [MemoryDiagnoser]
-[InProcess]
 [System.Diagnostics.DebuggerDisplay("HostBenchmark")]
 public class HostBenchmark : IDisposable
 {
@@ -21,11 +20,14 @@ public class HostBenchmark : IDisposable
     /// <summary>The longest wait for the application thread.</summary>
     private static readonly TimeSpan _limit = TimeSpan.FromMinutes(1);
 
+    /// <summary>
+    /// The dispatcher of the one application. Every benchmark here runs in this process, and a process can start
+    /// only one WinUI application.
+    /// </summary>
+    private static readonly Lazy<Task<DispatcherQueue>> _application = new(Start);
+
     /// <summary>The application dispatcher.</summary>
     private DispatcherQueue _queue = null!;
-
-    /// <summary>Keeps the dispatcher alive when a measured window closes.</summary>
-    private Window _lifetimeWindow = null!;
 
     /// <summary>The host that navigates.</summary>
     private ViewModelRoutedViewHost _host = null!;
@@ -41,26 +43,7 @@ public class HostBenchmark : IDisposable
     [GlobalSetup]
     public async Task Setup()
     {
-        var ready = new TaskCompletionSource<DispatcherQueue>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var thread = new Thread(() =>
-        {
-            WinRT.ComWrappersSupport.InitializeComWrappers();
-            Application.Start(arguments =>
-            {
-                var queue = DispatcherQueue.GetForCurrentThread();
-                SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(queue));
-                _ = new BenchmarkApplication(() =>
-                {
-                    _lifetimeWindow = new();
-                    ready.SetResult(queue);
-                });
-            });
-        })
-        { IsBackground = true };
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        _queue = await ready.Task.WaitAsync(_limit);
-
+        _queue = await _application.Value;
         await Run(() =>
         {
             _first = Page();
@@ -105,9 +88,8 @@ public class HostBenchmark : IDisposable
         {
             for (var index = 0; index < Repeats; index++)
             {
-                var window = new NavigationWindow();
-                window.Dispose();
-                window.Close();
+                // Disposing closes the window, and a window must not be closed twice.
+                using var window = new NavigationWindow();
             }
         });
 
@@ -146,8 +128,50 @@ public class HostBenchmark : IDisposable
             return;
         }
 
+        // The application stays for the next benchmark.
         _host.Dispose();
-        _lifetimeWindow.Close();
+    }
+
+    /// <summary>Starts the application on its own thread.</summary>
+    /// <returns>The dispatcher of the application thread.</returns>
+    private static Task<DispatcherQueue> Start()
+    {
+        var ready = new TaskCompletionSource<DispatcherQueue>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            WinRT.ComWrappersSupport.InitializeComWrappers();
+            Application.Start(arguments =>
+            {
+                // An error that leaves this callback ends the process without a message.
+                try
+                {
+                    var queue = DispatcherQueue.GetForCurrentThread();
+                    SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(queue));
+                    _ = new BenchmarkApplication(error =>
+                    {
+                        if (error is not null)
+                        {
+                            _ = ready.TrySetException(error);
+                            return;
+                        }
+
+                        _ = ready.TrySetResult(queue);
+                    })
+                    {
+                        // The application stays open with no window, so it also runs where windows cannot be shown.
+                        DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown,
+                    };
+                }
+                catch (Exception error)
+                {
+                    _ = ready.TrySetException(error);
+                }
+            });
+        })
+        { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return ready.Task.WaitAsync(_limit);
     }
 
     /// <summary>Creates a resolved page.</summary>
@@ -167,8 +191,16 @@ public class HostBenchmark : IDisposable
         var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         return _queue.TryEnqueue(() =>
         {
-            work();
-            completed.SetResult();
+            // An error that leaves a dispatcher callback ends the process, so it goes to the caller instead.
+            try
+            {
+                work();
+                completed.SetResult();
+            }
+            catch (Exception error)
+            {
+                completed.SetException(error);
+            }
         })
             ? completed.Task.WaitAsync(_limit)
             : throw new InvalidOperationException("The WinUI dispatcher rejected the work.");

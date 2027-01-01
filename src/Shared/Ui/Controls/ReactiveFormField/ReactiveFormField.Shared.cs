@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Collections.Generic;
+using CrissCross.ControlRules;
 
 #if CRISSCROSS_WINUI && REACTIVELIST_REACTIVE
 using Microsoft.UI.Xaml.Controls;
@@ -99,6 +100,6 @@ public partial class ReactiveFormField
     public bool IsRequired
     {
         get => (bool)GetValue(IsRequiredProperty);
-        set => SetValue(IsRequiredProperty, value);
+        set => SetValue(IsRequiredProperty, BooleanBoxes.Of(value));
     }
 }

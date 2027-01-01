@@ -55,7 +55,7 @@ public static class SignalInterpolation
     /// <param name="hasBefore">Whether the first point is outside the plot.</param>
     /// <param name="hasAfter">Whether the last point is outside the plot.</param>
     /// <exception cref="ArgumentOutOfRangeException">The style is not known.</exception>
-    internal static void InterpolateOutside(PixelRect dataRect, Pixel[] pixels, ConnectStyle connectStyle, bool rotated, bool hasBefore, bool hasAfter)
+    internal static void InterpolateOutside(PixelRect dataRect, Span<Pixel> pixels, ConnectStyle connectStyle, bool rotated, bool hasBefore, bool hasAfter)
     {
         if (pixels.Length < MinimumPixelCount)
         {

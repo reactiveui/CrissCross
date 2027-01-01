@@ -69,4 +69,18 @@ public sealed class NavigationWindowStatePropertyTests
             return true;
         })).ThrowsNothing();
     }
+
+    /// <summary>Checks no change of a flag makes up a close request, which only a native window gives.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task CloseRequest_StaysEmptyThroughEveryChangeOfAFlag()
+    {
+        var flags = Gen.Select(Gen.Bool, Gen.Bool, Gen.Bool, Drawn.Of);
+
+        await Assert.That(() => flags.Sample(static (isActive, isClosed, isDisposed) =>
+        {
+            var state = default(NavigationWindowState) with { IsActive = isActive, IsClosed = isClosed, IsDisposed = isDisposed };
+            return state.CloseRequest is null && state with { CloseRequest = null } == state;
+        })).ThrowsNothing();
+    }
 }

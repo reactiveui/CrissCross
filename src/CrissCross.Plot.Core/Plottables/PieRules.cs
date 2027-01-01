@@ -17,8 +17,9 @@ public static class PieRules
         ArgumentExceptionHelper.ThrowIfNull(slices);
 
         List<LegendItem> items = [with(capacity: slices.Count)];
-        foreach (var slice in slices)
+        for (var index = 0; index < slices.Count; index++)
         {
+            var slice = slices[index];
             items.Add(new LegendItem { LabelText = slice.LegendText, FillStyle = slice.Fill });
         }
 

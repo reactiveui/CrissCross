@@ -42,8 +42,9 @@ internal static class RichTextEditingShim
         {
             for (var index = removedLength - 1; index >= 0;)
             {
+                // Taking one character can take more drawn text with it, such as a line that only a removed break kept
+                // open. A place this leaves past the end has nothing to take, and the delete does nothing there.
                 var previousLength = source.Length;
-                ArgumentOutOfRangeExceptionHelper.ThrowIfGreaterThanOrEqual(prefixLength + index, previousLength);
                 source.Delete(prefixLength + index, 1);
                 var projectedCharactersRemoved = Math.Max(1, previousLength - source.Length);
                 index -= projectedCharactersRemoved;
@@ -54,9 +55,9 @@ internal static class RichTextEditingShim
                 return;
             }
 
-            var encoded = EncodeInsertion(insertedText, prefixLength, encodeText);
-            ArgumentOutOfRangeExceptionHelper.ThrowIfGreaterThan(prefixLength, source.Length);
-            source.Insert(prefixLength, encoded);
+            // For the same reason the text can now end before the place that was typed at. The new text goes at the end.
+            var position = Math.Min(prefixLength, source.Length);
+            source.Insert(position, EncodeInsertion(insertedText, position, encodeText));
         });
         return true;
     }
