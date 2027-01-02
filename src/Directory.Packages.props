@@ -6,12 +6,12 @@
 
   <PropertyGroup Label="Shared Version Variables">
     <AvaloniaVersion>12.2.2</AvaloniaVersion>
-    <ReactiveUIVersion>29.0.0</ReactiveUIVersion>
-    <ReactiveUIAvaloniaVersion>12.1.9</ReactiveUIAvaloniaVersion>
+    <ReactiveUIVersion>29.0.1</ReactiveUIVersion>
+    <ReactiveUIAvaloniaVersion>12.2.0</ReactiveUIAvaloniaVersion>
     <BindingVersion>13.0.1</BindingVersion>
     <PrimitivesVersion>11.2.0</PrimitivesVersion>
     <ExtensionsHostingVersion>8.0.0</ExtensionsHostingVersion>
-    <ReactiveListVersion>7.1.0</ReactiveListVersion>
+    <ReactiveListVersion>7.2.0</ReactiveListVersion>
     <SkiaSharpVersion>4.159.0</SkiaSharpVersion>
     <!-- Shared upstream version for StyleSharp, PerformanceSharp, and SecuritySharp. -->
     <RoslynCommonAnalyzersVersion>5.6.2</RoslynCommonAnalyzersVersion>
