@@ -27,10 +27,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: reactiveui/actions-common/.github/actions/dotnet-environment@3b479a6f7a8e925364967e776d149674e1a2a0db # main
+      - uses: reactiveui/actions-common/.github/actions/dotnet-environment@afb821077b7af86f588aef5cfa0a82239e3c7f03 # main
         with:
           stamp-version: 'false'
-      - uses: reactiveui/actions-common/.github/actions/rerun-unstarted-jobs@3b479a6f7a8e925364967e776d149674e1a2a0db # main
+      - uses: reactiveui/actions-common/.github/actions/rerun-unstarted-jobs@afb821077b7af86f588aef5cfa0a82239e3c7f03 # main
         env:
           GH_TOKEN: ${{ github.token }}
         with:
