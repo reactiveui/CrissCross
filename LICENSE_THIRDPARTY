@@ -600,18 +600,18 @@ OpenTK 4.9.4 | MIT
 PerformanceSharp.Analyzers 5.6.2 | MIT
   Copyright (c) Glenn Watson and Contributors
   https://www.nuget.org/packages/PerformanceSharp.Analyzers/5.6.2
-ReactiveList.Reactive 7.1.0 | MIT
+ReactiveList.Reactive 7.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveList.Reactive/7.1.0
-ReactiveList 7.1.0 | MIT
+  https://www.nuget.org/packages/ReactiveList.Reactive/7.2.0
+ReactiveList 7.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
-  https://www.nuget.org/packages/ReactiveList/7.1.0
-ReactiveUI.Avalonia.Reactive 12.1.9 | MIT
+  https://www.nuget.org/packages/ReactiveList/7.2.0
+ReactiveUI.Avalonia.Reactive 12.2.0 | MIT
   Copyright (c) 2019-2026 ReactiveUI and Avalonia Teams, and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Avalonia.Reactive/12.1.9
-ReactiveUI.Avalonia 12.1.9 | MIT
+  https://www.nuget.org/packages/ReactiveUI.Avalonia.Reactive/12.2.0
+ReactiveUI.Avalonia 12.2.0 | MIT
   Copyright (c) 2019-2026 ReactiveUI and Avalonia Teams, and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Avalonia/12.1.9
+  https://www.nuget.org/packages/ReactiveUI.Avalonia/12.2.0
 ReactiveUI.Binding.Avalonia.Reactive 13.0.1 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/ReactiveUI.Binding.Avalonia.Reactive/13.0.1
@@ -636,9 +636,9 @@ ReactiveUI.Binding.Wpf 13.0.1 | MIT
 ReactiveUI.Binding 13.0.1 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/ReactiveUI.Binding/13.0.1
-ReactiveUI.Core 29.0.0 | MIT
+ReactiveUI.Core 29.0.1 | MIT
   Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Core/29.0.0
+  https://www.nuget.org/packages/ReactiveUI.Core/29.0.1
 ReactiveUI.Disposables 11.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/ReactiveUI.Disposables/11.2.0
@@ -714,33 +714,33 @@ ReactiveUI.Primitives.Wpf 11.2.0 | MIT
 ReactiveUI.Primitives 11.2.0 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/ReactiveUI.Primitives/11.2.0
-ReactiveUI.Reactive 29.0.0 | MIT
+ReactiveUI.Reactive 29.0.1 | MIT
   Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/ReactiveUI.Reactive/29.0.0
+  https://www.nuget.org/packages/ReactiveUI.Reactive/29.0.1
 ReactiveUI.SourceGenerators 8.0.1 | MIT
   Copyright (c) ReactiveUI and Contributors
   https://www.nuget.org/packages/ReactiveUI.SourceGenerators/8.0.1
-ReactiveUI.WinForms.Reactive 29.0.0 | MIT
+ReactiveUI.WinForms.Reactive 29.0.1 | MIT
   Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/ReactiveUI.WinForms.Reactive/29.0.0
-ReactiveUI.WinForms 29.0.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.WinForms.Reactive/29.0.1
+ReactiveUI.WinForms 29.0.1 | MIT
   Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/ReactiveUI.WinForms/29.0.0
-ReactiveUI.WinUI.Reactive 29.0.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.WinForms/29.0.1
+ReactiveUI.WinUI.Reactive 29.0.1 | MIT
   Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/ReactiveUI.WinUI.Reactive/29.0.0
-ReactiveUI.WinUI 29.0.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.WinUI.Reactive/29.0.1
+ReactiveUI.WinUI 29.0.1 | MIT
   Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/ReactiveUI.WinUI/29.0.0
-ReactiveUI.WPF.Reactive 29.0.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.WinUI/29.0.1
+ReactiveUI.WPF.Reactive 29.0.1 | MIT
   Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/ReactiveUI.WPF.Reactive/29.0.0
-ReactiveUI.WPF 29.0.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.WPF.Reactive/29.0.1
+ReactiveUI.WPF 29.0.1 | MIT
   Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/ReactiveUI.WPF/29.0.0
-ReactiveUI 29.0.0 | MIT
+  https://www.nuget.org/packages/ReactiveUI.WPF/29.0.1
+ReactiveUI 29.0.1 | MIT
   Copyright (c) .NET Foundation and Contributors
-  https://www.nuget.org/packages/ReactiveUI/29.0.0
+  https://www.nuget.org/packages/ReactiveUI/29.0.1
 SecuritySharp.Analyzers 5.6.2 | MIT
   Copyright (c) Glenn Watson and Contributors
   https://www.nuget.org/packages/SecuritySharp.Analyzers/5.6.2
